@@ -82,3 +82,10 @@ def test_hostile_input_produces_only_whitelisted_tex(hostile):
 def test_escaped_text_reads_back_unchanged():
     for text in ["**50%** of A & B", "C# / C++ on node_modules", "a {b} ~ ^ \\ c", "Oct 2025 – Present"]:
         assert tex_to_rich(rich_to_tex(text)) == text
+
+
+def test_characters_the_cv_font_does_not_have_at_their_own_slot_are_spelled_out():
+    # found by reading a compiled German CV: "größere Straße" came out as "gröSSere StraSSe"
+    assert rich_to_tex("größere Straße") == r"grö\ss{}ere Stra\ss{}e"
+    assert rich_to_tex("„Zitat“ — 5 € … it’s") == ",,Zitat`` --- 5 EUR ... it's"
+    assert tex_to_rich(r"Stra\ss{}e") == "Straße"

@@ -165,6 +165,14 @@ def test_category_in_the_request_selects_that_base_cv(client, cv_repo):
     assert r.status_code == 422
 
 
+def test_language_of_the_request_is_the_language_of_the_version(client):
+    lead = lead_of(client, "Northwind AG")
+    version = make_cv(client, lead["id"], language="de")
+    assert version["language"] == "de"
+    assert client.get(f"/api/leads/{lead['id']}").json()["versions"][0]["language"] == "de"
+    assert client.post(f"/api/leads/{lead['id']}/cv-runs", json={"language": "fr"}).status_code == 422
+
+
 def test_run_left_running_is_failed_as_interrupted_after_restart(paths, clock):
     held = HeldExecutor()
     client = make_client(make_deps(paths, clock, executor=held))

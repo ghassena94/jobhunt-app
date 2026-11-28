@@ -381,6 +381,59 @@ def test_forced_language_wins_over_the_drafts_language(profile):
     assert "<language>de</language>" in provider.requests[0].user
 
 
+# ---- German (T20) ---------------------------------------------------------------------------------
+
+GERMAN_AGENTS_70 = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Support-Abläufe automatisieren und "
+                    "den manuellen Aufwand um **70%** senken.")
+
+
+def german_draft(profile, mutate=lambda draft: None) -> dict:
+    def to_german(draft):
+        draft.language = "de"
+        draft.summary = "Masterstudent mit Erfahrung in **KI-Agenten** und Prozessautomatisierung."
+        mutate(draft)
+    return scripted(profile, to_german)
+
+
+def test_draft_that_says_german_gives_a_german_cv_when_the_language_is_auto(profile):
+    result, provider = run(profile, FakeProvider({"cv_draft": german_draft(profile)}), comment="Bitte auf Deutsch")
+    assert "<language>auto</language>" in provider.requests[0].user
+    assert result.draft.language == "de" and result.guard.ok and result.pages == 1
+    assert "\\begin{rSection}{Berufserfahrung}" in result.tex and "\\begin{rSection}{Ausbildung}" in result.tex
+    assert "{Okt 2021 -- Sep 2025}" in result.tex and "[ngerman]{babel}" in result.tex
+    assert "{Working Student Engineering Support}" in result.tex              # entry titles are not translated
+    assert "Masterstudent mit Erfahrung" in result.tex
+
+
+def test_english_toggle_wins_over_a_german_draft(profile):
+    result, _ = run(profile, FakeProvider({"cv_draft": german_draft(profile)}), language="en")
+    assert result.draft.language == "en" and "{Work Experience}" in result.tex
+
+
+def test_german_bullet_with_a_changed_number_is_reverted_to_the_english_source_with_a_warning(profile):
+    wrong = german_draft(profile, lambda d: setattr(entry_of(d, ACME).bullets[0], "text", GERMAN_AGENTS_70))
+    result, _ = run(profile, FakeProvider([wrong, wrong]), language="de")
+    source = profile.base_draft.entries[2].bullets[0].source_id
+    assert entry_of(result.draft, ACME).bullets[0].text == AGENTS
+    assert "70" not in result.tex and result.guard.ok is True
+    assert [(f.rule, f.severity, f.action) for f in result.guard.findings if f.where == source] == [
+        ("number", "error", "reverted"), ("language", "warning", "flagged")]
+    assert "English" in result.guard.findings[-1].message
+
+
+def test_prompt_tells_the_ai_how_to_write_a_german_cv(profile):
+    _, provider = run(profile, language="de")
+    system = provider.requests[0].system
+    assert "German" in system and "translate" in system.lower()
+    assert "do not translate" in system.lower()                                 # tools, products, skill items
+
+
+def test_fake_provider_writes_a_german_draft_when_the_comment_asks_for_german(profile):
+    result, _ = run(profile, comment="German CV please")
+    assert result.draft.language == "de" and "{Berufserfahrung}" in result.tex
+    assert run(profile, comment="emphasize Odoo")[0].draft.language == "en"
+
+
 def test_stages_are_reported_in_order(profile):
     stages = []
     generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider(), compiler=FakeCompiler(),

@@ -6,20 +6,43 @@ uses only rSection / rSubsection / \\item / \\textbf, like a hand-written cv.tex
 """
 from __future__ import annotations
 
+import re
+
 from ..profile import Profile
 from ..richtext import rich_to_tex, tex_escape
 from .draft import CvDraft
 
 RULE = "%" + "-" * 70 + "\n"
 
-# English only for now; German arrives with T20.
+# What the app translates itself. Entry titles, employers, places and project types stay in the
+# Bank's language (D-19); bullet texts and the summary come translated from the AI.
 I18N = {
     "en": {
-        "babel": "english",
         "sections": {"summary": "Professional Summary", "education": "Education", "work": "Work Experience"},
         "titles": {},        # section and skills titles that are translated; others are kept
+        "dates": {},
+    },
+    "de": {
+        "sections": {"summary": "Kurzprofil", "education": "Ausbildung", "work": "Berufserfahrung"},
+        "titles": {"AI Projects": "KI-Projekte", "Projects": "Projekte", "Technical Skills": "Technische Kenntnisse",
+                   "Skills": "Kenntnisse", "Programming": "Programmierung", "AI / ML": "KI / ML",
+                   "AI / Automation": "KI / Automatisierung", "Data / Cloud": "Daten / Cloud", "Data": "Daten",
+                   "Business / Product": "Business / Produkt", "Technical": "Technik", "Languages": "Sprachen"},
+        "dates": {"Mar": "Mär", "March": "März", "May": "Mai", "Oct": "Okt", "October": "Oktober", "Dec": "Dez",
+                  "December": "Dezember", "January": "Januar", "February": "Februar", "June": "Juni", "July": "Juli",
+                  "Present": "heute", "present": "heute", "Now": "heute", "now": "heute", "Today": "heute",
+                  "today": "heute", "Since": "seit", "since": "seit"},
     },
 }
+_IS_DATE = re.compile(r"\b(?:19|20)\d\d\b")
+_DATE_WORD = re.compile(r"[A-Za-z]+")
+
+
+def _dates(text: str, i18n: dict) -> str:
+    """Month names and "Present" of a date range in the CV's language; anything else is left alone."""
+    if not i18n["dates"] or not _IS_DATE.search(text):
+        return text
+    return _DATE_WORD.sub(lambda m: i18n["dates"].get(m.group(0), m.group(0)), text)
 
 
 def _section(title: str, body: str) -> str:
@@ -39,7 +62,7 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
         out = []
         for entry, bullets in entries:
             header = "".join(f"{{{rich_to_tex(v)}}}" for v in
-                             (entry.title, entry.right, entry.line2_left, entry.line2_right))
+                             (entry.title, _dates(entry.right, i18n), entry.line2_left, entry.line2_right))
             items = "".join(f"\\item {rich_to_tex(b.text)}\n" for b in bullets)
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"

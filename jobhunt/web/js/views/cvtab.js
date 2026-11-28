@@ -18,6 +18,7 @@ let ctx = null;
 export function stopPolling() { clearInterval(timer); timer = null; }
 
 const connected = () => !!state.meta?.provider?.connected;
+const lang = () => ctx.language || 'auto';
 
 // ---- pieces ---------------------------------------------------------------------------------
 
@@ -28,7 +29,7 @@ function pdfPane() {
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
-      <span class="ok1">1 page ✓</span>
+      <span class="ok1">1 page ✓</span>${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <a class="btn" style="margin-left:auto" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener">Open PDF ↗</a></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
@@ -154,7 +155,7 @@ function controls() {
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
-      <div class="fgroup" title="German CVs arrive in a later version"><button class="f on" disabled>EN</button><button class="f" disabled>DE</button></div>
+      <div class="fgroup" title="Language of the CV. Auto: English, unless your comment asks for German. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || !connected() ? 'disabled' : ''}>${busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
     </div>
@@ -232,7 +233,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
+  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
   if (!t) return;
   if (t.id === 'cv-save') {
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
@@ -258,11 +259,13 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
-  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: 'auto', category: ctx.category });
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: 'auto', category: ctx.category });
+  if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
+  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category });
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
-    return startRun({ comment: ctx.feedback, language: 'auto', category: ctx.version.category,
+    // a German CV stays German unless the feedback (or the toggle) says otherwise
+    return startRun({ comment: ctx.feedback, language: lang() === 'auto' ? ctx.version.language : lang(), category: ctx.version.category,
                       parent_version_id: ctx.versionId });
   }
 });

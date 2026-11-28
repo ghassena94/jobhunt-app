@@ -145,7 +145,7 @@ def tex_to_rich(tex: str) -> str      # \textbf{X}→**X**, \%→%, \&→&, \_ \
 def rich_to_tex(rich: str) -> str     # escapes EVERYTHING, then turns **X** into \textbf{X}; – → --
 def tex_escape(s: str) -> str         # \ { } $ & # _ % ~ ^ and strips control chars; no input can produce a TeX command
 ```
-Invariant (tested): for any string `s`, `rich_to_tex(s)` contains no backslash sequence other than `\textbf{`, `\&`, `\%`, `\$`, `\#`, `\_`, `\{`, `\}`, `\textbackslash{}`, `\textasciitilde{}`, `\textasciicircum{}`. Unbalanced `**` is rendered literally-escaped (asterisks dropped).
+Invariant (tested): for any string `s`, `rich_to_tex(s)` contains no backslash sequence other than `\textbf{`, `\&`, `\%`, `\$`, `\#`, `\_`, `\{`, `\}`, `\textbackslash{}`, `\textasciitilde{}`, `\textasciicircum{}`, `\ss{}` (for ß — the T1 font has "SS" at that slot; typographic quotes, —, … and € are spelled with ligatures / ASCII because the font lacks them). Unbalanced `**` is rendered literally-escaped (asterisks dropped).
 
 ### 3.4 `profile`
 ```python
@@ -251,7 +251,7 @@ The guard never edits; the pipeline acts on its report (§4.1).
 ```python
 def render_cv(profile: Profile, draft: CvDraft) -> str      # complete cv.tex
 ```
-`preamble` verbatim from the Base CV (babel option swapped to `ngerman` for `de`), then sections in fixed order: Summary, Education, Work Experience, projects sections, Technical Skills. Entry headers from the Profile through `rich_to_tex`; bullets and summary from the draft through `rich_to_tex`. Section titles, skill-group labels and month names come from a fixed `I18N[language]` table. Output uses only `rSection`/`rSubsection`/`\item`/`\textbf` — same shape as a hand-written `cv.tex`, so it compiles on Overleaf with `resume.cls` unchanged.
+`preamble` verbatim from the Base CV (babel option swapped to `ngerman` for `de`; `I18N["de"]` translates the three fixed section titles, known project/skills titles and skill-group labels, and month names / "Present" → "heute" in header fields that hold a year — entry titles, employers, places and project types are never translated), then sections in fixed order: Summary, Education, Work Experience, projects sections, Technical Skills. Entry headers from the Profile through `rich_to_tex`; bullets and summary from the draft through `rich_to_tex`. Section titles, skill-group labels and month names come from a fixed `I18N[language]` table. Output uses only `rSection`/`rSubsection`/`\item`/`\textbf` — same shape as a hand-written `cv.tex`, so it compiles on Overleaf with `resume.cls` unchanged.
 
 ### 3.9 `cv.compile` — the compiler seam
 ```python
@@ -438,7 +438,7 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 **Jobs:** same filters as today (scope, category, age, fit, status, remote, platform, sort) plus "hide applied/hidden". Card actions: **Make CV** (primary), **Mark applied**, Save (bookmark), Hide. Card shows a "CV v2" chip when versions exist and the Application status chip.
 
 **Lead drawer** (slides in from the right, ~920 px, deep-linkable `#/lead/<id>/<tab>`): header (company, title, chips, links) and tabs:
-1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `EN | DE`, category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**; the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
+1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `Auto | EN | DE` (Auto: English unless the comment asks for German; Regenerate keeps the version's language), category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**; the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
 2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter**. 5. **Prep**. 6. **Activity** — status, dates, next step, follow-up, notes, event timeline.
 
 **Pipeline:** kanban with the six Status columns; cards drag between columns (and a status select for keyboard use); follow-up date chip turns amber when due; "possibly ghosted" hint after 21 days.
@@ -463,7 +463,7 @@ Toasts as today (lime pill, bottom centre). Responsive rules of the dashboard ar
 
 1. **Anthropic SDK surface** — exact kwarg names for `output_config.format` + `fallbacks="default"` on `client.beta.messages.stream`, and which models accept `fallbacks`, are taken from the `claude-api` skill docs, not from a live call. The adapter isolates this in one function with a request-shape test; the implementer verifies with one real call (ticket T11).
 2. **Guard heuristics** — the `term` rule can false-positive (e.g. a hyphenated compound) or miss lower-case tools. Errors only cause a revert to the user's own bullet, so the failure mode is "less tailored", never "false claim".
-3. **German CVs** — entry titles stay in the Bank's language; `drift`/`new-capitalised` are off for `de`; a reverted bullet falls back to English. Acceptable for v1; a bilingual Bank is the real fix (out of scope).
+3. **German CVs** — entry titles stay in the Bank's language; `drift`/`new-capitalised` are off for `de`; a reverted bullet falls back to English with a `language` warning in Fact check; a weaker variant is not swapped for a better Bank wording (it would be English). Acceptable for v1; a bilingual Bank is the real fix (out of scope).
 4. **Posting fetch** — LinkedIn and several boards block automated reads; paste is the dependable path.
 5. **Tectonic** needs network on its very first run to fetch its bundle (already primed on this machine).
 6. **Subscription limits** — `claude -p` shares the user's plan limits and its output shape may change between CLI versions; the adapter checks `--version` and fails with a clear message.

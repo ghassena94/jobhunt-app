@@ -10,9 +10,13 @@ import re
 _ESCAPES = {
     "\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r"\&", "#": r"\#",
     "_": r"\_", "%": r"\%", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+    # The CV preamble uses T1 fonts, where the slot of the character ß holds "SS": a literal ß would
+    # print "StraSSe". Typographic quotes, the em dash, … and € are not in the font at all (they would vanish); the
+    # ligatures and plain spellings are.
+    "ß": r"\ss{}", "„": ",,", "“": "``", "”": "''", "‘": "`", "’": "'", "—": "---", "…": "...", "€": "EUR",
 }
 _SYMBOL_MACROS = {"%": "%", "&": "&", "_": "_", "#": "#", "$": "$", "{": "{", "}": "}", " ": " ", ",": " "}
-_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^"}
+_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^", "ss": "ß"}
 _MACRO = re.compile(r"\\([A-Za-z]+|.)", re.DOTALL)
 
 

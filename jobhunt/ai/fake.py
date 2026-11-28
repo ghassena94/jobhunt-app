@@ -45,7 +45,8 @@ class FakeProvider:
 
     - `cv_draft`: the JSON between <base_draft> and </base_draft> of the user prompt, unchanged.
       Directives inside <comment>: `[fake:invent]` adds a false bullet, `[fake:long]` adds every
-      Bank alternative (forces Tighten), `[fake:refuse]` raises AIRefused.
+      Bank alternative (forces Tighten), `[fake:refuse]` raises AIRefused; the word
+      "German" / "deutsch" (or <language>de</language>) sets the draft's language to "de".
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
     - any other task: a small object valid for the request's schema.
     """
@@ -97,6 +98,9 @@ class FakeProvider:
         comment = _between(req.user, "comment") or ""
         if "[fake:refuse]" in comment:
             return AIRefused(category="fake", explanation="the fake provider was told to refuse")
+        asked = _between(req.user, "language") or "auto"
+        if asked == "de" or (asked == "auto" and re.search(r"\b(german|deutsch)", comment, re.IGNORECASE)):
+            draft["language"] = "de"          # the texts stay English: the fake does not translate
         bank = _json_between(req.system, "bank") or {"entries": []}
         unused = self._unused_bank_bullets(draft, bank)
         if "[fake:invent]" in comment:

@@ -121,6 +121,51 @@ def test_german_draft_swaps_the_babel_language(profile):
     assert "\\usepackage[ngerman]{babel}" in tex and "[english]{babel}" not in tex
 
 
+GERMAN_AGENTS = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Support-Abläufe automatisieren und den "
+                 "manuellen Aufwand um **50%** senken, für größere Übersicht im täglichen Betrieb.")
+
+
+def german(profile):
+    draft = profile.base_draft.model_copy(deep=True, update={"language": "de"})
+    draft.summary = "Masterstudent mit Erfahrung in **KI-Agenten** und Prozessautomatisierung: zuverlässig, gründlich, präzise."
+    draft.entries[2].bullets[0].text = GERMAN_AGENTS
+    return draft
+
+
+def test_german_draft_has_german_section_titles_skill_labels_and_dates(profile):
+    tex = render_cv(profile, german(profile))
+    sections = [line.split("{rSection}{")[1].rstrip("}") for line in tex.splitlines() if line.startswith("\\begin{rSection}")]
+    assert sections == ["Kurzprofil", "Ausbildung", "Berufserfahrung", "KI-Projekte", "Technische Kenntnisse"]
+    assert "{Example University}{Okt 2025 -- heute}{M.Sc. Computer Science}{Berlin}" in tex
+    assert "{Example University}{Okt 2021 -- Sep 2025}{B.Sc. Computer Science}{Berlin}" in tex
+    assert "\\textbf{Programmierung:} Python" in tex and "\\textbf{Daten / Cloud:}" in tex
+    assert "\\textbf{Sprachen:} English (C1), German (C1), Spanish (Native)" in tex
+    assert "Oct 20" not in tex and "Present" not in tex and "Work Experience" not in tex
+
+
+def test_german_draft_keeps_entry_titles_employers_and_project_types(profile):
+    tex = render_cv(profile, german(profile))
+    assert "{Working Student Engineering Support}{Nov 2024 -- heute}{Acme Motors}{Berlin / Hybrid}" in tex
+    assert "{Helpdesk Triage Agent}{Applied AI / Operations Automation}{}{}" in tex
+    assert ("\\item KI-Agenten mit \\textbf{Claude Code} entwickelt, die wiederkehrende Support-Abläufe automatisieren "
+            "und den manuellen Aufwand um \\textbf{50\\%} senken, für grö\\ss{}ere Übersicht im täglichen Betrieb.\n") in tex
+
+
+def test_english_draft_is_not_translated(profile):
+    tex = render_cv(profile, profile.base_draft)
+    assert "{Oct 2025 -- Present}" in tex and "heute" not in tex and "Kurzprofil" not in tex
+
+
+@pytest.mark.tectonic
+def test_german_cv_with_umlauts_compiles_to_one_page(profile, cv_repo, tectonic):
+    result = tectonic.compile(render_cv(profile, german(profile)), cv_repo)
+    assert result.ok, result.log[-800:]
+    text = pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text()
+    assert result.pages == 1
+    assert "BERUFSERFAHRUNG" in text and "AUSBILDUNG" in text and "Okt 2021" in text      # the class sets titles in capitals
+    assert "größere Übersicht im täglichen Betrieb" in text and "gründlich, präzise" in text
+
+
 # ---- fake compiler --------------------------------------------------------------------------
 
 def test_fake_compiler_reports_one_page_up_to_its_threshold_and_two_above(profile, cv_repo):
