@@ -9,6 +9,7 @@ export const fitRank = j => FIT[j.fit] ?? 5;
 
 export const state = {
   leads: [],
+  applications: [],
   meta: null,
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
@@ -20,9 +21,10 @@ export const isApplied = j => !!j.application_status && j.application_status !==
 export const alertOnly = j => j.origins.length > 0 && j.origins.every(o => o.list === 'alerts');
 
 export async function loadAll() {
-  const [leads, meta] = await Promise.all([api('GET', '/leads'), api('GET', '/meta')]);
+  const [leads, meta, apps] = await Promise.all([api('GET', '/leads'), api('GET', '/meta'), api('GET', '/applications')]);
   state.leads = leads.leads;
   state.meta = meta;
+  state.applications = apps.applications;
 }
 
 export async function patchLead(id, patch) {
@@ -43,4 +45,9 @@ export async function refreshLead(id) {
 export async function refreshMeta() {
   state.meta = await api('GET', '/meta');
   return state.meta;
+}
+
+export async function refreshApplications() {
+  state.applications = (await api('GET', '/applications')).applications;
+  return state.applications;
 }

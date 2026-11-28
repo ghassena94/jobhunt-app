@@ -270,6 +270,15 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     old = before["status"] if before else None
     if status is not None and status != old:
         store.add_event(lead_id, now, "status", f"{old} → {status}" if old else status)
+    # The timeline: what the user did, in order. A date given while creating or applying is not news.
+    was = before or {}
+    if "next_step" in fields and fields["next_step"] != (was.get("next_step") or ""):
+        store.add_event(lead_id, now, "next_step", fields["next_step"] or "(cleared)")
+    if follow_up_on is not None and before is not None and not becomes_applied \
+            and (fields["follow_up_on"] or None) != (was.get("follow_up_on") or None):
+        store.add_event(lead_id, now, "follow_up", f"{was.get('follow_up_on') or 'none'} → {fields['follow_up_on'] or 'none'}")
+    if notes is not None and notes.strip() and notes != (was.get("notes") or ""):
+        store.add_event(lead_id, now, "note", _inline(notes)[:200])
     if has_repo:
         export_tracker(cv_repo, store)
     return store.get_application(lead_id) or application
@@ -343,3 +352,34 @@ def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
     for lead in sorted(leads):
         store.add_event(lead, now, "pushed", message)
     return PublishResult(message=message, files=files, pushed=True, output=output)
+
+
+# ---- the pipeline board -------------------------------------------------------------------------
+
+GHOSTED_AFTER_DAYS = 21
+OPEN_STATUSES = ("applied", "interview")
+
+
+def _local_day(stamp: str) -> date:
+    return datetime.fromisoformat(stamp).astimezone().date()
+
+
+def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
+    """Every Application as the board shows it. Derived at read time, never stored:
+    `follow_up_due` (the follow-up date has come and the application is still open),
+    `days_quiet` (days since the last thing that happened: an event, else the applied / created date),
+    `possibly_ghosted` (status `applied` and quiet for more than 21 days)."""
+    last_event = store.last_event_times()
+    out = []
+    for app in store.list_applications():
+        app.pop("tracker_row", None)
+        days = [date.fromisoformat(d) for d in (app["applied_on"], app["created_on"]) if d]
+        if app["lead_id"] in last_event:
+            days.append(_local_day(last_event[app["lead_id"]]))
+        quiet = max(0, (today - max(days)).days) if days else 0
+        app["days_quiet"] = quiet
+        app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
+            and app["status"] in OPEN_STATUSES
+        app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
+        out.append(app)
+    return out

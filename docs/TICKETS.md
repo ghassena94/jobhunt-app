@@ -40,7 +40,7 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 15 | T15 Commit & push | T13 | E1 | done |
 | 16 | T16 Posting fetch + working-student check | T10 | E1 | done |
 | 17 | T17 Fit analysis + keyword coverage | T16 | E1 | done |
-| 18 | T18 Pipeline kanban + follow-ups | T13 | E1 | open |
+| 18 | T18 Pipeline kanban + follow-ups | T13 | E1 | done |
 | 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 | open |
 | 20 | T20 German CV | T10 | E2 | open |
 | 21 | T21 Cover letter | T13, T16 | E2 | open |

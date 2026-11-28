@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import (OVERLEAF_REMINDER, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, publish,
+from ..applications import (OVERLEAF_REMINDER, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError
 from ..errors import ApiError, not_found
@@ -64,14 +64,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
 @router.get("/applications")
 def list_applications(request: Request):
     deps = request.app.state.deps
-    today = _today(deps).isoformat()
-    applications = []
-    for app in deps.store.list_applications():
-        app.pop("tracker_row", None)
-        app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today \
-            and app["status"] in ("applied", "interview")
-        applications.append(app)
-    return {"applications": applications}
+    return {"applications": pipeline_view(deps.store, _today(deps))}
 
 
 # ---- Commit & push (explicit) -------------------------------------------------------------------

@@ -396,6 +396,11 @@ class Store:
             rows = db.execute("SELECT id, at, kind, detail FROM events WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
         return [dict(r) for r in rows]
 
+    def last_event_times(self) -> dict[int, str]:
+        """lead id → the time of its newest event."""
+        with self._tx() as db:
+            return {r["lead_id"]: r["at"] for r in db.execute("SELECT lead_id, MAX(at) AS at FROM events GROUP BY lead_id")}
+
     def set_tracker_row(self, lead_id: int, line: str) -> None:
         """Remember the row as written to tracker.md (does not count as a change of the Application)."""
         with self._tx() as db:

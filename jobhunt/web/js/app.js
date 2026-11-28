@@ -1,14 +1,15 @@
 // Entry point: hash router, sidebar, delegated events.
 import { $, $$, ago, toast } from './util.js';
 import { act, api } from './api.js';
-import { loadAll, patchLead, refreshLead, refreshMeta, state } from './state.js';
+import { loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
+import { renderPipeline } from './views/pipeline.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
-const SOON = { pipeline: 'Pipeline', cvs: 'CVs', research: 'Research' };
+const SOON = { cvs: 'CVs', research: 'Research' };
 let pageHash = '#/home';          // the page under the drawer
 
 function parse(hash) {
@@ -24,6 +25,7 @@ function renderPage(hash) {
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
   else if (view === 'settings') renderSettings(main);
+  else if (view === 'pipeline') renderPipeline(main);
   else main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>${SOON[view] || 'Not found'}</h2><div class="empty">${SOON[view] ? 'This view is not built yet.' : 'Unknown page.'}</div>`;
 }
 
@@ -88,7 +90,7 @@ document.addEventListener('click', async e => {
     const r = await act(api('PUT', `/leads/${t.dataset.applied}/application`, { status: 'applied' }));
     if (!r) return;
     await refreshLead(Number(t.dataset.applied));
-    await refreshMeta();
+    await Promise.all([refreshMeta(), refreshApplications()]);
     toast(`Marked applied — follow up on ${r.application.follow_up_on}. Edit it under “✓ applied”.`);
     return rerender();
   }

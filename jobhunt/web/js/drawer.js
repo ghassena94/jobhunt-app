@@ -1,7 +1,7 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Activity.
 import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
-import { CATEGORY, leadById, refreshLead, state } from './state.js';
+import { CATEGORY, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 
@@ -21,7 +21,7 @@ function header(lead, active, backHash) {
 
 export async function reloadDetail() {
   ctx.detail = await api('GET', `/leads/${ctx.leadId}`);
-  await refreshLead(ctx.leadId);
+  await Promise.all([refreshLead(ctx.leadId), refreshApplications()]);
   return ctx.detail;
 }
 
@@ -51,14 +51,17 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed', note: 'Note' };
+const EVENT = { cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date' };
 
 function renderActivity(body) {
   const d = ctx.detail, a = d.application;
+  const board = state.applications.find(x => x.lead_id === ctx.leadId);
   const applied = a && a.status !== 'to-apply';
   body.innerHTML = `<div class="panel">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save — it is added to <code>tracker.md</code>.</p>'}
+    ${board?.possibly_ghosted ? `<div class="okbox warn">No news for ${board.days_quiet} days. Follow up once more, or set the status to <b>ghosted</b>.</div>` : ''}
+    ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
     <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<button class="btn pri" id="act-applied">Mark applied today</button>'}
       ${a?.folder ? `<span class="note">Folder: <code>application_cvs/${esc(a.folder)}</code></span>` : ''}</div>
     <div class="form">

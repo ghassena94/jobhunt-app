@@ -242,7 +242,7 @@ def test_application_route_marks_applied_and_edits_the_fields(client, cv_repo):
     r = client.put(f"/api/leads/{lead['id']}/application", json={"next_step": "Send references", "notes": "n"})
     assert (r.json()["application"]["status"], r.json()["application"]["next_step"]) == ("applied", "Send references")
     detail = client.get(f"/api/leads/{lead['id']}").json()
-    assert [e["kind"] for e in detail["events"]] == ["status"] and detail["application"]["notes"] == "n"
+    assert [e["kind"] for e in detail["events"]] == ["status", "next_step", "note"] and detail["application"]["notes"] == "n"
     assert client.put(f"/api/leads/{lead['id']}/application", json={"status": "hired"}).status_code == 422
     assert client.put(f"/api/leads/{lead['id']}/application", json={"applied_on": "yesterday"}).status_code == 422
     assert client.put("/api/leads/9999/application", json={"status": "applied"}).status_code == 404
