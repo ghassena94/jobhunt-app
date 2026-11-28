@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from ..words import same_point
+
 
 class BulletDraft(BaseModel):
     source_id: str          # the Bank bullet this text is a (re)wording of
@@ -55,6 +57,19 @@ def source_text(profile, source_id: str) -> str:
     return profile.bullets[source_id].text
 
 
+def _one_per_point(bullets: list[BulletDraft], profile) -> tuple[list[BulletDraft], list[BulletDraft]]:
+    """(kept, removed): of the bullets of one entry that make the same point — by their wording in the
+    draft or by their Bank wording (a bullet and its alternative) — only the best-ranked stays: the
+    lowest `priority` number, then the earlier one. The order of the kept bullets is unchanged."""
+    kept: list[int] = []
+    for i in sorted(range(len(bullets)), key=lambda i: (bullets[i].priority, i)):
+        mine, my_source = bullets[i].text, profile.bullets[bullets[i].source_id].text
+        if not any(same_point(mine, bullets[k].text) or same_point(my_source, profile.bullets[bullets[k].source_id].text)
+                   for k in kept):
+            kept.append(i)
+    return ([b for i, b in enumerate(bullets) if i in kept], [b for i, b in enumerate(bullets) if i not in kept])
+
+
 def normalise(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
     """Make the draft structurally legal, deterministically. Every fix is one `structure` Finding.
     The input is not modified."""
@@ -91,6 +106,12 @@ def normalise(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
                 if priority != bullet.priority:
                     note(bullet.source_id, str(bullet.priority), "Priority was outside 1–5.", "repaired")
                 bullets.append(BulletDraft(source_id=bullet.source_id, text=text, priority=priority))
+    for entry_id, bullets in kept.items():
+        kept[entry_id], doubles = _one_per_point(bullets, profile)
+        for bullet in doubles:
+            seen_sources.discard(bullet.source_id)
+            note(bullet.source_id, bullet.text, "Says the same as another bullet of this entry — only the "
+                 "better-ranked one was kept.", "removed")
 
     entries: list[EntryDraft] = []
     for entry in profile.entries:                              # Profile order

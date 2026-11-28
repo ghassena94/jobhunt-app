@@ -251,6 +251,84 @@ def test_duplicate_source_id_keeps_the_first(profile, draft):
     assert structure(findings) == [(first.source_id, "removed")]
 
 
+# Two bullets of one entry that make the same point (a Bank bullet next to its alternative, or two
+# near-identical wordings) — found in a real run: "Initiated and led a multidisciplinary student team
+# building …" and "Managed a multidisciplinary student team across planning, …" under one entry.
+
+FIXED_BUGS_LONG = ("Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability "
+                   "and daily engineering support workflows.")
+
+
+def test_alternative_next_to_the_bullet_it_is_a_variant_of_is_removed(profile, draft):
+    variant = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    entry_of(draft, ACME).bullets.append(BulletDraft(source_id=variant, text=FIXED_BUGS_LONG, priority=5))
+    fixed, findings = normalise(draft, profile)
+    assert fixed == profile.base_draft
+    assert structure(findings) == [(variant, "removed")]
+    assert "same" in findings[0].message
+
+
+def test_of_two_variants_the_better_ranked_one_stays_in_its_place(profile, draft):
+    variant = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    acme = entry_of(draft, ACME)
+    short = acme.bullets[2]
+    assert short.text == "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability."
+    short.priority = 4
+    acme.bullets.append(BulletDraft(source_id=variant, text=FIXED_BUGS_LONG, priority=2))
+    before = [b.source_id for b in acme.bullets]
+    fixed, findings = normalise(draft, profile)
+    assert [b.source_id for b in entry_of(fixed, ACME).bullets] == [before[0], before[1], before[3], variant]
+    assert structure(findings) == [(short.source_id, "removed")]
+
+
+def test_equal_rank_keeps_the_earlier_variant(profile, draft):
+    variant = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    acme = entry_of(draft, ACME)
+    acme.bullets.append(BulletDraft(source_id=variant, text=FIXED_BUGS_LONG, priority=acme.bullets[2].priority))
+    fixed, findings = normalise(draft, profile)
+    assert fixed == profile.base_draft and structure(findings) == [(variant, "removed")]
+
+
+def test_two_bullets_reworded_into_the_same_point_keep_only_one(profile, draft):
+    pm = entry_of(draft, PM)
+    assert pm.bullets[0].text.startswith("Initiated and led a multidisciplinary student team building")
+    pm.bullets[0].priority, pm.bullets[1].priority = 1, 2
+    pm.bullets[1].text = ("Managed a multidisciplinary student team across planning, system design, implementation, "
+                          "and milestone tracking.")
+    fixed, findings = normalise(draft, profile)
+    assert [b.source_id for b in entry_of(fixed, PM).bullets] == [pm.bullets[0].source_id]
+    assert structure(findings) == [(pm.bullets[1].source_id, "removed")]
+
+
+def test_variant_wording_does_not_hide_that_two_bank_bullets_are_variants(profile, draft):
+    # the AI reworded the alternative beyond recognition: its Bank source still makes the same point
+    variant = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    entry_of(draft, ACME).bullets.append(BulletDraft(source_id=variant, text="Kept daily support running.", priority=5))
+    fixed, findings = normalise(draft, profile)
+    assert fixed == profile.base_draft and structure(findings) == [(variant, "removed")]
+
+
+def test_different_points_of_one_entry_are_all_kept(profile, draft):
+    python = bank_id(profile, ACME, "Wrote **Python** scripts")
+    odoo = bank_id(profile, INITECH, "Developed and maintained **Odoo ERP modules**")
+    entry_of(draft, ACME).bullets.append(BulletDraft(
+        source_id=python, priority=5,
+        text="Wrote **Python** scripts that validate nightly data exports and alert the team when a check fails."))
+    entry_of(draft, INITECH).bullets.append(BulletDraft(
+        source_id=odoo, priority=5,
+        text="Developed and maintained **Odoo ERP modules**, automating workflows and improving efficiency by 60%."))
+    fixed, findings = normalise(draft, profile)
+    assert findings == []
+    assert len(entry_of(fixed, ACME).bullets) == 5 and len(entry_of(fixed, INITECH).bullets) == 5
+
+
+def test_the_same_point_in_two_different_entries_is_left_alone(profile, draft):
+    # only bullets of one entry compete; what another employer's entry says is the user's call
+    entry_of(draft, PM).bullets[1].text = entry_of(draft, ACME).bullets[3].text
+    fixed, findings = normalise(draft, profile)
+    assert findings == [] and len(entry_of(fixed, PM).bullets) == 2
+
+
 def test_missing_work_and_education_entries_are_readded_from_the_base(profile, draft):
     draft.entries = [e for e in draft.entries if e.entry_id not in (INITECH, MSC)]
     fixed, findings = normalise(draft, profile)

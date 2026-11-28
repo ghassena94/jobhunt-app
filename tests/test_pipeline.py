@@ -175,21 +175,51 @@ def test_structure_fixes_are_part_of_the_guard_report(profile):
 # ---- tighten ------------------------------------------------------------------------------------
 
 def test_too_long_draft_drops_the_least_important_bullets_from_the_bottom(profile):
-    result, _ = run(profile, compiler=FakeCompiler(lines_per_page=18), comment="[fake:long]")
+    # [fake:long] adds the 8 alternatives; 3 of them are variants of a bullet already there and are
+    # removed before anything is compiled, so 20 bullets meet a 16-line page
+    result, _ = run(profile, compiler=FakeCompiler(lines_per_page=16), comment="[fake:long]")
     expected = [
         bank_id(profile, PM, "Coordinated sprints"),
         bank_id(profile, INITECH, "Migrated and standardized ERP systems"),
-        bank_id(profile, INITECH, "Implemented cloud-native solutions"),
         bank_id(profile, INITECH, "Developed and maintained **Odoo ERP modules**"),
         bank_id(profile, ACME, "Wrote **Python** scripts"),
     ]
     assert result.dropped_for_fit == expected                    # priority 5, ties from the bottom
     assert result.pages == 1
-    assert sum(len(e.bullets) for e in result.draft.entries) == 18
+    assert sum(len(e.bullets) for e in result.draft.entries) == 16
     status = statuses(result.changes)
-    assert [status[i] for i in expected] == ["dropped_for_fit"] * 5
-    assert sorted(v for v in status.values() if v != "kept" and v != "dropped_for_fit") == ["added"] * 3
-    assert result.tex.count("\\item ") == 18
+    assert [status[i] for i in expected] == ["dropped_for_fit"] * 4
+    assert [k for k, v in status.items() if v not in ("kept", "dropped_for_fit")] == [
+        bank_id(profile, BSC, "Applied **Machine Learning and Data Analytics**")]
+    assert status[bank_id(profile, BSC, "Applied **Machine Learning and Data Analytics**")] == "added"
+    assert result.tex.count("\\item ") == 16
+
+
+def test_cv_never_shows_a_bullet_next_to_its_own_variant(profile):
+    # regression: a real CV had the base bullet and its alternative under the same employer
+    result, _ = run(profile, comment="[fake:long]")
+    assert result.tex.count("Fixed product and system bugs in the") == 1
+    assert result.tex.count("Docker and Google Apps Script") == 1
+    assert result.tex.count("Distributed Systems, Cloud Computing") == 1
+    removed = sorted(f.where for f in result.guard.findings if f.rule == "structure" and f.action == "removed")
+    assert removed == sorted([
+        bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and"),
+        bank_id(profile, INITECH, "Implemented cloud-native solutions"),
+        bank_id(profile, BSC, "Advanced coursework"),
+    ])
+    assert result.guard.ok and result.pages == 1
+
+
+def test_prompt_says_which_bank_bullets_are_variants_and_that_only_one_may_be_used(profile):
+    _, provider = run(profile)
+    system = provider.requests[0].system
+    assert "never both" in system
+    bank = json.loads(system.split("<bank>")[1].split("</bank>")[0])
+    acme = {b["id"]: b for e in bank["entries"] if e["id"] == ACME for b in e["bullets"]}
+    short = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability.")
+    long = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    assert acme[long]["variant_of"] == [short] and acme[short]["variant_of"] == [long]
+    assert acme[bank_id(profile, ACME, "Wrote **Python** scripts")]["variant_of"] == []
 
 
 def test_tighten_goes_by_priority_and_lets_project_entries_disappear(profile):
@@ -220,16 +250,23 @@ def test_draft_that_cannot_fit_after_eight_rounds_raises(profile):
 
 
 def test_long_bank_can_shed_every_bullet_it_added_beyond_the_eight_base_rounds(profile, cv_repo):
-    # a synthetic long bank: 4 more alternatives than the fixture's 8 → [fake:long] adds 12 bullets
-    extra = "".join(f"\\item Coordinated sprints and wrote release notes for iteration {word}.\n"
-                    for word in ("alpha", "beta", "gamma", "delta"))
+    # a synthetic long bank: 6 more alternatives (each its own point) than the fixture's 8; 3 of the 8
+    # are variants and never reach the page, so [fake:long] adds 11 bullets
+    extra = "".join(f"\\item {text}\n" for text in (
+        "Ran the weekly retrospective and kept the action list.",
+        "Wrote release notes for every iteration.",
+        "Presented the final demo to the department.",
+        "Kept the risk register up to date.",
+        "Onboarded two new members in the middle of the semester.",
+        "Negotiated the scope with the supervising chair.",
+    ))
     bank = cv_repo / "master_cv.tex"
     marker = "\\item Coordinated sprints and defined backend functionalities"
     assert marker in bank.read_text()
     bank.write_text(bank.read_text().replace(marker, extra + marker))
     long_profile = load_profile(cv_repo, "technical")
     result, _ = run(long_profile, compiler=FakeCompiler(lines_per_page=15), comment="[fake:long]")
-    assert len(result.dropped_for_fit) == 12 and result.pages == 1
+    assert len(result.dropped_for_fit) == 11 and result.pages == 1
     assert set(statuses(result.changes).values()) == {"kept", "dropped_for_fit"}
     assert result.tex == render_cv(long_profile, long_profile.base_draft.model_copy(update={"rationale": "fake"}))
     # the allowance is only for what the draft added: a 15-bullet page budget of 6 is still out of reach

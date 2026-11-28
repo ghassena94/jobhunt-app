@@ -14,6 +14,7 @@ from typing import Callable, Sequence
 
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
+from ..words import same_point
 from .changes import ChangeReport, diff_against_base
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding, normalise, source_text
@@ -81,7 +82,10 @@ You tailor a one-page CV for one job posting. You work for the candidate whose b
 Hard rules — a deterministic checker enforces them and reverts anything that breaks them:
 1. Use only the bank. Every bullet you return is a selection or a rewording of ONE bank bullet and \
 carries that bullet's id as `source_id`, inside the entry (`entry_id`) the bank bullet belongs to. \
-Use each bank bullet at most once.
+Use each bank bullet at most once. Bullets marked `alternative` are other wordings of a bullet of the \
+same entry, and `variant_of` lists the bullets that make the same point: they are mutually exclusive — \
+use ONE of them, the one that fits the posting best, never both. No two bullets of an entry may say \
+the same thing in different words; the checker removes the lower-priority one.
 2. Never add facts: no new numbers, percentages, years, tools, technologies, employers, products, \
 job titles, degrees or seniority ("senior", "expert", "lead", "x years of experience"). A number in a \
 bullet must be in its source bullet. If the posting asks for something the bank does not show, leave it out.
@@ -121,7 +125,10 @@ def bank_json(profile: Profile) -> dict:
     return {
         "entries": [{"id": e.id, "section": e.section, "title": e.title, "dates_or_type": e.right,
                      "organisation": e.line2_left, "place": e.line2_right,
-                     "bullets": [{"id": b.id, "text": b.text, "alternative": b.alternative} for b in e.bullets]}
+                     "bullets": [{"id": b.id, "text": b.text, "alternative": b.alternative,
+                                  "variant_of": [o.id for o in e.bullets
+                                                 if o.id != b.id and same_point(o.text, b.text)]}
+                                 for b in e.bullets]}
                     for e in profile.entries],
         "summaries": [{"label": s.label, "text": s.text} for s in profile.summaries],
         "skill_groups": [{"id": g.id, "label": g.label, "items": g.items} for g in profile.skill_groups],

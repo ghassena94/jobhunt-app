@@ -32,6 +32,53 @@ def vocabulary(texts) -> set[str]:
     return vocab
 
 
+# ---- do two bullets make the same point? ---------------------------------------------------------
+# The Bank lists other wordings of a bullet as "alternatives" without saying of which one, so
+# variants are recognised by their words: a shared run of three content words ("multidisciplinary
+# student team", "Docker and Google Apps Script") or half of the shorter bullet's words in common.
+# Checked on the owner's Bank: every base/alternative pair a reader would call a variant is found
+# and no two bullets of a Base CV entry are.
+
+_STOP = frozenset("""a an the and or of in on to for with by from at as into across is are was were be that which
+their its it this these those using used use via within while during also""".split())
+_SUFFIXES = ("isation", "ization", "ations", "ation", "ments", "ment", "ings", "ing", "ised", "ized", "ises",
+             "izes", "ise", "ize", "ed", "es", "s", "e")
+SAME_POINT_RUN = 3
+SAME_POINT_OVERLAP = 0.5
+_MIN_WORDS = 4
+
+
+def _stem(word: str) -> str:
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[:-len(suffix)]
+    return word
+
+
+def content_words(text: str) -> list[str]:
+    """The words that carry a bullet's point, in order: lower-cased, stop words dropped, crudely stemmed."""
+    return [_stem(t) for t in (token.casefold() for token in tokens(text)) if t not in _STOP]
+
+
+def same_point(a: str, b: str) -> bool:
+    """True when two bullets are wordings of the same thing (see above)."""
+    words_a, words_b = content_words(a), content_words(b)
+    if not words_a or not words_b:
+        return False
+    set_a, set_b = set(words_a), set(words_b)
+    smaller = min(len(set_a), len(set_b))
+    if smaller >= _MIN_WORDS and len(set_a & set_b) / smaller >= SAME_POINT_OVERLAP:
+        return True
+    run = [0] * (len(words_b) + 1)                      # longest common run of consecutive words
+    for word_a in words_a:
+        previous = 0
+        for j, word_b in enumerate(words_b, start=1):
+            previous, run[j] = run[j], previous + 1 if word_a == word_b else 0
+            if run[j] >= SAME_POINT_RUN:
+                return True
+    return False
+
+
 def slug(text: str) -> str:
     """ASCII, lower-case, words joined by '-': the id form of a title or label."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
