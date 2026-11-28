@@ -42,16 +42,33 @@ class Deps:
     provider_factory: Any = None
     compiler: Any = None
     git: Any = None
+    import_on_start: bool = True
 
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture)."""
-        return cls(paths=paths, clock=clock)
+        from .store import Store
+        return cls(paths=paths, clock=clock, store=Store(paths.db_path))
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+def import_leads(deps: Deps) -> str | None:
+    """Run the lead import; a missing or broken CV repo is reported, never fatal."""
+    from .leads.importer import import_all
+    if not (deps.paths.cv_repo / "application_cvs").is_dir():
+        return f"CV repo not found at {deps.paths.cv_repo}"
+    try:
+        now = deps.clock()
+        import_all(deps.paths.cv_repo, deps.store, now.astimezone().date(),
+                   now=now.isoformat(timespec="seconds"))
+    except Exception as exc:  # the app must still start so the user can fix the path in Settings
+        log.exception("lead import failed")
+        return f"Lead import failed: {exc}"
+    return None
 
 
 def create_app(deps: Deps) -> FastAPI:
@@ -100,6 +117,13 @@ def create_app(deps: Deps) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "version": __version__}
+
+    from .api import leads as leads_api
+    app.include_router(leads_api.router)
+
+    app.state.import_error = None
+    if deps.import_on_start:
+        app.state.import_error = import_leads(deps)
 
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

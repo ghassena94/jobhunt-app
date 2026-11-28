@@ -1,0 +1,68 @@
+"""Leads routes — thin: validate, call the store, shape the answer."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict
+
+from ..errors import not_found
+from ..leads.view import present
+
+router = APIRouter(prefix="/api")
+
+
+class LeadPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    saved: bool | None = None
+    hidden: bool | None = None
+    notes: str | None = None
+    category: Literal["technical", "hybrid", "business"] | None = None
+
+
+def today(request: Request):
+    return request.app.state.deps.clock().astimezone().date()
+
+
+@router.get("/leads")
+def list_leads(request: Request):
+    deps = request.app.state.deps
+    day = today(request)
+    return {"leads": [present(lead, day) for lead in deps.store.list_leads()]}
+
+
+@router.get("/leads/{lead_id}")
+def get_lead(lead_id: int, request: Request):
+    detail = request.app.state.deps.store.get_lead_detail(lead_id)
+    if detail is None:
+        raise not_found("Lead")
+    detail["lead"] = present(detail["lead"], today(request))
+    return detail
+
+
+@router.patch("/leads/{lead_id}")
+def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
+    store = request.app.state.deps.store
+    if store.get_lead(lead_id) is None:
+        raise not_found("Lead")
+    lead = store.set_lead_flags(lead_id, **patch.model_dump(exclude_none=True))
+    return {"lead": present(lead, today(request))}
+
+
+@router.get("/meta")
+def meta(request: Request):
+    deps = request.app.state.deps
+    leads = [present(lead, today(request)) for lead in deps.store.list_leads()]
+    counts = {"all": len(leads)}
+    for scope in ("berlin", "remote", "alerts"):
+        counts[scope] = sum(scope in lead["scopes"] for lead in leads)
+    counts["saved"] = sum(lead["saved"] for lead in leads)
+    counts["applied"] = sum(lead["application_status"] not in (None, "to-apply") for lead in leads)
+    repo = deps.paths.cv_repo
+    return {
+        "counts": counts,
+        "last_import": deps.store.last_import(),
+        "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
+                    "error": request.app.state.import_error},
+        "provider": {"connected": False, "name": None, "model": None},
+    }

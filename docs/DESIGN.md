@@ -329,7 +329,7 @@ Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `
 - `job_leads_app.md` (same columns as Berlin), `tracker.md`: `Date | Company | Role | Category | Folder | Status | Next step`.
 `Role` and `Platforms` cells contain markdown links. `Date` is `YYYY-MM-DD`, `≈YYYY-MM-DD` (approximate) or `—`. The emoji "Posted" bucket is ignored (Freshness is recomputed).
 
-**Dedupe keys** per lead (table `lead_keys`): `li:<id>` for every LinkedIn job URL (trailing 8+ digit id), `url:<host><path>` (lower-cased, no query/fragment, no trailing slash) for every other link, and `ct:<norm(company)>|<norm(title)>` (lower-case, alphanumerics only, gender suffix removed). A row whose key set intersects an existing lead's is **merged** into it: Origins and platforms are unioned; scalar fields follow list precedence `app > berlin > remote > alerts` (so curated fit beats keyword-based alert fit); `remote` is set from the remote list. Otherwise a new lead is created. `first_seen_at` is set once; `last_seen_at` on every import. Leads present in no list any more get `gone=1` (hidden by default unless Saved or having an Application); nothing is deleted. User state (saved, hidden, notes, application, postings, CV versions) is never touched by import.
+**Dedupe keys** per lead (table `lead_keys`): `li:<id>` for every LinkedIn job URL (trailing 8+ digit id), `url:<host><path>[?<query>]` (lower-cased host/path, no fragment, no trailing slash; the query is kept without tracking parameters such as `utm_*`/`ref`/`trk`, because on many boards it is the job id) for every other link, and `ct:<norm(company)>|<norm(title)>` (lower-case, alphanumerics only, gender suffix removed). Each list is already duplicate-free, so a key carried by two rows of the *same* list (a search-results page, a careers landing page, a generic title) is **ambiguous**: it is dropped from all rows and forgotten in `lead_keys` (found on the real lists: without this rule 18 different jobs collapsed). A row whose key set intersects an existing lead's is **merged** into it: Origins and platforms are unioned; scalar fields follow list precedence `app > berlin > remote > alerts` (so curated fit beats keyword-based alert fit); `remote` is set from the remote list (else `remote-first` for an alert marked `🏠 remote`, as the old dashboard did); alert-only leads get the label `from alert`. Otherwise a new lead is created. `first_seen_at` is set once; `last_seen_at` on every import. Leads present in no list any more get `gone=1` (hidden by default unless Saved or having an Application); nothing is deleted. User state (saved, hidden, notes, application, postings, CV versions) is never touched by import.
 Tracker rows are matched to leads by `ct:` key (else a lead with Origin `tracker` is created) and upsert the Application; the DB wins when its `updated_at` is newer than the last import.
 Runs at startup and on **Sync** (`POST /api/import {pull}`; `pull` runs `git pull --ff-only` in the CV repo first, failure reported but not fatal). `ImportStats`: per list `{rows, new, merged, gone}`, alerts header date, duration — shown in the sidebar footer and the Sync panel.
 
@@ -341,7 +341,7 @@ Open a lead → `POST …/posting/fetch` tries the lead URL then the platform li
 ## 5. Data model (SQLite, `data/jobhunt.db`)
 
 ```
-leads(id PK, company, title, url, category, fit, label, location,
+leads(id PK, company, title, url, category, category_override NULL (set by PATCH; wins at read time, never touched by import), fit, label, location,
       remote TEXT ''|'fully'|'remote-first', posted_date TEXT NULL, date_approx INT,
       listing_status 'open'|'listed'|'unverified', platforms JSON, origins JSON,
       saved INT, hidden INT, gone INT, notes TEXT, first_seen_at, last_seen_at)
@@ -358,7 +358,7 @@ analyses(id PK, lead_id FK, data JSON, model, created_at)
 docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep', data JSON, model, created_at)
 imports(id PK, at, pulled INT, stats JSON)
 ```
-Timestamps are ISO-8601 UTC strings from the injected `clock`. Derived at read time, never stored: Freshness, scopes (`berlin`/`remote`/`alerts` from Origins + `remote`), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
+Timestamps are ISO-8601 UTC strings from the injected `clock`. Derived at read time, never stored: Freshness, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
 
 ---
 
