@@ -67,7 +67,8 @@ IMPORT_FIELDS = ("company", "title", "url", "category", "fit", "label", "locatio
 LEAD_SELECT = """
     SELECT l.*, a.status AS application_status,
            (SELECT MAX(n) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_versions,
-           (SELECT p.ws_check FROM postings p WHERE p.lead_id = l.id) AS ws_check
+           (SELECT p.ws_check FROM postings p WHERE p.lead_id = l.id) AS ws_check,
+           (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
 
@@ -173,7 +174,7 @@ class Store:
         return {"lead": lead, "posting": self.get_posting(lead_id), "application": self.get_application(lead_id),
                 "events": self.list_events(lead_id),
                 "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
-                "analysis": None, "docs": []}
+                "analysis": self.latest_analysis(lead_id), "docs": []}
 
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
                        notes: str | None = None, category: str | None = None) -> dict[str, Any] | None:
@@ -227,6 +228,21 @@ class Store:
         d = dict(row)
         d["ws_check"] = json.loads(d["ws_check"]) if d["ws_check"] else None
         return d
+
+    # ---- fit analyses --------------------------------------------------------------------
+    def add_analysis(self, lead_id: int, data: dict, model: str | None, now: str) -> dict[str, Any]:
+        with self._tx() as db:
+            db.execute("INSERT INTO analyses(lead_id, data, model, created_at) VALUES (?,?,?,?)",
+                       (lead_id, json.dumps(data, ensure_ascii=False), model, now))
+        return self.latest_analysis(lead_id)
+
+    def latest_analysis(self, lead_id: int) -> dict[str, Any] | None:
+        """The newest analysis of the lead: its fields plus id, model, created_at."""
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM analyses WHERE lead_id=? ORDER BY id DESC LIMIT 1", (lead_id,)).fetchone()
+        if row is None:
+            return None
+        return {**json.loads(row["data"]), "id": row["id"], "model": row["model"], "created_at": row["created_at"]}
 
     # ---- CV runs -------------------------------------------------------------------------
     RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")

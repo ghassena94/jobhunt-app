@@ -3,8 +3,9 @@ import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
 import { CATEGORY, leadById, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
+import { fitClick, renderFitTab } from './views/fittab.js';
 
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['activity', 'Activity']];
+const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 function header(lead, active, backHash) {
@@ -88,6 +89,7 @@ function renderTab() {
   if (!body || !ctx.detail) return;
   if (ctx.tab !== 'cv') stopPolling();
   if (ctx.tab === 'posting') renderPosting(body);
+  else if (ctx.tab === 'fit') renderFitTab(body, ctx);
   else if (ctx.tab === 'activity') renderActivity(body);
   else renderCvTab(body, ctx);
 }
@@ -110,7 +112,7 @@ export function openDrawer(id, tab, backHash) {
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
                        comment: '', feedback: '', category: lead.category, published: null,
-                       postingDraft: null, fetching: false, fetchError: '' });
+                       postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '' });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -126,6 +128,7 @@ export function closeDrawer() {
 }
 
 $('#drawer').addEventListener('click', async e => {
+  if (ctx.tab === 'fit' && ctx.detail && await fitClick(e, ctx, renderTab, reloadDetail)) return;
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;

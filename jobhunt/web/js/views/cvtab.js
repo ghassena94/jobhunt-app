@@ -5,6 +5,7 @@ import { CATEGORY, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
+import { keywordChips } from './fittab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
                 ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
@@ -86,12 +87,22 @@ function guardView(v) {
       <div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>`;
 }
 
+function keywordsView(v) {
+  const c = v.coverage;
+  if (!c) return `<p class="note">Keyword coverage appears here after a <a href="#/lead/${ctx.leadId}/fit">fit analysis</a> of the posting.</p>`;
+  const labels = { in_cv: 'In this CV', in_bank_not_in_cv: 'In your bank, not in this CV', not_in_bank: 'Not in your bank — never claimed' };
+  return `<p class="note">${c.in_cv} of ${c.items.length} posting keywords are in this CV.</p>
+    ${keywordChips(c, labels)}
+    <p class="note"><span class="chip kw in_cv">in this CV</span> <span class="chip kw in_bank_not_in_cv">in your bank, not used</span> <span class="chip kw not_in_bank">not in your bank</span></p>
+    ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
+}
+
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
-  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', 'Keywords']];
+  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords']];
   const body = ctx.sub === 'guard' ? guardView(v)
-    : ctx.sub === 'keywords' ? '<p class="note">Keyword coverage appears here after a fit analysis of the posting.</p>'
+    : ctx.sub === 'keywords' ? keywordsView(v)
     : changesView(v);
   return `<div class="panel">
       <div class="tag">v${v.n} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>

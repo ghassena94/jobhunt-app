@@ -1,0 +1,78 @@
+// Fit tab — the AI's reading of the posting against the bullet bank. Advice only: nothing here
+// can add a fact to a CV, and every string is escaped.
+import { $, esc, toast } from '../util.js';
+import { act, api } from '../api.js';
+import { CATEGORY, patchLead, state } from '../state.js';
+
+const WS = { yes: ['✓ Working-student role', ''], no: ['✕ Not a working-student role', 'warn'], unclear: ['? Not clear if working students can apply', 'warn'] };
+const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="note">None found.</p>';
+
+export function keywordChips(coverage, labels) {
+  if (!coverage || !coverage.items.length) return '<p class="note">No keywords.</p>';
+  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)}" title="${esc(labels[i.status] || '')}">${esc(i.keyword)}</span>`).join('')}</div>`;
+}
+
+export function renderFitTab(body, ctx) {
+  const a = ctx.detail.analysis, posting = ctx.detail.posting, lead = ctx.detail.lead;
+  const connected = !!state.meta?.provider?.connected;
+  const button = `<button class="btn ${a ? '' : 'pri'}" id="fit-run" ${!posting || !connected || ctx.analysing ? 'disabled' : ''}>${ctx.analysing ? 'Analysing…' : a ? 'Analyse again' : 'Analyse fit'}</button>`;
+  const hint = !posting ? `<p class="note amber">The analysis reads the job posting — <a href="#/lead/${lead.id}/posting">paste or fetch it first</a>.</p>`
+    : !connected ? '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> first.</p>' : '';
+  if (!a) {
+    body.innerHTML = `<div class="panel"><div class="tag">Fit analysis</div>
+      <p class="note">Checks the posting against your bullet bank: is it a working-student role, which must-haves you cover, which you do not, and which keywords an applicant tracking system will look for.</p>
+      ${hint}${ctx.fitError ? `<div class="errbox">${esc(ctx.fitError)}</div>` : ''}<div class="acts" style="margin-top:10px">${button}</div></div>`;
+    return;
+  }
+  const [wsLabel, wsCls] = WS[a.working_student] || WS.unclear;
+  const tone = a.score >= 70 ? 'good' : a.score >= 40 ? 'mid' : 'low';
+  const suggest = a.category_suggestion !== lead.category
+    ? `<p class="note">Suggested base CV: <b>${esc(CATEGORY[a.category_suggestion] || a.category_suggestion)}</b> (this job is filed under ${esc(CATEGORY[lead.category] || lead.category)}). <button class="btn" id="fit-category" data-category="${esc(a.category_suggestion)}">Use this category</button></p>`
+    : `<p class="note">Base CV: ${esc(CATEGORY[lead.category] || lead.category)} — matches the suggestion.</p>`;
+  body.innerHTML = `<div class="fit">
+    <div class="panel fithead">
+      <div class="score ${tone}"><b>${esc(a.score)}</b><span>fit / 100</span></div>
+      <div class="fitsum"><p class="rationale">${esc(a.summary)}</p>
+        <div class="okbox ${wsCls}">${wsLabel}${a.hours_per_week ? ` · ${esc(a.hours_per_week)} h/week` : ''}${a.working_student_evidence ? `<div class="note">“${esc(a.working_student_evidence)}”</div>` : ''}</div>
+        ${a.languages_required.length ? `<p class="note">Languages: ${esc(a.languages_required.join(', '))}</p>` : ''}
+        ${suggest}</div>
+    </div>
+    ${a.red_flags.length ? `<div class="panel"><div class="tag">Red flags</div>${list(a.red_flags, 'flags')}</div>` : ''}
+    <div class="cols2">
+      <div class="panel"><div class="tag">Must-haves you cover (${a.matched.length})</div>${list(a.matched, 'yes')}</div>
+      <div class="panel"><div class="tag">Must-haves your bank does not show (${a.gaps.length})</div>${list(a.gaps, 'no')}
+        ${a.gaps.length ? '<p class="note">These are never written into a CV. If you do have one of them, add a bullet to <code>master_cv.tex</code> first.</p>' : ''}</div>
+    </div>
+    ${a.nice_to_have.length ? `<div class="panel"><div class="tag">Nice to have</div>${list(a.nice_to_have)}</div>` : ''}
+    <div class="panel"><div class="tag">Keywords of the posting</div>
+      ${keywordChips(a.keyword_coverage, { in_bank: 'In your bullet bank', not_in_bank: 'Not in your bullet bank' })}
+      <p class="note"><span class="chip kw in_bank">in your bank</span> <span class="chip kw not_in_bank">not in your bank</span> · A CV made after this analysis is checked against these keywords.</p></div>
+    <div class="panel">${hint}${ctx.fitError ? `<div class="errbox">${esc(ctx.fitError)}</div>` : ''}
+      <div class="acts" style="align-items:center">${button}<a class="btn pri" href="#/lead/${lead.id}/cv">Make CV</a><span class="note">${esc(a.model || '')} · ${esc((a.created_at || '').slice(0, 10))}</span></div></div>
+  </div>`;
+}
+
+export async function fitClick(e, ctx, rerender, reloadDetail) {
+  if (e.target.id === 'fit-run') {
+    const leadId = ctx.leadId;
+    Object.assign(ctx, { analysing: true, fitError: '' });
+    rerender();
+    let error = '';
+    try { await api('POST', `/leads/${leadId}/analysis`, {}); } catch (err) { error = err.message; }
+    if (ctx.leadId !== leadId) return true;
+    Object.assign(ctx, { analysing: false, fitError: error });
+    if (!error) { await reloadDetail(); ctx.version = null; ctx.versionId = null; toast('Fit analysis ready'); }
+    rerender();
+    return true;
+  }
+  if (e.target.id === 'fit-category') {
+    const lead = await act(patchLead(ctx.leadId, { category: e.target.dataset.category }));
+    if (!lead) return true;
+    ctx.category = lead.category;
+    await reloadDetail();
+    toast(`Base CV set to ${CATEGORY[lead.category] || lead.category}`);
+    rerender();
+    return true;
+  }
+  return false;
+}

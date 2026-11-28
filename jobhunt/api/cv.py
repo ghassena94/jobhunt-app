@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..errors import ApiError, not_found
+from .extras import version_coverage
 from ..posting import PostingError, fetch_for_lead, save_posting
 
 router = APIRouter(prefix="/api")
@@ -63,7 +64,7 @@ def get_version(version_id: int, request: Request):
     version = _version(request, version_id)
     for internal in ("tex", "pdf_path"):
         version.pop(internal)
-    version["coverage"] = None                     # keyword coverage arrives with the fit analysis (T17)
+    version["coverage"] = version_coverage(version, request.app.state.deps)
     return version
 
 

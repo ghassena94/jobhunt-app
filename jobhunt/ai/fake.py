@@ -86,6 +86,8 @@ class FakeProvider:
     def _default(self, req: AIRequest) -> Any:
         if req.task == "cv_repair":
             return _json_between(req.user, "draft") or _sample(req.schema)
+        if req.task == "fit_analysis":
+            return self._fit_analysis(req)
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")
@@ -110,6 +112,32 @@ class FakeProvider:
                     if bullet.get("alternative"):
                         entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
         return draft
+
+    @staticmethod
+    def _fit_analysis(req: AIRequest) -> dict:
+        """A plausible analysis without a model: keywords are the Bank's skills and well-known
+        technology names found in the posting; the score is the share the Bank has."""
+        from ..cv.guard import KNOWN_TECH
+        from ..posting import working_student_check
+        from ..words import tokens
+        posting = _between(req.user, "posting") or ""
+        bank = _json_between(req.system, "bank") or {}
+        words = {t.casefold() for t in tokens(posting)}
+        skills = [item for group in bank.get("skill_groups", []) for item in group.get("items", [])
+                  if group.get("id") != "languages"]
+        matched = [s for s in skills if all(t.casefold() in words for t in tokens(s))]
+        known = {t.casefold() for s in matched for t in tokens(s)}
+        gaps = list(dict.fromkeys(t for t in tokens(posting) if t.casefold() in KNOWN_TECH and t.casefold() not in known
+                                  and not any(t.casefold() == s.casefold() for s in skills)))
+        check = working_student_check(posting)
+        total = len(matched) + len(gaps)
+        return {"working_student": "yes" if check.ok and "student" in posting.casefold() else "no" if not check.ok else "unclear",
+                "working_student_evidence": posting[:80], "hours_per_week": (check.hours or "").replace(" h/week", ""),
+                "languages_required": [], "must_have": matched + gaps, "nice_to_have": [],
+                "keywords": matched + gaps, "matched": matched, "gaps": gaps,
+                "score": round(100 * len(matched) / total) if total else 50,
+                "category_suggestion": "technical", "red_flags": list(check.reasons),
+                "summary": f"Fake analysis: your bank has {len(matched)} of the {total} keywords found in the posting."}
 
     @staticmethod
     def _unused_bank_bullets(draft: dict, bank: dict) -> dict[str, list[dict]]:

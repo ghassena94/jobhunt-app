@@ -137,7 +137,8 @@ class RunService:
                 lead=LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
                               location=lead["location"], url=lead["url"]),
                 posting_text=posting["text"] if posting else None, category=category, comment=comment,
-                language=run["language"], previous=previous)
+                language=run["language"], previous=previous,
+                keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []))
             result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
                                  on_stage=lambda stage: store.update_run(run_id, stage=stage))
             n = store.next_version_n(lead["id"])
