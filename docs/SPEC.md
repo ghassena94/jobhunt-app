@@ -1,0 +1,137 @@
+# JobHunt — Spec
+
+Companion to `DESIGN.md` (how) and `TICKETS.md` (order). Terms in **bold** on first use are defined in DESIGN §1.
+
+## 1. Problem
+
+The candidate (a Master student looking for a working-student job, ≤20 h/week, Berlin or remote in Germany) has ~500 **leads** in markdown files, a LaTeX **bank** of true CV bullets, three **base CVs**, and a static dashboard. Tailoring a CV for one posting today means: copy a prompt from the dashboard, paste it into Claude Code, wait, compile, check the page count, update the tracker by hand. It takes minutes of attention per job, state lives in the browser's localStorage and in markdown, and nothing checks that a tailored CV still contains only true facts.
+
+## 2. Solution
+
+A local web app (`./run.sh` → `http://127.0.0.1:8765`) that looks like the current dashboard and adds:
+
+1. **Make CV** — click on a job, optionally type a **comment**, get a compiled, 1-page, fact-checked CV for that posting; review what changed; regenerate with **feedback**; save it into the existing `application_cvs/` workflow; publish to GitHub/Overleaf with one explicit click.
+2. **Bring your own AI** — an Anthropic API key, or the user's Claude subscription through the locally installed Claude Code CLI.
+3. **A real pipeline** — leads, saved jobs, applications with status and follow-up dates in SQLite, kept in sync with the markdown files.
+4. **Better decisions** — posting fetch, working-student check, fit analysis, keyword coverage, cover letter, interview prep.
+
+## 3. User stories
+
+MVP = stories 1–24. Enhancements = 25–42.
+
+**Start and browse**
+1. As the candidate, I start the app with one command and it opens on my leads, so that I do not rebuild a static page.
+2. As the candidate, I see all leads from `job_leads.md`, `job_leads_remote.md` and `job_leads_alerts.md` as cards with the dashboard's look, so that nothing I already collected is lost.
+3. As the candidate, I search and filter by scope, category, freshness, fit, listing status, remote type and platform, and sort by newest/fit/company, so that I find the right jobs fast.
+4. As the candidate, a job that appears in several lists is shown once with all its platform links, so that I do not apply twice.
+5. As the candidate, I save (bookmark) and hide jobs and this survives restarts and browsers, so that my triage is not tied to localStorage.
+6. As the candidate, restarting the app or re-importing never duplicates leads or resets my saved/hidden/application state.
+
+**Connect AI**
+7. As the candidate, I paste an Anthropic API key in Settings and choose a model (`claude-fable-5-2` default, `claude-opus-5-5`, `claude-sonnet-5-5`), so that the app can generate CVs.
+8. As the candidate, I can instead choose "Use my Claude subscription", which uses my local Claude Code CLI, so that I need no API key and the app never sees my credentials.
+9. As the candidate, after saving I only ever see a masked key, and the key is in no log, no response and no repo file.
+10. As the candidate, I press "Test connection" and get a clear ok or an actionable error (bad key, CLI missing, not logged in).
+
+**Make CV**
+11. As the candidate, I click "Make CV" on a job card, optionally write a comment, and get a tailored PDF, so that tailoring costs one click.
+12. As the candidate, I see progress stages while it runs and a clear, actionable message if it fails.
+13. As the candidate, the CV is always exactly 1 page; if the draft is too long the app drops the least important bullets itself and tells me which.
+14. As the candidate, Education and every employer are always in the CV, with titles, dates and places exactly as in my bank.
+15. As the candidate, the CV never contains a number, tool, employer or date that is not in my bullet bank; anything the AI tried to add is removed and reported to me.
+16. As the candidate, I see what changed against the base CV (reworded bullets with a word diff, swapped-in, removed, dropped-to-fit) and the AI's short rationale, so that I can review in a minute.
+17. As the candidate, I paste the job posting text for a lead, so that the CV is tailored to the real requirements and not only to the title.
+18. As the candidate, I regenerate with feedback ("shorter summary", "lead with the agent work") and get a new version while older versions stay viewable.
+19. As the candidate, special characters in company names, postings or AI output (`& % $ # _ { } \ ~ ^`) can never break the PDF or run LaTeX commands.
+
+**Save and track**
+20. As the candidate, "Save to applications" writes `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/{job.md,cv.tex,cv.pdf}` in my CV repo, so that the Overleaf workflow keeps working.
+21. As the candidate, saving adds the application to `tracker.md` with status `to-apply`, and "Mark applied" sets `applied` with today's date.
+22. As the candidate, existing rows in `tracker.md` are imported, so that the app and the file agree.
+23. As the candidate, nothing is committed or pushed unless I click a button for it.
+24. As the maintainer, one command runs the test suite offline, and a smoke script proves Make CV works end-to-end with the fake provider and real tectonic.
+
+**Enhancements**
+25. As the candidate, I click "Commit & push", see the files that will be committed, confirm, and get a reminder to pull into Overleaf.
+26. As the candidate, the app fetches the posting text from the job link when the site allows it, and asks me to paste when it does not.
+27. As the candidate, I am warned when a posting looks full-time, internship-only or above 20 h/week, before I spend time on it.
+28. As the candidate, I get a fit analysis (must-haves matched/missing, red flags, score, suggested category) for a posting.
+29. As the candidate, I see keyword coverage for a CV version: which posting keywords are in the CV, which are in my bank but not used, and which I do not have (never to be claimed).
+30. As the candidate, I manage applications on a kanban board with the six statuses, so that I see my pipeline at a glance.
+31. As the candidate, each application has a next step, a follow-up date and notes; due follow-ups appear on Home.
+32. As the candidate, an application with no news for 21 days is suggested as "ghosted".
+33. As the candidate, each application has a timeline (CV saved, applied, status changes, notes).
+34. As the candidate, I press Sync to pull the CV repo and re-import, and I see what was new, merged or gone and when alerts were last ingested.
+35. As the candidate, freshness is computed from the posting date every day, so that "this week" is true today.
+36. As the candidate, I add a job by hand (link + title + company) and it is exported to `job_leads_app.md` in the same table format.
+37. As the candidate, I ask for a German CV (toggle or comment) and get German section titles and bullets with the same fact rules.
+38. As the candidate, I generate a cover letter for a job from my bank and the posting, edit it, and save it next to the CV.
+39. As the candidate, I get an interview-prep sheet: likely questions, which of my bullets answer them, questions to ask, gaps to prepare.
+40. As the candidate, I browse my base CVs and all tailored CVs as PDF previews, and read my research report inside the app.
+41. As the candidate, I override the category for a job before generating.
+42. As the candidate, Settings shows whether my bullet bank parses cleanly and whether tectonic and the Claude CLI are installed.
+
+## 4. Implementation decisions
+
+(Full detail in DESIGN; ids match.)
+
+- **D-1** Python + FastAPI + stdlib sqlite3 + Pydantic; `uv`; `./run.sh`. No ORM, no task queue.
+- **D-2** Vanilla JS SPA without a build step, ported from `dashboard/template.html`; no runtime CDN.
+- **D-3** One local process on `127.0.0.1`; background thread pool; polling for progress.
+- **D-4** `create_app(Deps)` composition root; modules take dependencies as arguments.
+- **D-5** Facts never pass through the AI: headers, dates, employers come from the parsed **profile**.
+- **D-6** The AI returns a **CV draft** (structured; each bullet names its bank `source_id`); the app renders LaTeX with strict escaping. The AI never writes LaTeX.
+- **D-7** One inline format, **rich text** (`**bold**` only), between TeX, AI and renderer.
+- **D-8** The **fact-guard** is deterministic. Errors trigger one AI repair round, then a deterministic revert to the bank bullet. A stored **CV version** always has zero guard errors and exactly 1 page.
+- **D-9** One AI seam `AIProvider.complete_json` + `ask()`; adapters `anthropic`, `claude_cli`, `fake`. No claude.ai OAuth in the app.
+- **D-10** Anthropic adapter: streaming `beta.messages.stream`, `output_config.format` JSON schema, adaptive thinking (no `budget_tokens`), no sampling params, no prefill, `stop_reason == "refusal"` handled, `fallbacks="default"` with beta `server-side-fallback-2026-07-01`, system prompt cached.
+- **D-11** CLI adapter: `claude -p --output-format json --json-schema …` with tools disabled, settings/MCP ignored, empty cwd, API-key env vars removed.
+- **D-12** Secrets in `~/.jobhunt/config.json` (0600). Data in `jobhunt-app/data/` (gitignored).
+- **D-13** SQLite is the source of truth for state. Lead-list markdown files are import sources owned by the existing workflow; the app writes only `tracker.md`, `job_leads_app.md` and application folders.
+- **D-14** Import is idempotent and merges duplicates by a set of keys (LinkedIn job id, normalised URL, company+title). Nothing is deleted; vanished leads are marked `gone`.
+- **D-15** Compile with tectonic behind a `Compiler` seam; page count with `pypdf`; **tighten** by dropping the highest `priority` number first.
+- **D-16** Saving follows the existing folder convention; git only on an explicit action, explicit paths, `pull --ff-only` first, no force.
+- **D-17** Posting text is untrusted: delimited in prompts, escaped in LaTeX and HTML; fetch has SSRF guards.
+- **D-18** No personal data in the app repo; tests use a synthetic persona fixture.
+- **D-19** Default language English; German via toggle or comment; entry titles are not translated.
+- **D-20** Cover letter and interview prep are markdown/structured text, not LaTeX/PDF.
+
+## 5. Module interfaces
+
+See DESIGN §3. The interfaces that other tickets depend on and must not change without updating DESIGN:
+`ConfigStore`, `Store`, `parse_cv_tex`/`load_profile`, `tex_to_rich`/`rich_to_tex`, `AIProvider`/`ask`, `CvDraft`/`normalise`, `guard.check`, `render_cv`, `Compiler`, `generate_cv`, `RunService`, `import_all`/`export_tracker`, `save_version`/`set_status`/`GitRepo`.
+
+## 6. Testing decisions
+
+Rules (from `.claude/skills/tdd`): tests go only at the seams below, through the public interface, red before green, one vertical slice at a time. No mocking of our own modules; fakes exist only at the four real seams (AI provider, compiler, git, the process/SDK boundary). Expected values are literals written by hand, never recomputed by the code under test. The owner was AFK, so these seams are **agreed by the lead engineer** and are binding for implementers.
+
+| # | Seam (interface under test) | Catches | Does not catch |
+|---|---|---|---|
+| S1 | `cv.pipeline.generate_cv` with `FakeProvider` + `FakeCompiler` (and one `@tectonic` test with the real compiler) | The whole promise: comment → draft → guard → repair/revert → 1 page → change report; invented facts never reach the result; tighten order and floors; error mapping | Real model quality; visual layout |
+| S2 | HTTP API through `fastapi.testclient.TestClient(create_app(test_deps))` | Routes, status codes, error envelope, run lifecycle, key masking, Host/Origin/CSRF checks, PDF serving, persistence across app re-creation | Browser behaviour |
+| S3 | `leads.importer.import_all` / `export_tracker`, observed through `Store` methods and the written files | Column parsing of all list formats, dedupe/merge, idempotency, state preservation, tracker round-trip | Future format changes in the hand-written lists |
+| S4 | `richtext.rich_to_tex` / `tex_escape` and `cv.render.render_cv` (one `@tectonic` compile of hostile strings) | LaTeX injection, broken compiles, bold conversion, fixed section order | Typography taste |
+| S5 | `profile.parse_cv_tex` / `load_profile` on the fixture repo | Entry/bullet/alternative/skills/summary parsing, stable ids, base-draft mapping, loud failure on unknown macros | TeX outside the supported dialect |
+| S6 | `cv.guard.check` and `cv.draft.normalise` (pure, table-driven) | Each guard rule with a positive and a negative literal case; structural fixes | Subtle semantic exaggeration without numbers/terms (left to human review via the change report) |
+| S7 | `AnthropicProvider.complete_json` with an injected fake client at the SDK boundary; `ClaudeCliProvider.complete_json` with the fake `claude` executable | Request shape (model, betas, fallbacks, output_config, no forbidden params), refusal/max_tokens/exception mapping; argv, stdin, stripped env, output parsing, exit/timeout mapping | That the live API/CLI still accepts that shape (covered by the manual check in T11/T12) |
+| S8 | `ConfigStore` in a temp home | File mode 0600, atomic update, `public_view` never leaks the key, env fallback | — |
+| S9 | `applications.save_version` / `set_status` with a temp CV repo and fake `GitRepo` | Folder naming, slug safety, file contents, `job.md` notes preserved, tracker rows, path confinement, git command sequence | Real GitHub/Overleaf |
+| S10 | `posting.fetch_posting` with `httpx.MockTransport`; `working_student_check`; `analysis.keyword_coverage` (pure) | JSON-LD/HTML extraction, SSRF refusals, size cap, hour/contract warnings, coverage classes | Real sites' anti-bot behaviour |
+| S11 | `scripts/smoke.py` — boots `./run.sh` on a free port with `JOBHUNT_PROVIDER=fake`, temp data dir, fixture CV repo, **real tectonic**; drives the HTTP API: import → Make CV → poll → PDF is 1 page → save → files exist | Wiring of the real process end-to-end | Real providers |
+| S12 | `scripts/screenshot.py` — headless Chrome against the smoke server: `--dump-dom` contains ≥1 `.card` and the brand; `--screenshot` of Jobs and of the CV tab are non-empty PNGs whose top-left pixel is `#191919` (±4); saved to `data/screens/` | Blank page, broken JS, lost theme | Pixel-perfect layout |
+
+Not tested (accepted): front-end unit tests (no JS test runner; covered by S2 + S12), live Anthropic/CLI calls in CI, Overleaf sync.
+
+Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests are included when the binary exists; `uv run python scripts/smoke.py && uv run python scripts/screenshot.py` run S11–S12. Test names read as behaviour ("invented number is reverted to the bank bullet").
+
+## 7. Out of scope (v1)
+
+- claude.ai OAuth / any in-app login to Anthropic; other AI vendors.
+- Multi-user, remote hosting, authentication, mobile app.
+- Automatic applying, form filling, sending emails, LinkedIn automation or crawling job boards.
+- Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
+- Editing `master_cv.tex`, base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles.
+- Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
+- Automatic commit/push; force-push; Overleaf API.
+- Cover letters as LaTeX/PDF; salary data; company research scraping; calendar integration.
+- In-browser LaTeX editing of the generated CV (edit in Overleaf after pushing).

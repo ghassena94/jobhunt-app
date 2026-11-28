@@ -1,0 +1,278 @@
+# JobHunt — Tickets
+
+Ordered task graph of vertical slices. Each ticket is sized for one implementer and is done when its acceptance criteria (AC) hold and its tests pass. Read `DESIGN.md` first (section numbers below refer to it); seams `S1…S12` and stories refer to `SPEC.md`.
+
+Rules for every ticket:
+- Work test-first at the named seam only (`.claude/skills/tdd`). Use the DESIGN §1 glossary for names.
+- Do not change an interface listed in SPEC §5 without updating DESIGN in the same commit.
+- Tests never touch the real CV repo, `~/.jobhunt`, the network, or a real AI provider. Use `tests/fixtures/cv_repo` copied to `tmp_path`.
+- `uv run pytest` must stay green and offline.
+
+## Graph
+
+```
+T01 ─┬─ T02 ── T03 ───────────────┬─ T10 ─┬─ T14 (MVP done)
+     ├─ T04 ─┬─ T05 ─┐            │       │
+     │       └─ T07 ─┼─ T08 ─ T09 ┘       │
+     ├─ T06 ─────────┘     │              │
+     │    └─ T11 ── T12    └─ T13 ────────┘
+     │         (T11 also needs T03)
+Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
+               T20←T10   T21←T13,T16   T22←T17   T23←T03,T05
+```
+
+| Order | Ticket | Blocked by | Milestone |
+|---|---|---|---|
+| 1 | T01 Skeleton, run.sh, fixtures | — | MVP |
+| 2 | T02 Store + lead import + `GET /leads` | T01 | MVP |
+| 3 | T03 Jobs UI on the API | T02 | MVP |
+| 4 | T04 Rich text + profile parser | T01 | MVP |
+| 5 | T05 Renderer + compiler | T04 | MVP |
+| 6 | T06 AI seam + fake provider | T01 | MVP |
+| 7 | T07 Draft normalise + fact-guard | T04 | MVP |
+| 8 | T08 CV pipeline | T05, T06, T07 | MVP |
+| 9 | T09 CV runs API + versions | T02, T08 | MVP |
+| 10 | T10 CV studio UI | T03, T09 | MVP |
+| 11 | T11 Settings + Anthropic adapter | T03, T06 | MVP |
+| 12 | T12 Claude CLI adapter | T11 | MVP |
+| 13 | T13 Save to applications + tracker | T09 | MVP |
+| 14 | T14 Smoke + screenshot scripts | T10, T11, T13 | MVP |
+| 15 | T15 Commit & push | T13 | E1 |
+| 16 | T16 Posting fetch + working-student check | T10 | E1 |
+| 17 | T17 Fit analysis + keyword coverage | T16 | E1 |
+| 18 | T18 Pipeline kanban + follow-ups | T13 | E1 |
+| 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 |
+| 20 | T20 German CV | T10 | E2 |
+| 21 | T21 Cover letter | T13, T16 | E2 |
+| 22 | T22 Interview prep | T17 | E2 |
+| 23 | T23 CVs + Research views | T03, T05 | E2 |
+
+Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run beside T08–T10.
+
+---
+
+## MVP
+
+### T01 — Skeleton, `run.sh`, fixtures
+**Goal:** the app starts with one command and serves an empty shell in the dashboard look. (Story 1)
+**Build:** `pyproject.toml` (deps per D-1; pytest config with `tectonic` marker), `run.sh`, `jobhunt/__main__.py`, `app.py` with `Deps` + `create_app`, `config.Paths` from env (§2 table), security middleware (Host check, `X-JobHunt` + Origin check on non-GET, CSP header — §7), error envelope handler, `GET /api/health`, static mount of `web/` with `index.html` (sidebar + empty main) and `app.css` copied from the `<style>` of `../dashboard/template.html`. `tests/conftest.py` with fixtures `cv_repo` (copy of `tests/fixtures/cv_repo` to tmp), `deps`, `client`. Create the synthetic fixture repo (§9): `resume.cls` copy, `master_cv.tex` (2 education, 3 work, 2 project entries, alternatives markers, alternative-summary comments, 6 skill lines — same dialect as the real one, invented persona), 3 `base_cv.tex`, the 3 lead lists (≥6 rows each, with the edge cases listed in §9), `tracker.md`, `_template/job.md`. `README.md` with start/test commands.
+**AC:**
+- `./run.sh` serves `http://127.0.0.1:8765/` with the dark sidebar shell; `JOBHUNT_PORT` changes the port; the server is not reachable on a non-loopback interface.
+- `GET /api/health` → `200 {"ok": true, …}`.
+- `POST` without `X-JobHunt: 1` → `403`; request with `Host: evil.example` → `400`; every response carries the CSP header.
+- Unknown `/api/*` → JSON error envelope `{"error":{"code","message"}}`.
+- `uv run pytest` passes offline.
+**Tests (S2):** the four AC behaviours through `TestClient`.
+
+### T02 — Store, lead import, `GET /api/leads`
+**Goal:** leads from the three lists are in SQLite, deduplicated, and listed by the API. (Stories 2, 4, 6)
+**Build:** `store.Store` with migrations and the tables of §5 (create all tables now; later tickets add methods), `leads/markdown.py` (row/links/date parsing), `leads/importer.import_all` for `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md` with the rules of §4.3 (keys, merge precedence, `gone`, origins), import at startup, `GET /api/leads`, `GET /api/leads/{id}` (lead part), `PATCH /api/leads/{id}` (`saved`, `hidden`, `notes`, `category`), `GET /api/meta` (counts + last import). Freshness and scopes computed at read time with the injected clock.
+**AC:**
+- Importing the fixture repo yields the hand-counted number of unique leads; a job present in Berlin + remote + alerts lists is one lead with three origins and the union of platform links.
+- Running the import twice changes nothing (same ids, same counts; `ImportStats.new == 0`).
+- `saved`/`hidden`/`notes` set through PATCH survive a re-import and an app re-creation on the same data dir.
+- A row removed from a list marks the lead `gone` and it disappears from `GET /api/leads`, unless it is saved.
+- `≈2026-11-20` → `posted_date=2026-11-20, date_approx=true`; `—` → freshness `unknown`; freshness changes when the clock moves.
+- Alert fit never overrides a curated list's fit.
+- With the real CV repo (manual check, not a test): 233 Berlin + 167 remote rows import without error.
+**Tests (S3, S2):** as above with literal expected values from the fixture.
+
+### T03 — Jobs UI on the API
+**Goal:** the dashboard's Home and Jobs views work against the API with persistent Save/Hide. (Stories 2, 3, 5)
+**Build:** `web/js/` modules: `api.js` (fetch wrapper adding `X-JobHunt`, error toasts), `state.js`, `views/home.js`, `views/jobs.js`, `card.js`, hash router (`#/home`, `#/jobs/<scope>`, `#/saved`, `#/lead/<id>/<tab>`). Port cards, chips, filters, sorting, search, counts, responsive sidebar from `template.html`. Save/Hide call PATCH. "Make CV" and "Mark applied" buttons exist and open the (still empty) lead drawer. Sidebar footer shows last import; Settings link with connection dot (amber for now). No CDN requests.
+**AC:**
+- Home shows stat tiles and the rows "Fresh this week · strong fit", "New from your alerts", "Remote picks"; Jobs shows every lead with the same filters and sort options as the old dashboard, plus a "hide hidden/applied" toggle.
+- Bookmarking a card persists across reload and across browsers (DB, not localStorage).
+- All dynamic text is inserted escaped (a lead title `<img src=x onerror=alert(1)>` in the fixture renders as text).
+- No request leaves 127.0.0.1 (check the Network panel).
+- Visual check against the old dashboard: same colours, card layout, pill search.
+**Tests:** S2 for any API addition; manual checklist above (automated screenshot arrives in T14).
+
+### T04 — Rich text and profile parser
+**Goal:** `master_cv.tex` and base CVs become a structured Profile. (Stories 14, 15, 42)
+**Build:** `richtext.py` (§3.3), `profile.py` (§3.4) including ids, alternatives, alternative summaries, skills, `base_draft`, `vocabulary`, `ProfileError`.
+**AC:**
+- Parsing the fixture bank returns the hand-listed entries with exact titles/dates/places, bullets split into primary/alternative, 6 skill groups with ordered items.
+- Bullet and entry ids are identical when the file's entries/bullets are reordered, and change when a bullet's text changes.
+- `load_profile(repo, "technical").base_draft` references only existing bank bullet ids; a base bullet missing from the bank is added with `origin="base"`.
+- `tex_to_rich(r"\textbf{50\%} of A \& B")` == `"**50%** of A & B"`; an unknown macro raises with file and line.
+- `rich_to_tex` output for hostile inputs (`\input{/etc/passwd}`, `$$`, `%`, `**a`, `{}`, `~^`, newline, control chars) contains only the whitelisted sequences of §3.3.
+- `parse → render-relevant fields → rich_to_tex → tex_to_rich` round-trips every fixture bullet.
+- Manual check: the real `master_cv.tex` and three base CVs parse with zero errors.
+**Tests (S5, S4).**
+
+### T05 — Renderer and compiler
+**Goal:** a CV draft becomes a compiled PDF with a known page count. (Stories 13, 19)
+**Build:** `cv/draft.py` models only (no `normalise` yet), `cv/render.render_cv` (§3.8, English I18N table only), `cv/compile.py` with `Compiler`, `TectonicCompiler`, `FakeCompiler`, `CompileResult`, `CompileError`.
+**AC:**
+- `render_cv(profile, profile.base_draft)` contains every base bullet once, sections in the fixed order, entry headers equal to the profile's, and the base preamble verbatim.
+- `@tectonic`: that output compiles with `search_path=<fixture repo>` to a 1-page PDF; a draft containing every hostile string from T04 in summary and bullets still compiles.
+- `@tectonic`: a draft with all bank alternatives added reports `pages == 2`.
+- `FakeCompiler` returns pages ≥2 above its configured threshold and a parsable PDF; `TectonicCompiler` with a missing binary raises `CompileError("tectonic not found…")`; a TeX error returns `ok=False` with a log tail.
+- No file is left in `data/build/` after a compile.
+**Tests (S4).**
+
+### T06 — AI seam and fake provider
+**Goal:** one function to ask any provider for validated structured output. (Story 24 groundwork)
+**Build:** `ai/__init__.py` (`AIRequest`, `AIResult`, `AIProvider`, error classes with `code` + `user_message`, strict-schema builder, `ask` with one retry on invalid output), `ai/fake.py` (§3.5 c, including the `[fake:…]` directives), `provider_factory`.
+**AC:**
+- `ask(fake, …, Model)` returns a validated model instance and the `AIResult`; the fake records the request.
+- Schema built for a nested Pydantic model has `additionalProperties: false` and all properties `required` at every level, and no `minLength/maxLength/minimum/maximum/pattern`.
+- Invalid JSON shape once → retried → success; twice → `AIInvalidOutput`.
+- Fake default for `cv_draft` returns the `<base_draft>` JSON from the prompt; `[fake:refuse]` raises `AIRefused`.
+- `provider_factory` with no configured provider raises `AIUnavailable` with code `no_provider`; `JOBHUNT_PROVIDER=fake` yields the fake.
+**Tests (S7-style, at `ask`).**
+
+### T07 — Draft normalise and fact-guard
+**Goal:** deterministic structure repair and fact checking of a draft. (Stories 14, 15)
+**Build:** `cv/draft.normalise` (§3.6), `cv/guard.check` with all rules of §3.7, `Finding`, `GuardReport`.
+**AC (each with a literal fixture case):**
+- Bullet "…reducing manual effort by **70%**" whose source says 50% → `number` error; same number as the source → clean.
+- Summary number present anywhere in the bank → clean; absent → error.
+- Bullet containing `Kubernetes` when the fixture bank has no Kubernetes → `term` error; a lower-case posting keyword (`terraform`) passed in `posting_keywords` and absent from the bank → `term` error; a tech term that is in the bank → clean.
+- Employer of entry A named inside entry B's bullet → `attribution` error.
+- "Senior engineer with 5 years of experience" in the summary → `seniority` + `number` errors.
+- A bullet rewritten beyond 0.3 overlap → `drift` warning only; `report.ok` stays true.
+- `normalise`: unknown `source_id` dropped; bullet under the wrong entry dropped; duplicate dropped; missing education/work entry re-added from base; order restored; non-bank skill item removed; languages group restored; each fix yields one `structure` Finding.
+- `check` is pure: same input → same report; it does not modify the draft.
+**Tests (S6).**
+
+### T08 — CV pipeline
+**Goal:** `generate_cv` delivers the core promise with the fake provider. (Stories 11, 13–16, 18)
+**Build:** `cv/pipeline.py` (§3.10, §4.1 steps 3–7: prompts with `<bank>`, `<job>`, `<posting>`, `<base_draft>`, `<comment>`, regenerate block; repair round; deterministic revert; tighten loop; stages via `on_stage`), `cv/changes.diff_against_base` (statuses kept/reworded/added/removed/dropped_for_fit/reverted with before/after text; summary and skills diffs).
+**AC:**
+- Fake default → result equals the base CV: 1 page, `guard.ok`, change report all `kept`.
+- Scripted draft with one reworded bullet and one swapped-in alternative → change report shows exactly `reworded` (with before/after) and `added` + `removed`.
+- `[fake:invent]` → the invented bullet is absent from `result.tex`; the guard report contains its findings with `action="reverted"` (or structure-removed); `guard.ok` is true.
+- Repair round: first response has a wrong number, second (scripted) fixes it → finding `action="repaired"`, exactly 2 provider requests, the second containing the finding text.
+- `[fake:long]` with `FakeCompiler` → bullets removed highest-`priority`-number first, ties from the bottom; education/work entries keep ≥1 bullet; `dropped_for_fit` lists them; `pages == 1`.
+- Cannot fit after 8 rounds → `CannotFitOnePage`; compile failure → `CompileError`; provider errors propagate unchanged.
+- The Comment text appears in the user prompt inside `<comment>`; the posting inside `<posting>`; the system prompt is byte-identical between two runs with different jobs (cacheable).
+- `on_stage` receives `drafting, checking, compiling, fitting` in order.
+- `@tectonic`: fake default with the real compiler → a real 1-page PDF.
+**Tests (S1).**
+
+### T09 — CV runs API and versions
+**Goal:** Make CV over HTTP with progress, persistence and PDF download. (Stories 11, 12, 17, 18)
+**Build:** `cv/runs.RunService` (§3.11), store methods for runs/versions/postings, routes `POST /api/leads/{id}/cv-runs`, `GET /api/cv-runs/{id}`, `GET /api/cv-versions/{id}`, `…/pdf`, `…/tex`, `PUT /api/leads/{id}/posting`, versions list in `GET /api/leads/{id}`; error-code mapping (§4.1); interrupted-run cleanup on boot. In tests the executor runs inline (injectable).
+**AC:**
+- `POST …/cv-runs {"comment":"emphasize Odoo"}` → `202 {run_id}`; polling ends in `done` with `version_id`; `GET …/pdf` returns `application/pdf` (inline) with 1 page; `GET /cv-versions/{id}` returns draft, guard, changes, dropped, model.
+- A second run with `parent_version_id` + feedback creates `n = 2`; v1 is unchanged and still downloadable.
+- Pasted posting is stored and reaches the prompt (seen in `FakeProvider.requests`).
+- No provider configured → run `failed` with `error.code == "no_provider"`; `[fake:refuse]` → `provider_refused`; second run while one is active for the same lead → `409 run_conflict`.
+- Unknown lead/version → `404` envelope; category override in the request selects that base CV.
+- A run left `running` in the DB is `failed/interrupted` after `create_app`.
+**Tests (S2).**
+
+### T10 — CV studio UI
+**Goal:** the user can do Make CV → review → regenerate entirely in the browser. (Stories 11, 12, 16–18, 41)
+**Build:** lead drawer (§8) with tabs CV / Posting / Activity (Activity read-only for now); CV tab: comment box, language toggle (DE disabled until T20), category select, Generate, stage list with polling, PDF iframe, version switcher, sub-tabs What changed (word-level diff computed in JS from before/after) / Fact check, rationale, Feedback + Regenerate, error panel with action buttons; Posting tab: paste textarea + save; "no provider" call-to-action; "no posting" amber note; card chip "CV vN".
+**AC:**
+- With `JOBHUNT_PROVIDER=fake`: clicking Make CV on a card, typing a comment and pressing Generate shows the stages, then a PDF and a "What changed" list; `[fake:invent]` in the comment shows the reverted item in Fact check; `[fake:long]` shows dropped-to-fit bullets.
+- Regenerate with feedback adds v2; switching back to v1 shows v1's PDF and reports.
+- A failed run shows the mapped message and a Retry button; with no provider the drawer shows "Connect AI" linking to Settings.
+- Reloading the page on `#/lead/<id>/cv` restores the drawer and the latest version; a run in progress resumes polling.
+- All AI/posting text rendered escaped.
+**Tests:** S2 unchanged; manual checklist; covered by S11/S12 in T14.
+
+### T11 — Settings and Anthropic adapter
+**Goal:** connect an API key and generate with a real Claude model. (Stories 7, 9, 10, 42)
+**Build:** `config.ConfigStore` (§3.1), logging redaction filter, `ai/anthropic_api.AnthropicProvider` (§3.5 a — read `claude-api` skill docs first and confirm kwarg names), `GET/PUT /api/settings`, `POST /api/settings/test`, provider status in `/api/meta`, Settings view (AI connection card for the API key with model select, CV repo path + profile health + tectonic check).
+**AC:**
+- After `PUT /api/settings {"provider":"anthropic","anthropic_api_key":"sk-ant-…"}` the file `~/.jobhunt/config.json` (temp home in tests) has mode `0600`, its dir `0700`; `GET /api/settings` returns `has_key: true` and `key_hint` only — the full key appears in no response body and no captured log record of the whole test session.
+- `anthropic_api_key: ""` deletes the key; with no saved key, `ANTHROPIC_API_KEY` from env is used and `key_source == "env"`.
+- Adapter request (asserted on the fake client): `model` as configured; `output_config.format == {"type":"json_schema","schema":…}`; `betas` contains `server-side-fallback-2026-07-01` and `fallbacks == "default"` for `claude-fable-5-2`; no `temperature`, `top_p`, `top_k`, `budget_tokens`; messages contain no assistant turn; system block has `cache_control`.
+- Mapping: `stop_reason="refusal"` → `AIRefused` (content not read); `"max_tokens"` → `AITruncated`; SDK `AuthenticationError` → `AIAuthError`; `RateLimitError` → `AIRateLimited` with retry-after; connection error → `AIUnavailable`; `usage.iterations` containing a `fallback_message` → `fallback_used=True`.
+- Model select offers exactly `claude-fable-5-2` (default), `claude-opus-5-5`, `claude-sonnet-5-5`; an unknown model in PUT → `422`.
+- Manual check with a real key: Test connection is green and one real Make CV succeeds; note the result in the PR.
+**Tests (S8, S7, S2).**
+
+### T12 — Claude CLI adapter ("Use my Claude subscription")
+**Goal:** generate through the user's local Claude Code without any key. (Stories 8, 10)
+**Build:** `ai/claude_cli.ClaudeCliProvider` (§3.5 b), `tests/fake_bin/claude`, Settings radio card with CLI status (found/version/not logged in hint), `provider: "claude_cli"` in settings, model passed with `--model`.
+**AC (with the fake executable):**
+- argv contains `-p`, `--output-format json`, `--json-schema <schema>`, `--model <model>`, `--system-prompt`, `--tools ""`, `--strict-mcp-config`, `--setting-sources ""`, `--no-session-persistence`; never `--bare` or `--dangerously-skip-permissions`; the user prompt arrives on stdin; cwd is an empty temp dir; the child env has no `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` even when the parent has.
+- `structured_output` is returned as `data`; when absent, `result` is parsed as JSON; neither → `AIInvalidOutput`.
+- Binary missing → `AIUnavailable` (code `provider_unavailable`, message names Claude Code); `is_error` with 401 → `AIAuthError` whose message tells the user to run `claude` and `/login`; timeout → `AITimeout`.
+- `check()` reports the CLI version without a model call.
+- Manual check on this machine: Test connection is green and one real Make CV succeeds via the subscription.
+**Tests (S7, S2).**
+
+### T13 — Save to applications and tracker
+**Goal:** a CV version lands in the CV repo's workflow and the tracker. (Stories 20–23)
+**Build:** `applications.save_version`, `set_status`, `slug`, path confinement; `leads.importer` tracker import + `export_tracker`; store methods for applications/events; routes `POST /api/cv-versions/{id}/save`, `PUT /api/leads/{id}/application`, `GET /api/applications`; UI: "Save to applications" (shows folder path after), "Mark applied" on cards and drawer (toggle with date), status chip on cards, Activity tab editable (status, next step, notes).
+**AC:**
+- Saving v1 for lead "Müller & Söhne GmbH — Werkstudent (m/w/d) KI/Agenten" in category hybrid on 2026-11-28 creates `application_cvs/hybrid/2026-11_Mueller-Soehne-GmbH_Werkstudent-KI-Agenten/` with `cv.tex` (identical to the version's tex), `cv.pdf`, `job.md` following `_template/job.md` (link, location, platforms, pasted posting, highlights).
+- Saving v2 of the same lead overwrites `cv.tex`/`cv.pdf` in the same folder and keeps a hand-written "Notes / interview log" section of `job.md`.
+- A company named `../../etc` or `-rf` cannot produce a path outside `application_cvs/<category>/` (asserted).
+- `tracker.md` keeps its text above the table and gains one row `| 2026-11-28 | … | to-apply | |`; Mark applied changes that row's status and date; existing fixture tracker rows are imported as applications and survive export.
+- `cv.tex` in the saved folder compiles from the repo root with `tectonic -Z search-path=. …` (`@tectonic`).
+- No git command is executed by saving (fake `GitRepo` records nothing).
+**Tests (S9, S3, S2).**
+
+### T14 — Smoke and screenshot scripts (MVP gate)
+**Goal:** one command proves the MVP end-to-end. (Story 24)
+**Build:** `scripts/smoke.py` (S11) and `scripts/screenshot.py` (S12) as specified in SPEC §6; both exit non-zero with a readable reason; Chrome located at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` or `CHROME_BIN`; README section "Verify".
+**AC:**
+- On a clean checkout: `uv run python scripts/smoke.py` boots the real server (fake provider, temp data dir, fixture repo copy), imports leads, runs Make CV with a comment, gets a 1-page PDF, saves it, finds `cv.tex` + `job.md` + the tracker row, and shuts the server down — exit 0.
+- `uv run python scripts/screenshot.py` writes `data/screens/jobs.png` and `data/screens/cv.png`; DOM dump contains ≥1 `.card`; top-left pixel is `#191919` ±4 — exit 0.
+- Breaking the JS (syntax error) or the theme makes the screenshot script fail.
+**Tests:** the scripts are the tests.
+
+---
+
+## Enhancements
+
+### T15 — Commit & push
+**Goal:** explicit publish to GitHub/Overleaf. (Story 25)
+**Build:** real `GitRepo` (subprocess, arg lists, timeouts), `GET /api/git/status` (changed files under `application_cvs/` only), `POST /api/git/commit-push`, confirmation dialog listing files, result panel, Overleaf reminder toast, event `pushed`.
+**AC:** sequence is exactly `pull --ff-only` → `add -- <explicit paths>` → `commit -m "Add CV: <Company> – <Role>"` → `push`; a failing pull stops before `add` and shows git's output; never `add -A`, never `--force`; nothing to commit → friendly message; paths outside `application_cvs/` are never staged. Tested against a temp git repo with a local bare remote.
+**Tests (S9).**
+
+### T16 — Posting fetch and working-student check
+**Goal:** get the posting text with one click and warn on unsuitable roles. (Stories 26, 27)
+**Build:** `posting.fetch_posting` (JSON-LD `JobPosting`, HTML text fallback, SSRF rules §7), `working_student_check`, `POST /api/leads/{id}/posting/fetch`, Posting tab button + banner, automatic fetch attempt when a run starts without a posting (failure is silent → title-only).
+**AC:** JSON-LD description is preferred and HTML-stripped; HTML fallback drops nav/script/style; < 400 chars → `PostingBlocked` → UI asks to paste; `http://127.0.0.1`, `http://169.254.169.254`, `file://`, a redirect to a private IP, and a 3 MB body are refused; German and English postings with "Vollzeit", "40 Stunden", "Praktikum" (without Werkstudent) produce warnings; "Werkstudent, 16–20 h/Woche" is ok.
+**Tests (S10, S2).**
+
+### T17 — Fit analysis and keyword coverage
+**Goal:** know whether and how a job fits before tailoring. (Stories 28, 29)
+**Build:** `analysis.analyse_fit` (schema §4.4), `keyword_coverage`, `POST /api/leads/{id}/analysis`, Fit tab, Keywords sub-tab in the CV tab, analysis keywords passed to the pipeline (`posting_keywords` for the guard, keyword list in the prompt).
+**AC:** analysis is stored and returned with the lead; coverage classifies literal fixture keywords into `in_cv` / `in_bank_not_in_cv` / `not_in_bank`; a keyword `not_in_bank` that the (scripted) draft uses is reverted by the guard; Fit tab shows score, matched/missing must-haves, red flags, category suggestion with a "use this category" button.
+**Tests (S10, S1, S2).**
+
+### T18 — Pipeline kanban and follow-ups
+**Goal:** manage applications visually. (Stories 30–33)
+**Build:** Pipeline view (six columns, drag and drop + status select), follow-up date and next step editing, default follow-up on `applied` (+7 days), Home row "Follow-ups due", "possibly ghosted" hint (applied > 21 days without events), event timeline in Activity.
+**AC:** moving a card changes status, appends an event and rewrites `tracker.md`; due logic is correct with the injected clock at literal dates; timeline lists CV saved / applied / status changes / notes in order.
+**Tests (S2, S9).**
+
+### T19 — Sync panel, manual leads, freshness status
+**Goal:** keep leads current and add own finds. (Stories 34–36)
+**Build:** `POST /api/import {pull}` with `GitRepo.pull_ff`, `GET /api/import/status` (per-list stats, alerts "last update" date parsed from the `job_leads_alerts.md` header, `seen.json` count), Sync panel, `POST /api/leads` + "Add job" dialog, `export_app_leads` → `job_leads_app.md` (same columns as the Berlin list), import of that file, `pull_on_start` setting.
+**AC:** Sync reports new/merged/gone per list; a failed pull is shown and the import still runs; a manually added job appears in the list, is written to `job_leads_app.md`, and re-imports without duplication; adding a job whose URL matches an existing lead merges instead of duplicating.
+**Tests (S3, S2).**
+
+### T20 — German CV
+**Goal:** German output with the same guarantees. (Story 37)
+**Build:** `I18N["de"]` (section titles, skill labels, month names, "heute"), babel swap, language toggle + `language: "auto"` honouring the draft's `language` when the comment asks for German, prompt instruction for translation, guard: `drift` and `new-capitalised` off for `de`, revert falls back to the English source with a warning.
+**AC:** with a scripted German draft: PDF compiles 1 page with umlauts; headers read "Berufserfahrung", "Ausbildung", "Okt 2023 -- Sep 2026"; a German bullet with a changed number is still reverted; entry titles unchanged.
+**Tests (S1, S4).**
+
+### T21 — Cover letter
+**Goal:** a truthful cover letter next to the CV. (Story 38)
+**Build:** `letters.write_cover_letter` (structured: greeting, 3–4 paragraphs, closing; `number` and `term` guard against the bank; language en/de), `POST /api/leads/{id}/cover-letter`, Cover letter tab (generate with comment, edit, copy, save → `cover_letter.md` in the application folder).
+**AC:** scripted letter with an invented number is flagged and the sentence removed; saved file lands in the application folder (requires a saved CV, else a clear message); edits persist.
+**Tests (S1-style at `write_cover_letter`, S9, S2).**
+
+### T22 — Interview prep
+**Goal:** prepare from the same facts. (Story 39)
+**Build:** `prep.interview_prep` (likely questions each linked to bank bullet ids, questions to ask, gaps), endpoint, Prep tab, stored in `docs`.
+**AC:** returned bullet ids all exist in the profile (unknown ids dropped); sheet is stored and shown after reload.
+**Tests (S2).**
+
+### T23 — CVs and Research views
+**Goal:** parity with the old dashboard. (Story 40)
+**Build:** `GET /api/cvs` (general CV, bank, base CVs, saved tailored CVs; compiled on demand and cached by mtime in `data/cv/base/`), `GET /api/cvs/{name}/pdf`, `GET /api/reports`, CVs view (preview cards), Research view (markdown via vendored `marked`, links open in a new tab, `http(s)` only).
+**AC:** all five base documents and saved tailored CVs are listed with working previews; a changed `.tex` recompiles on next request; report markdown with a `<script>` tag does not execute (CSP + sanitised links).
+**Tests (S2, one `@tectonic`).**
