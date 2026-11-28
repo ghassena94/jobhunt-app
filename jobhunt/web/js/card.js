@@ -1,0 +1,45 @@
+// One job card — the old dashboard's markup, fed by the API.
+import { esc, initials, safeUrl } from './util.js';
+import { AGE_ICON, CATEGORY, isApplied } from './state.js';
+
+const LIST_NAME = { berlin: 'Berlin', remote: 'Remote', alerts: 'Alerts', app: 'Added', tracker: 'Tracker' };
+const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+
+export function card(j) {
+  const url = safeUrl(j.url);
+  const title = url
+    ? `<a class="title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(j.title)}</a>`
+    : `<span class="title">${esc(j.title)}</span>`;
+  const where = j.remote
+    ? `<span class="chip">${j.remote === 'fully' ? '🏠 fully remote' : '🔀 remote'}</span>`
+    : '<span class="chip">📍 Berlin</span>';
+  const origins = j.origins.map(o => `${LIST_NAME[o.list] || o.list} #${o.num}`).join(' · ');
+  const plats = j.platforms.filter(p => safeUrl(p.url)).map(p =>
+    `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a>`).join('');
+  const applied = isApplied(j);
+  return `<div class="card ${j.hidden ? 'is-hidden' : ''}" data-lead="${j.id}">
+    <div class="thumb ${esc(j.category)}">
+      <div class="ava">${esc(initials(j.company))}</div>
+      <div class="co">${esc(j.company)}<small>${esc(j.location)}</small></div>
+      <button class="save ${j.saved ? 'on' : ''}" data-save="${j.id}" title="${j.saved ? 'Saved' : 'Save'}" aria-label="Save" aria-pressed="${j.saved}">${BOOKMARK}</button>
+    </div>
+    <div class="body">
+      ${title}
+      <div class="chips">
+        ${j.fit ? `<span class="chip fit-${esc(j.fit)}">fit: ${esc(j.fit)}</span>` : ''}
+        <span class="chip ${esc(j.listing_status)}">${esc(j.listing_status)}</span>
+        ${j.scopes.includes('alerts') ? '<span class="chip">📬 alert</span>' : ''}${where}
+        ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}
+        ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
+        ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
+        ${j.gone ? '<span class="chip">no longer listed</span>' : ''}
+      </div>
+      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
+      <div class="plats">${plats}</div>
+      <div class="acts">
+        <a class="btn pri" href="#/lead/${j.id}/cv">Make CV</a>
+        <a class="btn ${applied ? 'done' : ''}" href="#/lead/${j.id}/activity">${applied ? '✓ ' + esc(j.application_status) : 'Mark applied'}</a>
+        <button class="btn icon" data-hide="${j.id}" title="${j.hidden ? 'Show this job again' : 'Hide this job'}">${j.hidden ? 'Unhide' : 'Hide'}</button>
+      </div>
+    </div></div>`;
+}

@@ -1,0 +1,33 @@
+// Client state. Leads and flags live in the server's database; nothing is kept in localStorage.
+import { api } from './api.js';
+
+export const AGE = ['this week', '1–2 weeks', '2–4 weeks', 'older', 'unknown'];
+export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };
+export const FIT = { 'high': 0, 'med-high': 1, 'med': 2, 'med-low': 3, 'low': 4 };
+export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business / IS' };
+export const fitRank = j => FIT[j.fit] ?? 5;
+
+export const state = {
+  leads: [],
+  meta: null,
+  // Jobs filters (same set as the old dashboard, plus hideDone)
+  F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
+       plat: 'all', sort: 'new', hideDone: true },
+};
+
+export const leadById = id => state.leads.find(l => l.id === Number(id));
+export const isApplied = j => !!j.application_status && j.application_status !== 'to-apply';
+export const alertOnly = j => j.origins.length > 0 && j.origins.every(o => o.list === 'alerts');
+
+export async function loadAll() {
+  const [leads, meta] = await Promise.all([api('GET', '/leads'), api('GET', '/meta')]);
+  state.leads = leads.leads;
+  state.meta = meta;
+}
+
+export async function patchLead(id, patch) {
+  const { lead } = await api('PATCH', `/leads/${id}`, patch);
+  const i = state.leads.findIndex(l => l.id === lead.id);
+  if (i >= 0) state.leads[i] = lead; else state.leads.push(lead);
+  return lead;
+}

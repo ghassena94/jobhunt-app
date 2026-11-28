@@ -1,2 +1,134 @@
-// Entry point. Views arrive with T03; for now the shell only.
-document.getElementById('main').innerHTML = '';
+// Entry point: hash router, sidebar, delegated events.
+import { $, $$, ago, toast } from './util.js';
+import { act } from './api.js';
+import { loadAll, patchLead, state } from './state.js';
+import { renderHome } from './views/home.js';
+import { renderJobs } from './views/jobs.js';
+import { closeDrawer, openDrawer } from './drawer.js';
+
+const main = $('#main');
+const SOON = { pipeline: 'Pipeline', cvs: 'CVs', research: 'Research', settings: 'Settings' };
+let pageHash = '#/home';          // the page under the drawer
+
+function parse(hash) {
+  const [view = 'home', a, b] = hash.replace(/^#\/?/, '').split('/');
+  return { view: view || 'home', a, b };
+}
+
+function renderPage(hash) {
+  const { view, a } = parse(hash);
+  $$('.nav').forEach(n => n.classList.toggle('on',
+    n.dataset.v === view && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
+  if (view === 'home') renderHome(main);
+  else if (view === 'jobs') renderJobs(main);
+  else if (view === 'saved') renderJobs(main, { savedOnly: true });
+  else main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>${SOON[view] || 'Not found'}</h2><div class="empty">${SOON[view] ? 'This view is not built yet.' : 'Unknown page.'}</div>`;
+}
+
+function route() {
+  const hash = location.hash || '#/home';
+  const { view, a, b } = parse(hash);
+  if (view === 'lead') {
+    if (!main.innerHTML) renderPage(pageHash);
+    if (!openDrawer(a, b, pageHash)) { toast('That job is not in the list any more'); location.hash = pageHash; }
+    return;
+  }
+  closeDrawer();
+  if (view === 'jobs') {
+    const scope = ['all', 'berlin', 'remote', 'alerts'].includes(a) ? a : 'all';
+    if (scope !== state.F.scope && scope === 'berlin') state.F.remote = 'all';
+    state.F.scope = scope;
+  }
+  pageHash = hash;
+  $('#side').classList.remove('open');
+  renderPage(hash);
+}
+
+function rerender() {            // keep the scroll position when a card or filter changes
+  const y = window.scrollY;
+  renderPage(pageHash);
+  renderSidebar();
+  window.scrollTo(0, y);
+}
+
+function renderSidebar() {
+  const c = state.meta?.counts || {};
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v || ''; };
+  set('#n-all', c.all); set('#n-berlin', c.berlin); set('#n-remote', c.remote); set('#n-alerts', c.alerts);
+  set('#n-saved', state.leads.filter(l => l.saved).length);
+  set('#n-applied', c.applied);
+  const imp = state.meta?.last_import;
+  const repo = state.meta?.cv_repo;
+  $('#sync-status').textContent = repo && !repo.ok ? 'CV repo not found — check Settings'
+    : imp ? `Imported ${ago(imp.at)} · ${imp.stats.new} new` : 'Not imported yet';
+  $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
+  $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
+}
+
+function go(target) {
+  const F = state.F;
+  F.age = new Set(); F.fit = 'all';
+  if (target === 'fresh') { F.age = new Set(['this week']); F.fit = 'high+'; target = 'jobs/all'; }
+  else if (target === 'high') { F.fit = 'high'; target = 'jobs/all'; }
+  else if (['berlin', 'remote', 'alerts'].includes(target)) target = 'jobs/' + target;
+  const hash = '#/' + target;
+  if (location.hash === hash) route(); else location.hash = hash;
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-save],[data-hide],[data-f],[data-go],#burger,#drawer-back');
+  if (!t) return;
+  if (t.id === 'burger') return $('#side').classList.toggle('open');
+  if (t.id === 'drawer-back') { location.hash = t.dataset.back || '#/home'; return; }
+  if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }
+  if (t.dataset.f) {
+    const F = state.F, k = t.dataset.f, v = t.dataset.val;
+    if (k === 'age') { F.age.has(v) ? F.age.delete(v) : F.age.add(v); }
+    else if (k === 'hideDone') F.hideDone = !F.hideDone;
+    else if (k === 'scope' && !pageHash.startsWith('#/saved')) { location.hash = '#/jobs/' + v; return; }
+    else F[k] = v;
+    return rerender();
+  }
+  const id = t.dataset.save || t.dataset.hide;
+  const lead = state.leads.find(l => l.id === Number(id));
+  if (!lead) return;
+  const patch = t.dataset.save ? { saved: !lead.saved } : { hidden: !lead.hidden };
+  if (await act(patchLead(lead.id, patch))) {
+    if (t.dataset.hide) toast(patch.hidden ? 'Hidden — turn off “Hide hidden / applied” to see it' : 'Shown again');
+    rerender();
+  }
+});
+
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'sf') return;
+  e.preventDefault();
+  state.F.q = $('#sq').value.trim();
+  state.F.cat = $('#scat').value;
+  if (pageHash.startsWith('#/jobs') || pageHash.startsWith('#/saved')) rerender();
+  else location.hash = '#/jobs/all';
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'plat') { state.F.plat = e.target.value; rerender(); }
+  if (e.target.id === 'sort') { state.F.sort = e.target.value; rerender(); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#drawer').hidden) location.hash = pageHash;
+});
+
+window.addEventListener('hashchange', route);
+
+(async function start() {
+  main.innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    await loadAll();
+  } catch (e) {
+    main.innerHTML = '<div class="empty">Could not load your leads. Is JobHunt still running?</div>';
+    return;
+  }
+  main.innerHTML = '';
+  renderSidebar();
+  route();
+})();

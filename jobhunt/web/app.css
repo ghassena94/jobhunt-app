@@ -135,3 +135,8 @@ a.nav{text-decoration:none}
 .tab.on{color:#fff;border-bottom-color:var(--accent)}
 .drawer .dbody{padding:18px 22px 40px;flex:1}
 @media (max-width:820px){.drawer{width:100vw}}
+a.btn,a.more{text-decoration:none}
+a.btn{display:inline-block}
+h2 a.more{margin-left:auto;font-size:13px;color:var(--muted);font-weight:500}
+h2 a.more:hover{color:var(--text)}
+.btn.x{border:0;background:var(--panel);width:32px;height:32px;display:grid;place-items:center;padding:0}

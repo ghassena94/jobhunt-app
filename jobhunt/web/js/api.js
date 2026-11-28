@@ -1,0 +1,31 @@
+// The one fetch wrapper: same-origin JSON, the CSRF header, and the error envelope as an exception.
+import { toast } from './util.js';
+
+export class ApiError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+
+export async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method,
+      headers: { 'X-JobHunt': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    toast('JobHunt is not running — start ./run.sh');
+    throw new ApiError(0, 'offline', 'JobHunt is not running');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = data.error || { code: 'error', message: `Request failed (${res.status})` };
+    throw new ApiError(res.status, err.code, err.message);
+  }
+  return data;
+}
+
+// For user actions: show the server's message instead of failing silently.
+export async function act(promise) {
+  try { return await promise; } catch (e) { if (e.code !== 'offline') toast(e.message); return null; }
+}

@@ -85,3 +85,13 @@ def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
     assert p.home == tmp_path / ".jobhunt"
     assert p.tectonic_bin == "tectonic"
     assert p.claude_bin == "claude"
+
+
+def test_shell_and_scripts_load_nothing_from_other_hosts(client):
+    pages = ["/", "/app.css", "/js/app.js", "/js/api.js", "/js/state.js", "/js/card.js", "/js/util.js",
+             "/js/drawer.js", "/js/views/home.js", "/js/views/jobs.js"]
+    for page in pages:
+        r = client.get(page)
+        assert r.status_code == 200, page
+        assert "https://" not in r.text and "http://" not in r.text.replace("http://www.w3.org", ""), page
+    assert "javascript" in client.get("/js/app.js").headers["content-type"]

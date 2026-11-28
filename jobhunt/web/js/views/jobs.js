@@ -1,0 +1,58 @@
+import { esc } from '../util.js';
+import { card } from '../card.js';
+import { topBar } from './home.js';
+import { AGE, AGE_ICON, fitRank, isApplied, state } from '../state.js';
+
+const dateNum = j => (j.posted_date ? Date.parse(j.posted_date) : 0);
+const ageIdx = j => AGE.indexOf(j.freshness);
+
+export function filtered(list, { showDone = false } = {}) {
+  const F = state.F, q = F.q.toLowerCase();
+  const r = list.filter(j =>
+    (F.scope === 'all' || j.scopes.includes(F.scope)) &&
+    (F.cat === 'all' || j.category === F.cat) &&
+    (!F.age.size || F.age.has(j.freshness)) &&
+    (F.fit === 'all' || (F.fit === 'high+' ? fitRank(j) <= 1 : j.fit === F.fit)) &&
+    (F.status === 'all' || j.listing_status === F.status) &&
+    (F.remote === 'all' || j.remote === F.remote) &&
+    (F.plat === 'all' || j.platforms.some(p => p.name === F.plat)) &&
+    (showDone || !F.hideDone || (!j.hidden && !isApplied(j))) &&
+    (!q || `${j.title} ${j.company} ${j.label} ${j.location}`.toLowerCase().includes(q)));
+  if (F.sort === 'new') r.sort((a, b) => ageIdx(a) - ageIdx(b) || dateNum(b) - dateNum(a) || fitRank(a) - fitRank(b));
+  if (F.sort === 'fit') r.sort((a, b) => fitRank(a) - fitRank(b) || ageIdx(a) - ageIdx(b));
+  if (F.sort === 'co') r.sort((a, b) => a.company.localeCompare(b.company));
+  return r;
+}
+
+function chipGroup(key, opts, accent) {
+  const F = state.F;
+  return `<div class="fgroup">${opts.map(([v, label]) =>
+    `<button class="f ${accent ? 'acc' : ''} ${(key === 'age' ? F.age.has(v) : F[key] === v) ? 'on' : ''}" data-f="${key}" data-val="${esc(v)}">${label}</button>`).join('')}</div>`;
+}
+
+const TITLES = { all: 'All jobs', berlin: '📍 Berlin jobs', remote: '🏠 Remote jobs across Germany',
+                 alerts: '📬 From email alerts (fit is keyword-based unless the job is also in a list)' };
+
+export function renderJobs(main, { savedOnly = false } = {}) {
+  const F = state.F;
+  const list = savedOnly ? state.leads.filter(j => j.saved) : state.leads;
+  const plats = [...new Set(state.leads.flatMap(j => j.platforms.map(p => p.name)))].sort();
+  const r = filtered(list, { showDone: savedOnly });   // a saved job is always shown under Saved
+  main.innerHTML = topBar() + `<h2 style="margin-top:6px">${savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs'}</h2>
+  <div class="filters">
+    ${chipGroup('scope', [['all', 'All'], ['berlin', '📍 Berlin'], ['remote', '🏠 Remote'], ['alerts', '📬 Alerts']], true)}
+    ${chipGroup('cat', [['all', 'All'], ['technical', 'Technical'], ['hybrid', 'Hybrid'], ['business', 'Business / IS']])}
+    ${chipGroup('age', AGE.map(a => [a, AGE_ICON[a] + ' ' + a]))}
+  </div>
+  <div class="filters">
+    ${chipGroup('fit', [['all', 'Any fit'], ['high', 'High'], ['high+', 'High + med-high']])}
+    ${chipGroup('status', [['all', 'Any status'], ['open', 'Open'], ['listed', 'Listed']])}
+    ${F.scope !== 'berlin' ? chipGroup('remote', [['all', 'Any remote'], ['fully', '🏠 Fully'], ['remote-first', '🔀 Remote-first']]) : ''}
+    <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+    <select class="sel" id="sort" aria-label="Sort"><option value="new" ${F.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${F.sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="co" ${F.sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
+    <div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you hid or already applied to">Hide hidden / applied</button></div>
+    <span class="count">${r.length} of ${list.length} jobs</span>
+  </div>
+  ${r.length ? `<div class="grid">${r.map(card).join('')}</div>` : `<div class="empty">${list.length ? 'No jobs match these filters.' : savedOnly ? 'Nothing saved yet — use the bookmark on a job card.' : 'No leads imported yet.'}</div>`}`;
+  document.getElementById('scat').value = F.cat;
+}
