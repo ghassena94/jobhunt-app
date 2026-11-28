@@ -48,8 +48,13 @@ class Deps:
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture)."""
+        from .ai import provider_factory
+        from .config import Config
         from .store import Store
-        return cls(paths=paths, clock=clock, store=Store(paths.db_path))
+        override = provider_override or paths.provider_override
+        config = Config()                      # ConfigStore (~/.jobhunt/config.json) arrives with T11
+        return cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
+                   provider_factory=lambda: provider_factory(config, override))
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:

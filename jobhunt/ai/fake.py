@@ -1,0 +1,117 @@
+"""FakeProvider — the deterministic adapter for tests, the smoke script and offline demos."""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from typing import Any, Callable
+
+from . import AIRefused, AIRequest, AIResult, ProviderStatus
+
+INVENTED = "Increased revenue by 300% using Rust at Globex"
+
+
+def _between(text: str, tag: str) -> str | None:
+    m = re.search(rf"<{tag}>(.*?)</{tag}>", text, re.DOTALL)
+    return m.group(1).strip() if m else None
+
+
+def _json_between(text: str, tag: str) -> Any:
+    body = _between(text, tag)
+    try:
+        return json.loads(body) if body else None
+    except json.JSONDecodeError:
+        return None
+
+
+def _sample(schema: dict) -> Any:
+    """The smallest value that is valid for a strict schema."""
+    if "enum" in schema:
+        return schema["enum"][0]
+    if "anyOf" in schema:
+        return _sample(schema["anyOf"][0])
+    kind = schema.get("type")
+    if kind == "object":
+        return {name: _sample(sub) for name, sub in schema.get("properties", {}).items()}
+    if kind == "array":
+        return []
+    return {"string": "fake", "integer": 1, "number": 1, "boolean": True, "null": None}.get(kind, "fake")
+
+
+class FakeProvider:
+    """`responses`: a callable(req) → dict, a dict task → response(s), or a list consumed in order.
+    A response is a dict (the answer) or an exception (raised). When nothing is scripted — or the
+    script has run out — the default behaviour applies:
+
+    - `cv_draft`: the JSON between <base_draft> and </base_draft> of the user prompt, unchanged.
+      Directives inside <comment>: `[fake:invent]` adds a false bullet, `[fake:long]` adds every
+      Bank alternative (forces Tighten), `[fake:refuse]` raises AIRefused.
+    - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
+    - any other task: a small object valid for the request's schema.
+    """
+
+    name = "fake"
+    model = "fake-1"
+
+    def __init__(self, responses: Callable[[AIRequest], dict] | dict | list | None = None):
+        self.responses = responses
+        self.requests: list[AIRequest] = []
+
+    def check(self) -> ProviderStatus:
+        return ProviderStatus(True, "Fake provider (no AI is called)")
+
+    def complete_json(self, req: AIRequest) -> AIResult:
+        self.requests.append(req)
+        answer = self._scripted(req)
+        if answer is None:
+            answer = self._default(req)
+        if isinstance(answer, BaseException):
+            raise answer
+        return AIResult(data=copy.deepcopy(answer), model=self.model)
+
+    def _scripted(self, req: AIRequest) -> Any:
+        script = self.responses
+        if callable(script):
+            return script(req)
+        if isinstance(script, dict):
+            script = script.get(req.task)
+            if callable(script):
+                return script(req)
+            if not isinstance(script, list):
+                return script
+        if isinstance(script, list) and script:
+            return script.pop(0)
+        return None
+
+    def _default(self, req: AIRequest) -> Any:
+        if req.task == "cv_repair":
+            return _json_between(req.user, "draft") or _sample(req.schema)
+        if req.task != "cv_draft":
+            return _sample(req.schema)
+        draft = _json_between(req.user, "base_draft")
+        if draft is None:
+            return _sample(req.schema)
+        draft["rationale"] = "fake"
+        comment = _between(req.user, "comment") or ""
+        if "[fake:refuse]" in comment:
+            return AIRefused(category="fake", explanation="the fake provider was told to refuse")
+        bank = _json_between(req.system, "bank") or {"entries": []}
+        unused = self._unused_bank_bullets(draft, bank)
+        if "[fake:invent]" in comment:
+            entry = next((e for e in draft["entries"] if e["entry_id"].startswith("work-")),
+                         draft["entries"][0] if draft["entries"] else None)
+            if entry is not None:
+                free = unused.get(entry["entry_id"], [])
+                source = free.pop(0)["id"] if free else "invented#000000"
+                entry["bullets"].append({"source_id": source, "text": INVENTED, "priority": 2})
+        if "[fake:long]" in comment:
+            for entry in draft["entries"]:
+                for bullet in unused.get(entry["entry_id"], []):
+                    if bullet.get("alternative"):
+                        entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
+        return draft
+
+    @staticmethod
+    def _unused_bank_bullets(draft: dict, bank: dict) -> dict[str, list[dict]]:
+        used = {b["source_id"] for e in draft["entries"] for b in e["bullets"]}
+        return {e["id"]: [b for b in e.get("bullets", []) if b["id"] not in used] for e in bank.get("entries", [])}
