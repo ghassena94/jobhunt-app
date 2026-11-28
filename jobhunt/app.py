@@ -1,0 +1,105 @@
+"""Composition root: `create_app(Deps)`. Routers are thin; modules get their dependencies from `Deps`."""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import __version__
+from .config import Paths
+from .errors import ApiError
+
+log = logging.getLogger("jobhunt")
+
+WEB_DIR = Path(__file__).parent / "web"
+CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "object-src 'none'; base-uri 'none'")
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+HTTP_CODES = {400: "bad_request", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
+              409: "conflict", 422: "invalid_request"}
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass
+class Deps:
+    """Everything the app needs from outside. Tests build it with temp dirs and fakes."""
+
+    paths: Paths
+    clock: Callable[[], datetime] = utc_now
+    store: Any = None
+    config: Any = None
+    provider_factory: Any = None
+    compiler: Any = None
+    git: Any = None
+
+    @classmethod
+    def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
+                  provider_override: str | None = None) -> "Deps":
+        """Default wiring for a set of paths (production and the `deps` test fixture)."""
+        return cls(paths=paths, clock=clock)
+
+
+def envelope(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+def create_app(deps: Deps) -> FastAPI:
+    app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.deps = deps
+    port = deps.paths.port
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    origins = {f"http://{h}" for h in hosts}
+
+    @app.middleware("http")
+    async def security(request: Request, call_next):
+        # DNS-rebinding: only our own loopback names. CSRF: custom header + own Origin on writes.
+        if request.headers.get("host", "") not in hosts:
+            response = envelope(400, "bad_host", "This app only answers on 127.0.0.1")
+        elif request.method not in SAFE_METHODS and (
+            request.headers.get("x-jobhunt") != "1"
+            or request.headers.get("origin", next(iter(origins))) not in origins
+        ):
+            response = envelope(403, "csrf", "Request did not come from the JobHunt page")
+        else:
+            try:
+                response = await call_next(request)
+            except Exception:  # last resort: never leak a traceback to the browser
+                log.exception("unhandled error on %s %s", request.method, request.url.path)
+                response = envelope(500, "internal", "Something went wrong — see the server log")
+        response.headers["Content-Security-Policy"] = CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(ApiError)
+    async def on_api_error(_: Request, exc: ApiError):
+        return envelope(exc.status, exc.code, exc.message)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def on_http_error(_: Request, exc: StarletteHTTPException):
+        code = HTTP_CODES.get(exc.status_code, "error")
+        message = "Not found" if exc.status_code == 404 else str(exc.detail)
+        return envelope(exc.status_code, code, message)
+
+    @app.exception_handler(RequestValidationError)
+    async def on_invalid(_: Request, exc: RequestValidationError):
+        first = exc.errors()[0] if exc.errors() else {}
+        where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
+        return envelope(422, "invalid_request", f"{where}: {first.get('msg', 'invalid')}".strip(": "))
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "version": __version__}
+
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    return app

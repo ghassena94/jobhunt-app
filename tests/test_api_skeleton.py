@@ -1,0 +1,87 @@
+"""S2 — the HTTP shell: health, security middleware, error envelope."""
+from jobhunt.config import Paths
+
+
+def test_health_reports_ok(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    assert r.json()["version"] == "0.1.0"
+
+
+def test_index_serves_the_dark_shell(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert 'class="side"' in r.text
+    assert "jobhunt" in r.text
+    css = client.get("/app.css")
+    assert css.status_code == 200
+    assert "--bg:#191919" in css.text
+
+
+def test_post_without_csrf_header_is_rejected(client):
+    r = client.post("/api/health", headers={"X-JobHunt": ""})
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "csrf"
+
+
+def test_post_from_a_foreign_origin_is_rejected(client):
+    r = client.post("/api/health", headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "csrf"
+
+
+def test_post_from_own_origin_passes_the_csrf_check(client):
+    r = client.post("/api/health", headers={"Origin": "http://127.0.0.1:8765"})
+    assert r.status_code == 405  # reached routing: health is GET-only
+
+
+def test_foreign_host_header_is_rejected(client):
+    r = client.get("/api/health", headers={"Host": "evil.example"})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "bad_host"
+
+
+def test_localhost_host_header_is_accepted(client):
+    assert client.get("/api/health", headers={"Host": "localhost:8765"}).status_code == 200
+
+
+def test_every_response_carries_the_csp_header(client):
+    expected = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                "object-src 'none'; base-uri 'none'")
+    for r in (
+        client.get("/api/health"),
+        client.get("/"),
+        client.get("/api/nope"),
+        client.get("/api/health", headers={"Host": "evil.example"}),
+        client.post("/api/health", headers={"X-JobHunt": ""}),
+    ):
+        assert r.headers["content-security-policy"] == expected
+
+
+def test_unknown_api_path_returns_the_error_envelope(client):
+    r = client.get("/api/nope")
+    assert r.status_code == 404
+    assert r.json() == {"error": {"code": "not_found", "message": "Not found"}}
+
+
+def test_paths_come_from_the_environment(tmp_path):
+    p = Paths.from_env({"JOBHUNT_PORT": "9001", "JOBHUNT_DATA_DIR": str(tmp_path / "d"),
+                        "JOBHUNT_CV_REPO": str(tmp_path / "repo"), "JOBHUNT_HOME": str(tmp_path / "h"),
+                        "JOBHUNT_PROVIDER": "fake"}, app_root=tmp_path / "app")
+    assert p.port == 9001
+    assert p.data_dir == tmp_path / "d"
+    assert p.cv_repo == tmp_path / "repo"
+    assert p.home == tmp_path / "h"
+    assert p.provider_override == "fake"
+
+
+def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
+    p = Paths.from_env({"HOME": str(tmp_path)}, app_root=tmp_path / "x" / "jobhunt-app")
+    assert p.port == 8765
+    assert p.data_dir == tmp_path / "x" / "jobhunt-app" / "data"
+    assert p.cv_repo == tmp_path / "x" / "cv_auto_edit"
+    assert p.reports_dir == tmp_path / "x" / "reports"
+    assert p.home == tmp_path / ".jobhunt"
+    assert p.tectonic_bin == "tectonic"
+    assert p.claude_bin == "claude"

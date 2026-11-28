@@ -1,0 +1,77 @@
+"""Shared fixtures. Tests never touch the real CV repo, ~/.jobhunt or the network."""
+from __future__ import annotations
+
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from jobhunt.app import Deps, create_app
+from jobhunt.config import Paths
+
+FIXTURE_REPO = Path(__file__).parent / "fixtures" / "cv_repo"
+TECTONIC = shutil.which("tectonic")
+NOW = datetime(2026, 11, 28, 12, 0, 0, tzinfo=timezone.utc)
+
+
+class FixedClock:
+    """The injected clock; tests move it by assigning `.now`."""
+
+    def __init__(self, now: datetime = NOW):
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def pytest_collection_modifyitems(config, items):
+    if TECTONIC:
+        return
+    skip = pytest.mark.skip(reason="tectonic binary not installed")
+    for item in items:
+        if "tectonic" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture
+def cv_repo(tmp_path: Path) -> Path:
+    dest = tmp_path / "cv_repo"
+    shutil.copytree(FIXTURE_REPO, dest)
+    return dest
+
+
+@pytest.fixture
+def clock() -> FixedClock:
+    return FixedClock()
+
+
+@pytest.fixture
+def paths(tmp_path: Path, cv_repo: Path) -> Paths:
+    return Paths(
+        app_root=tmp_path,
+        home=tmp_path / "home",
+        data_dir=tmp_path / "data",
+        cv_repo=cv_repo,
+        reports_dir=tmp_path / "reports",
+        port=8765,
+    )
+
+
+@pytest.fixture
+def deps(paths: Paths, clock: FixedClock) -> Deps:
+    return Deps.for_paths(paths, clock=clock, provider_override="fake")
+
+
+def make_client(deps: Deps) -> TestClient:
+    return TestClient(
+        create_app(deps),
+        base_url=f"http://127.0.0.1:{deps.paths.port}",
+        headers={"X-JobHunt": "1"},
+    )
+
+
+@pytest.fixture
+def client(deps: Deps) -> TestClient:
+    return make_client(deps)

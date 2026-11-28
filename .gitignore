@@ -7,3 +7,4 @@ data/
 *.aux
 *.log
 .env
+*.egg-info/
