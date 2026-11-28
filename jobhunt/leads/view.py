@@ -23,6 +23,8 @@ def freshness(posted_date: str | None, today: date) -> str:
 def scopes(lead: dict[str, Any]) -> list[str]:
     lists = {o["list"] for o in lead["origins"]}
     out = []
+    if lists and lists <= {"tracker"}:        # known only from tracker.md: an application, not a listed job
+        return out
     if lists & {"berlin", "app"} or not lead["remote"]:
         out.append("berlin")
     if lead["remote"]:

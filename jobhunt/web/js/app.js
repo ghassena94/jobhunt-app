@@ -1,7 +1,7 @@
 // Entry point: hash router, sidebar, delegated events.
 import { $, $$, ago, toast } from './util.js';
-import { act } from './api.js';
-import { loadAll, patchLead, state } from './state.js';
+import { act, api } from './api.js';
+import { loadAll, patchLead, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
@@ -82,8 +82,16 @@ function go(target) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-save],[data-hide],[data-f],[data-go],#burger,#drawer-back');
+  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],#burger,#drawer-back');
   if (!t) return;
+  if (t.dataset.applied) {
+    const r = await act(api('PUT', `/leads/${t.dataset.applied}/application`, { status: 'applied' }));
+    if (!r) return;
+    await refreshLead(Number(t.dataset.applied));
+    await refreshMeta();
+    toast(`Marked applied — follow up on ${r.application.follow_up_on}. Edit it under “✓ applied”.`);
+    return rerender();
+  }
   if (t.id === 'burger') return $('#side').classList.toggle('open');
   if (t.id === 'drawer-back') { location.hash = t.dataset.back || '#/home'; return; }
   if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }

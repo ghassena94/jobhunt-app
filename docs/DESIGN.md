@@ -288,7 +288,8 @@ See §4.3 for parsing and dedupe rules.
 
 ### 3.13 `applications`
 ```python
-def save_version(version_id, *, store, cv_repo, clock) -> Path      # writes folder, upserts application (to-apply), exports tracker
+def save_version(version_id, *, store, cv_repo, data_dir, clock) -> Path   # writes folder, upserts application (to-apply), exports tracker
+def folder_slug(text) -> str                                         # folder-name part: ASCII words joined by '-', ≤40 chars, umlauts transliterated
 def set_status(lead_id, status, *, applied_on=None, next_step=None, follow_up_on=None, notes=None, store, cv_repo, clock)
 class GitRepo:                                                       # seam: real (subprocess) + fake
     def status(self, paths) -> list[str];  def pull_ff(self) -> str;  def commit_push(self, paths, message) -> str
@@ -324,7 +325,7 @@ def interview_prep(lead, posting_text, profile, provider) -> PrepSheet
 Error codes shown to the user with an action: `no_provider`/`provider_auth` (→ Settings), `provider_rate_limited`, `provider_refused`, `provider_unavailable`, `provider_timeout`, `invalid_output`, `compile_failed` (log tail, "report this"), `cannot_fit`, `profile_error`, `interrupted`.
 
 ### 4.2 Save, track, publish
-- **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
+- **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). The Posting is written as a markdown blockquote so that nothing in it can start a section; the existing "Applied on" and "Contact" values are kept too. A stored folder must be exactly `<category>/<name>` inside `application_cvs/` (`PathNotAllowed` otherwise). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
 - **Mark applied / status change** (`PUT /api/leads/{id}/application`): sets status; `applied` sets `applied_on = today` and `follow_up_on = today + 7 days` unless given; appends an event; rewrites `tracker.md`.
 - **Commit & push** (explicit button, confirmation dialog listing files): `git pull --ff-only` → `git add -- <application folders + tracker.md + job_leads_app.md>` → `git commit -m "Add CV: <Company> – <Role>"` → `git push`. Any step failing stops and shows git's output. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
 
@@ -337,7 +338,7 @@ Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `
 `Role` and `Platforms` cells contain markdown links. `Date` is `YYYY-MM-DD`, `≈YYYY-MM-DD` (approximate) or `—`. The emoji "Posted" bucket is ignored (Freshness is recomputed).
 
 **Dedupe keys** per lead (table `lead_keys`): `li:<id>` for every LinkedIn job URL (trailing 8+ digit id), `url:<host><path>[?<query>]` (lower-cased host/path, no fragment, no trailing slash; the query is kept without tracking parameters such as `utm_*`/`ref`/`trk`, because on many boards it is the job id) for every other link, and `ct:<norm(company)>|<norm(title)>` (lower-case, alphanumerics only, gender suffix removed). Each list is already duplicate-free, so a key carried by two rows of the *same* list (a search-results page, a careers landing page, a generic title) is **ambiguous**: it is dropped from all rows and forgotten in `lead_keys` (found on the real lists: without this rule 18 different jobs collapsed). A row whose key set intersects an existing lead's is **merged** into it: Origins and platforms are unioned; scalar fields follow list precedence `app > berlin > remote > alerts` (so curated fit beats keyword-based alert fit); `remote` is set from the remote list (else `remote-first` for an alert marked `🏠 remote`, as the old dashboard did); alert-only leads get the label `from alert`. Otherwise a new lead is created. `first_seen_at` is set once; `last_seen_at` on every import. Leads present in no list any more get `gone=1` (hidden by default unless Saved or having an Application); nothing is deleted. User state (saved, hidden, notes, application, postings, CV versions) is never touched by import.
-Tracker rows are matched to leads by `ct:` key (else a lead with Origin `tracker` is created) and upsert the Application; the DB wins when its `updated_at` is newer than the last import.
+Tracker rows are matched to leads by `ct:` key (else a lead with Origin `tracker` is created — it has no job scope and is never marked gone) and upsert the Application. Two writers, no clocks: every Application remembers the row as it was last read from or written to the file (`applications.tracker_row`); at import a row that differs from it was edited by hand and wins, an unchanged row leaves the DB alone. `save_version` and `set_status` run `import_tracker` before they change anything and `export_tracker` after, so a hand edit is never overwritten. `export_tracker` keeps the text around the table, the order of the rows and rows it cannot match; new Applications are appended. The Date column is `applied_on`, or the day the Application was created (`applications.created_on`) while it is `to-apply`.
 Runs at startup and on **Sync** (`POST /api/import {pull}`; `pull` runs `git pull --ff-only` in the CV repo first, failure reported but not fatal). `ImportStats`: per list `{rows, new, merged, gone}`, alerts header date, duration — shown in the sidebar footer and the Sync panel.
 
 ### 4.4 Posting → fit → keywords (enhancement)
@@ -354,7 +355,7 @@ leads(id PK, company, title, url, category, category_override NULL (set by PATCH
       saved INT, hidden INT, gone INT, notes TEXT, first_seen_at, last_seen_at)
 lead_keys(key PK, lead_id FK)
 postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_check JSON)
-applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at)
+applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row)
 events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV saved, pushed, notes
 cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, provider, model,
         status, stage, error_code, error_message, created_at, finished_at)

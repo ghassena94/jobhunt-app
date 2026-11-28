@@ -31,7 +31,7 @@ def drop_row(repo: Path, list_file: str, needle: str) -> None:
 
 def test_fixture_lists_import_as_fifteen_unique_leads(cv_repo, store):
     stats = import_all(cv_repo, store, TODAY)
-    assert len(store.list_leads()) == 15
+    assert len(store.list_leads()) == 16                      # 15 from the lists + 1 that is only in the tracker
     assert stats.lists["berlin"].rows == 7 and stats.lists["berlin"].new == 7 and stats.lists["berlin"].merged == 0
     assert stats.lists["remote"].rows == 6 and stats.lists["remote"].new == 4 and stats.lists["remote"].merged == 2
     assert stats.lists["alerts"].rows == 6 and stats.lists["alerts"].new == 4 and stats.lists["alerts"].merged == 2
@@ -134,7 +134,7 @@ def test_row_removed_from_its_list_marks_the_lead_gone(cv_repo, store):
     stats = import_all(cv_repo, store, TODAY)
     assert stats.lists["berlin"].gone == 1
     assert lead_id not in [l["id"] for l in store.list_leads()]
-    assert len(store.list_leads()) == 14
+    assert len(store.list_leads()) == 15
     assert store.get_lead(lead_id)["gone"] is True        # nothing is deleted
 
 
@@ -173,7 +173,7 @@ def test_missing_list_file_is_an_empty_list_not_an_error(cv_repo, store):
     (cv_repo / "application_cvs" / "job_leads_alerts.md").unlink()
     stats = import_all(cv_repo, store, TODAY)
     assert stats.lists["alerts"].rows == 0
-    assert len(store.list_leads()) == 11
+    assert len(store.list_leads()) == 12
 
 
 def test_last_import_is_recorded(cv_repo, store):
@@ -203,7 +203,7 @@ def test_link_shared_by_two_rows_of_one_list_does_not_merge_different_jobs(cv_re
                     BERLIN_ROW.format(num=8, company="Alpine Ski House", title="Werkstudent Data", url=url),
                     BERLIN_ROW.format(num=9, company="Bellows College", title="Working Student BI", url=url))
     import_all(cv_repo, store, TODAY)
-    assert len(store.list_leads()) == 17
+    assert len(store.list_leads()) == 18
     assert by_company(store, "Alpine Ski House")["id"] != by_company(store, "Bellows College")["id"]
 
 
@@ -215,7 +215,7 @@ def test_job_id_in_the_query_string_keeps_two_jobs_apart(cv_repo, store):
         "| 7 | 🟢 this week | 2026-11-27 | med | 🏠 fully | Bellows College | [Working Student BI]"
         "(https://jobs.example/viewjob?jk=bbb222) | BI | Germany | listed | [Indeed](https://jobs.example/viewjob?jk=bbb222) |\n"))
     import_all(cv_repo, store, TODAY)
-    assert len(store.list_leads()) == 17
+    assert len(store.list_leads()) == 18
 
 
 def test_tracking_parameters_do_not_split_one_job(cv_repo, store):
@@ -226,7 +226,7 @@ def test_tracking_parameters_do_not_split_one_job(cv_repo, store):
         "| 7 | 🟢 this week | 2026-11-27 | med | 🏠 fully | Alpine Ski House GmbH | [Data Working Student]"
         "(https://jobs.example/viewjob?jk=aaa111) | BI | Germany | listed | [Indeed](https://jobs.example/viewjob?jk=aaa111) |\n"))
     import_all(cv_repo, store, TODAY)
-    assert len(store.list_leads()) == 16
+    assert len(store.list_leads()) == 17
     assert by_company(store, "Alpine Ski House")["origins"] == [{"list": "berlin", "num": 8},
                                                                 {"list": "remote", "num": 7}]
 
@@ -239,3 +239,68 @@ def test_generic_link_learned_earlier_is_forgotten_when_a_second_job_uses_it(cv_
     import_all(cv_repo, store, TODAY)
     titles = sorted(l["title"] for l in store.list_leads() if l["company"] == "Alpine Ski House")
     assert titles == ["Werkstudent Data", "Working Student BI"]
+
+
+# ---- tracker ------------------------------------------------------------------------------------
+
+def test_tracker_rows_become_applications_of_matching_or_new_leads(cv_repo, store):
+    stats = import_all(cv_repo, store, TODAY)
+    assert stats.tracker == {"rows": 2, "new_leads": 1}
+    wingtip = by_company(store, "Wingtip Consulting")
+    assert wingtip["application_status"] == "applied" and wingtip["origins"] == [{"list": "berlin", "num": 6}]
+    app = store.get_application(wingtip["id"])
+    assert (app["status"], app["applied_on"], app["next_step"], app["folder"]) == (
+        "applied", "2026-11-20", "Follow up on 2026-11-27",
+        "hybrid/2026-11_Wingtip-Consulting_Working-Student-Solutions-Engineering")
+    humongous = by_company(store, "Humongous Insurance")
+    assert (humongous["title"], humongous["category"], humongous["application_status"]) == (
+        "Werkstudent Data Analytics", "business", "rejected")
+    assert humongous["origins"] == [{"list": "tracker", "num": 2}]
+    assert store.get_application(humongous["id"])["folder"] is None
+
+
+def test_tracker_import_is_idempotent_and_export_reproduces_the_file(cv_repo, store):
+    from jobhunt.leads.importer import export_tracker
+    path = cv_repo / "application_cvs" / "tracker.md"
+    original = path.read_text()
+    import_all(cv_repo, store, TODAY)
+    second = import_all(cv_repo, store, TODAY)
+    assert second.tracker == {"rows": 2, "new_leads": 0}
+    assert len(store.list_applications()) == 2 and len(store.list_leads()) == 16
+    export_tracker(cv_repo, store)
+    assert path.read_text() == original
+
+
+def test_app_changes_win_until_the_file_is_edited_by_hand(cv_repo, store):
+    from jobhunt.leads.importer import export_tracker
+    path = cv_repo / "application_cvs" / "tracker.md"
+    import_all(cv_repo, store, TODAY)
+    wingtip = by_company(store, "Wingtip Consulting")["id"]
+    store.upsert_application(wingtip, status="interview", now="2026-11-28T13:00:00+00:00", today="2026-11-28")
+    import_all(cv_repo, store, TODAY)                          # the file still says "applied": the app's change stays
+    assert store.get_application(wingtip)["status"] == "interview"
+    export_tracker(cv_repo, store)
+    assert "| interview | Follow up on 2026-11-27 |" in path.read_text()
+    path.write_text(path.read_text().replace("| interview | Follow up on 2026-11-27 |", "| offer | Sign by Friday |"))
+    import_all(cv_repo, store, TODAY)                          # a hand edit of the row wins
+    app = store.get_application(wingtip)
+    assert (app["status"], app["next_step"], app["applied_on"]) == ("offer", "Sign by Friday", "2026-11-20")
+
+
+def test_tracker_only_lead_is_not_marked_gone_and_has_no_job_scope(cv_repo, store):
+    from jobhunt.leads.view import scopes
+    import_all(cv_repo, store, TODAY)
+    import_all(cv_repo, store, TODAY)
+    humongous = by_company(store, "Humongous Insurance")
+    assert humongous["gone"] is False and scopes(humongous) == []
+
+
+def test_missing_tracker_is_created_on_export_with_its_header(cv_repo, store):
+    from jobhunt.leads.importer import export_tracker
+    path = cv_repo / "application_cvs" / "tracker.md"
+    import_all(cv_repo, store, TODAY)
+    path.unlink()
+    export_tracker(cv_repo, store)
+    text = path.read_text()
+    assert text.startswith("# Applications Tracker\n") and "| Date | Company | Role | Category | Folder | Status | Next step |" in text
+    assert text.count("\n| 2026-") == 2

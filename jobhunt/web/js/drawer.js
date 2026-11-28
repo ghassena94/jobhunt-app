@@ -36,14 +36,39 @@ function renderPosting(body) {
     </div></div>`;
 }
 
+const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
+const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
+const EVENT = { cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed', note: 'Note' };
+
 function renderActivity(body) {
   const d = ctx.detail, a = d.application;
+  const applied = a && a.status !== 'to-apply';
   body.innerHTML = `<div class="panel">
     <div class="tag">Application</div>
-    <p>${a ? `Status: <span class="chip app">${esc(a.status)}</span>` : 'No application yet — make a CV and save it to applications.'}</p>
-    <div class="tag" style="margin-top:14px">Timeline</div>
-    ${d.events.length ? `<ul class="timeline">${d.events.map(e => `<li><span class="note">${esc(e.at.slice(0, 10))}</span> ${esc(e.kind)}${e.detail ? ` — ${esc(e.detail)}` : ''}</li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>'}
+    ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save — it is added to <code>tracker.md</code>.</p>'}
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<button class="btn pri" id="act-applied">Mark applied today</button>'}
+      ${a?.folder ? `<span class="note">Folder: <code>application_cvs/${esc(a.folder)}</code></span>` : ''}</div>
+    <div class="form">
+      <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
+      <label>Follow up on<input class="inp" type="date" id="act-follow" value="${esc(a?.follow_up_on || '')}"></label>
+      <label class="wide">Next step<input class="inp" id="act-next" maxlength="300" placeholder="e.g. Tech interview on Tuesday" value="${esc(a?.next_step || '')}"></label>
+      <label class="wide">Notes<textarea class="ta" id="act-notes" placeholder="Contacts, salary range, impressions…">${esc(a?.notes || '')}</textarea></label>
+    </div>
+    <div class="acts" style="margin-top:10px"><button class="btn pri" id="act-save">Save</button></div>
+  </div>
+  <div class="panel" style="margin-top:12px">
+    <div class="tag">Timeline</div>
+    ${d.events.length ? `<ul class="timeline">${[...d.events].reverse().map(e => `<li><span class="note">${esc(localDay(e.at))}</span> <b>${esc(EVENT[e.kind] || e.kind)}</b>${e.detail ? ` — ${esc(e.detail)}` : ''}</li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>'}
   </div>`;
+}
+
+async function saveApplication(changes, message) {
+  const r = await act(api('PUT', `/leads/${ctx.leadId}/application`, changes));
+  if (!r) return;
+  await reloadDetail();
+  toast(message);
+  renderTab();
 }
 
 function renderTab() {
@@ -88,6 +113,13 @@ export function closeDrawer() {
 }
 
 $('#drawer').addEventListener('click', async e => {
+  if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
+  if (e.target.id === 'act-save') {
+    const status = $('#act-status').value;
+    if (!status) return toast('Pick a status first');
+    return saveApplication({ status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
+                             next_step: $('#act-next').value, notes: $('#act-notes').value }, 'Application saved');
+  }
   if (e.target.id !== 'posting-save') return;
   const text = $('#posting-text').value;
   const r = await act(api('PUT', `/leads/${ctx.leadId}/posting`, { text }));

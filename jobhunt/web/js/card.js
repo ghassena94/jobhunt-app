@@ -38,7 +38,8 @@ export function card(j) {
       <div class="plats">${plats}</div>
       <div class="acts">
         <a class="btn pri" href="#/lead/${j.id}/cv">Make CV</a>
-        <a class="btn ${applied ? 'done' : ''}" href="#/lead/${j.id}/activity">${applied ? '✓ ' + esc(j.application_status) : 'Mark applied'}</a>
+        ${applied ? `<a class="btn done" href="#/lead/${j.id}/activity" title="Open the application">✓ ${esc(j.application_status)}</a>`
+                  : `<button class="btn" data-applied="${j.id}" title="Sets status applied with today's date">Mark applied</button>`}
         <button class="btn icon" data-hide="${j.id}" title="${j.hidden ? 'Show this job again' : 'Hide this job'}">${j.hidden ? 'Unhide' : 'Hide'}</button>
       </div>
     </div></div>`;

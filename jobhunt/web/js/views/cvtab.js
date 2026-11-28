@@ -107,12 +107,24 @@ function reviewPane() {
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button></div>
     </div>
-    ${saveBox(v, ctx)}`;
+    ${saveBox(v)}`;
 }
 
-// "Save to applications" (filled by the applications module)
-export let saveBox = () => '';
-export function setSaveBox(fn) { saveBox = fn; }
+function saveBox(v) {
+  const app = ctx.detail.application;
+  if (!v.saved_folder) {
+    return `<div class="panel"><div class="tag">Happy with it?</div>
+      <p class="note">Writes <code>cv.tex</code>, <code>cv.pdf</code> and <code>job.md</code> into your CV repo and adds the job to <code>tracker.md</code>. Nothing is committed.</p>
+      <div class="acts"><button class="btn pri" id="cv-save">Save to applications</button></div></div>`;
+  }
+  const applied = app && app.status !== 'to-apply';
+  return `<div class="panel"><div class="tag">Saved</div>
+    <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code></div>
+    <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
+    <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}
+      <button class="btn" id="cv-save">Save again</button></div>
+    <p class="note">To publish: commit and push the CV repo yourself for now, then in Overleaf: Menu → GitHub → Pull GitHub changes.</p></div>`;
+}
 
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
@@ -205,8 +217,23 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry');
+  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied');
   if (!t) return;
+  if (t.id === 'cv-save') {
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
+    if (!r) return;
+    await reloadDetail();
+    await selectVersion(ctx.versionId);
+    toast(`Saved to application_cvs/${r.folder}`);
+    return render();
+  }
+  if (t.id === 'cv-applied') {
+    const r = await act(api('PUT', `/leads/${ctx.leadId}/application`, { status: 'applied' }));
+    if (!r) return;
+    await reloadDetail();
+    toast(`Marked applied — follow up on ${r.application.follow_up_on}`);
+    return render();
+  }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: 'auto', category: ctx.category });

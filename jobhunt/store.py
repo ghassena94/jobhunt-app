@@ -55,6 +55,10 @@ MIGRATIONS: list[str] = [
     CREATE TABLE imports(id INTEGER PRIMARY KEY, at TEXT NOT NULL, pulled INTEGER NOT NULL DEFAULT 0,
         stats TEXT NOT NULL);
     """,
+    """
+    ALTER TABLE applications ADD COLUMN created_on TEXT;
+    ALTER TABLE applications ADD COLUMN tracker_row TEXT;
+    """,
 ]
 
 # Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
@@ -163,7 +167,8 @@ class Store:
         if lead is None:
             return None
         active = self.active_run(lead_id)
-        return {"lead": lead, "posting": self.get_posting(lead_id), "application": None, "events": [],
+        return {"lead": lead, "posting": self.get_posting(lead_id), "application": self.get_application(lead_id),
+                "events": self.list_events(lead_id),
                 "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
                 "analysis": None, "docs": []}
 
@@ -309,3 +314,69 @@ class Store:
     def set_version_saved(self, version_id: int, folder: str) -> None:
         with self._tx() as db:
             db.execute("UPDATE cv_versions SET saved_folder=? WHERE id=?", (folder, version_id))
+
+    # ---- applications and events ---------------------------------------------------------
+    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "folder", "notes", "created_on",
+                          "tracker_row")
+
+    def find_lead_by_key(self, key: str) -> int | None:
+        with self._tx() as db:
+            row = db.execute("SELECT lead_id FROM lead_keys WHERE key=?", (key,)).fetchone()
+        return row["lead_id"] if row else None
+
+    def get_application(self, lead_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM applications WHERE lead_id=?", (lead_id,)).fetchone()
+        return dict(row) if row else None
+
+    def upsert_application(self, lead_id: int, *, now: str, today: str | None = None, **fields: Any) -> dict[str, Any]:
+        """Create the lead's Application (it then needs a `status`) or change the given fields.
+        `tracker_row` is the row as last read from / written to tracker.md."""
+        unknown = set(fields) - set(self.APPLICATION_FIELDS)
+        if unknown:
+            raise ValueError(f"not an application field: {sorted(unknown)}")
+        with self._tx() as db:
+            exists = db.execute("SELECT 1 FROM applications WHERE lead_id=?", (lead_id,)).fetchone()
+            if not exists:
+                if not fields.get("status"):
+                    raise ValueError("a new application needs a status")
+                fields.setdefault("created_on", today or now[:10])
+                for text_field in ("next_step", "notes"):
+                    fields[text_field] = fields.get(text_field) or ""
+                cols = ["lead_id", *fields, "updated_at"]
+                db.execute(f"INSERT INTO applications({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                           [lead_id, *fields.values(), now])
+            elif fields:
+                sets = ",".join(f"{c}=?" for c in fields)
+                db.execute(f"UPDATE applications SET {sets}, updated_at=? WHERE lead_id=?",
+                           [*fields.values(), now, lead_id])
+        return self.get_application(lead_id)
+
+    def list_applications(self) -> list[dict[str, Any]]:
+        """Every Application with its lead's company, title and category, oldest first."""
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT a.*, l.company, l.title, COALESCE(l.category_override, l.category) AS category, l.url "
+                "FROM applications a JOIN leads l ON l.id = a.lead_id "
+                "ORDER BY COALESCE(a.applied_on, a.created_on, ''), a.lead_id").fetchall()
+        return [dict(r) for r in rows]
+
+    def folder_owner(self, folder: str) -> int | None:
+        """The lead whose Application uses this folder (relative to application_cvs/)."""
+        with self._tx() as db:
+            row = db.execute("SELECT lead_id FROM applications WHERE folder=?", (folder,)).fetchone()
+        return row["lead_id"] if row else None
+
+    def add_event(self, lead_id: int, at: str, kind: str, detail: str = "") -> None:
+        with self._tx() as db:
+            db.execute("INSERT INTO events(lead_id, at, kind, detail) VALUES (?,?,?,?)", (lead_id, at, kind, detail))
+
+    def list_events(self, lead_id: int) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            rows = db.execute("SELECT id, at, kind, detail FROM events WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_tracker_row(self, lead_id: int, line: str) -> None:
+        """Remember the row as written to tracker.md (does not count as a change of the Application)."""
+        with self._tx() as db:
+            db.execute("UPDATE applications SET tracker_row=? WHERE lead_id=?", (line, lead_id))

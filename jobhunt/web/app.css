@@ -212,3 +212,13 @@ input[type=checkbox]{accent-color:var(--accent)}
 .banner{position:fixed;top:0;left:0;right:0;z-index:35;background:#ffb86b;color:#2a1800;font-weight:600;font-size:13px;text-align:center;padding:8px 14px}
 .banner[hidden]{display:none}
 @media (max-width:820px){.radios,.health{grid-template-columns:1fr}}
+
+/* ---- activity tab ---- */
+.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin-top:12px}
+.form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.form label.wide{grid-column:1/-1}
+.form .sel{border-radius:10px;padding:9px 12px;border:1px solid #333;background:#1a1a1a}
+.form .ta{margin-top:0}
+input[type=date].inp{color-scheme:dark}
+@media (max-width:820px){.form{grid-template-columns:1fr}}
+.toast{z-index:60}

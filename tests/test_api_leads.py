@@ -11,7 +11,7 @@ def lead_of(client, company: str) -> dict:
 def test_leads_are_imported_at_startup_and_listed(client):
     r = client.get("/api/leads")
     assert r.status_code == 200
-    assert len(r.json()["leads"]) == 15
+    assert len(r.json()["leads"]) == 16              # 15 from the lists + 1 only in the tracker
 
 
 def test_listed_lead_has_flags_freshness_scopes_and_application_state(client):
@@ -61,7 +61,7 @@ def test_flags_survive_app_recreation_and_reimport_on_the_same_data_dir(client, 
     lead = lead_of(second, "Fabrikam")
     assert lead["id"] == lead_id
     assert (lead["saved"], lead["hidden"], lead["notes"]) == (True, True, "n1")
-    assert len(second.get("/api/leads").json()["leads"]) == 15
+    assert len(second.get("/api/leads").json()["leads"]) == 16
 
 
 def test_patch_rejects_an_unknown_category_and_unknown_fields(client):
@@ -96,7 +96,7 @@ def test_meta_reports_counts_and_the_last_import(client):
     lead_id = lead_of(client, "Fabrikam")["id"]
     client.patch(f"/api/leads/{lead_id}", json={"saved": True})
     meta = client.get("/api/meta").json()
-    assert meta["counts"] == {"all": 15, "berlin": 10, "remote": 7, "alerts": 6, "saved": 1, "applied": 0}
+    assert meta["counts"] == {"all": 16, "berlin": 10, "remote": 7, "alerts": 6, "saved": 1, "applied": 2}
     assert meta["last_import"]["at"] == "2026-11-28T12:00:00+00:00"
     assert meta["last_import"]["stats"]["new"] == 15
     assert meta["cv_repo"]["ok"] is True
