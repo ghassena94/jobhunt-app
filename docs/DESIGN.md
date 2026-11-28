@@ -220,22 +220,24 @@ class CvDraft(BaseModel):
 def normalise(draft: CvDraft, profile: Profile) -> tuple[CvDraft, list[Finding]]
 ```
 `normalise` makes the draft structurally legal, deterministically, recording a Finding (`rule="structure"`) for each fix:
-unknown `entry_id`/`source_id` or a source bullet that belongs to another entry → bullet removed; duplicate `source_id` → later one removed; **every education and work entry of the Base CV must be present** (missing → re-added with its Base bullets); entries re-ordered to Profile order; each included education/work entry keeps ≥1 bullet; skill items not in the Bank group → removed; the `languages` group is always present; `priority` clamped to 1–5; summary empty or > 700 chars → Base summary; bullet text > 300 chars → source text.
+unknown `entry_id`/`source_id` or a source bullet that belongs to another entry → bullet removed; duplicate `source_id` → later one removed; **every education and work entry of the Base CV must be present** (missing → re-added with its Base bullets); entries re-ordered to Profile order; each included education/work entry keeps ≥1 bullet; skill items not in the Bank group (or repeated) → removed, unknown or empty groups → removed; the `languages` group is always present (restored from the Base CV); project entries left without bullets → removed; bullet text empty → source text; `priority` clamped to 1–5; summary empty or > 700 chars → Base summary; bullet text > 300 chars → source text.
 
 ### 3.7 `cv.guard`
 ```python
 def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] = frozenset()) -> GuardReport
-# GuardReport: findings: list[Finding]; ok: bool (no severity=="error")
-# Finding: rule, severity, where ("summary" | bullet source_id), excerpt, message, action
+# GuardReport: findings: list[Finding]; ok: bool — no error that is still standing (action == "flagged");
+#              errors the pipeline repaired / reverted / removed stay in the report as history
+# Finding (defined in cv.draft, shared with normalise): rule, severity, where ("summary" | bullet source_id |
+#              entry id | "skills:<group>" | "entries"), excerpt, message, action (flagged|repaired|reverted|removed)
 ```
 Pure and deterministic. Rules:
 
 | Rule | Checks | Severity |
 |---|---|---|
-| `number` | Every numeric token (digits, `%`, decimals, years, ranges) in a bullet must occur in **its source bullet**; in the summary, in any Bank summary or bullet. | error |
-| `term` | Every *tech-shaped* token (contains a digit or `+#./`, is ALLCAPS ≥2, is camelCase/MixedCase, or equals a `posting_keywords` entry) must be in `profile.vocabulary`. Catches keyword stuffing from the posting. | error |
-| `attribution` | A bullet must not name an organisation/product that appears only in a *different* entry's header or bullets (e.g. "CarOnSale" inside the Flavity entry). | error |
-| `seniority` | Summary/bullets must not add `senior`, `expert`, `lead`, `x years of experience`, degree names not in the Bank. | error |
+| `number` | Every numeric token (digits, `%`, decimals, years, ranges) in a bullet must occur in **its source bullet**; in the summary, in any Bank summary, bullet or entry header. `50 %` equals `50%`; a `%` may be dropped but not added. | error |
+| `term` | Every *tech-shaped* token (contains a digit or `+#.`, is ALLCAPS ≥2, is camelCase/MixedCase, is a capitalised name from the built-in `KNOWN_TECH` list such as Kubernetes/Rust, or equals a `posting_keywords` entry) must be in `profile.vocabulary`. Tokens are split on `/` and `-` first (`CI/CD`, `AI-driven`). Catches keyword stuffing from the posting. | error |
+| `attribution` | A bullet must not name an organisation/product/tool that appears only in a *different* entry's header or bullets (an employer named inside another employer's entry). Names that are also in a summary or the skills, or in the bullet's own source, are free. | error |
+| `seniority` | Summary/bullets must not add `senior`, `expert`, `lead`, `x years`, or degree names, unless the same words are in the source bullet / its entry header (bullets) or in a Bank summary / any entry header (summary). | error |
 | `drift` | (English only) content-word overlap between bullet and source < 0.3 → "heavily reworded, please read". | warning |
 | `length` | Bullet > 200 chars or summary > 550 chars. | warning |
 | `new-capitalised` | (English only) capitalised mid-sentence word not in vocabulary. | warning |
