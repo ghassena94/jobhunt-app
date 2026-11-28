@@ -251,7 +251,7 @@ def render_cv(profile: Profile, draft: CvDraft) -> str      # complete cv.tex
 class Compiler(Protocol):
     def compile(self, tex: str, search_path: Path) -> CompileResult   # pdf: bytes | None; pages: int; ok: bool; log: str
 ```
-`TectonicCompiler(bin, build_root)`: writes `cv.tex` into a fresh dir under `data/build/`, runs `[bin, "-Z", f"search-path={search_path}", "--outdir", dir, "cv.tex"]` (arg list, no shell, timeout 120 s, shell-escape stays off), counts pages with `pypdf`, deletes the dir. `FakeCompiler(lines_per_page=…)`: no subprocess; pages derived from bullet/character count so Tighten is testable; returns a minimal valid PDF.
+`TectonicCompiler(bin, build_root)`: writes `cv.tex` into a fresh dir under `data/build/`, runs `[bin, "-Z", f"search-path={search_path}", "--outdir", dir, "cv.tex"]` (arg list, no shell, timeout 120 s, shell-escape stays off), counts pages with `pypdf`, deletes the dir. `FakeCompiler(lines_per_page=18, fail_with=None)`: no subprocess; one `\item` counts as one line and `lines_per_page` items fit on a page, so Tighten is testable with exact numbers; returns a blank but valid PDF with that many pages; `fail_with` makes it answer like a TeX error (`ok=False`).
 
 ### 3.10 `cv.pipeline` — the deep module
 ```python
