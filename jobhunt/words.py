@@ -79,6 +79,20 @@ def same_point(a: str, b: str) -> bool:
     return False
 
 
+# ---- which of two wordings of one point says more? ------------------------------------------------
+# Found in a real run: of "Initiated and led a multidisciplinary student team building a project
+# management web app (React-based UIX framework, Node.js, PostgreSQL)" and "Managed a multidisciplinary
+# student team across planning, system design, implementation, and milestone tracking" the second was
+# in the CV. A wording says more when it uses more of the posting's words and names more concrete
+# things: tools, products and numbers (a capital letter or a digit, not counting the first word).
+
+def informativeness(text: str, posting_words: frozenset[str] | set[str] = frozenset()) -> int:
+    """Posting words the text uses (stems, each once) + concrete terms it names (each once)."""
+    covered = set(content_words(text)) & posting_words
+    concrete = {t.casefold() for t in tokens(text)[1:] if any(c.isupper() or c.isdigit() for c in t)}
+    return len(covered) + len(concrete)
+
+
 def slug(text: str) -> str:
     """ASCII, lower-case, words joined by '-': the id form of a title or label."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()

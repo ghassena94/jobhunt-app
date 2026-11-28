@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from ..words import same_point
+from ..words import content_words, informativeness, same_point
 
 
 class BulletDraft(BaseModel):
@@ -57,12 +57,24 @@ def source_text(profile, source_id: str) -> str:
     return profile.bullets[source_id].text
 
 
-def _one_per_point(bullets: list[BulletDraft], profile) -> tuple[list[BulletDraft], list[BulletDraft]]:
+# A wording of the same point that the AI did not use replaces the one it used only when it is
+# clearly more informative: the AI read the posting, so a small difference is its call.
+VARIANT_MARGIN = 2
+
+
+def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[list[BulletDraft], list[BulletDraft]]:
     """(kept, removed): of the bullets of one entry that make the same point — by their wording in the
-    draft or by their Bank wording (a bullet and its alternative) — only the best-ranked stays: the
-    lowest `priority` number, then the earlier one. The order of the kept bullets is unchanged."""
+    draft or by their Bank wording (a bullet and its alternative) — only the best one stays: the one
+    the AI ranked higher (lowest `priority` number), then the more informative one for this posting,
+    then the Bank's primary bullet before an alternative, then the earlier one. The order of the kept
+    bullets is unchanged."""
+    def rank(i: int):
+        bullet = bullets[i]
+        return (bullet.priority, -informativeness(bullet.text, posting_words),
+                profile.bullets[bullet.source_id].alternative, i)
+
     kept: list[int] = []
-    for i in sorted(range(len(bullets)), key=lambda i: (bullets[i].priority, i)):
+    for i in sorted(range(len(bullets)), key=rank):
         mine, my_source = bullets[i].text, profile.bullets[bullets[i].source_id].text
         if not any(same_point(mine, bullets[k].text) or same_point(my_source, profile.bullets[bullets[k].source_id].text)
                    for k in kept):
@@ -70,9 +82,34 @@ def _one_per_point(bullets: list[BulletDraft], profile) -> tuple[list[BulletDraf
     return ([b for i, b in enumerate(bullets) if i in kept], [b for i, b in enumerate(bullets) if i not in kept])
 
 
-def normalise(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
+def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profile, used: set[str], posting_words):
+    """The Bank bullet of this entry that makes the same point as `bullet`, is not in the CV, and is
+    clearly more informative for this posting — or None. A bullet of the Base CV is the user's own
+    choice and is never replaced."""
+    if any(b.source_id == bullet.source_id for e in profile.base_draft.entries for b in e.bullets):
+        return None
+    source = profile.bullets[bullet.source_id].text
+    taken = [t for o in others for t in (o.text, profile.bullets[o.source_id].text)]
+    best = None
+    for position, candidate in enumerate(entry.bullets):
+        if candidate.id in used or not same_point(source, candidate.text):
+            continue
+        text = source_text(profile, candidate.id)
+        if any(same_point(text, t) or same_point(candidate.text, t) for t in taken):
+            continue
+        key = (-informativeness(text, posting_words), candidate.alternative, position)
+        if best is None or key < best[0]:
+            best = (key, candidate.id, text)
+    if best is None or -best[0][0] < informativeness(bullet.text, posting_words) + VARIANT_MARGIN:
+        return None
+    return best[1], best[2]
+
+
+def normalise(draft: CvDraft, profile, posting: str = "") -> tuple[CvDraft, list[Finding]]:
     """Make the draft structurally legal, deterministically. Every fix is one `structure` Finding.
-    The input is not modified."""
+    The input is not modified. `posting` (posting text, keywords, job title) only decides which of
+    two wordings of the same point is the more informative one."""
+    posting_words = set(content_words(posting))
     findings: list[Finding] = []
 
     def note(where: str, excerpt: str, message: str, action: str) -> None:
@@ -107,11 +144,24 @@ def normalise(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
                     note(bullet.source_id, str(bullet.priority), "Priority was outside 1–5.", "repaired")
                 bullets.append(BulletDraft(source_id=bullet.source_id, text=text, priority=priority))
     for entry_id, bullets in kept.items():
-        kept[entry_id], doubles = _one_per_point(bullets, profile)
+        kept[entry_id], doubles = _one_per_point(bullets, profile, posting_words)
         for bullet in doubles:
             seen_sources.discard(bullet.source_id)
             note(bullet.source_id, bullet.text, "Says the same as another bullet of this entry — only the "
                  "better-ranked one was kept.", "removed")
+        if draft.language != "en":                             # the Bank is English: nothing to swap in
+            continue
+        singles = kept[entry_id]
+        for i, bullet in enumerate(singles):
+            # a wording the AI had in the draft and ranked lower stays out: that was its choice
+            better = _better_variant(bullet, singles[:i] + singles[i + 1:], profile.entry(entry_id), profile,
+                                     seen_sources | {d.source_id for d in doubles}, posting_words)
+            if better is not None:
+                seen_sources.discard(bullet.source_id)
+                seen_sources.add(better[0])
+                singles[i] = BulletDraft(source_id=better[0], text=better[1], priority=bullet.priority)
+                note(bullet.source_id, bullet.text, "Your bank has a more informative wording of this point — "
+                     f"it is used instead: “{better[1][:160]}”", "repaired")
 
     entries: list[EntryDraft] = []
     for entry in profile.entries:                              # Profile order

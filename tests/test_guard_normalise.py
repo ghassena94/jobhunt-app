@@ -329,6 +329,64 @@ def test_the_same_point_in_two_different_entries_is_left_alone(profile, draft):
     assert findings == [] and len(entry_of(fixed, PM).bullets) == 2
 
 
+# Which of two wordings of one point stays — found in a real run (casavi "AI Enablement"): the AI used
+# the alternative "Managed a multidisciplinary student team across planning, …" alone and left out
+# "Initiated and led a multidisciplinary student team building a project management web app (React-based
+# UIX framework, Node.js, PostgreSQL)", the wording that names what was built and with what.
+
+COURSEWORK = ("Coursework: **Distributed Systems, Cloud Computing, Data Science, Machine Learning**; projects with "
+              "**Docker, AWS, REST and WebSockets**.")
+COURSEWORK_ALT = "Advanced coursework in **Distributed Systems, Cloud Computing, Functional Programming, Data Science**."
+
+
+def use_weaker_coursework(profile, draft) -> tuple[str, str]:
+    """The draft uses the alternative alone, in the place of the Base CV's coursework bullet."""
+    weaker = bank_id(profile, BSC, "Advanced coursework")
+    bullet = entry_of(draft, BSC).bullets[1]
+    assert bullet.text == COURSEWORK
+    stronger, bullet.source_id, bullet.text = bullet.source_id, weaker, COURSEWORK_ALT
+    return weaker, stronger
+
+
+def test_weaker_variant_used_alone_gives_way_to_the_more_informative_wording(profile, draft):
+    weaker, stronger = use_weaker_coursework(profile, draft)
+    entry_of(draft, BSC).bullets[1].priority = 2
+    fixed, findings = normalise(draft, profile)
+    bullets = entry_of(fixed, BSC).bullets
+    assert [(b.source_id, b.text, b.priority) for b in bullets][1] == (stronger, COURSEWORK, 2)
+    assert len(bullets) == 2
+    assert structure(findings) == [(weaker, "repaired")]
+    assert "more informative" in findings[0].message and "Docker" in findings[0].message
+
+
+def test_variant_that_covers_the_posting_better_is_the_ai_s_to_choose(profile, draft):
+    weaker, _ = use_weaker_coursework(profile, draft)
+    fixed, findings = normalise(draft, profile, posting="We expect advanced courses in functional programming.")
+    assert findings == []
+    assert entry_of(fixed, BSC).bullets[1].source_id == weaker
+
+
+def test_of_two_variants_in_the_draft_the_ai_s_ranking_decides_before_informativeness(profile, draft):
+    weaker = bank_id(profile, BSC, "Advanced coursework")
+    bsc = entry_of(draft, BSC)
+    bsc.bullets[1].priority = 4
+    bsc.bullets.append(BulletDraft(source_id=weaker, text=COURSEWORK_ALT, priority=2))
+    fixed, findings = normalise(draft, profile)
+    assert [b.source_id for b in entry_of(fixed, BSC).bullets][1:] == [weaker]
+    assert structure(findings) == [(bsc.bullets[1].source_id, "removed")]
+
+
+def test_of_two_equally_ranked_variants_the_more_informative_one_stays(profile, draft):
+    weaker = bank_id(profile, BSC, "Advanced coursework")
+    bsc = entry_of(draft, BSC)
+    stronger = bsc.bullets[1].source_id
+    bsc.bullets[1] = BulletDraft(source_id=weaker, text=COURSEWORK_ALT, priority=3)      # the weaker one first
+    bsc.bullets.append(BulletDraft(source_id=stronger, text=COURSEWORK, priority=3))
+    fixed, findings = normalise(draft, profile)
+    assert [b.source_id for b in entry_of(fixed, BSC).bullets][1:] == [stronger]
+    assert structure(findings) == [(weaker, "removed")]
+
+
 def test_missing_work_and_education_entries_are_readded_from_the_base(profile, draft):
     draft.entries = [e for e in draft.entries if e.entry_id not in (INITECH, MSC)]
     fixed, findings = normalise(draft, profile)

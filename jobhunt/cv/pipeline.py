@@ -84,7 +84,7 @@ Hard rules — a deterministic checker enforces them and reverts anything that b
 carries that bullet's id as `source_id`, inside the entry (`entry_id`) the bank bullet belongs to. \
 Use each bank bullet at most once. Bullets marked `alternative` are other wordings of a bullet of the \
 same entry, and `variant_of` lists the bullets that make the same point: they are mutually exclusive — \
-use ONE of them, the one that fits the posting best, never both. No two bullets of an entry may say \
+use ONE of them, never both: the one that fits the posting best and, where they fit equally, the one that names concrete tools, products and results rather than the general wording. No two bullets of an entry may say \
 the same thing in different words; the checker removes the lower-priority one.
 2. Never add facts: no new numbers, percentages, years, tools, technologies, employers, products, \
 job titles, degrees or seniority ("senior", "expert", "lead", "x years of experience"). A number in a \
@@ -245,12 +245,13 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     """Raises AIError subclasses (from the draft call), CompileError, CannotFitOnePage."""
     keywords = {k.casefold() for k in req.keywords}
     system = system_prompt(profile)
+    posting = " ".join([req.lead.title, req.lead.label, req.posting_text or "", *req.keywords])
 
     on_stage("drafting")
     raw, ai_result = ask(provider, "cv_draft", system, user_prompt(req, profile), CvDraft)
 
     on_stage("checking")
-    draft, structure = normalise(_with_language(raw, req.language), profile)
+    draft, structure = normalise(_with_language(raw, req.language), profile, posting)
     report = check(draft, profile, keywords)
     history: list[Finding] = list(structure)
     reverted: dict[str, str] = {}
@@ -263,7 +264,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         except AIError:
             pass                              # no repair: the deterministic revert below still makes it true
         else:
-            repaired, more = normalise(_with_language(repaired_raw, req.language), profile)
+            repaired, more = normalise(_with_language(repaired_raw, req.language), profile, posting)
             known = {_key(f) for f in history}
             history += [f for f in more if _key(f) not in known]
             after = check(repaired, profile, keywords)

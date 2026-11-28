@@ -210,6 +210,26 @@ def test_cv_never_shows_a_bullet_next_to_its_own_variant(profile):
     assert result.guard.ok and result.pages == 1
 
 
+def test_weaker_variant_chosen_by_the_ai_is_replaced_by_the_more_informative_bank_wording(profile):
+    # real run: "Managed a multidisciplinary student team across planning, …" was in the CV instead of
+    # "Initiated and led … building a project management web app (React-based UIX framework, Node.js, PostgreSQL)"
+    weaker = bank_id(profile, BSC, "Advanced coursework")
+
+    def mutate(draft):
+        bullet = entry_of(draft, BSC).bullets[1]
+        mutate.stronger, bullet.source_id = bullet.source_id, weaker
+        bullet.text = "Advanced coursework in **Distributed Systems, Cloud Computing, Functional Programming, Data Science**."
+
+    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}),
+                    posting_text="Working student for our AI team. You automate support workflows with agents.")
+    assert [b.source_id for b in entry_of(result.draft, BSC).bullets][1] == mutate.stronger
+    assert "projects with \\textbf{Docker, AWS, REST and WebSockets}" in result.tex
+    assert "Advanced coursework" not in result.tex
+    assert set(statuses(result.changes).values()) == {"kept"}
+    assert [(f.rule, f.where, f.action) for f in result.guard.findings] == [("structure", weaker, "repaired")]
+    assert result.guard.ok is True
+
+
 def test_prompt_says_which_bank_bullets_are_variants_and_that_only_one_may_be_used(profile):
     _, provider = run(profile)
     system = provider.requests[0].system
