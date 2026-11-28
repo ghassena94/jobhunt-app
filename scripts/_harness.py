@@ -1,0 +1,184 @@
+"""Shared by smoke.py and screenshot.py: boot the real server on throwaway state, talk to it, read PNGs.
+
+The server is `./run.sh` on a free port with the fake provider, a temp data dir, a temp home and a
+temp copy of the fixture CV repo — nothing of the user's is read or written.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURE_REPO = ROOT / "tests" / "fixtures" / "cv_repo"
+
+
+class Failure(Exception):
+    """A check failed; the message is the readable reason."""
+
+
+def step(text: str) -> None:
+    print(f"  ✓ {text}", flush=True)
+
+
+def main(run) -> None:
+    """Run a script body: exit 0, or 1 with the reason on one line."""
+    try:
+        run()
+    except Failure as exc:
+        print(f"\nFAILED: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as exc:                      # a readable reason, not a traceback
+        print(f"\nFAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Server:
+    """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
+
+    def __init__(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
+        self.cv_repo = self.tmp / "cv_repo"
+        self.port = free_port()
+        self.base = f"http://127.0.0.1:{self.port}"
+        self.proc: subprocess.Popen | None = None
+        self.log = self.tmp / "server.log"
+
+    def __enter__(self) -> "Server":
+        shutil.copytree(FIXTURE_REPO, self.cv_repo)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
+        env.update(JOBHUNT_PROVIDER="fake", JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
+                   JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
+                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"))
+        with open(self.log, "w") as log:
+            self.proc = subprocess.Popen([str(ROOT / "run.sh")], cwd=ROOT, env=env, stdout=log, stderr=log,
+                                         stdin=subprocess.DEVNULL, start_new_session=True)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                raise Failure(f"the server exited at start:\n{self.log.read_text()[-1500:]}")
+            try:
+                if self.get("/api/health").get("ok"):
+                    return self
+            except (urllib.error.URLError, ConnectionError, Failure):
+                time.sleep(0.2)
+        self.__exit__(None, None, None)
+        raise Failure(f"the server did not answer on {self.base} within 60 s:\n{self.log.read_text()[-1500:]}")
+
+    def __exit__(self, *exc) -> None:
+        if self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+                self.proc.wait(timeout=10)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # ---- HTTP (stdlib only) --------------------------------------------------------------
+    def request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict, bytes]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers={"X-JobHunt": "1", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as err:
+            return err.code, dict(err.headers), err.read()
+
+    def call(self, method: str, path: str, body: dict | None = None, expect: int = 200) -> dict:
+        status, _, raw = self.request(method, path, body)
+        if status != expect:
+            raise Failure(f"{method} {path} answered {status}, expected {expect}: {raw[:300].decode(errors='replace')}")
+        return json.loads(raw)
+
+    def get(self, path: str) -> dict:
+        return self.call("GET", path)
+
+    def make_cv(self, lead_id: int, timeout: float = 180, **body) -> dict:
+        """Start a CV run, poll it like the browser does, return the finished version."""
+        run_id = self.call("POST", f"/api/leads/{lead_id}/cv-runs", body, expect=202)["run_id"]
+        deadline, stages = time.monotonic() + timeout, []
+        while True:
+            run = self.get(f"/api/cv-runs/{run_id}")
+            if run["stage"] not in stages:
+                stages.append(run["stage"])
+            if run["status"] == "done":
+                version = self.get(f"/api/cv-versions/{run['version_id']}")
+                version["stages_seen"] = stages
+                return version
+            if run["status"] == "failed":
+                raise Failure(f"the CV run failed: {run['error']['code']} — {run['error']['message'][:600]}")
+            if time.monotonic() > deadline:
+                raise Failure(f"the CV run was still '{run['stage']}' after {timeout:.0f} s")
+            time.sleep(0.3)
+
+
+# ---- PNG (enough to read one pixel; no imaging library) ------------------------------------------
+
+def png_pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:
+    """RGB of pixel (x, y) of an 8-bit RGB/RGBA, non-interlaced PNG (what Chrome writes)."""
+    if png[:8] != b"\x89PNG\r\n\x1a\n":
+        raise Failure("not a PNG file")
+    pos, idat, header = 8, b"", None
+    while pos < len(png):
+        length, kind = struct.unpack(">I4s", png[pos:pos + 8])
+        chunk = png[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", chunk)
+        elif kind == b"IDAT":
+            idat += chunk
+        pos += 12 + length
+    if header is None:
+        raise Failure("PNG without a header")
+    width, height, depth, colour, _, _, interlace = header
+    if depth != 8 or colour not in (2, 6) or interlace:
+        raise Failure(f"unsupported PNG format (depth {depth}, colour type {colour})")
+    if not (0 <= x < width and 0 <= y < height):
+        raise Failure(f"pixel ({x}, {y}) is outside the {width}×{height} image")
+    bpp = 4 if colour == 6 else 3
+    stride = width * bpp
+    raw = zlib.decompressobj().decompress(idat, (stride + 1) * (y + 1))
+    previous = bytearray(stride)
+    for row in range(y + 1):
+        start = row * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            left = line[i - bpp] if i >= bpp else 0
+            up = previous[i]
+            upper_left = previous[i - bpp] if i >= bpp else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 255
+            elif kind == 2:
+                line[i] = (line[i] + up) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif kind == 4:
+                p = left + up - upper_left
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - upper_left)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else upper_left)) & 255
+        previous = line
+    return tuple(previous[x * bpp:x * bpp + 3])
+
+
+def png_size(png: bytes) -> tuple[int, int]:
+    return struct.unpack(">II", png[16:24])

@@ -31,3 +31,26 @@ uv run pytest -q -m "not tectonic"
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
 This repository contains no personal data.
+
+## Verify
+
+Two scripts prove the app end to end without touching your files or an AI account. Each boots the
+real server (`./run.sh`) on a free port with the fake provider, a temp data dir, a temp home and a
+temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
+
+```sh
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → tracker row → mark applied → v2
+uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
+```
+
+`screenshot.py` clicks through Make CV like a user and writes `home.png`, `jobs.png`, `cv.png`,
+`cv-factcheck.png`, `cv-saved.png`, `settings.png` and `jobs-narrow.png`. It fails when the cards do
+not render, the page logs an error, or the background is not the dashboard's `#191919`.
+Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
+Both scripts exit non-zero with a one-line reason.
+
+## Connect an AI
+
+Open **Settings** in the app: paste an Anthropic API key (stored only in `~/.jobhunt/config.json`,
+mode 0600) or choose **Use my Claude subscription**, which runs your local Claude Code CLI
+(`claude -p`) — no key, and the app never sees your credentials.

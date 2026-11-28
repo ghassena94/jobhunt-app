@@ -222,3 +222,6 @@ input[type=checkbox]{accent-color:var(--accent)}
 input[type=date].inp{color-scheme:dark}
 @media (max-width:820px){.form{grid-template-columns:1fr}}
 .toast{z-index:60}
+.f{white-space:nowrap}
+.fgroup{flex-wrap:wrap;border-radius:18px}
+.toast{transform:translateX(-50%) translateY(calc(100% + 40px));overflow-wrap:anywhere}
