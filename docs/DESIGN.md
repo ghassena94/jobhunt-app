@@ -96,7 +96,7 @@ jobhunt-app/
     posting.py             fetch_posting(), working_student_check()
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
-    api/{leads,cv,applications,settings,extras,sync}.py   (extras: fit analysis, keyword coverage; sync: import, add job)
+    api/{leads,cv,applications,settings,extras,docs,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js  web/vendor/marked.min.js
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
   scripts/smoke.py  scripts/screenshot.py
@@ -313,7 +313,12 @@ def analyse_fit(lead, posting_text, profile, provider) -> (FitAnalysis, AIResult
 def keyword_coverage(keywords, cv_plain_text, profile) -> Coverage   # {items: [{keyword, status}], in_cv, in_bank_not_in_cv, not_in_bank}
 def cv_plain_text(draft, profile) -> str                          # summary, entry headers, bullets, skill labels and items
 def bank_coverage(keywords, profile) -> dict                      # before a CV exists: in_bank | not_in_bank
-def write_cover_letter(lead, posting_text, profile, comment, language, provider) -> CoverLetter   # number/term guard applied
+def write_cover_letter(lead, posting_text, profile, comment, language, provider) -> (CoverLetter, AIResult)
+    # CoverLetter(language, text, findings). `guard.check_text` (number + term against the whole Bank; company, job
+    # title and the user's name allowed) runs per sentence: a failing sentence is removed (finding `removed`), a
+    # failing greeting/closing is replaced by a plain one. No AI repair round.
+def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
+def save_cover_letter(lead_id, text, *, store, cv_repo, clock) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication
 def interview_prep(lead, posting_text, profile, provider) -> PrepSheet
 ```
 
@@ -407,6 +412,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
+| `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
 | `GET /cvs` · `GET /cvs/{name}/pdf` · `GET /reports` | Base CVs/general CV previews · research reports (markdown) |
 
 ---

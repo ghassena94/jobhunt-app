@@ -35,6 +35,10 @@ class UnknownLead(LookupError):
     pass
 
 
+class NoApplication(Exception):
+    """The lead has no Application folder yet (no CV was saved)."""
+
+
 class NothingToPublish(Exception):
     """No changed file of the app in the CV repo and no commit waiting to be pushed."""
 
@@ -227,6 +231,23 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     store.add_event(lead["id"], now, "cv_saved", f"v{version['n']} → {relative}")
     export_tracker(cv_repo, store)
     return folder
+
+
+def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:
+    """Write the letter as `cover_letter.md` next to the saved CV. Nothing is committed.
+    Raises UnknownLead, NoApplication (save a CV first), PathNotAllowed."""
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    application = store.get_application(lead_id)
+    folder = _confined(Path(cv_repo), application["folder"]) if application and application.get("folder") else None
+    if folder is None or not folder.is_dir():
+        raise NoApplication(lead_id)
+    clean = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch >= " " or ch == "\n")
+    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+    path = folder / "cover_letter.md"
+    path.write_text(clean + "\n", encoding="utf-8")
+    store.add_event(lead_id, clock().isoformat(timespec="seconds"), "letter_saved", f"{application['folder']}/cover_letter.md")
+    return path
 
 
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,

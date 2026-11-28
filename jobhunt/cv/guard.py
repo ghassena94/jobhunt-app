@@ -14,7 +14,7 @@ from ..profile import Profile
 from ..words import forms, tokens
 from .draft import CvDraft, Finding
 
-__all__ = ["check", "Finding", "GuardReport"]
+__all__ = ["check", "check_text", "Finding", "GuardReport"]
 
 MAX_BULLET_LEN = 200
 MAX_SUMMARY_LEN = 550
@@ -248,3 +248,30 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
             if english:
                 check_capitalised(bullet.text, where, flagged | source_words)
     return GuardReport(findings=findings)
+
+
+def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
+               allowed: tuple[str, ...] = ()) -> list[Finding]:
+    """The `number` and `term` rules for free text that has no source bullet (a cover letter):
+    a number must be somewhere in the Bank, a technology-shaped word must be in its vocabulary.
+    `allowed` are texts whose words and numbers are fine too (company, job title, the user's name).
+    Coarser than `check`: a Bank number passes whatever it is attached to."""
+    facts = _Facts(profile)
+    extra_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
+    extra_numbers = {(v, p) for a in allowed for _, v, p in numbers(a)}
+    findings: list[Finding] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(rule: str, excerpt: str, message: str) -> None:
+        if (rule, excerpt.casefold()) not in seen:
+            seen.add((rule, excerpt.casefold()))
+            findings.append(Finding(rule=rule, severity="error", where=where, excerpt=excerpt, message=message))
+
+    for excerpt, value, percent in numbers(text):
+        if not any(v == value and (p or not percent) for v, p in facts.summary_numbers | extra_numbers):
+            add("number", excerpt, f"The number {excerpt} is not in your bullet bank.")
+    for word, _ in words(text):
+        if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
+                and not in_vocabulary(word, facts.vocab, language)):
+            add("term", word, f"“{word}” is not in your bullet bank.")
+    return findings

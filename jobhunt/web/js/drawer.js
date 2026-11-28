@@ -1,11 +1,12 @@
-// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Activity.
+// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Activity.
 import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
 import { CATEGORY, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
+import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
 
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['activity', 'Activity']];
+const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 function header(lead, active, backHash) {
@@ -51,7 +52,7 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date' };
+const EVENT = { letter_saved: 'Cover letter saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date' };
 
 function renderActivity(body) {
   const d = ctx.detail, a = d.application;
@@ -93,6 +94,7 @@ function renderTab() {
   if (ctx.tab !== 'cv') stopPolling();
   if (ctx.tab === 'posting') renderPosting(body);
   else if (ctx.tab === 'fit') renderFitTab(body, ctx);
+  else if (ctx.tab === 'letter') renderLetterTab(body, ctx);
   else if (ctx.tab === 'activity') renderActivity(body);
   else renderCvTab(body, ctx);
 }
@@ -115,7 +117,9 @@ export function openDrawer(id, tab, backHash) {
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
                        comment: '', feedback: '', category: lead.category, published: null,
-                       postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '' });
+                       postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '',
+                       language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
+                       letterError: '' });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -132,6 +136,7 @@ export function closeDrawer() {
 
 $('#drawer').addEventListener('click', async e => {
   if (ctx.tab === 'fit' && ctx.detail && await fitClick(e, ctx, renderTab, reloadDetail)) return;
+  if (ctx.tab === 'letter' && ctx.detail && await letterClick(e, ctx, renderTab)) return;
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
@@ -164,4 +169,5 @@ $('#drawer').addEventListener('click', async e => {
 
 $('#drawer').addEventListener('input', e => {
   if (e.target.id === 'posting-text') ctx.postingDraft = e.target.value;
+  if (ctx.tab === 'letter' && ctx.detail) letterInput(e, ctx);
 });

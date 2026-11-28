@@ -1,0 +1,109 @@
+"""Routes of the documents around an application: cover letter (T21) and interview prep (T22)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..ai import AIError
+from ..applications import NoApplication, PathNotAllowed, save_cover_letter
+from ..cv.pipeline import LeadInfo
+from ..errors import ApiError, not_found
+from ..letters import check_letter, write_cover_letter
+from ..profile import ProfileError, load_profile
+from .extras import ai_failed
+
+router = APIRouter(prefix="/api")
+
+
+class LetterBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    comment: str = Field(default="", max_length=2000)
+    language: Literal["auto", "en", "de"] = "auto"
+
+
+class LetterText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=20000)
+
+
+def _lead(deps, lead_id: int) -> dict:
+    lead = deps.store.get_lead(lead_id)
+    if lead is None:
+        raise not_found("Lead")
+    return lead
+
+
+def lead_info(lead: dict) -> LeadInfo:
+    return LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"], location=lead["location"])
+
+
+def _profile(deps, lead: dict):
+    try:
+        return load_profile(deps.cv_repo(), lead["category"])
+    except (ProfileError, OSError) as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+
+
+def _now(deps) -> str:
+    return deps.clock().isoformat(timespec="seconds")
+
+
+@router.post("/leads/{lead_id}/cover-letter")
+def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
+    """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    profile = _profile(deps, lead)
+    posting = deps.store.get_posting(lead_id)
+    try:
+        letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
+                                            body.comment.strip(), body.language, deps.provider_factory())
+    except AIError as exc:
+        raise ai_failed(exc) from None
+    data = {**letter.model_dump(), "comment": body.comment.strip(), "saved_path": None, "edited": False}
+    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", data, result.model, _now(deps))}
+
+
+@router.put("/leads/{lead_id}/cover-letter")
+def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
+    """Keep the user's edit (or a letter typed by hand). It is checked again; nothing is removed."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    text = body.text.strip()
+    if not text:
+        raise ApiError(422, "invalid_request", "text: the letter is empty")
+    doc = deps.store.latest_doc(lead_id, "cover_letter")
+    language = doc["language"] if doc else "en"
+    try:
+        findings = [f.model_dump() for f in check_letter(text, load_profile(deps.cv_repo(), lead["category"]),
+                                                         lead_info(lead), language)]
+    except (ProfileError, OSError):
+        findings = []
+    changes = {"text": text, "findings": findings, "saved_path": None, "edited": True}
+    if doc is None:
+        deps.store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, _now(deps))
+    else:
+        deps.store.update_doc(doc["id"], **changes)
+    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
+
+
+@router.post("/leads/{lead_id}/cover-letter/save")
+def save_letter(lead_id: int, request: Request):
+    """Write cover_letter.md next to the saved CV."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    doc = deps.store.latest_doc(lead_id, "cover_letter")
+    if doc is None:
+        raise ApiError(409, "no_cover_letter", "There is no cover letter yet — generate or write one first.")
+    try:
+        path = save_cover_letter(lead_id, doc["text"], store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
+    except NoApplication:
+        raise ApiError(409, "no_application", "Save a CV to applications first — the letter is stored in the "
+                       "same folder, next to cv.pdf.") from None
+    except PathNotAllowed:
+        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
+    relative = f"{deps.store.get_application(lead_id)['folder']}/{path.name}"
+    deps.store.update_doc(doc["id"], saved_path=relative)
+    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter"), "path": str(path)}

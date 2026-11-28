@@ -89,6 +89,8 @@ class FakeProvider:
             return _json_between(req.user, "draft") or _sample(req.schema)
         if req.task == "fit_analysis":
             return self._fit_analysis(req)
+        if req.task == "cover_letter":
+            return self._cover_letter(req)
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")
@@ -116,6 +118,29 @@ class FakeProvider:
                     if bullet.get("alternative"):
                         entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
         return draft
+
+    @staticmethod
+    def _cover_letter(req: AIRequest) -> dict:
+        """A plain letter from the job fields and the first bullet of the first two work entries.
+        `[fake:invent]` in the comment adds a false sentence."""
+        job = dict(line.split(": ", 1) for line in (_between(req.user, "job") or "").splitlines() if ": " in line)
+        bank = _json_between(req.system, "bank") or {"entries": []}
+        name = _between(req.user, "candidate") or ""
+        german = (_between(req.user, "language") or "auto") == "de"
+        work = [e for e in bank.get("entries", []) if e.get("section") == "work" and e.get("bullets")][:2]
+        done = [f"{'Bei' if german else 'At'} {e['organisation']}: {e['bullets'][0]['text'].replace('**', '')}" for e in work]
+        if "[fake:invent]" in (_between(req.user, "comment") or ""):
+            done.append(INVENTED + ".")
+        title, company = job.get("title", "the position"), job.get("company", "your company")
+        if german:
+            return {"language": "de", "greeting": "Sehr geehrte Damen und Herren,",
+                    "paragraphs": [f"ich bewerbe mich auf die Stelle {title} bei {company}.", " ".join(done),
+                                   "Diese Erfahrung möchte ich in Ihr Team einbringen. Über ein Gespräch freue ich mich."],
+                    "closing": f"Mit freundlichen Grüßen\n{name}"}
+        return {"language": "en", "greeting": "Dear Hiring Team,",
+                "paragraphs": [f"I am applying for the {title} position at {company}.", " ".join(done),
+                               "I would like to bring this experience to your team. I am happy to tell you more in an interview."],
+                "closing": f"Kind regards,\n{name}"}
 
     @staticmethod
     def _fit_analysis(req: AIRequest) -> dict:

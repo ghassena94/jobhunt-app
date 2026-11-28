@@ -73,6 +73,9 @@ LEAD_SELECT = """
 """
 
 
+DOC_KINDS = ("cover_letter", "interview_prep")
+
+
 class Store:
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
@@ -174,7 +177,8 @@ class Store:
         return {"lead": lead, "posting": self.get_posting(lead_id), "application": self.get_application(lead_id),
                 "events": self.list_events(lead_id),
                 "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
-                "analysis": self.latest_analysis(lead_id), "docs": []}
+                "analysis": self.latest_analysis(lead_id),
+                "docs": {kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}}
 
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
                        notes: str | None = None, category: str | None = None) -> dict[str, Any] | None:
@@ -243,6 +247,30 @@ class Store:
         if row is None:
             return None
         return {**json.loads(row["data"]), "id": row["id"], "model": row["model"], "created_at": row["created_at"]}
+
+    # ---- docs: cover letter, interview prep ----------------------------------------------
+    def add_doc(self, lead_id: int, kind: str, data: dict, model: str | None, now: str) -> dict[str, Any]:
+        with self._tx() as db:
+            db.execute("INSERT INTO docs(lead_id, kind, data, model, created_at) VALUES (?,?,?,?,?)",
+                       (lead_id, kind, json.dumps(data, ensure_ascii=False), model, now))
+        return self.latest_doc(lead_id, kind)
+
+    def latest_doc(self, lead_id: int, kind: str) -> dict[str, Any] | None:
+        """The newest document of that kind: its fields plus id, model, created_at."""
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM docs WHERE lead_id=? AND kind=? ORDER BY id DESC LIMIT 1",
+                             (lead_id, kind)).fetchone()
+        if row is None:
+            return None
+        return {**json.loads(row["data"]), "id": row["id"], "model": row["model"], "created_at": row["created_at"]}
+
+    def update_doc(self, doc_id: int, **changes: Any) -> None:
+        """Merge fields into a stored document (an edit of the user)."""
+        with self._tx() as db:
+            row = db.execute("SELECT data FROM docs WHERE id=?", (doc_id,)).fetchone()
+            if row is not None:
+                db.execute("UPDATE docs SET data=? WHERE id=?",
+                           (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), doc_id))
 
     # ---- CV runs -------------------------------------------------------------------------
     RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")
