@@ -261,13 +261,13 @@ class Compiler(Protocol):
 ```python
 def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compiler: Compiler,
                 on_stage: Callable[[str], None] = noop) -> CvResult
-# CvRequest: lead (company, title, label, location, url), posting_text | None, category, comment,
-#            language ("auto"|"en"|"de"), previous: CvResult-summary | None (draft + feedback history), keywords
+# CvRequest: lead: LeadInfo(company, title, label, location, url), posting_text | None, category, comment,
+#            language ("auto"|"en"|"de"), previous: Previous(draft, feedback chain, findings) | None, keywords
 # CvResult:  draft, tex, pdf (bytes), pages (==1), guard: GuardReport, changes: ChangeReport,
 #            dropped_for_fit: list[str], model, fallback_used
 # Raises:    AIError subclasses, CompileError(log_tail), CannotFitOnePage
 ```
-One call does: prompt → `ask` → `normalise` → `check` → (one AI repair round if errors) → deterministic revert of anything still failing → `render_cv` → compile → Tighten loop → `diff_against_base`. **A returned `CvResult` always has `guard.ok == True` and `pages == 1`.** Details in §4.1.
+One call does: prompt → `ask` → `normalise` → `check` → (one AI repair round if errors) → deterministic revert of anything still failing → `render_cv` → compile → Tighten loop → `diff_against_base`. **A returned `CvResult` always has `guard.ok == True` and `pages == 1`.** Details in §4.1. The system prompt depends on the Profile only (`system_prompt(profile)`), so it is byte-identical for every job. Untrusted text (lead fields, posting, comment, feedback) cannot open or close the prompt's own delimiters: such tags are replaced by `[tag]`. A failing repair call (any `AIError`) does not fail the run — the deterministic revert still applies; only errors of the draft call propagate. `cv.changes.ChangeReport` = `summary` (kept/reworded/reverted), `entries[].bullets[]` (kept/reworded/added/removed/dropped_for_fit/reverted with before/after; for `reverted`, `before` is the text the guard rejected) and `skills[]`.
 
 ### 3.11 `cv.runs` — `RunService`
 ```python
