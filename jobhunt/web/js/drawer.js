@@ -24,18 +24,30 @@ export async function reloadDetail() {
   return ctx.detail;
 }
 
+export function wsBanner(p) {
+  const c = p?.ws_check;
+  if (!c) return '';
+  if (!c.ok) return `<div class="okbox warn" id="ws-banner"><b>Check before you spend time on it</b><ul class="plain">${c.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  return c.hours ? `<div class="okbox" id="ws-banner">✓ Fits a working student: ${esc(c.hours)}</div>` : '';
+}
+
 function renderPosting(body) {
   const p = ctx.detail.posting;
+  const typed = ctx.postingDraft ?? (p ? p.text : '');
   body.innerHTML = `<div class="panel">
     <div class="tag">Job posting text</div>
-    <p class="note">Paste the full text of the job ad. It is used to tailor the CV and is treated as untrusted data.</p>
-    <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(p ? p.text : '')}</textarea>
-    <div class="acts" style="margin-top:10px;align-items:center">
+    ${wsBanner(p)}
+    <p class="note">The text of the job ad. It is used to tailor the CV and is treated as untrusted data. Fetching works on many company sites; LinkedIn and most job boards block it — then open the job page and paste the text.</p>
+    ${ctx.fetchError ? `<div class="errbox soft">${esc(ctx.fetchError)}</div>` : ''}
+    <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(typed)}</textarea>
+    <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
       <button class="btn pri" id="posting-save">Save posting</button>
-      <span class="note">${p ? `${esc(p.source)} · ${esc((p.fetched_at || '').slice(0, 10))} · ${p.text.length} characters` : 'No posting saved yet.'}</span>
+      <button class="btn" id="posting-fetch" ${ctx.fetching ? 'disabled' : ''}>${ctx.fetching ? 'Fetching…' : 'Fetch from job link'}</button>
+      <span class="note">${p ? `${esc(p.source)}${p.url ? ` from ${esc(hostOf(p.url))}` : ''} · ${esc((p.fetched_at || '').slice(0, 10))} · ${p.text.length} characters` : 'No posting saved yet.'}</span>
     </div></div>`;
 }
 
+const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
 const EVENT = { cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed', note: 'Note' };
@@ -97,7 +109,8 @@ export function openDrawer(id, tab, backHash) {
   }
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
-                       comment: '', feedback: '', category: lead.category, published: null });
+                       comment: '', feedback: '', category: lead.category, published: null,
+                       postingDraft: null, fetching: false, fetchError: '' });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -120,11 +133,29 @@ $('#drawer').addEventListener('click', async e => {
     return saveApplication({ status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
                              next_step: $('#act-next').value, notes: $('#act-notes').value }, 'Application saved');
   }
+  if (e.target.id === 'posting-fetch') {
+    const leadId = ctx.leadId;
+    Object.assign(ctx, { fetching: true, fetchError: '' });
+    renderTab();
+    let r = null, error = '';
+    try { r = await api('POST', `/leads/${leadId}/posting/fetch`, {}); } catch (err) { error = err.message; }
+    if (ctx.leadId !== leadId) return;
+    Object.assign(ctx, { fetching: false, fetchError: error });
+    if (r) { ctx.detail.posting = r.posting; ctx.postingDraft = null; await refreshLead(leadId); toast('Posting fetched'); document.dispatchEvent(new Event('jobhunt:leads')); }
+    return renderTab();
+  }
   if (e.target.id !== 'posting-save') return;
   const text = $('#posting-text').value;
   const r = await act(api('PUT', `/leads/${ctx.leadId}/posting`, { text }));
   if (!r) return;
   ctx.detail.posting = r.posting;
+  Object.assign(ctx, { postingDraft: null, fetchError: '' });
+  await refreshLead(ctx.leadId);
+  document.dispatchEvent(new Event('jobhunt:leads'));
   toast(r.posting ? 'Posting saved' : 'Posting removed');
   renderTab();
+});
+
+$('#drawer').addEventListener('input', e => {
+  if (e.target.id === 'posting-text') ctx.postingDraft = e.target.value;
 });

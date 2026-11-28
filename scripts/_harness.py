@@ -66,7 +66,7 @@ class Server:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
         env.update(JOBHUNT_PROVIDER="fake", JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
-                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"))
+                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1")
         with open(self.log, "w") as log:
             self.proc = subprocess.Popen([str(ROOT / "run.sh")], cwd=ROOT, env=env, stdout=log, stderr=log,
                                          stdin=subprocess.DEVNULL, start_new_session=True)

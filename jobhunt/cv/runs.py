@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..ai import AIError
+from ..posting import PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
 from .compile import CompileError, Compiler
@@ -59,7 +60,8 @@ class HeldExecutor:
 class RunService:
     def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
-                 executor: Any = None):
+                 executor: Any = None, fetch_posting: Callable[[str], Any] | None = None):
+        self.fetch_posting = fetch_posting
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
         self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
@@ -125,7 +127,7 @@ class RunService:
             run = store.get_run(run_id)
             store.update_run(run_id, status="running", stage="preparing")
             lead = store.get_lead(run["lead_id"])
-            posting = store.get_posting(lead["id"])
+            posting = store.get_posting(lead["id"]) or self._try_fetch(lead)
             category = run["category"] or lead["category"]
             profile = load_profile(self.cv_repo(), category)
             provider = self.provider_factory()
@@ -163,6 +165,20 @@ class RunService:
         except Exception:                                     # never leave a run 'running'
             log.exception("CV run %s crashed", run_id)
             self._fail(run_id, "internal", "Something went wrong — see the server log.")
+
+    def _try_fetch(self, lead: dict[str, Any]) -> dict[str, Any] | None:
+        """No Posting yet: one quiet attempt to read it from the job link. Failing is normal
+        (most boards block it) and the CV is then tailored from the title only."""
+        if self.fetch_posting is None:
+            return None
+        try:
+            found = fetch_for_lead(lead, self.fetch_posting, limit=2)
+        except PostingError:
+            return None
+        except Exception:
+            log.exception("posting fetch crashed for lead %s", lead["id"])
+            return None
+        return save_posting(self.store, lead["id"], found.text[:200_000], "fetched", self._now(), url=found.url)
 
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,

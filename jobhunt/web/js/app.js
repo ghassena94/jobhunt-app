@@ -133,6 +133,7 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('hashchange', route);
 document.addEventListener('jobhunt:meta', renderSidebar);
+document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d.scrollTop; renderPage(pageHash); renderSidebar(); d.scrollTop = y; });
 
 (async function start() {
   main.innerHTML = '<div class="empty">Loading…</div>';

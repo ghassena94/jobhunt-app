@@ -64,7 +64,7 @@ Browser (vanilla JS SPA, dashboard look)        127.0.0.1:8765 only
 - **D-1 Stack.** Python ≥3.12, FastAPI + uvicorn, stdlib `sqlite3` (no ORM), Pydantic v2, `anthropic` SDK, `pypdf` (page count), `httpx` (posting fetch only). Dev: `pytest`. Managed with `uv`; `./run.sh` = `exec uv run python -m jobhunt "$@"`.
 - **D-2 Frontend = vanilla JS SPA, no build step.** ES modules + one CSS file served as static files from `jobhunt/web/`. Reason: the current dashboard is already a client-rendered vanilla app; its CSS and card/filter code port 1:1, and a single JSON API serves UI, tests and smoke script. No HTMX/Alpine/React. No CDN at runtime: `marked.min.js` is vendored; font stack `Inter, system-ui, sans-serif` without the Google Fonts request.
 - **D-3 One process, one user.** Server binds `127.0.0.1` only. Long work (CV runs, analysis) runs in a `ThreadPoolExecutor(max_workers=2)`; the browser polls run status every second (no SSE/WebSocket).
-- **D-4 Composition root.** `jobhunt.app.create_app(deps: Deps) -> FastAPI`. `Deps` holds `paths`, `store`, `config`, `provider_factory`, `compiler`, `clock`, `git`. Production wiring is in `__main__.py`; tests build `Deps` with temp dirs, `FakeProvider`, `FakeCompiler`. Modules accept their dependencies; none read env vars or global state.
+- **D-4 Composition root.** `jobhunt.app.create_app(deps: Deps) -> FastAPI`. `Deps` holds `paths`, `store`, `config`, `provider_factory`, `compiler`, `clock`, `git`, `executor`, `fetch_posting`. Production wiring is in `__main__.py`; tests build `Deps` with temp dirs, `FakeProvider`, `FakeCompiler`. Modules accept their dependencies; none read env vars or global state.
 - **D-5 Facts never pass through the AI.** Entry headers (employer, title, dates, place), contact header and section structure are rendered from the Profile. The AI only chooses, orders and rewords bullets, writes the summary and orders skills.
 
 ### Directory layout
@@ -114,6 +114,7 @@ jobhunt-app/
 | Port | `8765` | `JOBHUNT_PORT` |
 | Binaries | `claude`, `tectonic` on PATH | `JOBHUNT_CLAUDE_BIN`, `JOBHUNT_TECTONIC_BIN` |
 | Provider (tests only) | from config | `JOBHUNT_PROVIDER=fake` |
+| Posting fetch | on | `JOBHUNT_NO_FETCH=1` (smoke/screenshot scripts; tests inject a fake fetcher through `Deps.fetch_posting`) |
 
 `config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true}`.
 If no key is saved, `ANTHROPIC_API_KEY` from the environment is used and shown as "from environment".
@@ -302,8 +303,10 @@ class GitRepo:                                                       # seam: git
 
 ### 3.14 `posting`, `analysis`, `letters`, `prep`
 ```python
-def fetch_posting(url, http=httpx_client) -> PostingText          # see §6 SSRF rules; raises PostingBlocked / PostingTooLarge
-def working_student_check(text) -> WsCheck                        # deterministic: ok | warn(reasons) — full-time, internship-only, >20 h
+def fetch_posting(url, http=None, resolve=system_dns) -> PostingText   # text, url; see §7 SSRF rules; raises PostingBlocked / PostingTooLarge
+def fetch_for_lead(lead, fetch, limit=3) -> PostingText           # the lead's links, company site before boards; LinkedIn is never requested
+def working_student_check(text) -> WsCheck                        # deterministic: ok, reasons[], hours ("16–20 h/week") — full-time, internship-only, >20 h
+def save_posting(store, lead_id, text, source, at, url=None)      # stores the Posting with its check (pasted and fetched alike)
 def analyse_fit(lead, posting_text, profile, provider) -> FitAnalysis
 def keyword_coverage(keywords, cv_plain_text, profile) -> Coverage   # per keyword: in_cv | in_bank_not_in_cv | not_in_bank
 def write_cover_letter(lead, posting_text, profile, comment, language, provider) -> CoverLetter   # number/term guard applied
@@ -347,7 +350,7 @@ Tracker rows are matched to leads by `ct:` key (else a lead with Origin `tracker
 Runs at startup and on **Sync** (`POST /api/import {pull}`; `pull` runs `git pull --ff-only` in the CV repo first, failure reported but not fatal). `ImportStats`: per list `{rows, new, merged, gone}`, alerts header date, duration — shown in the sidebar footer and the Sync panel.
 
 ### 4.4 Posting → fit → keywords (enhancement)
-Open a lead → `POST …/posting/fetch` tries the lead URL then the platform links (company site first): JSON-LD `JobPosting.description` if present, else visible text of `<main>`/`<article>`/body; ≥400 chars counts as success. Blocked (LinkedIn, Indeed …) → UI asks to paste. `working_student_check` banner appears immediately. **Analyse fit** runs `analyse_fit` (AI, structured): `working_student` (yes/no/unclear + evidence quote), `hours_per_week`, `languages_required`, `must_have[]`, `nice_to_have[]`, `keywords[]`, `matched[]`, `gaps[]`, `score` 0–100, `category_suggestion`, `red_flags[]`, `summary`. The analysis keywords feed the guard (`posting_keywords`) and `keyword_coverage` for each CV version.
+The Posting tab's **Fetch from job link** → `POST …/posting/fetch` tries up to three links of the lead, the company's own site before job boards: JSON-LD `JobPosting.description` if present (HTML stripped), else the visible text of `<main>`/`<article>`/body without `nav/header/footer/aside/script/style/form`; ≥400 chars counts as success. `linkedin.com` is never requested (its terms forbid automated reading and it answers with a login wall). Blocked → `409 posting_blocked`, the UI asks to paste and keeps an existing Posting. A CV run that finds no Posting makes one quiet attempt (two links) before drafting; failure means title-only tailoring. `working_student_check` runs whenever a Posting is stored (`postings.ws_check`): a weekly figure above 20 h, full-time / Vollzeit or internship / Praktikum wording without any working-student wording → amber banner in the Posting and CV tabs and a `⚠ check posting` chip on the card (`lead.posting_warning`). A number of hours without "per week" only counts when it is a full-time week (35–42). **Analyse fit** runs `analyse_fit` (AI, structured): `working_student` (yes/no/unclear + evidence quote), `hours_per_week`, `languages_required`, `must_have[]`, `nice_to_have[]`, `keywords[]`, `matched[]`, `gaps[]`, `score` 0–100, `category_suggestion`, `red_flags[]`, `summary`. The analysis keywords feed the guard (`posting_keywords`) and `keyword_coverage` for each CV version.
 
 ---
 
@@ -411,7 +414,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 - **Untrusted text → browser.** UI inserts text with `textContent`/an `esc()` helper only; report markdown is rendered by vendored `marked` under the CSP above; link `href`s are allowed only for `http(s):`.
 - **Filesystem.** Folder names come from `slug()` (no dots, slashes, or leading dashes); every write path is resolved and asserted to be inside the CV repo's `application_cvs/` or the data dir. PDFs are served by id lookup, never by client-supplied path.
 - **Subprocesses.** `tectonic`, `claude`, `git` are called with argument lists (no shell), fixed binaries, timeouts. Prompts go via stdin. Git touches only explicit paths, never `add -A`, never force-push, only on an explicit click.
-- **Posting fetch (SSRF).** `http/https` only; hostname resolved and refused if loopback/private/link-local; redirects followed manually (max 3) with the same check; 10 s timeout; 2 MB cap; no cookies; a plain browser-like User-Agent with no personal data; one request per user click (no crawling).
+- **Posting fetch (SSRF).** `http/https` only; hostname resolved and refused if loopback/private/link-local; redirects followed manually (max 3) with the same check; 10 s timeout; 2 MB cap; no cookies; a plain browser-like User-Agent with no personal data; at most three links of one lead per user click (no crawling); `trust_env` off (no proxy or `.netrc` credentials); only `text/html` is read. Known limit: the address is checked before the request and the HTTP client resolves the name again (DNS rebinding could slip between the two); accepted for a local single-user tool, because the response is only ever turned into posting text.
 - **Privacy.** The app sends CV content + posting text only to the chosen Provider. No telemetry. The app repo contains no personal data: tests use a synthetic persona.
 
 ---

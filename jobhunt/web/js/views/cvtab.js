@@ -139,7 +139,8 @@ function controls() {
       <a class="btn pri" href="#/settings">Connect AI</a></div>`;
   return `<div class="panel">
     <div class="tag">Make CV</div>
-    ${noPosting ? `<p class="note amber">Tailoring from the title only — <a href="#/lead/${ctx.leadId}/posting">paste the posting</a> for a better CV.</p>` : ''}
+    ${noPosting ? `<p class="note amber">No posting yet — Generate first tries to read it from the job link; if the site blocks that, the CV is tailored from the title only. <a href="#/lead/${ctx.leadId}/posting">Paste the posting</a> for a better CV.</p>` : ''}
+    ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
       <div class="fgroup" title="German CVs arrive in a later version"><button class="f on" disabled>EN</button><button class="f" disabled>DE</button></div>

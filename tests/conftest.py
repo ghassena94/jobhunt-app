@@ -59,12 +59,19 @@ def paths(tmp_path: Path, cv_repo: Path) -> Paths:
     )
 
 
+def no_network(url: str):
+    """The default posting fetcher of every test: nothing is ever requested."""
+    from jobhunt.posting import PostingBlocked
+    raise PostingBlocked("tests do not use the network")
+
+
 def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw) -> Deps:
     """Test wiring: fake provider, fake compiler, CV runs executed inline."""
     from jobhunt.cv.compile import FakeCompiler
     from jobhunt.cv.runs import InlineExecutor
     kw.setdefault("compiler", FakeCompiler())
     kw.setdefault("executor", InlineExecutor())
+    kw.setdefault("fetch_posting", no_network)
     return Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
 
 

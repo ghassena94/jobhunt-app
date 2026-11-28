@@ -43,6 +43,7 @@ class Deps:
     compiler: Any = None
     git: Any = None
     executor: Any = None                 # for CV runs; None → a small thread pool
+    fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     import_on_start: bool = True
 
     def cv_repo(self) -> Path:
@@ -56,7 +57,8 @@ class Deps:
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
-                  executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None) -> "Deps":
+                  executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
+                  fetch_posting: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
         read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
         from .ai import provider_factory
@@ -72,7 +74,18 @@ class Deps:
                    executor=executor, git=git)
         if deps.git is None:
             deps.git = SubprocessGitRepo(deps.cv_repo)
+        deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
         return deps
+
+
+def _fetch(url: str):
+    from .posting import fetch_posting
+    return fetch_posting(url)
+
+
+def _no_fetch(url: str):
+    from .posting import PostingBlocked
+    raise PostingBlocked("fetching is switched off (JOBHUNT_NO_FETCH)")
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:
@@ -147,7 +160,8 @@ def create_app(deps: Deps) -> FastAPI:
     from .cv.runs import RunService
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
-                                clock=deps.clock, executor=deps.executor)
+                                clock=deps.clock, executor=deps.executor,
+                                fetch_posting=lambda url: deps.fetch_posting(url))
     app.state.runs.recover()
     for api in (leads_api, cv_api, applications_api, settings_api):
         app.include_router(api.router)

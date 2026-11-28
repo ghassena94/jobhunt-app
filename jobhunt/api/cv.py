@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..errors import ApiError, not_found
+from ..posting import PostingError, fetch_for_lead, save_posting
 
 router = APIRouter(prefix="/api")
 
@@ -91,4 +92,19 @@ def put_posting(lead_id: int, body: PostingBody, request: Request):
     if not text:
         deps.store.delete_posting(lead_id)
         return {"posting": None}
-    return {"posting": deps.store.put_posting(lead_id, text, "pasted", deps.clock().isoformat(timespec="seconds"))}
+    return {"posting": save_posting(deps.store, lead_id, text, "pasted", deps.clock().isoformat(timespec="seconds"))}
+
+
+@router.post("/leads/{lead_id}/posting/fetch")
+def fetch_posting_route(lead_id: int, request: Request):
+    """One click: try the lead's links (company site first). Blocked → the UI asks to paste."""
+    deps = request.app.state.deps
+    lead = deps.store.get_lead(lead_id)
+    if lead is None:
+        raise not_found("Lead")
+    try:
+        found = fetch_for_lead(lead, deps.fetch_posting)
+    except PostingError as exc:
+        raise ApiError(409, "posting_blocked", str(exc)) from None
+    return {"posting": save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
+                                    deps.clock().isoformat(timespec="seconds"), url=found.url)}
