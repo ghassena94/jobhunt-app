@@ -316,7 +316,7 @@ def interview_prep(lead, posting_text, profile, provider) -> PrepSheet
    - `ask(provider, "cv_draft", system, user, CvDraft)`.
 4. Stage `checking`: `normalise` → `check`. If errors: one repair call (`task="cv_repair"`) listing each Finding with the source text → `normalise` → `check` again. Anything still failing is fixed deterministically: bullet → its source text (`action="reverted"`); summary → Base summary; never fails the run for guard reasons.
 5. Stage `compiling`: `render_cv` → `compiler.compile`. Not `ok` → `CompileError`.
-6. Stage `fitting`: while `pages > 1` (max 8 rounds): remove the bullet with the highest `priority` number (tie → latest in document); floors: education/work entries keep ≥1 bullet, a projects entry may disappear with its last bullet; re-render, recompile. Still >1 → `CannotFitOnePage`.
+6. Stage `fitting`: while `pages > 1` (max 8 rounds, plus one round for every bullet the draft has more than the Base CV — so a large Bank can always shed what the AI added): remove the bullet with the highest `priority` number (tie → latest in document); floors: education/work entries keep ≥1 bullet, a projects entry may disappear with its last bullet; re-render, recompile. Still >1 → `CannotFitOnePage`.
 7. Stage `done`: `diff_against_base`, store CV version `n+1`. UI shows PDF (iframe), tabs **Changes** (word diff per bullet, grouped by entry, with dropped-for-fit and reverted markers), **Guard** (findings), **Keywords** (if an analysis exists), the model used (+ "answered by fallback model" note), and `rationale`.
 8. Regenerate: same call with `parent_version_id` and Feedback. Versions are immutable; the switcher shows v1…vn.
 

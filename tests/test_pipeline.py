@@ -219,6 +219,24 @@ def test_draft_that_cannot_fit_after_eight_rounds_raises(profile):
         run(profile, compiler=FakeCompiler(lines_per_page=6))
 
 
+def test_long_bank_can_shed_every_bullet_it_added_beyond_the_eight_base_rounds(profile, cv_repo):
+    # a synthetic long bank: 4 more alternatives than the fixture's 8 → [fake:long] adds 12 bullets
+    extra = "".join(f"\\item Coordinated sprints and wrote release notes for iteration {word}.\n"
+                    for word in ("alpha", "beta", "gamma", "delta"))
+    bank = cv_repo / "master_cv.tex"
+    marker = "\\item Coordinated sprints and defined backend functionalities"
+    assert marker in bank.read_text()
+    bank.write_text(bank.read_text().replace(marker, extra + marker))
+    long_profile = load_profile(cv_repo, "technical")
+    result, _ = run(long_profile, compiler=FakeCompiler(lines_per_page=15), comment="[fake:long]")
+    assert len(result.dropped_for_fit) == 12 and result.pages == 1
+    assert set(statuses(result.changes).values()) == {"kept", "dropped_for_fit"}
+    assert result.tex == render_cv(long_profile, long_profile.base_draft.model_copy(update={"rationale": "fake"}))
+    # the allowance is only for what the draft added: a 15-bullet page budget of 6 is still out of reach
+    with pytest.raises(CannotFitOnePage):
+        run(long_profile, compiler=FakeCompiler(lines_per_page=6))
+
+
 def test_draft_that_hits_the_floors_raises(profile):
     def mutate(draft):
         draft.entries = [e for e in draft.entries if e.entry_id not in (TRIAGE, HABIT)]

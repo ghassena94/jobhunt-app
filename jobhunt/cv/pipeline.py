@@ -27,7 +27,8 @@ STAGES = ("drafting", "checking", "compiling", "fitting")
 
 
 class CannotFitOnePage(Exception):
-    """The CV is still longer than one page after dropping everything that may be dropped."""
+    """The CV is still longer than one page after the Tighten rounds (8, plus one for every bullet
+    the draft has more than the Base CV) or after dropping everything that may be dropped."""
 
 
 @dataclass(frozen=True)
@@ -291,8 +292,12 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     on_stage("fitting")
     dropped: list[str] = []
     rounds = 0
+    # The Base CV fits one page, so a draft may always shed what it added on top of it; the fixed
+    # allowance is for the rest (longer wording). A big Bank therefore never runs out of rounds.
+    count = lambda d: sum(len(e.bullets) for e in d.entries)
+    max_rounds = MAX_FIT_ROUNDS + max(0, count(draft) - count(profile.base_draft))
     while compiled.pages > 1:
-        step = _tighten_once(draft, profile) if rounds < MAX_FIT_ROUNDS else None
+        step = _tighten_once(draft, profile) if rounds < max_rounds else None
         if step is None:
             raise CannotFitOnePage(f"Still {compiled.pages} pages after dropping {len(dropped)} bullets.")
         draft, source_id = step
