@@ -1,0 +1,102 @@
+"""S8 — ConfigStore in a temp home: file modes, atomic update, masking, env fallback."""
+import json
+import logging
+import stat
+
+import pytest
+
+from jobhunt.config import ConfigStore, install_log_redaction
+
+KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
+
+
+def mode(path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_defaults_when_nothing_is_saved(tmp_path):
+    store = ConfigStore(tmp_path / "home")
+    config = store.load()
+    assert (config.provider, config.anthropic_api_key, config.model, config.cv_repo, config.pull_on_start) == (
+        None, None, "claude-fable-5-2", None, True)
+    assert store.public_view() == {"provider": None, "model": "claude-fable-5-2", "has_key": False,
+                                   "key_hint": None, "key_source": "none", "cv_repo": None, "pull_on_start": True}
+    assert not (tmp_path / "home").exists()                    # reading creates nothing
+
+
+def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
+    home = tmp_path / "home"
+    store = ConfigStore(home)
+    config = store.update(provider="anthropic", anthropic_api_key=KEY)
+    assert config.anthropic_api_key == KEY and config.provider == "anthropic"
+    assert mode(home) == 0o700 and mode(home / "config.json") == 0o600
+    assert json.loads((home / "config.json").read_text()) == {
+        "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2", "cv_repo": None,
+        "pull_on_start": True}
+    assert [p.name for p in home.iterdir()] == ["config.json"]   # no temp file left behind
+    assert ConfigStore(home).load() == config                    # a new store reads the same
+
+
+def test_update_changes_only_what_is_given_and_tightens_loose_modes(tmp_path):
+    home = tmp_path / "home"
+    store = ConfigStore(home)
+    store.update(provider="anthropic", anthropic_api_key=KEY)
+    (home / "config.json").chmod(0o644)
+    home.chmod(0o755)
+    config = store.update(model="claude-opus-5-5")
+    assert (config.provider, config.anthropic_api_key, config.model) == ("anthropic", KEY, "claude-opus-5-5")
+    assert mode(home) == 0o700 and mode(home / "config.json") == 0o600
+
+
+def test_public_view_and_repr_never_contain_the_key(tmp_path):
+    store = ConfigStore(tmp_path / "home")
+    config = store.update(provider="anthropic", anthropic_api_key=KEY)
+    view = store.public_view()
+    assert view["has_key"] is True and view["key_hint"] == "sk-ant-…a1b2" and view["key_source"] == "config"
+    assert "anthropic_api_key" not in view
+    for text in (json.dumps(view), repr(config), str(config), f"{config}"):
+        assert KEY not in text and "TESTKEY" not in text
+
+
+def test_empty_key_deletes_it(tmp_path):
+    store = ConfigStore(tmp_path / "home")
+    store.update(provider="anthropic", anthropic_api_key=KEY)
+    config = store.update(anthropic_api_key="")
+    assert config.anthropic_api_key is None
+    assert store.public_view()["has_key"] is False and store.public_view()["key_source"] == "none"
+    assert KEY not in (tmp_path / "home" / "config.json").read_text()
+
+
+def test_environment_key_is_used_when_none_is_saved_and_is_never_written(tmp_path):
+    env_key = "sk-ant-api03-FROMENV0123456789abcdefzz99"
+    store = ConfigStore(tmp_path / "home", env={"ANTHROPIC_API_KEY": env_key})
+    assert store.load().anthropic_api_key == env_key
+    assert store.public_view()["key_source"] == "env" and store.public_view()["key_hint"] == "sk-ant-…zz99"
+    store.update(provider="anthropic")
+    assert "FROMENV" not in (tmp_path / "home" / "config.json").read_text()
+    store.update(anthropic_api_key=KEY)                          # a saved key wins over the environment
+    assert store.load().anthropic_api_key == KEY and store.public_view()["key_source"] == "config"
+
+
+def test_unknown_model_provider_or_field_is_rejected_and_nothing_is_written(tmp_path):
+    store = ConfigStore(tmp_path / "home")
+    for bad in ({"model": "gpt-4"}, {"provider": "openai"}, {"colour": "blue"}, {"anthropic_api_key": "not-a-key"}):
+        with pytest.raises(ValueError):
+            store.update(**bad)
+    assert not (tmp_path / "home" / "config.json").exists()
+
+
+def test_broken_config_file_falls_back_to_defaults(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.json").write_text("{not json")
+    assert ConfigStore(home).load().provider is None
+
+
+def test_log_records_have_keys_redacted(caplog):
+    install_log_redaction()
+    with caplog.at_level(logging.DEBUG):
+        logging.getLogger("anything").warning("request failed with key %s", KEY)
+        logging.getLogger("other").error(f"header x-api-key: {KEY}")
+    assert KEY not in caplog.text and "TESTKEY" not in caplog.text
+    assert caplog.text.count("sk-ant-***") == 2

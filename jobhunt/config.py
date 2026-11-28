@@ -1,11 +1,16 @@
 """Where things live. `Paths` is built once (from the environment) at the composition root."""
 from __future__ import annotations
 
+import json
+import logging
+import os
+import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Mapping
+from typing import Any, Literal, Mapping
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 DEFAULT_PORT = 8765
 
@@ -21,6 +26,7 @@ class Paths:
     claude_bin: str = "claude"
     tectonic_bin: str = "tectonic"
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
+    cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], app_root: Path) -> "Paths":
@@ -38,6 +44,7 @@ class Paths:
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
+            cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
         )
 
     @property
@@ -52,7 +59,7 @@ DEFAULT_MODEL = MODELS[0]
 class Config(BaseModel):
     """The content of ~/.jobhunt/config.json. The key never appears in repr/str."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     provider: Literal["anthropic", "claude_cli"] | None = None
     anthropic_api_key: str | None = None
@@ -60,9 +67,112 @@ class Config(BaseModel):
     cv_repo: str | None = None
     pull_on_start: bool = True
 
+    @field_validator("model")
+    @classmethod
+    def _known_model(cls, value: str) -> str:
+        if value not in MODELS:
+            raise ValueError(f"unknown model — choose one of {', '.join(MODELS)}")
+        return value
+
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r})")
 
     __str__ = __repr__
+
+
+# ---- secrets -----------------------------------------------------------------------------------
+
+KEY_SHAPE = re.compile(r"^sk-ant-[A-Za-z0-9_-]{10,}$")
+_KEY_IN_TEXT = re.compile(r"sk-ant-[A-Za-z0-9_-]+")
+
+
+def redact(text: str) -> str:
+    """No Anthropic key survives in text that is logged or shown."""
+    return _KEY_IN_TEXT.sub("sk-ant-***", text)
+
+
+def key_hint(key: str) -> str:
+    return f"{key[:7]}…{key[-4:]}"
+
+
+def install_log_redaction() -> None:
+    """Every log record of the process has keys masked, whatever logger or handler it goes through."""
+    current = logging.getLogRecordFactory()
+    if getattr(current, "_jobhunt_redacting", False):
+        return
+
+    def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = current(*args, **kwargs)
+        try:
+            message = record.getMessage()
+        except Exception:
+            return record
+        if "sk-ant-" in message:
+            record.msg, record.args = redact(message), None
+        return record
+
+    factory._jobhunt_redacting = True           # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)
+
+
+class ConfigStore:
+    """~/.jobhunt/config.json (0600, dir 0700). The only place the API key is written.
+
+    `load()` is the effective configuration (a missing key falls back to ANTHROPIC_API_KEY of the
+    environment given at construction); `public_view()` is the only thing a router may return.
+    """
+
+    def __init__(self, home: Path, env: Mapping[str, str] | None = None):
+        self.home = Path(home)
+        self.path = self.home / "config.json"
+        self._env_key = ((env or {}).get("ANTHROPIC_API_KEY") or "").strip() or None
+
+    def _saved(self) -> Config:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
+        except (OSError, ValueError, AttributeError):           # missing, unreadable, not JSON, not a valid config
+            return Config()
+
+    def load(self) -> Config:
+        saved = self._saved()
+        if saved.anthropic_api_key or not self._env_key:
+            return saved
+        return saved.model_copy(update={"anthropic_api_key": self._env_key})
+
+    def update(self, **changes: Any) -> Config:
+        """Change the given fields and write the file atomically. `anthropic_api_key=""` deletes the
+        key. Raises ValueError for an unknown field, model or provider, or a malformed key."""
+        if "anthropic_api_key" in changes:
+            key = (changes["anthropic_api_key"] or "").strip()
+            if key and not KEY_SHAPE.match(key):
+                raise ValueError("that does not look like an Anthropic API key (it starts with sk-ant-)")
+            changes["anthropic_api_key"] = key or None
+        try:
+            saved = Config.model_validate({**self._saved().model_dump(), **changes})
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(p) for p in first["loc"])
+            raise ValueError(f"{where}: {first['msg']}") from None     # never echo the input
+        self.home.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.home, 0o700)
+        fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".config-", suffix=".tmp")   # created 0600
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(saved.model_dump(), f, indent=1)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return self.load()
+
+    def public_view(self) -> dict[str, Any]:
+        saved, effective = self._saved(), self.load()
+        key = effective.anthropic_api_key
+        source = "config" if saved.anthropic_api_key else "env" if key else "none"
+        return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
+                "key_hint": key_hint(key) if key else None, "key_source": source,
+                "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start}

@@ -4,10 +4,11 @@ import { act } from './api.js';
 import { loadAll, patchLead, state } from './state.js';
 import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
+import { renderSettings } from './views/settings.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
-const SOON = { pipeline: 'Pipeline', cvs: 'CVs', research: 'Research', settings: 'Settings' };
+const SOON = { pipeline: 'Pipeline', cvs: 'CVs', research: 'Research' };
 let pageHash = '#/home';          // the page under the drawer
 
 function parse(hash) {
@@ -22,6 +23,7 @@ function renderPage(hash) {
   if (view === 'home') renderHome(main);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
+  else if (view === 'settings') renderSettings(main);
   else main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>${SOON[view] || 'Not found'}</h2><div class="empty">${SOON[view] ? 'This view is not built yet.' : 'Unknown page.'}</div>`;
 }
 
@@ -63,6 +65,9 @@ function renderSidebar() {
     : imp ? `Imported ${ago(imp.at)} · ${imp.stats.new} new` : 'Not imported yet';
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
   $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
+  const tec = state.meta?.tools?.tectonic;
+  $('#banner').hidden = !tec || tec.ok;
+  $('#banner').textContent = tec && !tec.ok ? 'tectonic is not installed — CVs cannot be compiled. Install it with: brew install tectonic' : '';
 }
 
 function go(target) {
@@ -119,6 +124,7 @@ document.addEventListener('keydown', e => {
 });
 
 window.addEventListener('hashchange', route);
+document.addEventListener('jobhunt:meta', renderSidebar);
 
 (async function start() {
   main.innerHTML = '<div class="empty">Loading…</div>';

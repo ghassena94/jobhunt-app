@@ -1,0 +1,137 @@
+// Settings: AI connection (API key or Claude subscription), CV repo + profile health, sync.
+import { $, esc, toast } from '../util.js';
+import { act, api } from '../api.js';
+import { CATEGORY, loadAll, refreshMeta, state } from '../state.js';
+
+let S = null;          // GET /settings
+let H = null;          // GET /settings/health
+let testResult = null;
+let root = null;
+
+const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-5-5': 'strong, lower cost', 'claude-sonnet-5-5': 'fast, lowest cost' };
+
+function aiCard() {
+  const p = state.meta?.provider || {};
+  const cli = H?.tools?.claude || {};
+  const keyState = S.has_key
+    ? `<span class="chip fit-high">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved on this Mac'}</span>`
+    : '<span class="note">No key saved.</span>';
+  return `<div class="panel">
+    <div class="tag">AI connection <span class="chip ${p.connected ? 'fit-high' : 'listed'}" style="margin-left:6px">${p.connected ? 'connected' : 'not connected'}</span></div>
+    <p class="note">${esc(p.detail || '')}</p>
+    <div class="radios">
+      <label class="rcard ${S.provider === 'anthropic' ? 'on' : ''}">
+        <input type="radio" name="provider" value="anthropic" ${S.provider === 'anthropic' ? 'checked' : ''}>
+        <div><b>Anthropic API key</b>
+          <p class="note">Pay per use with your own key from the <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic console ↗</a>. The key stays in <code>~/.jobhunt/config.json</code> on this Mac.</p>
+          <p>${keyState}</p>
+          <div class="ctlrow"><input class="inp" id="set-key" type="password" autocomplete="off" spellcheck="false" placeholder="${S.has_key ? 'Paste a new key to replace it' : 'sk-ant-…'}" style="flex:1;min-width:180px">
+            <button class="btn pri" id="set-key-save">Save key</button>
+            ${S.key_source === 'config' ? '<button class="btn" id="set-key-remove">Remove</button>' : ''}</div>
+        </div></label>
+      <label class="rcard ${S.provider === 'claude_cli' ? 'on' : ''}">
+        <input type="radio" name="provider" value="claude_cli" ${S.provider === 'claude_cli' ? 'checked' : ''}>
+        <div><b>Use my Claude subscription</b> <span class="note">(Claude Code on this Mac)</span>
+          <p class="note">No API key: CVs are generated through your local Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
+          <p><span class="chip ${cli.ok ? 'fit-high' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${esc(cli.version || cli.detail || '')}</span></p>
+          ${cli.ok ? '<p class="note">If a test says you are not logged in: open a terminal, run <code>claude</code>, then <code>/login</code>.</p>' : ''}
+        </div></label>
+    </div>
+    <div class="ctlrow">
+      <label class="note" for="set-model">Model</label>
+      <select class="sel" id="set-model">${S.models.map(m => `<option value="${esc(m)}" ${m === S.model ? 'selected' : ''}>${esc(m)} — ${esc(MODEL_NOTE[m] || '')}</option>`).join('')}</select>
+      <button class="btn" id="set-test" style="margin-left:auto">Test connection</button>
+    </div>
+    <div id="test-result">${testBox()}</div>
+  </div>`;
+}
+
+function testBox() {
+  if (testResult === 'running') return '<p class="note">Testing… (one small request)</p>';
+  if (!testResult) return '';
+  return testResult.ok
+    ? `<div class="okbox" style="margin-top:10px">✓ ${esc(testResult.message)} Answered by ${esc(testResult.model)}${testResult.fallback_used ? ' (fallback model)' : ''}.</div>`
+    : `<div class="errbox"><b>Connection failed</b><pre>${esc(testResult.message)}</pre></div>`;
+}
+
+function repoCard() {
+  const repo = H.cv_repo, tec = H.tools.tectonic;
+  return `<div class="panel">
+    <div class="tag">CV repo</div>
+    <p class="note">The folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there.</p>
+    <div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
+      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>
+    <p><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${repo.ok ? 'found' : 'not found'}</span>
+       ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
+    <div class="tag" style="margin-top:14px">Bullet bank health</div>
+    <div class="health">${H.profiles.map(p => `<div class="hp">
+        <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'fit-high' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
+        ${p.ok ? `<p class="note">${p.bullets} bullets in the bank (${p.alternatives} alternatives) · ${p.base_bullets} in this base CV</p>
+          <ul class="note">${p.entries.map(e => `<li>${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''} — ${e.bullets}</li>`).join('')}</ul>`
+          : `<pre class="amber">${esc(p.error)}</pre>`}
+      </div>`).join('')}</div>
+    <div class="tag" style="margin-top:14px">PDF compiler</div>
+    <p><span class="chip ${tec.ok ? 'fit-high' : 'listed'}">${tec.ok ? 'tectonic found' : 'tectonic missing'}</span> <span class="note">${esc(tec.detail)}</span></p>
+  </div>`;
+}
+
+function syncCard() {
+  return `<div class="panel"><div class="tag">Sync</div>
+    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-pull" ${S.pull_on_start ? 'checked' : ''}> <span>Pull the CV repo from GitHub when JobHunt starts</span></label>
+    <p class="note">Nothing is ever committed or pushed without a click.</p></div>`;
+}
+
+function render() {
+  if (!root || !S || !H) return;
+  root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
+    <h2>Settings</h2><div class="settings">${aiCard()}${repoCard()}${syncCard()}</div>`;
+}
+
+async function reload() {
+  [S, H] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health')]);
+  await refreshMeta();
+  document.dispatchEvent(new Event('jobhunt:meta'));
+  render();
+}
+
+async function save(changes, message) {
+  const r = await act(api('PUT', '/settings', changes));
+  if (!r) return false;
+  testResult = null;
+  await reload();
+  if (message) toast(message);
+  return true;
+}
+
+export function renderSettings(main) {
+  root = main;
+  main.innerHTML = '<div class="empty">Loading…</div>';
+  reload().catch(e => { main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+}
+
+document.addEventListener('click', async e => {
+  if (!root || !e.target.closest('.settings')) return;
+  const id = e.target.id;
+  if (id === 'set-key-save') {
+    const key = $('#set-key').value.trim();
+    if (!key) return toast('Paste your API key first');
+    await save({ anthropic_api_key: key, provider: 'anthropic' }, 'Key saved');
+  } else if (id === 'set-key-remove') {
+    await save({ anthropic_api_key: '' }, 'Key removed');
+  } else if (id === 'set-repo-save') {
+    if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved — leads re-imported')) await loadAll();
+  } else if (id === 'set-test') {
+    testResult = 'running';
+    $('#test-result').innerHTML = testBox();
+    testResult = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
+    const box = $('#test-result');
+    if (box) box.innerHTML = testBox();
+  }
+});
+
+document.addEventListener('change', async e => {
+  if (!root || !e.target.closest('.settings')) return;
+  if (e.target.name === 'provider') await save({ provider: e.target.value }, 'AI connection changed');
+  else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
+  else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
+});

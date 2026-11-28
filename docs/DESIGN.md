@@ -131,6 +131,7 @@ class ConfigStore:
     def update(self, **changes) -> Config         # atomic write (tmp + os.replace), chmod 600, dir 700
     def public_view(self) -> dict                 # never contains the key: {"provider","model","has_key","key_hint":"sk-ant-…a1b2","key_source":"config|env|none","cv_repo",…}
 ```
+`ConfigStore(home, env=None)`: `env` is read only for `ANTHROPIC_API_KEY` (the fallback when no key is saved; never written to the file). `update` raises `ValueError` for an unknown field/model/provider or a malformed key (message never echoes the input). `install_log_redaction()` wraps the log-record factory so every record of the process has `sk-ant-…` masked. `Deps.cv_repo()` = `JOBHUNT_CV_REPO` if given (`Paths.cv_repo_pinned`), else `config.cv_repo`, else the default.
 Invariants: the key is written only to `config.json`; `public_view` is the only thing routers may return; `Config.__repr__` masks the key.
 
 ### 3.2 `store` — `Store`
@@ -192,7 +193,7 @@ kwargs = dict(model=model, max_tokens=req.max_tokens,
 with client.beta.messages.stream(**kwargs) as stream:
     msg = stream.get_final_message()
 ```
-Rules: no `temperature/top_p/top_k`, no `budget_tokens`, no assistant prefill, `thinking` omitted (adaptive default). Check `msg.stop_reason` **before** reading content: `"refusal"` → `AIRefused` (from `msg.stop_details`), `"max_tokens"` → `AITruncated`. Then JSON-parse the first `text` block. `fallback_used = any(e.type == "fallback_message" for e in (msg.usage.iterations or []))`; `model = msg.model`. Exception map: `AuthenticationError|PermissionDeniedError`→`AIAuthError`; `RateLimitError`→`AIRateLimited(retry-after header)`; `APITimeoutError`→`AITimeout`; `APIConnectionError`, status ≥500→`AIUnavailable`; `BadRequestError|NotFoundError`→`AIBadRequest`. Models offered: `claude-fable-5-2` (default), `claude-opus-5-5`, `claude-sonnet-5-5`. `FALLBACK_MODELS = {"claude-fable-5-2"}` — the implementer must confirm the exact SDK kwarg names and which models accept `fallbacks` against the `claude-api` skill before coding (see Risks). `check()` = key present and well-formed (no network).
+Rules: no `temperature/top_p/top_k`, no `budget_tokens`, no assistant prefill, `thinking` omitted (adaptive default). Check `msg.stop_reason` **before** reading content: `"refusal"` → `AIRefused` (from `msg.stop_details`), `"max_tokens"` → `AITruncated`. Then JSON-parse the first `text` block. `fallback_used = any(e.type == "fallback_message" for e in (msg.usage.iterations or []))`; `model = msg.model`. Exception map: `AuthenticationError|PermissionDeniedError`→`AIAuthError`; `RateLimitError`→`AIRateLimited(retry-after header)`; `APITimeoutError`→`AITimeout`; `APIConnectionError`, status ≥500→`AIUnavailable`; `BadRequestError|NotFoundError`→`AIBadRequest`. Models offered: `claude-fable-5-2` (default), `claude-opus-5-5`, `claude-sonnet-5-5`. `FALLBACK_MODELS` = all three offered models: confirmed against the `claude-api` skill docs and `anthropic` 2.14 (`beta.messages.stream(..., fallbacks, output_config, betas, …)`, `BetaFallbacksParam = Iterable[…] | "default"`; on a model without a server-side fallback `"default"` simply runs the model alone). A test runs the real SDK on a mock transport and asserts the request body and the `anthropic-beta` header. `check()` = key present and well-formed (no network).
 
 **Adapter (b) `ClaudeCliProvider(bin, model, runner=subprocess.run)`** — uses the user's own Claude Code login; the app never sees credentials.
 ```
@@ -388,6 +389,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import` · `GET /import/status` | Sync · last stats + alerts status |
 | `GET /git/status` · `POST /git/commit-push` | changed files in the CV repo · explicit publish |
+| `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `GET /cvs` · `GET /cvs/{name}/pdf` · `GET /reports` | Base CVs/general CV previews · research reports (markdown) |

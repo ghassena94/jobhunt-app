@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
-from .config import Paths
+from .config import Paths, install_log_redaction
 from .errors import ApiError
 
 log = logging.getLogger("jobhunt")
@@ -45,19 +45,28 @@ class Deps:
     executor: Any = None                 # for CV runs; None → a small thread pool
     import_on_start: bool = True
 
+    def cv_repo(self) -> Path:
+        """The CV repo in use: JOBHUNT_CV_REPO if given, else the Settings path, else the default."""
+        if not self.paths.cv_repo_pinned and self.config is not None:
+            chosen = self.config.load().cv_repo
+            if chosen:
+                return Path(chosen)
+        return self.paths.cv_repo
+
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
-                  executor: Any = None) -> "Deps":
-        """Default wiring for a set of paths (production and the `deps` test fixture)."""
+                  executor: Any = None, env: Mapping[str, str] | None = None) -> "Deps":
+        """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
+        read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
         from .ai import provider_factory
-        from .config import Config
+        from .config import ConfigStore
         from .cv.compile import TectonicCompiler
         from .store import Store
         override = provider_override or paths.provider_override
-        config = Config()                      # ConfigStore (~/.jobhunt/config.json) arrives with T11
+        config = ConfigStore(paths.home, env)
         return cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
-                   provider_factory=lambda: provider_factory(config, override),
+                   provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor)
 
@@ -69,11 +78,12 @@ def envelope(status: int, code: str, message: str) -> JSONResponse:
 def import_leads(deps: Deps) -> str | None:
     """Run the lead import; a missing or broken CV repo is reported, never fatal."""
     from .leads.importer import import_all
-    if not (deps.paths.cv_repo / "application_cvs").is_dir():
-        return f"CV repo not found at {deps.paths.cv_repo}"
+    cv_repo = deps.cv_repo()
+    if not (cv_repo / "application_cvs").is_dir():
+        return f"CV repo not found at {cv_repo}"
     try:
         now = deps.clock()
-        import_all(deps.paths.cv_repo, deps.store, now.astimezone().date(),
+        import_all(cv_repo, deps.store, now.astimezone().date(),
                    now=now.isoformat(timespec="seconds"))
     except Exception as exc:  # the app must still start so the user can fix the path in Settings
         log.exception("lead import failed")
@@ -82,6 +92,7 @@ def import_leads(deps: Deps) -> str | None:
 
 
 def create_app(deps: Deps) -> FastAPI:
+    install_log_redaction()
     app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.deps = deps
     port = deps.paths.port
@@ -128,13 +139,13 @@ def create_app(deps: Deps) -> FastAPI:
     def health():
         return {"ok": True, "version": __version__}
 
-    from .api import cv as cv_api, leads as leads_api
+    from .api import cv as cv_api, leads as leads_api, settings as settings_api
     from .cv.runs import RunService
-    app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=lambda: deps.paths.cv_repo,
+    app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
                                 clock=deps.clock, executor=deps.executor)
     app.state.runs.recover()
-    for api in (leads_api, cv_api):
+    for api in (leads_api, cv_api, settings_api):
         app.include_router(api.router)
 
     app.state.import_error = None

@@ -1,0 +1,127 @@
+"""S2 — Settings over HTTP: key handling, model choice, connection test, health."""
+import logging
+import shutil
+import stat
+
+from tests.conftest import make_client, make_deps
+
+KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
+
+
+def mode(path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_saved_key_is_private_on_disk_and_masked_everywhere_else(client, paths, caplog):
+    with caplog.at_level(logging.DEBUG):
+        put = client.put("/api/settings", json={"provider": "anthropic", "anthropic_api_key": KEY})
+        assert put.status_code == 200
+        bodies = [put.text, client.get("/api/settings").text, client.get("/api/meta").text,
+                  client.post("/api/settings/test", json={}).text, client.get("/api/settings/health").text,
+                  client.put("/api/settings", json={"model": "nope"}).text,
+                  client.put("/api/settings", json={"anthropic_api_key": KEY + "!!"}).text]
+        logging.getLogger("jobhunt").warning("settings saved for %s", KEY)
+    assert mode(paths.home) == 0o700 and mode(paths.home / "config.json") == 0o600
+    assert KEY in (paths.home / "config.json").read_text()
+    settings = client.get("/api/settings").json()
+    assert settings["has_key"] is True and settings["key_hint"] == "sk-ant-…a1b2" and settings["key_source"] == "config"
+    assert settings["provider"] == "anthropic" and "anthropic_api_key" not in settings
+    for text in bodies + [caplog.text]:
+        assert KEY not in text and "TESTKEY" not in text
+
+
+def test_empty_key_deletes_it_and_the_environment_key_takes_over(paths, clock):
+    env_key = "sk-ant-api03-FROMENV0123456789abcdefzz99"
+    client = make_client(make_deps(paths, clock, env={"ANTHROPIC_API_KEY": env_key}))
+    assert client.get("/api/settings").json()["key_source"] == "env"
+    client.put("/api/settings", json={"anthropic_api_key": KEY})
+    assert client.get("/api/settings").json()["key_source"] == "config"
+    after = client.put("/api/settings", json={"anthropic_api_key": ""}).json()
+    assert (after["key_source"], after["key_hint"], after["has_key"]) == ("env", "sk-ant-…zz99", True)
+    assert "FROMENV" not in (paths.home / "config.json").read_text()
+
+
+def test_model_select_offers_exactly_the_three_models_and_rejects_others(client):
+    settings = client.get("/api/settings").json()
+    assert settings["models"] == ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"]
+    assert settings["model"] == "claude-fable-5-2"
+    assert client.put("/api/settings", json={"model": "claude-opus-5-5"}).json()["model"] == "claude-opus-5-5"
+    r = client.put("/api/settings", json={"model": "claude-2"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+    assert client.get("/api/settings").json()["model"] == "claude-opus-5-5"
+    assert client.put("/api/settings", json={"provider": "openai"}).status_code == 422
+    assert client.put("/api/settings", json={"colour": "blue"}).status_code == 422
+
+
+def test_malformed_key_is_rejected_without_being_echoed(client):
+    r = client.put("/api/settings", json={"anthropic_api_key": "hunter2-secret"})
+    assert r.status_code == 422 and "hunter2" not in r.text
+    assert client.get("/api/settings").json()["has_key"] is False
+
+
+def test_chosen_provider_is_what_meta_reports(paths, clock):
+    client = make_client(make_deps(paths, clock, provider_override=None))
+    assert client.get("/api/meta").json()["provider"]["connected"] is False
+    client.put("/api/settings", json={"provider": "anthropic"})
+    assert client.get("/api/meta").json()["provider"] == {
+        "connected": False, "name": None, "model": None, "detail": "No Anthropic API key saved — open Settings"}
+    client.put("/api/settings", json={"anthropic_api_key": KEY, "model": "claude-sonnet-5-5"})
+    assert client.get("/api/meta").json()["provider"] == {
+        "connected": True, "name": "anthropic", "model": "claude-sonnet-5-5",
+        "detail": "Anthropic API key · claude-sonnet-5-5"}
+    client.put("/api/settings", json={"provider": None})
+    assert client.get("/api/meta").json()["provider"]["connected"] is False
+
+
+def test_connection_test_makes_one_round_trip(client, deps):
+    from jobhunt.ai.fake import FakeProvider
+    provider = FakeProvider()
+    deps.provider_factory = lambda: provider
+    r = client.post("/api/settings/test", json={})
+    assert r.status_code == 200 and r.json() == {"ok": True, "provider": "fake", "model": "fake-1",
+                                                "fallback_used": False, "message": "Connection works."}
+    assert [(q.task, q.effort) for q in provider.requests] == [("ping", "low")]
+
+
+def test_connection_test_reports_an_actionable_error(paths, clock, deps):
+    from jobhunt.ai import AIAuthError
+    from jobhunt.ai.fake import FakeProvider
+    none = make_client(make_deps(paths, clock, provider_override=None))
+    assert none.post("/api/settings/test", json={}).json() == {
+        "ok": False, "code": "no_provider", "message": "No AI connected — open Settings"}
+    deps.provider_factory = lambda: FakeProvider([AIAuthError("Anthropic rejected the API key — check it in Settings.")])
+    assert make_client(deps).post("/api/settings/test", json={}).json() == {
+        "ok": False, "code": "provider_auth", "message": "Anthropic rejected the API key — check it in Settings."}
+
+
+def test_health_shows_the_profile_per_category_and_the_tools(client, cv_repo):
+    health = client.get("/api/settings/health").json()
+    assert health["cv_repo"] == {"path": str(cv_repo), "ok": True, "pinned": False}
+    assert [p["category"] for p in health["profiles"]] == ["technical", "hybrid", "business"]
+    technical = health["profiles"][0]
+    assert technical["ok"] is True and technical["error"] is None
+    assert (technical["bullets"], technical["alternatives"], technical["base_bullets"]) == (23, 8, 15)
+    assert [e["bullets"] for e in technical["entries"]] == [1, 4, 6, 7, 3, 1, 1]
+    assert health["tools"]["tectonic"]["ok"] is bool(shutil.which("tectonic"))
+    assert set(health["tools"]) == {"tectonic", "claude"}
+
+
+def test_health_names_the_file_and_line_of_a_bank_error(client, cv_repo):
+    bank = cv_repo / "master_cv.tex"
+    bank.write_text(bank.read_text().replace("\\item Built AI agents", "\\item \\unknownmacro{x} Built AI agents"))
+    profile = client.get("/api/settings/health").json()["profiles"][0]
+    assert profile["ok"] is False and "master_cv.tex" in profile["error"] and "unknownmacro" in profile["error"]
+
+
+def test_cv_repo_setting_moves_the_app_to_another_repo(client, cv_repo, tmp_path):
+    other = tmp_path / "other_repo"
+    shutil.copytree(cv_repo, other)
+    leads = (other / "application_cvs" / "job_leads.md")
+    leads.write_text(leads.read_text().replace("Northwind AG", "Southwind AG"))
+    r = client.put("/api/settings", json={"cv_repo": str(tmp_path / "missing")})
+    assert r.status_code == 422 and "not a CV repo" in r.json()["error"]["message"]
+    assert client.put("/api/settings", json={"cv_repo": str(other)}).json()["cv_repo"] == str(other)
+    assert client.get("/api/meta").json()["cv_repo"]["path"] == str(other)
+    assert "Southwind AG" in {l["company"] for l in client.get("/api/leads").json()["leads"]}
+    assert client.put("/api/settings", json={"cv_repo": ""}).json()["cv_repo"] is None
+    assert client.get("/api/meta").json()["cv_repo"]["path"] == str(cv_repo)

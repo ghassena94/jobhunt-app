@@ -2,7 +2,7 @@
 
 The rest of the app calls only `ask()`: it builds a strict JSON schema from a Pydantic model, calls
 the provider adapter, validates the answer and retries once when the answer does not fit the model.
-Adapters: `anthropic` (API key, T11), `claude_cli` (the user's Claude subscription, T12), `fake`.
+Adapters: `anthropic` (API key), `claude_cli` (the user's Claude subscription), `fake`.
 """
 from __future__ import annotations
 
@@ -157,13 +157,17 @@ def ask(provider: AIProvider, task: str, system: str, user: str, output_model: t
     raise AIInvalidOutput() from last
 
 
-def provider_factory(config: Config, override: str | None = None) -> AIProvider:
+def provider_factory(config: Config, override: str | None = None, *, claude_bin: str = "claude") -> AIProvider:
     """The adapter for the current settings. `override="fake"` (JOBHUNT_PROVIDER) wins."""
     if override == "fake":
         from .fake import FakeProvider
         return FakeProvider()
-    if config.provider is None:
-        raise AIUnavailable("No AI connected — open Settings", code="no_provider")
-    # The real adapters arrive with T11 (anthropic) and T12 (claude_cli).
-    raise AIUnavailable(f"The '{config.provider}' connection is not available in this build yet — open Settings",
-                        code="no_provider")
+    if config.provider == "anthropic":
+        if not config.anthropic_api_key:
+            raise AIUnavailable("No Anthropic API key saved — open Settings", code="no_provider")
+        from .anthropic_api import AnthropicProvider
+        return AnthropicProvider(config.anthropic_api_key, config.model)
+    if config.provider == "claude_cli":                      # the adapter arrives with T12
+        raise AIUnavailable("The Claude subscription connection is not available in this build yet — open Settings",
+                            code="no_provider")
+    raise AIUnavailable("No AI connected — open Settings", code="no_provider")

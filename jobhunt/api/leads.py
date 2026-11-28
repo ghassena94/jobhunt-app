@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
+from .settings import tool_checks
 from ..errors import not_found
 from ..leads.view import present
 
@@ -59,13 +60,14 @@ def meta(request: Request):
         counts[scope] = sum(scope in lead["scopes"] for lead in leads)
     counts["saved"] = sum(lead["saved"] for lead in leads)
     counts["applied"] = sum(lead["application_status"] not in (None, "to-apply") for lead in leads)
-    repo = deps.paths.cv_repo
+    repo = deps.cv_repo()
     return {
         "counts": counts,
         "last_import": deps.store.last_import(),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},
         "provider": provider_status(deps),
+        "tools": tool_checks(deps),
     }
 
 
