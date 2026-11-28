@@ -1,0 +1,169 @@
+"""RunService — CV runs in the background, persisted (DESIGN §3.11).
+
+`start` records a queued run and hands the work to the executor; `get` is what the browser polls.
+A run loads lead, Posting and Profile, calls `generate_cv`, stores the CV version (PDF under
+`data/cv/<lead_id>/<n>.pdf`) and maps every failure to an error code the UI knows (DESIGN §4.1).
+"""
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+from ..ai import AIError
+from ..profile import ProfileError, load_profile
+from ..store import Store
+from .compile import CompileError, Compiler
+from .draft import CvDraft, Finding
+from .pipeline import CannotFitOnePage, CvRequest, LeadInfo, Previous, generate_cv
+
+log = logging.getLogger("jobhunt.runs")
+
+
+class RunConflict(Exception):
+    """The lead already has a queued or running CV run."""
+
+
+class UnknownLead(LookupError):
+    pass
+
+
+class UnknownVersion(LookupError):
+    """No such CV version for this lead."""
+
+
+class InlineExecutor:
+    """Runs the job inside `submit` — tests and scripts that want no threads."""
+
+    def submit(self, fn: Callable, *args: Any) -> None:
+        fn(*args)
+
+
+class HeldExecutor:
+    """Keeps jobs until `run_all` — to observe a queued run."""
+
+    def __init__(self) -> None:
+        self.jobs: list[tuple[Callable, tuple]] = []
+
+    def submit(self, fn: Callable, *args: Any) -> None:
+        self.jobs.append((fn, args))
+
+    def run_all(self) -> None:
+        while self.jobs:
+            fn, args = self.jobs.pop(0)
+            fn(*args)
+
+
+class RunService:
+    def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
+                 provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
+                 executor: Any = None):
+        self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
+        self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
+        self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
+
+    def _now(self) -> str:
+        return self.clock().isoformat(timespec="seconds")
+
+    # ---- interface -----------------------------------------------------------------------
+    def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
+              parent_version_id: int | None = None) -> int:
+        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
+        if self.store.get_lead(lead_id) is None:
+            raise UnknownLead(lead_id)
+        if parent_version_id is not None:
+            parent = self.store.get_version(parent_version_id)
+            if parent is None or parent["lead_id"] != lead_id:
+                raise UnknownVersion(parent_version_id)
+        run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
+                                       parent_version_id=parent_version_id, now=self._now())
+        if run_id is None:
+            raise RunConflict(lead_id)
+        self.executor.submit(self._execute, run_id)
+        return run_id
+
+    def get(self, run_id: int) -> dict[str, Any] | None:
+        run = self.store.get_run(run_id)
+        if run is None:
+            return None
+        error = {"code": run["error_code"], "message": run["error_message"] or ""} if run["error_code"] else None
+        return {"id": run["id"], "lead_id": run["lead_id"], "status": run["status"], "stage": run["stage"],
+                "error": error, "version_id": run["version_id"], "parent_version_id": run["parent_version_id"],
+                "comment": run["comment"], "provider": run["provider"], "model": run["model"],
+                "created_at": run["created_at"], "finished_at": run["finished_at"]}
+
+    def recover(self) -> int:
+        """At boot: runs a previous process left unfinished are failed as `interrupted`."""
+        return self.store.fail_unfinished_runs(
+            "interrupted", "JobHunt was restarted while this CV was being made — start it again.", self._now())
+
+    # ---- the job -------------------------------------------------------------------------
+    def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None]:
+        """(the Comment, the version to revise). On a regenerate the run's text is Feedback: the chain
+        is every Feedback since the first version, and the first run's Comment stays the Comment."""
+        if run["parent_version_id"] is None:
+            return run["comment"], None
+        parent = self.store.get_version(run["parent_version_id"])
+        feedback, comment, version = [run["comment"]], "", parent
+        for _ in range(50):                                   # walk to the first version of the chain
+            if version is None:
+                break
+            if version["parent_version_id"] is None:
+                comment = version["comment"] or ""
+                break
+            feedback.insert(0, version["comment"] or "")
+            version = self.store.get_version(version["parent_version_id"])
+        previous = Previous(draft=CvDraft.model_validate(parent["draft"]), feedback=[f for f in feedback if f],
+                            findings=[Finding.model_validate(f) for f in parent["guard"]["findings"]])
+        return comment, previous
+
+    def _execute(self, run_id: int) -> None:
+        store = self.store
+        try:
+            run = store.get_run(run_id)
+            store.update_run(run_id, status="running", stage="preparing")
+            lead = store.get_lead(run["lead_id"])
+            posting = store.get_posting(lead["id"])
+            category = run["category"] or lead["category"]
+            profile = load_profile(self.cv_repo(), category)
+            provider = self.provider_factory()
+            store.update_run(run_id, provider=provider.name, model=getattr(provider, "model", None))
+            comment, previous = self._previous(run)
+            request = CvRequest(
+                lead=LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
+                              location=lead["location"], url=lead["url"]),
+                posting_text=posting["text"] if posting else None, category=category, comment=comment,
+                language=run["language"], previous=previous)
+            result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
+                                 on_stage=lambda stage: store.update_run(run_id, stage=stage))
+            n = store.next_version_n(lead["id"])
+            relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
+            target = self.data_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(result.pdf)
+            store.add_version(
+                lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
+                draft=result.draft.model_dump(), tex=result.tex, pdf_path=str(relative),
+                guard=result.guard.model_dump(), changes=result.changes.model_dump(),
+                dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
+                now=self._now())
+            store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=result.model)
+        except AIError as exc:
+            self._fail(run_id, exc.code, exc.user_message)
+        except CompileError as exc:
+            tail = exc.log_tail.strip()
+            self._fail(run_id, "compile_failed", f"{exc}" + (f"\n{tail}" if tail else ""))
+        except CannotFitOnePage as exc:
+            self._fail(run_id, "cannot_fit", f"The CV does not fit on one page. {exc} "
+                                             "Ask for a shorter CV in the comment and try again.")
+        except ProfileError as exc:
+            self._fail(run_id, "profile_error", f"Your bullet bank could not be read: {exc}")
+        except Exception:                                     # never leave a run 'running'
+            log.exception("CV run %s crashed", run_id)
+            self._fail(run_id, "internal", "Something went wrong — see the server log.")
+
+    def _fail(self, run_id: int, code: str, message: str) -> None:
+        self.store.update_run(run_id, status="failed", error_code=code, error_message=message,
+                              finished_at=self._now())

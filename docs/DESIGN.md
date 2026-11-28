@@ -275,7 +275,7 @@ class RunService:
     def start(self, lead_id, comment, language, category, parent_version_id) -> int   # run id; returns immediately
     def get(self, run_id) -> RunView          # status queued|running|done|failed, stage, error{code,message}, version_id
 ```
-Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the version (PDF to `data/cv/<lead_id>/<n>.pdf`), maps exceptions to `error.code`. One active run per lead (second `start` → `RunConflict`). On boot, runs left `queued/running` are marked failed (`interrupted`).
+Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the version (PDF to `data/cv/<lead_id>/<n>.pdf`), maps exceptions to `error.code`. One active run per lead (second `start` → `RunConflict`). On boot, runs left `queued/running` are marked failed (`interrupted`). The executor is injectable (`Deps.executor`; tests use `InlineExecutor` / `HeldExecutor` from `cv.runs`). `start` also raises `UnknownLead` / `UnknownVersion` (a parent version must belong to the lead). On a regenerate the run's text is Feedback: the chain sent to the pipeline is every Feedback since the first version (oldest first), and the first run's Comment stays the `<comment>`. `GET /leads/{id}` carries `active_run` (run id or null) so that a reloaded page can resume polling. Versions store the PDF path relative to the data dir.
 
 ### 3.12 `leads.importer`
 ```python

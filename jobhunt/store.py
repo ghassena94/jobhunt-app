@@ -162,7 +162,9 @@ class Store:
         lead = self.get_lead(lead_id)
         if lead is None:
             return None
-        return {"lead": lead, "posting": None, "application": None, "events": [], "versions": [],
+        active = self.active_run(lead_id)
+        return {"lead": lead, "posting": self.get_posting(lead_id), "application": None, "events": [],
+                "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
                 "analysis": None, "docs": []}
 
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
@@ -194,3 +196,116 @@ class Store:
         if row is None:
             return None
         return {"at": row["at"], "pulled": bool(row["pulled"]), "stats": json.loads(row["stats"])}
+
+    # ---- postings ------------------------------------------------------------------------
+    def put_posting(self, lead_id: int, text: str, source: str, at: str, url: str | None = None) -> dict[str, Any]:
+        with self._tx() as db:
+            db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at) VALUES (?,?,?,?,?) "
+                       "ON CONFLICT(lead_id) DO UPDATE SET text=excluded.text, source=excluded.source, "
+                       "url=excluded.url, fetched_at=excluded.fetched_at, ws_check=NULL",
+                       (lead_id, text, source, url, at))
+        return self.get_posting(lead_id)
+
+    def delete_posting(self, lead_id: int) -> None:
+        with self._tx() as db:
+            db.execute("DELETE FROM postings WHERE lead_id=?", (lead_id,))
+
+    def get_posting(self, lead_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM postings WHERE lead_id=?", (lead_id,)).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        d["ws_check"] = json.loads(d["ws_check"]) if d["ws_check"] else None
+        return d
+
+    # ---- CV runs -------------------------------------------------------------------------
+    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")
+
+    def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
+                   parent_version_id: int | None, now: str) -> int | None:
+        """A queued run for the lead, or None when the lead already has a queued/running one."""
+        with self._tx() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM cv_runs WHERE lead_id=? AND status IN ('queued','running')",
+                          (lead_id,)).fetchone():
+                return None
+            cur = db.execute(
+                "INSERT INTO cv_runs(lead_id, parent_version_id, comment, language, category, status, stage, "
+                "created_at) VALUES (?,?,?,?,?,'queued','queued',?)",
+                (lead_id, parent_version_id, comment, language, category, now))
+            return cur.lastrowid
+
+    def update_run(self, run_id: int, **changes: Any) -> None:
+        unknown = set(changes) - set(self.RUN_FIELDS)
+        if unknown:
+            raise ValueError(f"not a run field: {sorted(unknown)}")
+        with self._tx() as db:
+            sets = ",".join(f"{c}=?" for c in changes)
+            db.execute(f"UPDATE cv_runs SET {sets} WHERE id=?", [*changes.values(), run_id])
+
+    def get_run(self, run_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT r.*, (SELECT id FROM cv_versions v WHERE v.run_id = r.id) AS version_id "
+                             "FROM cv_runs r WHERE r.id=?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def active_run(self, lead_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT id FROM cv_runs WHERE lead_id=? AND status IN ('queued','running') "
+                             "ORDER BY id DESC LIMIT 1", (lead_id,)).fetchone()
+        return self.get_run(row["id"]) if row else None
+
+    def fail_unfinished_runs(self, code: str, message: str, now: str) -> int:
+        """Runs a previous process left queued/running can never finish."""
+        with self._tx() as db:
+            cur = db.execute("UPDATE cv_runs SET status='failed', error_code=?, error_message=?, finished_at=? "
+                             "WHERE status IN ('queued','running')", (code, message, now))
+            return cur.rowcount
+
+    # ---- CV versions ---------------------------------------------------------------------
+    _VERSION_JSON = ("draft", "guard", "changes", "dropped")
+
+    @classmethod
+    def _version(cls, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        for key in cls._VERSION_JSON:
+            d[key] = json.loads(d[key])
+        d["fallback_used"] = bool(d["fallback_used"])
+        return d
+
+    def next_version_n(self, lead_id: int) -> int:
+        with self._tx() as db:
+            return db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM cv_versions WHERE lead_id=?", (lead_id,)).fetchone()[0]
+
+    def add_version(self, *, lead_id: int, run_id: int | None, n: int, category: str, language: str,
+                    draft: dict, tex: str, pdf_path: str, guard: dict, changes: dict, dropped: list,
+                    model: str, fallback_used: bool, now: str) -> int:
+        with self._tx() as db:
+            cur = db.execute(
+                "INSERT INTO cv_versions(lead_id, run_id, n, category, language, draft, tex, pdf_path, guard, "
+                "changes, dropped, model, fallback_used, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (lead_id, run_id, n, category, language, json.dumps(draft, ensure_ascii=False), tex, pdf_path,
+                 json.dumps(guard, ensure_ascii=False), json.dumps(changes, ensure_ascii=False),
+                 json.dumps(dropped, ensure_ascii=False), model, int(fallback_used), now))
+            return cur.lastrowid
+
+    _VERSION_SELECT = ("SELECT v.*, r.comment AS comment, r.parent_version_id AS parent_version_id "
+                       "FROM cv_versions v LEFT JOIN cv_runs r ON r.id = v.run_id")
+
+    def get_version(self, version_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute(self._VERSION_SELECT + " WHERE v.id=?", (version_id,)).fetchone()
+        return self._version(row) if row else None
+
+    def list_versions(self, lead_id: int) -> list[dict[str, Any]]:
+        """Version summaries of a lead, v1 first (no draft / tex / reports)."""
+        with self._tx() as db:
+            rows = db.execute(self._VERSION_SELECT + " WHERE v.lead_id=? ORDER BY v.n", (lead_id,)).fetchall()
+        keep = ("id", "n", "category", "language", "model", "fallback_used", "saved_folder", "created_at",
+                "comment", "parent_version_id")
+        return [{k: v for k, v in self._version(r).items() if k in keep} for r in rows]
+
+    def set_version_saved(self, version_id: int, folder: str) -> None:
+        with self._tx() as db:
+            db.execute("UPDATE cv_versions SET saved_folder=? WHERE id=?", (folder, version_id))

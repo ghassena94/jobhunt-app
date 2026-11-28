@@ -42,19 +42,24 @@ class Deps:
     provider_factory: Any = None
     compiler: Any = None
     git: Any = None
+    executor: Any = None                 # for CV runs; None → a small thread pool
     import_on_start: bool = True
 
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
-                  provider_override: str | None = None) -> "Deps":
+                  provider_override: str | None = None, compiler: Any = None,
+                  executor: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture)."""
         from .ai import provider_factory
         from .config import Config
+        from .cv.compile import TectonicCompiler
         from .store import Store
         override = provider_override or paths.provider_override
         config = Config()                      # ConfigStore (~/.jobhunt/config.json) arrives with T11
         return cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
-                   provider_factory=lambda: provider_factory(config, override))
+                   provider_factory=lambda: provider_factory(config, override),
+                   compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
+                   executor=executor)
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:
@@ -123,8 +128,14 @@ def create_app(deps: Deps) -> FastAPI:
     def health():
         return {"ok": True, "version": __version__}
 
-    from .api import leads as leads_api
-    app.include_router(leads_api.router)
+    from .api import cv as cv_api, leads as leads_api
+    from .cv.runs import RunService
+    app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=lambda: deps.paths.cv_repo,
+                                provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
+                                clock=deps.clock, executor=deps.executor)
+    app.state.runs.recover()
+    for api in (leads_api, cv_api):
+        app.include_router(api.router)
 
     app.state.import_error = None
     if deps.import_on_start:

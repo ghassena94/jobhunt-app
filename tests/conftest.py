@@ -59,9 +59,18 @@ def paths(tmp_path: Path, cv_repo: Path) -> Paths:
     )
 
 
+def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw) -> Deps:
+    """Test wiring: fake provider, fake compiler, CV runs executed inline."""
+    from jobhunt.cv.compile import FakeCompiler
+    from jobhunt.cv.runs import InlineExecutor
+    kw.setdefault("compiler", FakeCompiler())
+    kw.setdefault("executor", InlineExecutor())
+    return Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
+
+
 @pytest.fixture
 def deps(paths: Paths, clock: FixedClock) -> Deps:
-    return Deps.for_paths(paths, clock=clock, provider_override="fake")
+    return make_deps(paths, clock)
 
 
 def make_client(deps: Deps) -> TestClient:
