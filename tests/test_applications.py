@@ -155,6 +155,7 @@ def test_saving_runs_no_git_command(paths, clock, cv_repo):
     git = FakeGitRepo()
     deps = make_deps(paths, clock, git=git)
     client = make_client(deps)
+    git.calls.clear()                                              # the pull at start is not part of saving
     lead = lead_of(client, MUELLER)
     version = make_cv(client, lead["id"])
     assert client.post(f"/api/cv-versions/{version['id']}/save", json={}).status_code == 200

@@ -83,7 +83,7 @@ function guardView(v) {
       ? `The fact check stopped ${errors} unsupported claim${errors > 1 ? 's' : ''} — none of them is in the CV.`
       : '✓ All facts trace to your bullet bank. A few things are worth a look:'}</div>
     <ul class="findings">${findings.map(f => `<li class="${esc(f.severity)}">
-      <span class="st ${esc(f.action)}">${esc(f.action)}</span> <b>${esc(f.rule)}</b> · ${esc(f.where === 'summary' ? 'Summary' : where[f.where] || f.where)}
+      <span class="st ${esc(f.action)}">${esc(f.action)}</span> <b>${esc(f.rule)}</b> · ${esc(f.where === 'summary' ? 'Summary' : where[f.where] || where[String(f.where).split('#')[0]] || f.where)}
       <div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>`;
 }
 
@@ -93,7 +93,7 @@ function keywordsView(v) {
   const labels = { in_cv: 'In this CV', in_bank_not_in_cv: 'In your bank, not in this CV', not_in_bank: 'Not in your bank — never claimed' };
   return `<p class="note">${c.in_cv} of ${c.items.length} posting keywords are in this CV.</p>
     ${keywordChips(c, labels)}
-    <p class="note"><span class="chip kw in_cv">in this CV</span> <span class="chip kw in_bank_not_in_cv">in your bank, not used</span> <span class="chip kw not_in_bank">not in your bank</span></p>
+    <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span></p>
     ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
 }
 

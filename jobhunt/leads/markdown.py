@@ -104,6 +104,8 @@ def parse_lead_list(text: str, list_name: str) -> list[LeadRow]:
         title, url = parse_link(c["role"])
         platforms = [{"name": n, "url": u} for n, u in map(parse_link, c["platforms"].split(" · ")) if u]
         posted_date, approx = parse_date(c["date"])
+        if list_name == "app":                    # the app writes "—" for an empty cell
+            c = {k: ("" if v == "—" and k in ("fit", "label", "location") else v) for k, v in c.items()}
         remote = ""
         if list_name == "remote":
             remote = "fully" if "fully" in c["remote"] else "remote-first"
@@ -179,3 +181,42 @@ def split_tracker(text: str) -> tuple[str, list[str], str]:
 
 def tracker_key(company: str, role: str) -> str:
     return f"ct:{norm(company)}|{norm(role)}"
+
+
+# ---- job_leads_app.md (jobs added in the app) ---------------------------------------------------
+
+APP_LIST_HEAD = """# Job leads added in JobHunt
+
+Jobs added by hand in the app, in the format of `job_leads.md`. JobHunt rewrites this file — add jobs in the app.
+"""
+APP_TABLE_HEAD = ("| # | Posted | Date | Fit | Company | Role | Label | Location | Status | Platforms |\n"
+                  "|---|---|---|---|---|---|---|---|---|---|\n")
+
+
+def clean_url(url: str) -> str:
+    """A link as it may stand in a table cell: http(s), no spaces, pipes or brackets. ValueError otherwise."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or re.search(r"\s", url):
+        raise ValueError("the link must start with http:// or https://")
+    return url.replace("|", "%7C").replace("(", "%28").replace(")", "%29").replace("[", "%5B").replace("]", "%5D")
+
+
+def render_app_list(rows: list[LeadRow]) -> str:
+    """The text of job_leads_app.md: the columns of the Berlin list, one section per category."""
+    def cell(text: str) -> str:
+        return tracker_cell(text) or "—"
+
+    out = [APP_LIST_HEAD]
+    for category in ("technical", "hybrid", "business"):
+        mine = sorted((r for r in rows if r.category == category), key=lambda r: r.num)
+        out.append(f"\n## {category.capitalize()} ({len(mine)})\n\n{APP_TABLE_HEAD}")
+        for r in mine:
+            date = ("≈" if r.date_approx else "") + r.posted_date if r.posted_date else "—"
+            role = f"[{tracker_cell(r.title)}]({r.url})" if r.url else tracker_cell(r.title)
+            platforms = " · ".join(f"[{tracker_cell(p['name']) or 'Link'}]({p['url']})" for p in r.platforms) or "—"
+            out.append(f"| {r.num} | ➕ added | {date} | {cell(r.fit)} | {cell(r.company)} | {role} | {cell(r.label)} | "
+                       f"{cell(r.location)} | {cell(r.listing_status)} | {platforms} |\n")
+    return "".join(out)

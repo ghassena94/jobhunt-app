@@ -89,6 +89,37 @@ def run() -> None:
               f"mark applied did not update the tracker row: {row!r}")
         step(f"marked applied ({applied['applied_on']}, follow-up {applied['follow_up_on']})")
 
+        posting = server.get(f"/api/leads/{lead['id']}")["posting"]
+        check(posting["ws_check"] is not None and posting["source"] == "pasted", "the posting has no working-student check")
+        status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/posting/fetch", {})
+        check(status == 409 and b"posting_blocked" in raw, f"the fetch route did not refuse offline (status {status})")
+        analysis = server.call("POST", f"/api/leads/{lead['id']}/analysis", {})["analysis"]
+        check(0 <= analysis["score"] <= 100 and "Python" in analysis["keywords"], f"odd fit analysis: {analysis}")
+        coverage = server.get(f"/api/cv-versions/{version['id']}")["coverage"]
+        check(coverage is not None and coverage["in_cv"] >= 1, f"no keyword coverage for v1: {coverage}")
+        step(f"working-student check stored, fetch refused offline, fit {analysis['score']}/100, "
+             f"{coverage['in_cv']}/{len(coverage['items'])} keywords in the CV")
+
+        board = {a["company"]: a for a in server.get("/api/applications")["applications"]}
+        check(board[COMPANY]["status"] == "applied" and board[COMPANY]["follow_up_due"] is False, "the pipeline card is wrong")
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "interview", "next_step": "Tech interview"})
+        kinds = [e["kind"] for e in server.get(f"/api/leads/{lead['id']}")["events"]]
+        check(kinds == ["cv_saved", "status", "status", "next_step"], f"unexpected timeline: {kinds}")
+        step("pipeline: moved to interview, timeline has cv_saved → applied → interview → next step")
+
+        added = server.call("POST", "/api/leads", {"company": "Alpine Ski House", "title": "Working Student Data Platform",
+                                                   "url": "https://alpineskihouse.example/jobs/42", "category": "technical"},
+                            expect=201)
+        app_list = (server.cv_repo / "application_cvs" / "job_leads_app.md").read_text()
+        check(added["created"] and "Alpine Ski House" in app_list, "the added job is not in job_leads_app.md")
+        synced = server.call("POST", "/api/import", {"pull": False})
+        check(synced["import"]["stats"]["lists"]["app"] == {"rows": 1, "new": 0, "merged": 0, "gone": 0},
+              f"the re-import duplicated the added job: {synced['import']['stats']['lists']}")
+        check(len(server.get("/api/leads")["leads"]) == 17, "expected 17 leads after adding one")
+        git = server.get("/api/git/status")
+        check(git["repo"] is False and not (server.cv_repo / ".git").exists(), "the CV repo copy became a git repository")
+        step("job added by hand → job_leads_app.md; Sync re-imports without duplicates; no git repository touched")
+
         v2 = server.make_cv(lead["id"], comment="shorter summary", parent_version_id=version["id"], category="hybrid")
         check(v2["n"] == 2, "regenerate did not create v2")
         check(server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2] == pdf, "v1 changed after the regenerate")

@@ -39,12 +39,13 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → tracker row → mark applied → v2
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
-`screenshot.py` clicks through Make CV like a user and writes `home.png`, `jobs.png`, `cv.png`,
-`cv-factcheck.png`, `cv-saved.png`, `settings.png` and `jobs-narrow.png`. It fails when the cards do
+`screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
+inside its temp dir, never a real remote), Posting, Fit, Keywords, Pipeline, Sync, Add job — and writes
+16 PNGs from `home.png` to `jobs-narrow.png`. It fails when the cards do
 not render, the page logs an error, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.
@@ -54,3 +55,12 @@ Both scripts exit non-zero with a one-line reason.
 Open **Settings** in the app: paste an Anthropic API key (stored only in `~/.jobhunt/config.json`,
 mode 0600) or choose **Use my Claude subscription**, which runs your local Claude Code CLI
 (`claude -p`) — no key, and the app never sees your credentials.
+
+## Publish and sync
+
+- **Commit & push** (in a saved CV's box) shows the files first and publishes only after you confirm:
+  `git pull --ff-only`, `add` of exactly those files, `commit`, `push`. Nothing else in the CV repo is touched.
+- **Sync** (bottom of the sidebar) re-imports the lead lists, optionally after a pull. With "pull on start"
+  (Settings) the CV repo is pulled in the background each time JobHunt starts.
+- **Fetch from job link** reads a posting from the company's site when it allows it; LinkedIn is never
+  requested — paste the text. `JOBHUNT_NO_FETCH=1` switches fetching off.

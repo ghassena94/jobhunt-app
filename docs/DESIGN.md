@@ -96,7 +96,7 @@ jobhunt-app/
     posting.py             fetch_posting(), working_student_check()
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
-    api/{leads,cv,applications,settings,extras}.py   (extras: fit analysis, keyword coverage)
+    api/{leads,cv,applications,settings,extras,sync}.py   (extras: fit analysis, keyword coverage; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js  web/vendor/marked.min.js
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
   scripts/smoke.py  scripts/screenshot.py
@@ -285,6 +285,7 @@ Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the v
 def import_all(cv_repo: Path, store: Store, today: date) -> ImportStats    # idempotent
 def export_tracker(cv_repo: Path, store: Store) -> None                    # rewrites the table in tracker.md, keeps the text above it
 def export_app_leads(cv_repo: Path, store: Store) -> None                  # writes job_leads_app.md (manual leads only)
+def add_manual_lead(cv_repo, store, *, company, title, category, url="", location="", label="", fit="", today, now=None) -> (lead_id, created)
 ```
 See §4.3 for parsing and dedupe rules.
 
@@ -351,7 +352,8 @@ Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `
 
 **Dedupe keys** per lead (table `lead_keys`): `li:<id>` for every LinkedIn job URL (trailing 8+ digit id), `url:<host><path>[?<query>]` (lower-cased host/path, no fragment, no trailing slash; the query is kept without tracking parameters such as `utm_*`/`ref`/`trk`, because on many boards it is the job id) for every other link, and `ct:<norm(company)>|<norm(title)>` (lower-case, alphanumerics only, gender suffix removed). Each list is already duplicate-free, so a key carried by two rows of the *same* list (a search-results page, a careers landing page, a generic title) is **ambiguous**: it is dropped from all rows and forgotten in `lead_keys` (found on the real lists: without this rule 18 different jobs collapsed). A row whose key set intersects an existing lead's is **merged** into it: Origins and platforms are unioned; scalar fields follow list precedence `app > berlin > remote > alerts` (so curated fit beats keyword-based alert fit); `remote` is set from the remote list (else `remote-first` for an alert marked `🏠 remote`, as the old dashboard did); alert-only leads get the label `from alert`. Otherwise a new lead is created. `first_seen_at` is set once; `last_seen_at` on every import. Leads present in no list any more get `gone=1` (hidden by default unless Saved or having an Application); nothing is deleted. User state (saved, hidden, notes, application, postings, CV versions) is never touched by import.
 Tracker rows are matched to leads by `ct:` key (else a lead with Origin `tracker` is created — it has no job scope and is never marked gone) and upsert the Application. Two writers, no clocks: every Application remembers the row as it was last read from or written to the file (`applications.tracker_row`); at import a row that differs from it was edited by hand and wins, an unchanged row leaves the DB alone. `save_version` and `set_status` run `import_tracker` before they change anything and `export_tracker` after, so a hand edit is never overwritten. `export_tracker` keeps the text around the table, the order of the rows and rows it cannot match; new Applications are appended. The Date column is `applied_on`, or the day the Application was created (`applications.created_on`) while it is `to-apply`.
-Runs at startup and on **Sync** (`POST /api/import {pull}`; `pull` runs `git pull --ff-only` in the CV repo first, failure reported but not fatal). `ImportStats`: per list `{rows, new, merged, gone}`, alerts header date, duration — shown in the sidebar footer and the Sync panel.
+**Jobs added by hand** (`POST /api/leads` → `add_manual_lead`): one row is appended to `job_leads_app.md` (the Berlin columns, a section per category, `➕ added` in the Posted column, the day it was added as an approximate date, `—` for empty cells; pipes and line breaks cannot leave a cell, the link must be http(s)) and the normal import runs — so a job that is already a lead merges into it (the app list comes first in the precedence) and a job already in the app list adds no row. `export_app_leads` rewrites the file from the store.
+Runs at startup and on **Sync** (`POST /api/import {pull}`; `pull` runs `git pull --ff-only` in the CV repo first, failure reported but not fatal). At startup the import runs at once on what is on disk; with `pull_on_start` (and a CV repo that is a git repository) a pull follows in the background and, when it succeeds, a second import — the network never delays the start. `GET /api/import/status`: the last import (per-list stats, `pulled`), the alerts file's "Last update" date, the number of entries in `alerts/seen.json`, and `git: {repo, pull_on_start, last_pull}`. `ImportStats`: per list `{rows, new, merged, gone}`, alerts header date, duration — shown in the sidebar footer and the Sync panel.
 
 ### 4.4 Posting → fit → keywords (enhancement)
 The Posting tab's **Fetch from job link** → `POST …/posting/fetch` tries up to three links of the lead, the company's own site before job boards: JSON-LD `JobPosting.description` if present (HTML stripped), else the visible text of `<main>`/`<article>`/body without `nav/header/footer/aside/script/style/form`; ≥400 chars counts as success. `linkedin.com` is never requested (its terms forbid automated reading and it answers with a login wall). Blocked → `409 posting_blocked`, the UI asks to paste and keeps an existing Posting. A CV run that finds no Posting makes one quiet attempt (two links) before drafting; failure means title-only tailoring. `working_student_check` runs whenever a Posting is stored (`postings.ws_check`): a weekly figure above 20 h, full-time / Vollzeit or internship / Praktikum wording without any working-student wording → amber banner in the Posting and CV tabs and a `⚠ check posting` chip on the card (`lead.posting_warning`). A number of hours without "per week" only counts when it is a full-time week (35–42). **Analyse fit** runs `analyse_fit` (AI, structured): `working_student` (yes/no/unclear + evidence quote), `hours_per_week`, `languages_required`, `must_have[]`, `nice_to_have[]`, `keywords[]`, `matched[]`, `gaps[]`, `score` 0–100, `category_suggestion`, `red_flags[]`, `summary`. The analysis keywords feed the guard (`posting_keywords`) and `keyword_coverage` for each CV version. A keyword is covered when *all* its words are in the text (case, plural `-s` and order ignored; `CI/CD` needs `ci` and `cd`). Analyses are kept (`analyses`, newest shown); the lead detail returns the newest with `keyword_coverage` against the Bank, the lead list carries its `fit_score`, and `GET /cv-versions/{id}` computes `coverage` at read time against the newest analysis (so older versions get it too). A CV run passes the newest analysis' keywords to the pipeline. Synchronous AI routes answer provider problems as the error envelope (`502` with the provider code, `409 no_provider`); `409 no_posting` without a Posting. The fake provider answers `fit_analysis` with the Bank skills and well-known technology names it finds in the posting.
@@ -393,14 +395,14 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /leads` | all non-gone leads (client filters/sorts, as today) with flags, Freshness, scopes, application status, `has_cv` |
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs |
 | `PATCH /leads/{id}` | `{saved?, hidden?, notes?, category?}` |
-| `POST /leads` | add a lead by hand (`company, title, url?, category, location?`) → exported to `job_leads_app.md` |
-| `PUT /leads/{id}/posting` | `{text}` (paste) · `POST /leads/{id}/posting/fetch` |
+| `POST /leads` | add a lead by hand (`company, title, category, url?, location?, label?, fit?`) → `201 {lead, created: true}`, or `200` with `created: false` when it merged into an existing lead; written to `job_leads_app.md` |
+| `PUT /leads/{id}/posting` | `{text}` (paste) · `POST /leads/{id}/posting/fetch` (`409 posting_blocked` → paste) |
 | `POST /leads/{id}/cv-runs` | start a run → `202 {run_id}` · `409 run_conflict` |
 | `GET /cv-runs/{id}` | status / stage / error / `version_id` |
 | `GET /cv-versions/{id}` | draft, guard, changes, dropped, model, coverage, saved_folder · `…/pdf` (inline) · `…/tex` |
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder}` |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
-| `POST /import` · `GET /import/status` | Sync · last stats + alerts status |
+| `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
@@ -427,9 +429,11 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 
 Keep the dashboard's visual language exactly: background `#191919`, sidebar `#141414`, panels `#222`, lime accent `#9cee69` with ink `#0f1a07`, category colours (technical lime, hybrid `#6ec8ff`, business `#ffb86b`), 14 px radius, pill search, chips, job cards with coloured thumb + initials avatar. `web/app.css` starts as a copy of the `<style>` block of `dashboard/template.html`.
 
-**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new") and **Settings** with a connection dot (lime = AI connected, amber = not connected).
+**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new"; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
 
 **Home:** hero + pill search, stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Follow-ups due", "Fresh this week · strong fit", "New from your alerts", "Remote picks", "Your CVs".
+
+**Add job** (top bar of Home and Jobs): dialog with link, company, category, title, location → opens the new lead's Posting tab.
 
 **Jobs:** same filters as today (scope, category, age, fit, status, remote, platform, sort) plus "hide applied/hidden". Card actions: **Make CV** (primary), **Mark applied**, Save (bookmark), Hide. Card shows a "CV v2" chip when versions exist and the Application status chip.
 

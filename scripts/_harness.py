@@ -53,8 +53,10 @@ def free_port() -> int:
 class Server:
     """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
 
-    def __init__(self) -> None:
+    def __init__(self, git: bool = False) -> None:
+        self.git = git                    # make the temp CV repo a git repository with a local bare remote
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
+        self.remote = self.tmp / "remote.git"
         self.cv_repo = self.tmp / "cv_repo"
         self.port = free_port()
         self.base = f"http://127.0.0.1:{self.port}"
@@ -64,6 +66,15 @@ class Server:
     def __enter__(self) -> "Server":
         shutil.copytree(FIXTURE_REPO, self.cv_repo)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
+        env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")       # the user's git config plays no part
+        self.git_env = env.copy()
+        if self.git:                      # everything stays inside the temp dir: no real remote is ever contacted
+            self.run_git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.remote))
+            for args in (("init", "-q", "-b", "main"), ("config", "user.name", "Alex Example"),
+                         ("config", "user.email", "alex@example.com"), ("add", "-A"),
+                         ("commit", "-q", "-m", "CV repo"), ("remote", "add", "origin", str(self.remote)),
+                         ("push", "-q", "-u", "origin", "main")):
+                self.run_git(self.cv_repo, *args)
         env.update(JOBHUNT_PROVIDER="fake", JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
                    JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1")
@@ -93,6 +104,12 @@ class Server:
                 except ProcessLookupError:
                     pass
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_git(self, cwd: Path, *args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd, env=self.git_env, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise Failure(f"git {' '.join(args)} failed: {done.stderr.strip()[:300]}")
+        return done.stdout
 
     # ---- HTTP (stdlib only) --------------------------------------------------------------
     def request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict, bytes]:

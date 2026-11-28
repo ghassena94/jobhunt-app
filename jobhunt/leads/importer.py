@@ -7,8 +7,8 @@ from datetime import date, datetime, time as dtime, timezone
 from pathlib import Path
 
 from ..store import Store
-from .markdown import (TRACKER_HEADER, LeadRow, alerts_updated, parse_lead_list, parse_tracker_line, split_tracker,
-                       tracker_key, tracker_line)
+from .markdown import (TRACKER_HEADER, LeadRow, alerts_updated, clean_url, lead_keys, parse_lead_list,
+                       parse_tracker_line, render_app_list, split_tracker, tracker_cell, tracker_key, tracker_line)
 
 # Precedence order: scalar fields of a merged lead come from the first list that has the job.
 LIST_FILES = {"app": "job_leads_app.md", "berlin": "job_leads.md", "remote": "job_leads_remote.md",
@@ -104,7 +104,8 @@ def _merge(group: list[LeadRow]) -> dict:
     }
 
 
-def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = None) -> ImportStats:
+def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = None,
+               pulled: bool = False) -> ImportStats:
     """Read every lead list of the CV repo into the store. Safe to run any number of times."""
     started = time.monotonic()
     now = now or datetime.combine(today, dtime(), tzinfo=timezone.utc).isoformat(timespec="seconds")
@@ -136,8 +137,67 @@ def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = No
 
     stats.tracker = import_tracker(cv_repo, store, now)
     stats.duration_ms = int((time.monotonic() - started) * 1000)
-    store.record_import(now, False, stats.to_dict())
+    store.record_import(now, pulled, stats.to_dict())
     return stats
+
+
+# ---- jobs added in the app (job_leads_app.md) -----------------------------------------------------
+
+def _app_list_path(cv_repo: Path) -> Path:
+    return Path(cv_repo) / "application_cvs" / LIST_FILES["app"]
+
+
+def _write_app_list(cv_repo: Path, rows: list[LeadRow]) -> None:
+    path = _app_list_path(cv_repo)
+    tmp = path.with_suffix(".md.tmp")
+    tmp.write_text(render_app_list(rows), encoding="utf-8")
+    tmp.replace(path)
+
+
+def add_manual_lead(cv_repo: Path, store: Store, *, company: str, title: str, category: str, url: str = "",
+                    location: str = "", label: str = "", fit: str = "", today: date,
+                    now: str | None = None) -> tuple[int, bool]:
+    """Add a job by hand: one row in job_leads_app.md, then the normal import — so a job that is
+    already a lead (same link, or same company and title) merges into it instead of appearing twice.
+    Returns (lead id, created). Raises ValueError for an empty company/title, an unknown category
+    or a link that is not http(s)."""
+    company, title = tracker_cell(company), tracker_cell(title)
+    if not company or not title:
+        raise ValueError("company and title are required")
+    if category not in CATEGORIES:
+        raise ValueError(f"unknown category '{category}'")
+    url = clean_url(url)
+    path = _app_list_path(cv_repo)
+    rows = parse_lead_list(path.read_text(encoding="utf-8"), "app") if path.exists() else []
+    keys = lead_keys(company, title, [url])
+    known_before = {lead_id for lead_id in (store.find_lead_by_key(k) for k in keys) if lead_id is not None}
+    row = next((r for r in rows if r.keys & keys), None)
+    if row is None:
+        row = LeadRow(list="app", num=max((r.num for r in rows), default=0) + 1, category=category, company=company,
+                      title=title, url=url, fit=tracker_cell(fit), label=tracker_cell(label),
+                      location=tracker_cell(location), listing_status="listed", posted_date=today.isoformat(),
+                      date_approx=True, remote="", platforms=[{"name": "Link", "url": url}] if url else [], keys=keys)
+        _write_app_list(cv_repo, rows + [row])
+    import_all(cv_repo, store, today, now=now)
+    lead = next(l for l in store.list_leads(include_gone=True)
+                if {"list": "app", "num": row.num} in l["origins"])
+    return lead["id"], not known_before
+
+
+def export_app_leads(cv_repo: Path, store: Store) -> None:
+    """Rewrite job_leads_app.md from the store: every lead that was added in the app."""
+    rows = []
+    for lead in store.list_leads(include_gone=True):
+        origin = next((o for o in lead["origins"] if o["list"] == "app"), None)
+        if origin is None:
+            continue
+        own = [p for p in lead["platforms"] if p["name"] == "Link"] or ([{"name": "Link", "url": lead["url"]}] if lead["url"] else [])
+        rows.append(LeadRow(list="app", num=origin["num"], category=lead["category"], company=lead["company"],
+                            title=lead["title"], url=lead["url"], fit=lead["fit"], label=lead["label"],
+                            location=lead["location"], listing_status=lead["listing_status"],
+                            posted_date=lead["posted_date"], date_approx=lead["date_approx"], remote="",
+                            platforms=own))
+    _write_app_list(cv_repo, rows)
 
 
 # ---- tracker.md ⇄ applications -------------------------------------------------------------------

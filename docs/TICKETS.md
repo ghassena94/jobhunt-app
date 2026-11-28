@@ -41,11 +41,16 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 16 | T16 Posting fetch + working-student check | T10 | E1 | done |
 | 17 | T17 Fit analysis + keyword coverage | T16 | E1 | done |
 | 18 | T18 Pipeline kanban + follow-ups | T13 | E1 | done |
-| 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 | open |
+| 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 | done |
 | 20 | T20 German CV | T10 | E2 | open |
 | 21 | T21 Cover letter | T13, T16 | E2 | open |
 | 22 | T22 Interview prep | T17 | E2 | open |
 | 23 | T23 CVs + Research views | T03, T05 | E2 | open |
+| 24 | T24 Real-world verification pass | T12, T16 | E2 | open |
+| 25 | T25 Apply checklist + follow-up draft | T18, T21 | E3 | open |
+| 26 | T26 Posting from the browser (LinkedIn) | T16 | E3 | open |
+| 27 | T27 Bank variants in Settings | T07 | E3 | open |
+| 28 | T28 Posting facts as chips (hours, pay, start) | T16 | E3 | open |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -278,3 +283,32 @@ Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run 
 **Build:** `GET /api/cvs` (general CV, bank, base CVs, saved tailored CVs; compiled on demand and cached by mtime in `data/cv/base/`), `GET /api/cvs/{name}/pdf`, `GET /api/reports`, CVs view (preview cards), Research view (markdown via vendored `marked`, links open in a new tab, `http(s)` only).
 **AC:** all five base documents and saved tailored CVs are listed with working previews; a changed `.tex` recompiles on next request; report markdown with a `<script>` tag does not execute (CSP + sanitised links).
 **Tests (S2, one `@tectonic`).**
+
+---
+
+## Found while building T15–T19
+
+### T24 — Real-world verification pass
+**Goal:** know that what was built offline holds on the real machine. No new feature.
+**Do:** (1) one Make CV through the Claude CLI on the real bank after the "same point" fix and read the PDF for doubled bullets and for a bullet that was dropped wrongly (the thresholds in `words.same_point` were tuned on the bank, not on model output); (2) "Fetch from job link" on ten real non-LinkedIn leads — note the hit rate and which sites need JavaScript; (3) Test connection + one Make CV with a real Anthropic key (still open from T11); (4) one real "Commit & push" by the owner and the pull into Overleaf.
+**AC:** results written into IDEAS/TICKETS; thresholds or the board list (`posting._BOARDS`) adjusted with a regression test for every surprise.
+
+### T25 — Apply checklist and follow-up draft
+**Goal:** nothing is forgotten at the moment of applying, and following up costs one click. (IDEAS #12, #3)
+**Build:** per lead a checklist derived from state (CV saved → pushed → cover letter → portal opened → marked applied → follow-up date set) in the Activity tab; "Follow-up due" opens a short e-mail draft (`ask`, task `follow_up`, number/term guard as for the cover letter) with copy button; "Done · +7 days" stays the way to record it.
+**AC:** the checklist reads only stored facts (events, versions, application); the draft with an invented number is rejected by the guard. **Tests (S2, S1-style).**
+
+### T26 — Posting from the browser
+**Goal:** get LinkedIn (and other blocked) postings without copy-paste gymnastics, without the app scraping them.
+**Build:** a "Paste from clipboard" button in the Posting tab (`navigator.clipboard.readText`), and a bookmarklet shown in Settings that sends the selected text of the page the user is looking at to `POST /api/postings/inbox {url, text}` (matched to a lead by the dedupe keys; unknown → offered as "Add job"). The request comes from another origin, so it needs its own narrow route with a per-install token instead of weakening the CSRF rule.
+**AC:** a posted text for a known LinkedIn job id lands on that lead with the working-student check; without the token → 403; nothing is fetched by the app. **Tests (S2).**
+
+### T27 — Bank variants in Settings
+**Goal:** the owner can see which bullets the app treats as the same point, and overrule it.
+**Build:** Settings → bullet bank health lists the detected variant groups per entry (`words.same_point`); optional explicit marker in `master_cv.tex` (`% variant-of: <first words>`) that wins over detection in both directions (`% not-a-variant`).
+**AC:** fixture bank shows its three groups; a marked pair is treated as variants although the words differ; an unmarked look-alike can be declared distinct. **Tests (S5, S6).**
+
+### T28 — Posting facts as chips
+**Goal:** see hours, pay and start date without opening the posting. (IDEAS #10)
+**Build:** keep JSON-LD `employmentType`, `datePosted`, `validThrough`, `baseSalary`, `jobLocationType` when fetching; extract €/h and start date from the text deterministically; chips on the card and filters "≤ 20 h" / "has pay"; a full-time `employmentType` feeds the working-student check.
+**AC:** literal fixture postings give literal chips; nothing is guessed when the text does not say it. **Tests (S10, S2).**

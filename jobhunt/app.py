@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,7 +93,20 @@ def envelope(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
-def import_leads(deps: Deps) -> str | None:
+def pull_cv_repo(deps: Deps) -> dict[str, Any]:
+    """`git pull --ff-only` in the CV repo. Never raises: {"ok", "output", "at"}."""
+    from .gitrepo import GitError
+    at = deps.clock().isoformat(timespec="seconds")
+    try:
+        return {"ok": True, "output": deps.git.pull_ff(), "at": at}
+    except GitError as exc:
+        return {"ok": False, "output": exc.output, "at": at}
+    except Exception as exc:                                  # a pull must never take the app down
+        log.exception("pull failed")
+        return {"ok": False, "output": str(exc), "at": at}
+
+
+def import_leads(deps: Deps, pulled: bool = False) -> str | None:
     """Run the lead import; a missing or broken CV repo is reported, never fatal."""
     from .leads.importer import import_all
     cv_repo = deps.cv_repo()
@@ -101,7 +115,7 @@ def import_leads(deps: Deps) -> str | None:
     try:
         now = deps.clock()
         import_all(cv_repo, deps.store, now.astimezone().date(),
-                   now=now.isoformat(timespec="seconds"))
+                   now=now.isoformat(timespec="seconds"), pulled=pulled)
     except Exception as exc:  # the app must still start so the user can fix the path in Settings
         log.exception("lead import failed")
         return f"Lead import failed: {exc}"
@@ -157,19 +171,29 @@ def create_app(deps: Deps) -> FastAPI:
         return {"ok": True, "version": __version__}
 
     from .api import (applications as applications_api, cv as cv_api, extras as extras_api, leads as leads_api,
-                      settings as settings_api)
+                      settings as settings_api, sync as sync_api)
     from .cv.runs import RunService
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
                                 clock=deps.clock, executor=deps.executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url))
     app.state.runs.recover()
-    for api in (leads_api, cv_api, applications_api, settings_api, extras_api):
+    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, sync_api):
         app.include_router(api.router)
 
     app.state.import_error = None
+    app.state.last_pull = None
     if deps.import_on_start:
-        app.state.import_error = import_leads(deps)
+        app.state.import_error = import_leads(deps)             # what is on disk, at once
+        if deps.config is not None and deps.config.load().pull_on_start and deps.git is not None and deps.git.is_repo():
+            def pull_then_import() -> None:                     # the network must not delay the start
+                app.state.last_pull = pull_cv_repo(deps)
+                if app.state.last_pull["ok"]:
+                    app.state.import_error = import_leads(deps, pulled=True)
+            if deps.executor is not None:
+                deps.executor.submit(pull_then_import)
+            else:
+                threading.Thread(target=pull_then_import, name="pull-on-start", daemon=True).start()
 
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

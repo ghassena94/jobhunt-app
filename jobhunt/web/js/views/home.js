@@ -8,7 +8,8 @@ export const searchBar = big => `<form class="search" id="sf">
   <input id="sq" placeholder="${big ? 'Search role, company, skill… e.g. agent, SAP, data quality' : 'Search jobs'}" value="${esc(state.F.q)}">
   <button class="go" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button></form>`;
 
-export const topBar = () => `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button>${searchBar(false)}</div>`;
+export const addJobButton = '<button class="btn add" data-add-job title="Add a job you found yourself" aria-label="Add job">＋<span> Add job</span></button>';
+export const topBar = () => `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button>${searchBar(false)}${addJobButton}</div>`;
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
@@ -23,7 +24,7 @@ export function renderHome(main) {
     .sort((a, b) => ageIdx(a) - ageIdx(b));
   const n = f => jobs.filter(f).length;
   const followUps = state.applications.filter(a => a.follow_up_due || a.possibly_ghosted);
-  main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
+  main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
   <div class="stats">

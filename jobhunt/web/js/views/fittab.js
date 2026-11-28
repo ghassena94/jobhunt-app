@@ -46,7 +46,7 @@ export function renderFitTab(body, ctx) {
     ${a.nice_to_have.length ? `<div class="panel"><div class="tag">Nice to have</div>${list(a.nice_to_have)}</div>` : ''}
     <div class="panel"><div class="tag">Keywords of the posting</div>
       ${keywordChips(a.keyword_coverage, { in_bank: 'In your bullet bank', not_in_bank: 'Not in your bullet bank' })}
-      <p class="note"><span class="chip kw in_bank">in your bank</span> <span class="chip kw not_in_bank">not in your bank</span> · A CV made after this analysis is checked against these keywords.</p></div>
+      <p class="note legend">Colours: <span class="kw in_bank">■ in your bank</span> <span class="kw not_in_bank">■ not in your bank</span> · A CV made after this analysis is checked against these keywords.</p></div>
     <div class="panel">${hint}${ctx.fitError ? `<div class="errbox">${esc(ctx.fitError)}</div>` : ''}
       <div class="acts" style="align-items:center">${button}<a class="btn pri" href="#/lead/${lead.id}/cv">Make CV</a><span class="note">${esc(a.model || '')} · ${esc((a.created_at || '').slice(0, 10))}</span></div></div>
   </div>`;

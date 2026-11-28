@@ -6,6 +6,7 @@ import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
+import './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
