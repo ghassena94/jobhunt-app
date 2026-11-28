@@ -1,0 +1,219 @@
+// CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
+import { $, esc, toast } from '../util.js';
+import { act, api } from '../api.js';
+import { CATEGORY, state } from '../state.js';
+import { rich, wordDiff } from '../diff.js';
+import { reloadDetail } from '../drawer.js';
+
+const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
+                ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
+const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings' };
+const STATUS_LABEL = { kept: 'kept', reworded: 'reworded', added: 'swapped in', removed: 'removed',
+                       dropped_for_fit: 'dropped to fit', reverted: 'reverted by fact check' };
+let timer = null;
+let ctx = null;
+
+export function stopPolling() { clearInterval(timer); timer = null; }
+
+const connected = () => !!state.meta?.provider?.connected;
+
+// ---- pieces ---------------------------------------------------------------------------------
+
+function pdfPane() {
+  const versions = ctx.detail.versions;
+  if (!versions.length) {
+    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored, 1-page, fact-checked PDF appears here.</span></div></div></div>`;
+  }
+  return `<div class="pdfpane">
+    <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
+      <span class="ok1">1 page ✓</span>
+      <a class="btn" style="margin-left:auto" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener">Open PDF ↗</a></div>
+    <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
+  </div>`;
+}
+
+function runBox() {
+  const run = ctx.run;
+  if (!run) return '';
+  if (run.status === 'failed') {
+    const toSettings = ERROR_ACTION[run.error?.code] === 'settings';
+    return `<div class="errbox"><b>The CV could not be made</b>
+      <pre>${esc(run.error?.message || 'Unknown error')}</pre>
+      <div class="acts">${toSettings ? '<a class="btn pri" href="#/settings">Open Settings</a>' : ''}<button class="btn ${toSettings ? '' : 'pri'}" id="cv-retry">Retry</button></div></div>`;
+  }
+  if (run.status === 'done') return '';
+  const at = STAGES.findIndex(([s]) => s === run.stage);
+  return `<ol class="stages">${STAGES.map(([s, label], i) =>
+    `<li class="${i < at ? 'past' : i === at ? 'now' : ''}">${label}</li>`).join('')}</ol>`;
+}
+
+function changesView(v) {
+  const c = v.changes;
+  const bullet = b => {
+    let text;
+    if (b.status === 'reworded') text = wordDiff(b.before, b.after);
+    else if (b.status === 'reverted') text = `<del>${esc(b.before)}</del><br>${rich(b.after)}`;
+    else if (b.status === 'removed' || b.status === 'dropped_for_fit') text = `<span class="gone">${rich(b.before)}</span>`;
+    else text = rich(b.after ?? b.before);
+    return `<li class="chg ${esc(b.status)}"><span class="st">${esc(STATUS_LABEL[b.status] || b.status)}</span><div>${text}</div></li>`;
+  };
+  const summary = c.summary.status === 'kept' ? `<div>${rich(c.summary.after)}</div>`
+    : c.summary.status === 'reworded' ? `<div>${wordDiff(c.summary.before, c.summary.after)}</div>`
+    : `<div><del>${esc(c.summary.before)}</del><br>${rich(c.summary.after)}</div>`;
+  const skills = c.skills.filter(s => s.status !== 'kept').map(s =>
+    `<li class="chg reworded"><span class="st">${esc(s.status)}</span><div><b>${esc(s.label)}</b> ${wordDiff(s.before.join(', '), s.after.join(', '))}</div></li>`).join('');
+  const counts = {};
+  c.entries.forEach(e => e.bullets.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; }));
+  const line = Object.entries(counts).map(([k, n]) => `${n} ${STATUS_LABEL[k] || k}`).join(' · ');
+  return `<p class="note">${esc(line)}</p>
+    <div class="ent"><h4>Summary <span class="st ${esc(c.summary.status)}">${esc(STATUS_LABEL[c.summary.status])}</span></h4><ul><li class="chg ${esc(c.summary.status)}">${summary}</li></ul></div>
+    ${c.entries.filter(e => e.bullets.length).map(e => `<div class="ent"><h4>${esc(e.title)} <small>${esc(e.subtitle)}</small>${e.in_cv ? '' : ' <span class="st removed">not in this CV</span>'}</h4><ul>${e.bullets.map(bullet).join('')}</ul></div>`).join('')}
+    ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}`;
+}
+
+function guardView(v) {
+  const findings = v.guard.findings;
+  if (!findings.length) return '<div class="okbox">✓ All facts trace to your bullet bank.</div>';
+  const where = {};
+  v.changes.entries.forEach(e => { where[e.entry_id] = e.title; e.bullets.forEach(b => { where[b.source_id] = e.title; }); });
+  const errors = findings.filter(f => f.severity === 'error').length;
+  return `<div class="okbox ${errors ? 'warn' : ''}">${errors
+      ? `The fact check stopped ${errors} unsupported claim${errors > 1 ? 's' : ''} — none of them is in the CV.`
+      : '✓ All facts trace to your bullet bank. A few things are worth a look:'}</div>
+    <ul class="findings">${findings.map(f => `<li class="${esc(f.severity)}">
+      <span class="st ${esc(f.action)}">${esc(f.action)}</span> <b>${esc(f.rule)}</b> · ${esc(f.where === 'summary' ? 'Summary' : where[f.where] || f.where)}
+      <div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>`;
+}
+
+function reviewPane() {
+  const v = ctx.version;
+  if (!v) return '';
+  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', 'Keywords']];
+  const body = ctx.sub === 'guard' ? guardView(v)
+    : ctx.sub === 'keywords' ? '<p class="note">Keyword coverage appears here after a fit analysis of the posting.</p>'
+    : changesView(v);
+  return `<div class="panel">
+      <div class="tag">v${v.n} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : ''}
+      <p class="rationale">${esc(v.draft.rationale)}</p>
+      ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
+    </div>
+    <div class="panel">
+      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
+      <div class="review">${body}</div>
+    </div>
+    <div class="panel">
+      <div class="tag">Not quite right?</div>
+      <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
+      <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button></div>
+    </div>
+    ${saveBox(v, ctx)}`;
+}
+
+// "Save to applications" (filled by the applications module)
+export let saveBox = () => '';
+export function setSaveBox(fn) { saveBox = fn; }
+
+const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
+
+function controls() {
+  const p = state.meta?.provider || {};
+  const noPosting = !ctx.detail.posting;
+  const cta = `<div class="errbox soft"><b>Connect AI to make CVs</b>
+      <p class="note">Add an Anthropic API key or use your Claude subscription.</p>
+      <a class="btn pri" href="#/settings">Connect AI</a></div>`;
+  return `<div class="panel">
+    <div class="tag">Make CV</div>
+    ${noPosting ? `<p class="note amber">Tailoring from the title only — <a href="#/lead/${ctx.leadId}/posting">paste the posting</a> for a better CV.</p>` : ''}
+    <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
+    <div class="ctlrow">
+      <div class="fgroup" title="German CVs arrive in a later version"><button class="f on" disabled>EN</button><button class="f" disabled>DE</button></div>
+      <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+      <button class="btn pri big" id="cv-generate" ${busy() || !connected() ? 'disabled' : ''}>${busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
+    </div>
+    <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}` : ''}</p>
+    ${connected() ? '' : cta}
+    <div id="run-box">${runBox()}</div>
+  </div>`;
+}
+
+function render() {
+  const body = $('#dbody');
+  if (!body || !ctx) return;
+  const y = $('#drawer').scrollTop;
+  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${controls()}${reviewPane()}</div></div>`;
+  $('#drawer').scrollTop = y;
+}
+
+// ---- behaviour ------------------------------------------------------------------------------
+
+async function selectVersion(id) {
+  ctx.versionId = id;
+  ctx.version = id ? await api('GET', `/cv-versions/${id}`) : null;
+}
+
+async function poll() {
+  const run = await api('GET', `/cv-runs/${ctx.run.id}`).catch(() => null);
+  if (!run || !ctx || run.lead_id !== ctx.leadId) return;
+  const changed = run.status !== ctx.run.status;
+  ctx.run = run;
+  if (run.status === 'done') {
+    stopPolling();
+    await reloadDetail();
+    await selectVersion(run.version_id);
+    ctx.feedback = '';
+    toast(`CV v${ctx.version.n} is ready`);
+    return render();
+  }
+  if (run.status === 'failed') { stopPolling(); return render(); }
+  if (changed) return render();
+  const box = $('#run-box');
+  if (box) box.innerHTML = runBox();
+}
+
+function watch(runId) {
+  ctx.run = { id: runId, status: 'queued', stage: 'queued', lead_id: ctx.leadId };
+  stopPolling();
+  timer = setInterval(poll, 1000);
+  render();
+  poll();
+}
+
+async function startRun(body) {
+  ctx.lastBody = body;
+  const r = await act(api('POST', `/leads/${ctx.leadId}/cv-runs`, body));
+  if (r) watch(r.run_id);
+}
+
+export async function renderCvTab(body, drawerCtx) {
+  ctx = drawerCtx;
+  const versions = ctx.detail.versions;
+  if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
+  render();
+  if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
+}
+
+$('#drawer').addEventListener('input', e => {
+  if (!ctx) return;
+  if (e.target.id === 'cv-comment') ctx.comment = e.target.value;
+  if (e.target.id === 'cv-feedback') ctx.feedback = e.target.value;
+});
+
+$('#drawer').addEventListener('change', e => {
+  if (ctx && e.target.id === 'cv-category') ctx.category = e.target.value;
+});
+
+$('#drawer').addEventListener('click', async e => {
+  if (!ctx || !ctx.detail) return;
+  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry');
+  if (!t) return;
+  if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
+  if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
+  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: 'auto', category: ctx.category });
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: 'auto', category: ctx.category });
+  if (t.id === 'cv-regenerate') {
+    if (!ctx.feedback.trim()) return toast('Write what should change first');
+    return startRun({ comment: ctx.feedback, language: 'auto', category: ctx.version.category,
+                      parent_version_id: ctx.versionId });
+  }
+});

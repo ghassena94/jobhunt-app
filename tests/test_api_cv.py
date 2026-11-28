@@ -181,3 +181,11 @@ def test_versions_and_pdf_survive_app_recreation(client, deps, paths, clock):
     again = make_client(make_deps(paths, clock))
     assert again.get(f"/api/cv-versions/{version['id']}").json() == version
     assert again.get(f"/api/cv-versions/{version['id']}/pdf").content[:5] == b"%PDF-"
+
+
+def test_meta_says_whether_an_ai_provider_is_connected(client, paths, clock):
+    assert client.get("/api/meta").json()["provider"] == {"connected": True, "name": "fake", "model": "fake-1",
+                                                         "detail": "Fake provider (no AI is called)"}
+    none = make_client(make_deps(paths, clock, provider_override=None))
+    assert none.get("/api/meta").json()["provider"] == {"connected": False, "name": None, "model": None,
+                                                       "detail": "No AI connected — open Settings"}

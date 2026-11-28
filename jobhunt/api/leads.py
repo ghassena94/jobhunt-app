@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
+from ..ai import AIError
 from ..errors import not_found
 from ..leads.view import present
 
@@ -64,5 +65,16 @@ def meta(request: Request):
         "last_import": deps.store.last_import(),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},
-        "provider": {"connected": False, "name": None, "model": None},
+        "provider": provider_status(deps),
     }
+
+
+def provider_status(deps) -> dict:
+    """Is an AI connected? Cheap: builds the adapter and asks its `check()` (no model call)."""
+    try:
+        provider = deps.provider_factory()
+        status = provider.check()
+    except AIError as exc:
+        return {"connected": False, "name": None, "model": None, "detail": exc.user_message}
+    return {"connected": status.ok, "name": provider.name, "model": getattr(provider, "model", None),
+            "detail": status.detail}

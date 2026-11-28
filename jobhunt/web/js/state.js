@@ -31,3 +31,16 @@ export async function patchLead(id, patch) {
   if (i >= 0) state.leads[i] = lead; else state.leads.push(lead);
   return lead;
 }
+
+// Re-read one lead (after a CV run or a status change) so cards show the new chips.
+export async function refreshLead(id) {
+  const { lead } = await api('GET', `/leads/${id}`);
+  const i = state.leads.findIndex(l => l.id === lead.id);
+  if (i >= 0) state.leads[i] = lead; else state.leads.push(lead);
+  return lead;
+}
+
+export async function refreshMeta() {
+  state.meta = await api('GET', '/meta');
+  return state.meta;
+}
