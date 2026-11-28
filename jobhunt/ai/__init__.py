@@ -167,7 +167,7 @@ def provider_factory(config: Config, override: str | None = None, *, claude_bin:
             raise AIUnavailable("No Anthropic API key saved — open Settings", code="no_provider")
         from .anthropic_api import AnthropicProvider
         return AnthropicProvider(config.anthropic_api_key, config.model)
-    if config.provider == "claude_cli":                      # the adapter arrives with T12
-        raise AIUnavailable("The Claude subscription connection is not available in this build yet — open Settings",
-                            code="no_provider")
+    if config.provider == "claude_cli":
+        from .claude_cli import ClaudeCliProvider
+        return ClaudeCliProvider(claude_bin, config.model)
     raise AIUnavailable("No AI connected — open Settings", code="no_provider")

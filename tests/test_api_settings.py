@@ -125,3 +125,64 @@ def test_cv_repo_setting_moves_the_app_to_another_repo(client, cv_repo, tmp_path
     assert "Southwind AG" in {l["company"] for l in client.get("/api/leads").json()["leads"]}
     assert client.put("/api/settings", json={"cv_repo": ""}).json()["cv_repo"] is None
     assert client.get("/api/meta").json()["cv_repo"]["path"] == str(cv_repo)
+
+
+# ---- "Use my Claude subscription" (the fake `claude` executable) ---------------------------------
+
+def cli_client(paths, clock, monkeypatch, tmp_path, mode="structured", answer=None):
+    import dataclasses
+    import json
+    from pathlib import Path
+    fake = str(Path(__file__).parent / "fake_bin" / "claude")
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", mode)
+    monkeypatch.setenv("FAKE_CLAUDE_RECORD", str(tmp_path / "claude-record.json"))
+    if answer is not None:
+        monkeypatch.setenv("FAKE_CLAUDE_ANSWER", json.dumps(answer))
+    client = make_client(make_deps(dataclasses.replace(paths, claude_bin=fake), clock, provider_override=None))
+    assert client.put("/api/settings", json={"provider": "claude_cli", "model": "claude-opus-5-5"}).status_code == 200
+    return client
+
+
+def test_claude_subscription_is_connected_when_the_cli_answers_its_version(paths, clock, monkeypatch, tmp_path):
+    client = cli_client(paths, clock, monkeypatch, tmp_path)
+    assert client.get("/api/meta").json()["provider"] == {
+        "connected": True, "name": "claude_cli", "model": "claude-opus-5-5",
+        "detail": "Claude Code CLI 2.1.332 · claude-opus-5-5"}
+    claude = client.get("/api/settings/health").json()["tools"]["claude"]
+    assert claude["ok"] is True and claude["version"] == "2.1.332"
+    assert client.post("/api/settings/test", json={}).json()["ok"] is True
+
+
+def test_claude_subscription_not_logged_in_is_an_actionable_test_result(paths, clock, monkeypatch, tmp_path):
+    client = cli_client(paths, clock, monkeypatch, tmp_path, mode="auth")
+    result = client.post("/api/settings/test", json={}).json()
+    assert (result["ok"], result["code"]) == (False, "provider_auth")
+    assert "run `claude`" in result["message"] and "/login" in result["message"]
+
+
+def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):
+    import dataclasses
+    client = make_client(make_deps(dataclasses.replace(paths, claude_bin=str(tmp_path / "nope")), clock,
+                                   provider_override=None))
+    client.put("/api/settings", json={"provider": "claude_cli"})
+    provider = client.get("/api/meta").json()["provider"]
+    assert provider["connected"] is False and "not found" in provider["detail"]
+    assert client.get("/api/settings/health").json()["tools"]["claude"]["ok"] is False
+
+
+def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path, cv_repo):
+    import json
+    from jobhunt.profile import load_profile
+    from tests.test_api_leads import lead_of
+    draft = load_profile(cv_repo, "technical").base_draft.model_dump()
+    draft["rationale"] = "Kept the base CV."
+    client = cli_client(paths, clock, monkeypatch, tmp_path, answer=draft)
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo."})
+    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Odoo"}).json()["run_id"]
+    run = client.get(f"/api/cv-runs/{run_id}").json()
+    assert (run["status"], run["provider"], run["error"]) == ("done", "claude_cli", None)
+    version = client.get(f"/api/cv-versions/{run['version_id']}").json()
+    assert version["model"] == "claude-fable-5-2" and version["draft"]["rationale"] == "Kept the base CV."
+    seen = json.loads((tmp_path / "claude-record.json").read_text())
+    assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"] and "<bank>" in seen["argv"][seen["argv"].index("--system-prompt") + 1]

@@ -85,13 +85,24 @@ def _profile_health(cv_repo: Path, category: str) -> dict[str, Any]:
             "base_bullets": sum(len(e.bullets) for e in profile.base_draft.entries)}
 
 
-def tool_checks(deps) -> dict[str, Any]:
+def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
+    """Are the binaries there? `versions` also runs `claude --version` (Settings only)."""
     tectonic = shutil.which(deps.paths.tectonic_bin)
     claude = shutil.which(deps.paths.claude_bin)
-    return {
+    checks = {
         "tectonic": {"ok": bool(tectonic), "detail": tectonic or "tectonic not found — install it with: brew install tectonic"},
-        "claude": {"ok": bool(claude), "detail": claude or "Claude Code CLI not found (only needed for “Use my Claude subscription”)"},
+        "claude": {"ok": bool(claude), "version": None,
+                   "detail": claude or "Claude Code CLI not found (only needed for “Use my Claude subscription”)"},
     }
+    if versions and claude:
+        from ..ai.claude_cli import ClaudeCliProvider
+        status = ClaudeCliProvider(deps.paths.claude_bin, deps.config.load().model).check()
+        checks["claude"]["ok"] = status.ok
+        if status.ok:
+            checks["claude"]["version"] = status.detail.removeprefix("Claude Code CLI ").split(" · ")[0]
+        else:
+            checks["claude"]["detail"] = status.detail
+    return checks
 
 
 @router.get("/settings/health")
@@ -100,4 +111,4 @@ def health(request: Request):
     repo = deps.cv_repo()
     return {"cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(), "pinned": deps.paths.cv_repo_pinned},
             "profiles": [_profile_health(repo, c) for c in CATEGORIES],
-            "tools": tool_checks(deps)}
+            "tools": tool_checks(deps, versions=True)}

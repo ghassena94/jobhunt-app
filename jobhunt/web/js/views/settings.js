@@ -33,7 +33,7 @@ function aiCard() {
         <input type="radio" name="provider" value="claude_cli" ${S.provider === 'claude_cli' ? 'checked' : ''}>
         <div><b>Use my Claude subscription</b> <span class="note">(Claude Code on this Mac)</span>
           <p class="note">No API key: CVs are generated through your local Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
-          <p><span class="chip ${cli.ok ? 'fit-high' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${esc(cli.version || cli.detail || '')}</span></p>
+          <p><span class="chip ${cli.ok ? 'fit-high' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
           ${cli.ok ? '<p class="note">If a test says you are not logged in: open a terminal, run <code>claude</code>, then <code>/login</code>.</p>' : ''}
         </div></label>
     </div>
