@@ -83,6 +83,7 @@ jobhunt-app/
     leads/importer.py      import_all, export_tracker, export_app_leads
     ai/__init__.py         AIProvider port, AIRequest/AIResult, errors, ask()
     ai/anthropic_api.py  ai/claude_cli.py  ai/fake.py
+    words.py               tokens(), forms(), vocabulary(), slug()
     cv/draft.py            CvDraft models, normalise()
     cv/guard.py            check()
     cv/render.py           render_cv()
@@ -145,10 +146,10 @@ Invariant (tested): for any string `s`, `rich_to_tex(s)` contains no backslash s
 
 ### 3.4 `profile`
 ```python
-def parse_cv_tex(text: str) -> ParsedCv           # works for master_cv.tex and base_cv.tex (same dialect)
+def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv   # works for master_cv.tex and base_cv.tex (same dialect); `file` only labels errors
 def load_profile(cv_repo: Path, category: str) -> Profile
 ```
-`ParsedCv`: `preamble` (raw text up to and including `\begin{document}`), `sections: list[Section]`. Section kinds by title: `Professional Summary`→`summary`, `Education`→`education`, `Work Experience`→`work`, `Technical Skills`→`skills`, anything else with rSubsections→`projects` (title kept).
+`ParsedCv`: `preamble` (raw text up to and including `\begin{document}`), `sections: list[Section]`. Section kinds by title: `Professional Summary`→`summary`, `Education`→`education`, `Work Experience`→`work`, `Technical Skills`/`Skills` (any section of `\textbf{Label:} …` lines)→`skills`, anything else with rSubsections→`projects` (title kept). A `\item` may continue on the following lines; anything else outside the dialect is a `ProfileError`.
 `Entry`: `id`, `section`, `title`, `right`, `line2_left`, `line2_right` (the 4 rSubsection args, rich text), `bullets: list[Bullet]`.
 `Bullet`: `id`, `entry_id`, `text` (rich), `alternative: bool` (after the `% --- alternatives ---` marker).
 Skills: lines `\textbf{Label:} a, b, c \\` → `SkillGroup(id, label, items)`.
@@ -160,7 +161,8 @@ Ids: `entry.id = <section>-<slug(title + line2_left)>` (e.g. `work-working-stude
 - `summaries` — Bank summary, alternatives, Base summary,
 - `skill_groups` — union (Bank order),
 - `base_draft: CvDraft` — the Base CV expressed as a draft (its bullets mapped to bank bullet ids by normalised-text equality),
-- `vocabulary: set[str]` — every lower-cased token of all bullets, summaries, skills and entry headers (used by the guard).
+- `vocabulary: set[str]` — every lower-cased token of all bullets, summaries, skills and entry headers (used by the guard; tokenising lives in `jobhunt/words.py` so that Profile and guard agree),
+- `cv_repo` (compile search path for `resume.cls`), `skills_title` (the Base CV's skills heading), `bullets` (id → Bullet), `entry(id)`, `group(id)`, `base_summary`.
 Errors: `ProfileError(file, line, reason)` — surfaced in Settings as "profile health".
 
 ### 3.5 `ai` — the provider seam
