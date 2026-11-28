@@ -91,7 +91,8 @@ jobhunt-app/
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
     cv/runs.py             RunService (executor + persistence)
-    applications.py        save_version(), set_status(), GitRepo
+    applications.py        save_version(), set_status(), publish(), GitRepo
+    gitrepo.py             SubprocessGitRepo (the real git adapter)
     posting.py             fetch_posting(), working_student_check()
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
@@ -291,9 +292,13 @@ See §4.3 for parsing and dedupe rules.
 def save_version(version_id, *, store, cv_repo, data_dir, clock) -> Path   # writes folder, upserts application (to-apply), exports tracker
 def folder_slug(text) -> str                                         # folder-name part: ASCII words joined by '-', ≤40 chars, umlauts transliterated
 def set_status(lead_id, status, *, applied_on=None, next_step=None, follow_up_on=None, notes=None, store, cv_repo, clock)
-class GitRepo:                                                       # seam: real (subprocess) + fake
-    def status(self, paths) -> list[str];  def pull_ff(self) -> str;  def commit_push(self, paths, message) -> str
+def publish(lead_id | None, *, store, cv_repo, git, clock) -> PublishResult   # message, files, pushed, output; raises NothingToPublish, GitError
+def publishable_changes(*, store, cv_repo, git) -> list[str]        # what a publish would commit
+class GitRepo:                                                       # seam: gitrepo.SubprocessGitRepo (real) + FakeGitRepo
+    def is_repo(self) -> bool;  def status(self, paths) -> list[str];  def unpushed(self) -> int
+    def pull_ff(self) -> str;   def commit_push(self, paths, message) -> str      # GitError(step, output)
 ```
+`SubprocessGitRepo(cv_repo: Callable[[], Path], bin="git", runner=subprocess.run)`: arg lists, 60 s timeout, `GIT_TERMINAL_PROMPT=0`; refuses (`GitError("repository")`) a CV repo folder without its own `.git`, so it never acts on a repository further up the tree. The app's *own paths* are `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` and the folders of the Applications; `status` is asked only for those and only the files it returns are staged.
 
 ### 3.14 `posting`, `analysis`, `letters`, `prep`
 ```python
@@ -327,7 +332,7 @@ Error codes shown to the user with an action: `no_provider`/`provider_auth` (→
 ### 4.2 Save, track, publish
 - **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). The Posting is written as a markdown blockquote so that nothing in it can start a section; the existing "Applied on" and "Contact" values are kept too. A stored folder must be exactly `<category>/<name>` inside `application_cvs/` (`PathNotAllowed` otherwise). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
 - **Mark applied / status change** (`PUT /api/leads/{id}/application`): sets status; `applied` sets `applied_on = today` and `follow_up_on = today + 7 days` unless given; appends an event; rewrites `tracker.md`.
-- **Commit & push** (explicit button, confirmation dialog listing files): `git pull --ff-only` → `git add -- <application folders + tracker.md + job_leads_app.md>` → `git commit -m "Add CV: <Company> – <Role>"` → `git push`. Any step failing stops and shows git's output. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
+- **Commit & push** (explicit button, confirmation dialog listing files from `GET /api/git/status`): `git pull --ff-only` → `git add -- <changed files under the app's own paths>` → `git commit -m "Add CV: <Company> – <Role>" -- <the same files>` (so files the user staged himself are not swept in) → `git push`. Any step failing stops and shows git's output (`409 git_failed`). Nothing changed → "Nothing to publish" without running a changing command; nothing changed but a commit is waiting (an earlier push failed) → pull + push. The message names the given lead, else the only Application whose folder changed, else `Add CVs: <n> applications` / `Update application tracker`. Event `pushed` on every lead whose folder was in the commit. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
 
 ### 4.3 Import leads (idempotent)
 Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `## Technical|Hybrid|Business`):
@@ -389,7 +394,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder}` |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import` · `GET /import/status` | Sync · last stats + alerts status |
-| `GET /git/status` · `POST /git/commit-push` | changed files in the CV repo · explicit publish |
+| `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |

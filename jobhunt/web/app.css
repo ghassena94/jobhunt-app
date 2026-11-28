@@ -225,3 +225,12 @@ input[type=date].inp{color-scheme:dark}
 .f{white-space:nowrap}
 .fgroup{flex-wrap:wrap;border-radius:18px}
 .toast{transform:translateX(-50%) translateY(calc(100% + 40px));overflow-wrap:anywhere}
+
+/* ---- dialog ---- */
+.modal-back{position:fixed;inset:0;background:#000a;z-index:50;display:grid;place-items:center;padding:16px}
+.modal{background:var(--panel);border:1px solid #3a3a3a;border-radius:var(--r);padding:20px 22px;width:min(560px,100%);max-height:90vh;overflow:auto}
+.modal h3{margin:0 0 10px;font-size:17px;letter-spacing:-.3px}
+.modal .acts{justify-content:flex-end;margin-top:16px}
+.modal .btn{padding:8px 14px;font-size:13px}
+.files{list-style:none;margin:8px 0;padding:8px 10px;background:#1a1a1a;border-radius:10px;font:12px/1.6 ui-monospace,Menlo,monospace;max-height:220px;overflow:auto;overflow-wrap:anywhere}
+.gitout{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfcfcf;background:#1a1a1a;border-radius:10px;padding:8px 10px;margin:8px 0 0;max-height:160px;overflow:auto}

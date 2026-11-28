@@ -4,6 +4,7 @@ import { act, api } from '../api.js';
 import { CATEGORY, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
+import { publishDialog } from '../publish.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
                 ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
@@ -122,8 +123,10 @@ function saveBox(v) {
     <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code></div>
     <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
     <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}
-      <button class="btn" id="cv-save">Save again</button></div>
-    <p class="note">To publish: commit and push the CV repo yourself for now, then in Overleaf: Menu → GitHub → Pull GitHub changes.</p></div>`;
+      <button class="btn" id="cv-save">Save again</button>
+      <button class="btn" id="cv-publish" title="Commits the saved files and pushes them to GitHub — after you confirm">Commit &amp; push…</button></div>
+    ${ctx.published ? `<div class="okbox" style="margin-top:10px">✓ Pushed “${esc(ctx.published.message || 'earlier commit')}”. ${esc(ctx.published.reminder)}</div>${ctx.published.output ? `<pre class="gitout">${esc(ctx.published.output)}</pre>` : ''}`
+      : '<p class="note">Nothing leaves this Mac until you press Commit &amp; push. Afterwards in Overleaf: Menu → GitHub → Pull GitHub changes.</p>'}</div>`;
 }
 
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
@@ -217,7 +220,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied');
+  const t = e.target.closest('[data-version],[data-sub],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
   if (!t) return;
   if (t.id === 'cv-save') {
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
@@ -225,6 +228,13 @@ $('#drawer').addEventListener('click', async e => {
     await reloadDetail();
     await selectVersion(ctx.versionId);
     toast(`Saved to application_cvs/${r.folder}`);
+    return render();
+  }
+  if (t.id === 'cv-publish') {
+    const done = await publishDialog(ctx.leadId);
+    if (!done) return;
+    ctx.published = done;
+    await reloadDetail();
     return render();
   }
   if (t.id === 'cv-applied') {

@@ -63,12 +63,16 @@ class Deps:
         from .config import ConfigStore
         from .cv.compile import TectonicCompiler
         from .store import Store
+        from .gitrepo import SubprocessGitRepo
         override = provider_override or paths.provider_override
         config = ConfigStore(paths.home, env)
-        return cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
+        deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor, git=git)
+        if deps.git is None:
+            deps.git = SubprocessGitRepo(deps.cv_repo)
+        return deps
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:

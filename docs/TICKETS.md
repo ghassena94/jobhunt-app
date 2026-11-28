@@ -21,31 +21,33 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
                T20←T10   T21←T13,T16   T22←T17   T23←T03,T05
 ```
 
-| Order | Ticket | Blocked by | Milestone |
-|---|---|---|---|
-| 1 | T01 Skeleton, run.sh, fixtures | — | MVP |
-| 2 | T02 Store + lead import + `GET /leads` | T01 | MVP |
-| 3 | T03 Jobs UI on the API | T02 | MVP |
-| 4 | T04 Rich text + profile parser | T01 | MVP |
-| 5 | T05 Renderer + compiler | T04 | MVP |
-| 6 | T06 AI seam + fake provider | T01 | MVP |
-| 7 | T07 Draft normalise + fact-guard | T04 | MVP |
-| 8 | T08 CV pipeline | T05, T06, T07 | MVP |
-| 9 | T09 CV runs API + versions | T02, T08 | MVP |
-| 10 | T10 CV studio UI | T03, T09 | MVP |
-| 11 | T11 Settings + Anthropic adapter | T03, T06 | MVP |
-| 12 | T12 Claude CLI adapter | T11 | MVP |
-| 13 | T13 Save to applications + tracker | T09 | MVP |
-| 14 | T14 Smoke + screenshot scripts | T10, T11, T13 | MVP |
-| 15 | T15 Commit & push | T13 | E1 |
-| 16 | T16 Posting fetch + working-student check | T10 | E1 |
-| 17 | T17 Fit analysis + keyword coverage | T16 | E1 |
-| 18 | T18 Pipeline kanban + follow-ups | T13 | E1 |
-| 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 |
-| 20 | T20 German CV | T10 | E2 |
-| 21 | T21 Cover letter | T13, T16 | E2 |
-| 22 | T22 Interview prep | T17 | E2 |
-| 23 | T23 CVs + Research views | T03, T05 | E2 |
+| Order | Ticket | Blocked by | Milestone | Status |
+|---|---|---|---|---|
+| 1 | T01 Skeleton, run.sh, fixtures | — | MVP | done |
+| 2 | T02 Store + lead import + `GET /leads` | T01 | MVP | done |
+| 3 | T03 Jobs UI on the API | T02 | MVP | done |
+| 4 | T04 Rich text + profile parser | T01 | MVP | done |
+| 5 | T05 Renderer + compiler | T04 | MVP | done |
+| 6 | T06 AI seam + fake provider | T01 | MVP | done |
+| 7 | T07 Draft normalise + fact-guard | T04 | MVP | done |
+| 8 | T08 CV pipeline | T05, T06, T07 | MVP | done |
+| 9 | T09 CV runs API + versions | T02, T08 | MVP | done |
+| 10 | T10 CV studio UI | T03, T09 | MVP | done |
+| 11 | T11 Settings + Anthropic adapter | T03, T06 | MVP | done |
+| 12 | T12 Claude CLI adapter | T11 | MVP | done |
+| 13 | T13 Save to applications + tracker | T09 | MVP | done |
+| 14 | T14 Smoke + screenshot scripts | T10, T11, T13 | MVP | done |
+| 15 | T15 Commit & push | T13 | E1 | done |
+| 16 | T16 Posting fetch + working-student check | T10 | E1 | open |
+| 17 | T17 Fit analysis + keyword coverage | T16 | E1 | open |
+| 18 | T18 Pipeline kanban + follow-ups | T13 | E1 | open |
+| 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 | open |
+| 20 | T20 German CV | T10 | E2 | open |
+| 21 | T21 Cover letter | T13, T16 | E2 | open |
+| 22 | T22 Interview prep | T17 | E2 | open |
+| 23 | T23 CVs + Research views | T03, T05 | E2 | open |
+
+The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
 Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run beside T08–T10.
 

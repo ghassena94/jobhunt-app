@@ -97,7 +97,7 @@ export function openDrawer(id, tab, backHash) {
   }
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
-                       comment: '', feedback: '', category: lead.category });
+                       comment: '', feedback: '', category: lead.category, published: null });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });

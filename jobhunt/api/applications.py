@@ -6,7 +6,9 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import PathNotAllowed, UnknownLead, UnknownVersion, save_version, set_status
+from ..applications import (OVERLEAF_REMINDER, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, publish,
+                            publish_message, publishable_changes, save_version, set_status)
+from ..gitrepo import GitError
 from ..errors import ApiError, not_found
 from ..leads.view import present
 
@@ -70,3 +72,48 @@ def list_applications(request: Request):
             and app["status"] in ("applied", "interview")
         applications.append(app)
     return {"applications": applications}
+
+
+# ---- Commit & push (explicit) -------------------------------------------------------------------
+
+class PublishBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lead_id: int | None = None
+
+
+def _git_failed(exc: GitError) -> ApiError:
+    return ApiError(409, "git_failed", f"git {exc.step} failed — nothing was pushed.\n{exc.output}"
+                    if exc.step != "repository" else f"git is not set up: {exc.output}")
+
+
+@router.get("/git/status")
+def git_status(request: Request, lead_id: int | None = None):
+    """What a Commit & push would publish. Read-only."""
+    deps = request.app.state.deps
+    empty = {"repo": False, "files": [], "unpushed": 0, "message": None, "detail": ""}
+    if not deps.git.is_repo():
+        return {**empty, "detail": f"{deps.cv_repo()} is not a git repository"}
+    try:
+        files = publishable_changes(store=deps.store, cv_repo=deps.cv_repo(), git=deps.git)
+        message = publish_message(lead_id, files, store=deps.store, cv_repo=deps.cv_repo()) if files else None
+        return {"repo": True, "files": files, "unpushed": deps.git.unpushed(), "message": message, "detail": ""}
+    except UnknownLead:
+        raise not_found("Lead") from None
+    except GitError as exc:
+        return {**empty, "repo": True, "detail": str(exc)}
+
+
+@router.post("/git/commit-push")
+def commit_push(body: PublishBody, request: Request):
+    deps = request.app.state.deps
+    try:
+        result = publish(body.lead_id, store=deps.store, cv_repo=deps.cv_repo(), git=deps.git, clock=deps.clock)
+    except UnknownLead:
+        raise not_found("Lead") from None
+    except NothingToPublish:
+        return {"pushed": False, "files": [], "message": None, "output": "", "reminder": None,
+                "detail": "Nothing to publish — your CV repo has no unpublished changes from JobHunt."}
+    except GitError as exc:
+        raise _git_failed(exc) from None
+    return {"pushed": True, "files": result.files, "message": result.message, "output": result.output,
+            "reminder": OVERLEAF_REMINDER, "detail": ""}

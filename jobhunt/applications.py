@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import shutil
 import unicodedata
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Protocol
@@ -34,26 +35,42 @@ class UnknownLead(LookupError):
     pass
 
 
-class GitRepo(Protocol):
-    """The git seam of the CV repo (real adapter: T15)."""
+class NothingToPublish(Exception):
+    """No changed file of the app in the CV repo and no commit waiting to be pushed."""
 
+
+class GitRepo(Protocol):
+    """The git seam of the CV repo (real adapter: `gitrepo.SubprocessGitRepo`)."""
+
+    def is_repo(self) -> bool: ...
     def status(self, paths: list[str]) -> list[str]: ...
+    def unpushed(self) -> int: ...
     def pull_ff(self) -> str: ...
     def commit_push(self, paths: list[str], message: str) -> str: ...
 
 
 class FakeGitRepo:
-    """Records every call; nothing touches a repository."""
+    """Records every call; nothing touches a repository. `changed` is what `status` answers;
+    `pull_error` makes `pull_ff` fail like git would."""
 
-    def __init__(self) -> None:
+    def __init__(self, changed: list[str] | None = None, pull_error: Exception | None = None) -> None:
         self.calls: list[tuple] = []
+        self.changed, self.pull_error = list(changed or []), pull_error
+
+    def is_repo(self) -> bool:
+        return True
 
     def status(self, paths: list[str]) -> list[str]:
         self.calls.append(("status", tuple(paths)))
-        return []
+        return list(self.changed)
+
+    def unpushed(self) -> int:
+        return 0
 
     def pull_ff(self) -> str:
         self.calls.append(("pull_ff",))
+        if self.pull_error is not None:
+            raise self.pull_error
         return "Already up to date."
 
     def commit_push(self, paths: list[str], message: str) -> str:
@@ -256,3 +273,73 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     if has_repo:
         export_tracker(cv_repo, store)
     return store.get_application(lead_id) or application
+
+
+# ---- publish (explicit: Commit & push) ----------------------------------------------------------
+
+OVERLEAF_REMINDER = "Now in Overleaf: Menu → GitHub → Pull GitHub changes"
+APP_FILES = ("application_cvs/tracker.md", "application_cvs/job_leads_app.md")
+
+
+@dataclass
+class PublishResult:
+    message: str
+    files: list[str] = field(default_factory=list)
+    pushed: bool = False
+    output: str = ""
+
+
+def _own_paths(store: Store, cv_repo: Path) -> dict[str, int | None]:
+    """The only paths the app may publish → the lead they belong to: tracker.md, job_leads_app.md
+    and every Application folder (a stored folder that is not `<category>/<name>` is left out)."""
+    paths: dict[str, int | None] = dict.fromkeys(APP_FILES)
+    for app in store.list_applications():
+        if not app["folder"]:
+            continue
+        try:
+            _confined(cv_repo, app["folder"])
+        except PathNotAllowed:
+            continue
+        paths[f"application_cvs/{app['folder']}"] = app["lead_id"]
+    return paths
+
+
+def publishable_changes(*, store: Store, cv_repo: Path, git: GitRepo) -> list[str]:
+    """The files a publish would commit: changed files under the app's own paths, nothing else."""
+    return git.status(list(_own_paths(store, Path(cv_repo))))
+
+
+def publish_message(lead_id: int | None, files: list[str], *, store: Store, cv_repo: Path) -> str:
+    """`Add CV: <Company> – <Role>` for the given lead, or for the only Application whose folder
+    changed; otherwise a count, or the tracker alone."""
+    owners = {path: lead for path, lead in _own_paths(store, Path(cv_repo)).items() if lead is not None}
+    touched = list(dict.fromkeys(lead for path, lead in owners.items() if any(f.startswith(path + "/") for f in files)))
+    if lead_id is None and len(touched) == 1:
+        lead_id = touched[0]
+    if lead_id is not None:
+        lead = store.get_lead(lead_id)
+        if lead is None:
+            raise UnknownLead(lead_id)
+        return f"Add CV: {_inline(lead['company'])} – {_inline(lead['title'])}"
+    return f"Add CVs: {len(touched)} applications" if touched else "Update application tracker"
+
+
+def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
+            clock: Callable[[], datetime]) -> PublishResult:
+    """Commit the app's changed files and push: pull --ff-only → add -- <files> → commit → push.
+    With nothing changed, a commit an earlier publish could not push is pushed.
+    Raises NothingToPublish, UnknownLead, and the adapter's GitError (step + git's output)."""
+    cv_repo = Path(cv_repo)
+    owners = _own_paths(store, cv_repo)
+    files = git.status(list(owners))
+    message = publish_message(lead_id, files, store=store, cv_repo=cv_repo)
+    if not files and git.unpushed() == 0:
+        raise NothingToPublish()
+    output = git.commit_push(files, message)
+    now = clock().isoformat(timespec="seconds")
+    leads = {lead for path, lead in owners.items() if lead is not None and any(f.startswith(path + "/") for f in files)}
+    if lead_id is not None:
+        leads.add(lead_id)
+    for lead in sorted(leads):
+        store.add_event(lead, now, "pushed", message)
+    return PublishResult(message=message, files=files, pushed=True, output=output)
