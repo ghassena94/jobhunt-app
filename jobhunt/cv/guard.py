@@ -151,6 +151,75 @@ und der die das mit für von auf bei aus ein eine einer eines den dem des ist wa
 """.split())
 
 
+# ---- names of organisations and people (T60, review 2 R2-5) -----------------------------------------
+# English capitalises names only, so there every new capitalised word is looked at (`new-capitalised`).
+# German capitalises every noun: a word counts as a name only by its context — after a preposition that
+# takes an organisation ("bei / für / von Globex und Siemens"), before a company suffix ("Initrode AG"),
+# after a form of address ("Frau Weber") — and when it is not an ordinary noun. No dictionary: a short
+# list of nouns a CV uses, the endings that make nouns, and compounds that end in one of them. What this
+# misses is not flagged; what it flags wrongly is a warning unless the owner switched `strict_names` on.
+_NAME = r"[A-ZÄÖÜ][\w&'.-]*"
+_NAME_RUN = rf"{_NAME}(?:\s+{_NAME})*"
+_NAME_LIST = rf"{_NAME_RUN}(?:(?:\s*,\s*|\s+(?:and|und|&|sowie|or|oder)\s+){_NAME_RUN})*"
+_ORG_CONTEXT = {
+    "en": re.compile(rf"\b(?i:at|for|from|joined|clients?|customers?)\s+(?:(?i:the|a|an)\s+)?({_NAME_LIST})"),
+    "de": re.compile(rf"\b(?i:bei|beim|für|fuer|von|vom|firma|kunden?)\s+(?:(?i:der|dem|den|die|das|einer|einem|eines)\s+)?"
+                     rf"({_NAME_LIST})"),
+}
+_ORG_SUFFIX = re.compile(rf"({_NAME_RUN})\s+(?:GmbH|AG|SE|KG|KGaA|UG|Inc\.?|Ltd\.?|LLC|Corp\.?|Group|Gruppe|Holding)(?!\w)")
+_ADDRESSED = re.compile(rf"\b(?:Mr|Ms|Mrs|Mx|Herr|Herrn|Frau)\.?\s+((?:(?:Dr|Prof)\.?\s+)*{_NAME})")
+_NAME_PART = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
+_CALENDAR = frozenset("""january february march april may june july august september october november december monday
+tuesday wednesday thursday friday saturday sunday januar februar märz mai juni juli oktober dezember montag dienstag
+mittwoch donnerstag freitag samstag sonntag""".split())
+_GERMAN_NOUNS = """kunde partner team projekt daten system prozess abteilung fachabteilung unternehmen firma vertrieb support
+entwickler nutzer anwender mitarbeiter kollege studierende zweck einsatz bereich betrieb praxis aufgabe anfrage ablauf
+aufwand agent modul werkzeug tool plattform anwendung dienst lösung schnittstelle bericht fehler ticket test produkt
+funktion plugin skript workflow migration release version umgebung produktion kontext rahmen grundlage basis ziel
+ergebnis erfolg qualität sicherheit leistung zeit woche monat jahr tag stunde start ende beginn studium kurs
+universität hochschule fakultät lehrstuhl werkstudent praktikant student absolvent bewerber stelle rolle position
+management leitung führung planung konzept design architektur code software hardware cloud web backend frontend
+datenbank tabelle export import pipeline modell agentur behörde verein verband gruppe markt branche handel
+einkauf verkauf finanzen personal buchhaltung logistik lager händler lieferant dienstleister auftraggeber
+stakeholder endkunde fachbereich geschäft geschäftsführung vorstand kundschaft nachfrage bedarf wunsch problem
+anfang interesse freude grund hilfe seite frage antwort chance thema idee blick sicht wissen stärke schwerpunkt fokus
+alltag umfeld kultur mission vision wert wachstum zukunft herz gespräch rückmeldung termin anschreiben lebenslauf
+bewerbung anzeige ausschreibung website webseite karriereseite homepage portal haus hand kopf weg schritt teil art
+weise fall beispiel einblick überblick eindruck ansatz methode technik technologie sprache wort text nachricht""".split()
+# Capitalised words of a formal German letter that are never a name.
+_GERMAN_ADDRESS = frozenset("sie ihr ihre ihrem ihren ihrer ihres ihnen".split())
+_NOUN_ENDINGS = ("ung", "ungen", "heit", "heiten", "keit", "keiten", "schaft", "schaften", "tion", "tionen", "sion",
+                 "sionen", "ität", "itäten", "ment", "ments", "nis", "nisse", "nissen", "ismus", "tum", "logie", "logien",
+                 "wesen", "arbeit", "arbeiten")
+
+
+_UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+# every listed noun in the forms German gives it (plural, dative, genitive); umlauts folded: Abläufe ~ Ablauf + e
+_NOUN_FORMS = tuple(sorted({noun.translate(_UMLAUTS).removesuffix("e") + ending for noun in _GERMAN_NOUNS
+                            for ending in ("", "e", "en", "n", "s", "es", "er", "ern", "se", "sen")}, key=len, reverse=True))
+
+
+def ordinary_german_noun(word: str) -> bool:
+    """A noun a German CV uses, by its ending or as (the last part of) a listed noun: "Endanwendern",
+    "Supportanfragen", "Automatisierung" — not "Globex", "Siemens", "Telekom"."""
+    low = word.casefold()
+    return low in _GERMAN_ADDRESS or low.endswith(_NOUN_ENDINGS) or low.translate(_UMLAUTS).endswith(_NOUN_FORMS)
+
+
+def named(text: str, language: str) -> list[str]:
+    """Words that stand where a name of an organisation or a person stands, each once, in order."""
+    clean = plain(text)
+    runs = [m.group(1) for m in _ORG_CONTEXT["de" if language == "de" else "en"].finditer(clean)]
+    runs += [m.group(1) for m in _ORG_SUFFIX.finditer(clean)] + [m.group(1) for m in _ADDRESSED.finditer(clean)]
+    out: list[str] = []
+    for run in runs:
+        for part in _NAME_PART.findall(run):
+            if (part[0].isupper() and len(part) > 1 and part not in out      # "At Acme Motors I built": "I" is no name
+                    and part.casefold() not in ("dr", "prof", "and", "und", "sowie", "or", "oder", "i'm", "i've", "i'd", "i'll")):
+                out.append(part)
+    return out
+
+
 # ---- experience claims (T35) ----------------------------------------------------------------------
 # A word of the coursework line or the skills list is in the Bank, so the `term` rule lets it pass —
 # also in "eingesetzt in Projekten" (found in a real run, VERIFICATION §5). Where the Bank has a term:
@@ -323,8 +392,12 @@ class _Facts:
         return out
 
 
-def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozenset[str] = frozenset()) -> GuardReport:
+def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozenset[str] = frozenset(), *,
+          strict_names: bool = False) -> GuardReport:
+    """`strict_names` (a setting, T60): a name the Bank does not have (`new-capitalised`) is an error
+    instead of a warning — the pipeline then repairs the text or puts the owner's wording back."""
     facts = _Facts(profile)
+    name_severity = "error" if strict_names else "warning"
     keywords = frozenset(k.casefold() for k in posting_keywords)
     english = draft.language == "en"
     findings: list[Finding] = []
@@ -360,11 +433,14 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
 
     def check_capitalised(text: str, where: str, skip: set[str]) -> None:
-        for word, first in words(text):
-            low = word.casefold()
-            if (not first and word[0].isupper() and low not in skip and not tech_shaped(word, keywords)
+        if english:                                   # every new capitalised word that does not start a sentence
+            found = [word for word, first in words(text) if not first and word[0].isupper()]
+        else:                                         # German: only where a name stands, and no ordinary noun (T60)
+            found = [word for word in named(text, "de") if not ordinary_german_noun(word)]
+        for word in found:
+            if (word.casefold() not in skip and not tech_shaped(word, keywords)
                     and not in_vocabulary(word, facts.vocab, draft.language)):
-                add("new-capitalised", "warning", where, word, f"“{word}” looks like a name that is not in your bullet bank.")
+                add("new-capitalised", name_severity, where, word, f"“{word}” looks like a name that is not in your bullet bank.")
 
     # ---- summary
     check_numbers(draft.summary, "summary", facts.summary_numbers, "your bullet bank", facts.summary_values)
@@ -373,8 +449,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
     if len(plain(draft.summary)) > MAX_SUMMARY_LEN:
         add("length", "warning", "summary", plain(draft.summary)[:60] + "…",
             f"The summary has {len(plain(draft.summary))} characters (more than {MAX_SUMMARY_LEN}).")
-    if english:
-        check_capitalised(draft.summary, "summary", flagged)
+    check_capitalised(draft.summary, "summary", flagged)
 
     # ---- bullets
     for entry_draft in draft.entries:
@@ -414,8 +489,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
             if len(plain(bullet.text)) > MAX_BULLET_LEN:
                 add("length", "warning", where, plain(bullet.text)[:60] + "…",
                     f"The bullet has {len(plain(bullet.text))} characters (more than {MAX_BULLET_LEN}).")
-            if english:
-                check_capitalised(bullet.text, where, flagged | source_words)
+            check_capitalised(bullet.text, where, flagged | source_words)
     return GuardReport(findings=findings)
 
 
@@ -440,7 +514,8 @@ def _degree_stated(word: str, reference: str) -> bool:
 
 
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
-               allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = ()) -> list[Finding]:
+               allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = (), known: tuple[str, ...] = (),
+               strict_names: bool = False) -> list[Finding]:
     """The rules for free text that has no source bullet (a cover letter, a form answer):
     - `number`: a number — in digits or as a word ("ten years", "doubled", "zwanzig") — must be somewhere
       in the Bank;
@@ -452,6 +527,9 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
     comment and application facts). `mention_only` are texts whose words may be *named* but are no
     experience (the job title): "the DevOps (Kubernetes) position" passes, "I have used Kubernetes"
     is a `term` error — a warning when the sentence is about the position itself.
+    - `new-capitalised` (T60): an employer or a person named where a name stands ("worked at Siemens",
+      "with Ms. Weber") that is in no text the letter may take names from — the Bank, `allowed`,
+      `mention_only` and `known` (the posting). A warning; an error when `strict_names` is on.
     Coarser than `check`: a Bank number passes whatever it is attached to."""
     facts = _Facts(profile)
     own_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
@@ -502,6 +580,14 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                 else:
                     add("seniority", m.group(0),
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
+    may_be_named = extra_words | {part.casefold() for text_ in known for part in _NAME_PART.findall(text_ or "")}
+    for word in named(text, language):
+        low = word.casefold()
+        if (low in may_be_named or low in _CALENDAR or tech_shaped(word, frozenset()) or in_vocabulary(word, facts.vocab, language)
+                or (language == "de" and ordinary_german_noun(word))):
+            continue
+        add("new-capitalised", word, f"“{word}” looks like a name that is in neither your bullet bank nor the posting — "
+                                     "an employer or a person nobody named?", "error" if strict_names else "warning")
     for word, message in facts.experience_claims(text, extra_words):
         if ("experience", word.casefold()) not in seen:
             seen.add(("experience", word.casefold()))

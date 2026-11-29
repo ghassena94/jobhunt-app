@@ -79,6 +79,14 @@ class Config(BaseModel):
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
+    strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
+
+    @field_validator("strict_names", "pull_on_start", "auto_analyse", mode="before")
+    @classmethod
+    def _really_a_switch(cls, value: Any) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError("must be true or false")
+        return value
 
     @field_validator("ai_daily_budget", mode="before")
     @classmethod
@@ -113,7 +121,8 @@ class Config(BaseModel):
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
-                f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r})")
+                f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
+                f"strict_names={self.strict_names!r})")
 
     __str__ = __repr__
 
@@ -244,4 +253,5 @@ class ConfigStore:
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
+                "strict_names": effective.strict_names,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

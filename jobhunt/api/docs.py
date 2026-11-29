@@ -50,6 +50,11 @@ def _profile(deps, lead: dict):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
 
 
+def _strict(deps) -> bool:
+    """Settings: a name nobody named is an error (T60)."""
+    return deps.config is not None and deps.config.load().strict_names
+
+
 def _facts(deps) -> dict:
     """The application facts of Settings (start, hours, pay, notice)."""
     return deps.config.load().application_facts if deps.config is not None else {}
@@ -65,7 +70,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
                                             body.comment.strip(), body.language, deps.provider_factory(),
-                                            facts=_facts(deps))
+                                            facts=_facts(deps), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
@@ -84,7 +89,8 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
         profile = load_profile(deps.cv_repo(), lead["category"])
     except (ProfileError, OSError):
         profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
-    return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp())}
+    return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp(),
+                                      strict_names=_strict(deps))}
 
 
 @router.post("/leads/{lead_id}/cover-letter/save")
@@ -127,7 +133,7 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
                                              body.comment.strip(), body.language, deps.provider_factory(),
-                                             facts=_facts(deps))
+                                             facts=_facts(deps), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
@@ -171,7 +177,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     profile = _profile(deps, lead)
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
-                                       body.language, deps.provider_factory())
+                                       body.language, deps.provider_factory(), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}

@@ -127,9 +127,11 @@ def one_line(text: str) -> str:
 
 
 def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profile, comment: str, language: str,
-                       provider: AIProvider, *, facts: Mapping[str, str] | None = None) -> tuple[CoverLetter, AIResult]:
+                       provider: AIProvider, *, facts: Mapping[str, str] | None = None,
+                       strict_names: bool = False) -> tuple[CoverLetter, AIResult]:
     """Raises AIError subclasses. `language`: "auto" | "en" | "de"; `facts`: the application facts
-    from Settings (start, hours, pay, notice) — the letter may state them, like the comment."""
+    from Settings (start, hours, pay, notice) — the letter may state them, like the comment;
+    `strict_names`: the setting of T60 — a sentence that names an employer or person nobody named is removed."""
     name, facts = candidate_name(profile), stated_facts(facts)
     user = "\n\n".join([
         job_block(lead),
@@ -144,20 +146,22 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     lang = language if language in ("en", "de") else raw.language
     # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers
     text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), comment, *facts.values()), name,
-                                  mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment))
+                                  mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
+                                  strict_names=strict_names)
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
 
 def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,
                   findings: list[Finding] | None = None, *, mention_only: tuple[str, ...] = (),
-                  people: tuple[str, ...] = ()) -> tuple[str, list[Finding]]:
+                  people: tuple[str, ...] = (), strict_names: bool = False) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
     the texts a contact person of the greeting must come from (the posting) — a name that is in none
     of them is not greeted."""
     findings = [] if findings is None else findings
     check = lambda text, where: errors_and_warnings(
-        check_text(text, profile, where, language=lang, allowed=allowed, mention_only=mention_only))
+        check_text(text, profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
+                   strict_names=strict_names))
 
     def removed(found: list[Finding], what: str) -> None:
         findings.extend(f.model_copy(update={"action": "removed", "message": f"{f.message} {what}"}) for f in found)
@@ -196,20 +200,26 @@ def letter_doc(letter: CoverLetter, comment: str) -> dict:
     return {**letter.model_dump(), "comment": comment, "saved_path": None, "edited": False}
 
 
-def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "en") -> list[Finding]:
-    """The same rules on a text the user edited. Nothing is removed: it is the user's letter."""
+def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "en", *, known: tuple[str, ...] = (),
+                 strict_names: bool = False) -> list[Finding]:
+    """The same rules on a text the user edited. Nothing is removed: it is the user's letter. `known`:
+    texts a name may come from (the posting)."""
     return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead),
-                      mention_only=job_words(lead))
+                      mention_only=job_words(lead), known=known, strict_names=strict_names)
 
 
-def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str) -> dict:
+def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str, *,
+              strict_names: bool = False) -> dict:
     """Keep the user's edit of the cover letter, or a letter typed by hand (REVIEW STD-5: this was
     the route's own work). The stored letter keeps its language (a first letter is "en"), is checked
     again with nothing removed, and is no longer "saved": the file in the CV repo has the old text.
     `profile` None — the Bank can not be read — keeps the text without findings. Returns the stored doc."""
     doc = store.latest_doc(lead_id, "cover_letter")
     language = doc["language"] if doc else "en"
-    findings = [f.model_dump() for f in check_letter(text, profile, lead, language)] if profile is not None else []
+    posting = store.get_posting(lead_id)
+    findings = [f.model_dump() for f in check_letter(text, profile, lead, language, strict_names=strict_names,
+                                                     known=(posting["text"] if posting else "", doc["comment"] if doc else ""))
+                ] if profile is not None else []
     changes = {"text": text, "findings": findings, "saved_path": None, "edited": True}
     if doc is None:
         store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, now)
@@ -274,7 +284,7 @@ def _date_forms(day) -> tuple[str, ...]:
 
 
 def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
-                    provider: AIProvider) -> tuple[FollowUp, AIResult]:
+                    provider: AIProvider, *, strict_names: bool = False) -> tuple[FollowUp, AIResult]:
     """A short e-mail asking about an application sent on `applied_on` (a date). Checked like the
     cover letter. Raises AIError subclasses."""
     name = candidate_name(profile)
@@ -298,5 +308,5 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
                      for f in found]
         subject = SUBJECT[lang].format(title=one_line(lead.title))
     text, findings = checked_text(raw, lang, profile, allowed, name, findings, mention_only=job_words(lead),
-                                  people=(lead.company, lead.title))        # rule 3: neutral, no name
+                                  people=(lead.company, lead.title), strict_names=strict_names)   # rule 3: neutral, no name
     return FollowUp(language=lang, subject=subject, text=text, findings=findings), result

@@ -54,6 +54,7 @@ class CvRequest:
     language: str = "auto"                # "auto" | "en" | "de"
     previous: Previous | None = None
     keywords: Sequence[str] = ()          # posting keywords (from a fit analysis)
+    strict_names: bool = False            # Settings: a name the Bank does not have is an error, not a warning (T60)
 
 
 @dataclass
@@ -380,7 +381,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
 
     on_stage("checking")
     draft, structure = normalise(_with_language(raw, req.language), profile, posting)
-    report = check(draft, profile, keywords)
+    report = check(draft, profile, keywords, strict_names=req.strict_names)
     history: list[Finding] = list(structure)
     reverted: dict[str, str] = {}
 
@@ -395,12 +396,12 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         else:
             fallback_used = fallback_used or repair_result.fallback_used
             repaired, more = normalise(_with_language(repaired_raw, req.language), profile, posting)
-            after = check(repaired, profile, keywords)
+            after = check(repaired, profile, keywords, strict_names=req.strict_names)
             if variants:
                 repaired, swapped = _settle_variants(variants, draft, repaired, after.errors)
                 if swapped != {f.where for f in variants}:             # something was put back: look again
                     repaired, more = normalise(repaired, profile, posting)
-                    after = check(repaired, profile, keywords)
+                    after = check(repaired, profile, keywords, strict_names=req.strict_names)
                 history = [f.model_copy(update={"action": "repaired", "message": "Your bank has a more informative "
                            f"wording of this point — it is used instead: “{profile.bullets[f.better].text[:160]}”"})
                            if f.rule == "variant" and f.where in swapped else f for f in history]
@@ -425,11 +426,11 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
                                         "bullet bank is English. Translate it by hand or regenerate.")
                         for place in sorted(places) if (source := _own_text(profile, place)) is not None]
         draft = _revert(draft, profile, places)
-        report = check(draft, profile, keywords)
+        report = check(draft, profile, keywords, strict_names=req.strict_names)
     if report.errors:                         # cannot happen with a consistent Profile; never ship an unchecked CV
         history += [f.model_copy(update={"action": "reverted"}) for f in report.errors]
         draft = _with_language(profile.base_draft.model_copy(deep=True, update={"rationale": draft.rationale}), "en")
-        report = check(draft, profile, keywords)
+        report = check(draft, profile, keywords, strict_names=req.strict_names)
         if report.errors:
             raise RuntimeError("the Base CV itself does not pass the fact-guard")
     guard = GuardReport(findings=history + [f for f in report.findings if f.severity == "warning"])

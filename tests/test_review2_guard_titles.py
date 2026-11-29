@@ -83,12 +83,21 @@ def test_no_fabrication_of_these_kinds_reaches_the_finished_cv(profile):
     assert result.draft.summary == profile.base_summary
 
 
-# ---- open: a new proper noun is still only a warning (DESIGN §3.7 `new-capitalised`) ----------------
+# ---- a new proper noun: the owner's switch (review 2 R2-5, T60) --------------------------------------
+# Review 2 left this open as a strict xfail: whether a company name the Bank does not have is an error is the
+# owner's decision. It is now a setting (`strict_names`, default off) — the tests are in test_strict_names.py;
+# this one keeps the review's own sentence.
 
-@pytest.mark.xfail(strict=True, reason="Review 2, G-5 (open, needs the owner's decision): a company or product name that is in "
-                   "no bank text is a `new-capitalised` warning in English and nothing at all in German, so "
-                   "“for Globex and Siemens” stays in the CV. Making it an error reverts every bullet with a new "
-                   "capitalised word — in German that is every new noun.")
-def test_an_employer_the_bank_does_not_name_does_not_stay_in_the_cv(profile, draft):
-    where = reword(draft, ACME, 0, "Built AI agents with **Claude Code** for Globex and Siemens, reducing manual effort by **50%**.")
-    assert errors(check(draft, profile), where) != []
+GLOBEX = "Built AI agents with **Claude Code** for Globex and Siemens, reducing manual effort by **50%**."
+
+
+def test_an_employer_the_bank_does_not_name_is_a_warning_by_default(profile, draft):
+    where = reword(draft, ACME, 0, GLOBEX)
+    report = check(draft, profile)
+    assert errors(report, where) == [] and report.ok
+    assert sorted(f.excerpt for f in report.findings if f.rule == "new-capitalised") == ["Globex", "Siemens"]
+
+
+def test_an_employer_the_bank_does_not_name_does_not_stay_in_the_cv_when_strict(profile, draft):
+    where = reword(draft, ACME, 0, GLOBEX)
+    assert errors(check(draft, profile, strict_names=True), where) == [("new-capitalised", "globex"), ("new-capitalised", "siemens")]

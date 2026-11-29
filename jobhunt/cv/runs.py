@@ -64,8 +64,9 @@ class RunService:
     def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
-                 facts: Callable[[], dict] = dict):
+                 facts: Callable[[], dict] = dict, strict_names: Callable[[], bool] = lambda: False):
         self.fetch_posting, self.facts = fetch_posting, facts          # facts: the application facts of Settings (T34)
+        self.strict_names = strict_names                               # Settings: new names are errors (T60)
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
         self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
@@ -165,7 +166,8 @@ class RunService:
                 request = CvRequest(
                     lead=info, posting_text=posting_text, category=category, comment=comment,
                     language=run["language"], previous=previous,
-                    keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []))
+                    keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
+                    strict_names=self.strict_names())
                 result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
                                      on_stage=lambda stage: store.update_run(run_id, stage=stage))
                 n = store.next_version_n(lead["id"])
@@ -187,7 +189,7 @@ class RunService:
                 pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
                     lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
                     language=run["language"], questions=run["pack_questions"] or [], facts=self.facts(),
-                    on_stage=lambda stage: store.update_run(run_id, stage=stage))}
+                    on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names())}
                 store.update_run(run_id, pack_result=pack_result)
             store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)
         except AIError as exc:
