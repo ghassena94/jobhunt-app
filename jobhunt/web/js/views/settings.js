@@ -7,6 +7,7 @@ let S = null;          // GET /settings
 let H = null;          // GET /settings/health
 let B = null;          // GET /postings/inbox/bookmarklet
 let WS = null;         // GET /workspace — where the CV repo comes from (T97)
+let L = null;          // GET /settings/layout — the header links and section titles the default layout can change (T99)
 const SOURCE_NAME = { overleaf: 'Overleaf', github: 'GitHub repository', local: 'A folder on this Mac' };
 let testResult = null;
 let root = null;
@@ -151,6 +152,22 @@ function factsCard() {
       <span class="note">${Object.values(f).filter(Boolean).length} of ${FACT_FIELDS.length} stated</span></div></div>`;
 }
 
+// T99: the text of the header links and the section titles of every new CV — applied by the app, never by the AI
+function layoutCard() {
+  if (!L) return '';
+  const row = (kind, key, label, value, original) => `<label><span class="note">${esc(label)}</span>
+      <input class="inp" data-default-layout="${kind}" data-key="${esc(key)}" maxlength="40" value="${esc(value)}" placeholder="${esc(original)}"></label>`;
+  const set = L.links.filter(l => l.source === 'default').length + L.sections.filter(s => s.source === 'default').length;
+  return `<div class="panel" id="cv-layout-card"><div class="tag">CV layout</div>
+    <p class="note">The text of the links in your CV header and the titles of its sections, for every new CV and cover letter. The app applies them itself — exactly as typed, without an AI request: the address a link opens never changes, and a renamed section keeps its entries. Leave a field empty to print what your CV files say. One job can differ: CV studio → “Header &amp; section titles”.</p>
+    <div class="tag">Links in the header</div>
+    <div class="facts">${L.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.source === 'default' ? l.label : '', l.original)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
+    <div class="tag" style="margin-top:12px">Section titles</div>
+    <div class="facts">${L.sections.map(s => row('section', s.title, s.title, s.source === 'default' ? s.printed : '', s.title)).join('')}</div>
+    <div class="ctlrow"><button class="btn pri" id="set-layout-save">Save layout</button>
+      <span class="note">${set ? `${set} changed` : 'nothing changed — CVs print what the files say'} · in a German CV a title is translated (“Projects” → “Projekte”)</span></div></div>`;
+}
+
 function browserCard() {
   if (!B) return '';
   return `<div class="panel"><div class="tag">Posting from the browser</div>
@@ -163,12 +180,12 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${guardCard()}${languageCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${guardCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
 }
 
 async function reload() {
-  [S, H, B, WS] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null),
-                                   api('GET', '/workspace').catch(() => null)]);
+  [S, H, B, WS, L] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null),
+                                      api('GET', '/workspace').catch(() => null), api('GET', '/settings/layout').catch(() => null)]);
   await refreshMeta();
   document.dispatchEvent(new Event('jobhunt:meta'));
   render();
@@ -205,6 +222,12 @@ document.addEventListener('click', async e => {
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
     await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');
+  } else if (id === 'set-layout-save') {
+    const layout = { link_labels: {}, section_titles: {} };
+    root.querySelectorAll('[data-default-layout]').forEach(el => {
+      if (el.value.trim()) layout[el.dataset.defaultLayout === 'link' ? 'link_labels' : 'section_titles'][el.dataset.key] = el.value.trim();
+    });
+    await save({ cv_layout: layout }, 'Layout saved — used by every new CV and cover letter');
   } else if (id === 'save-budget') {
     const n = Number($('#set-budget').value);
     if (!Number.isInteger(n) || n < 0 || n > 500) return toast('A whole number from 0 (no limit) to 500');

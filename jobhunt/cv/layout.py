@@ -252,15 +252,16 @@ def describe(layout: Layout, profile) -> list[str]:
 
 def view(profile, default: Layout, own: Layout) -> dict:
     """For the UI: every link and section title with what is printed and why (`source`: "this_cv" — set for
-    this CV, "default" — Settings, "cv_file" — as it stands in the CV files)."""
+    this CV, "default" — Settings, "cv_file" — as it stands in the CV files); `inherited` is what would be
+    printed without this CV's own change."""
     def source(key: str, mine: dict, theirs: dict) -> str:
         return "this_cv" if key in mine else "default" if key in theirs else "cv_file"
 
     effective = default.merged(own)
     return {
         "links": [{"target": l.target, "name": l.name, "url": l.url, "original": l.text,
-                   "label": effective.link_labels.get(l.target, l.text),
+                   "label": effective.link_labels.get(l.target, l.text), "inherited": default.link_labels.get(l.target, l.text),
                    "source": source(l.target, own.link_labels, default.link_labels)} for l in links(profile.preamble)],
-        "sections": [{"title": t, "printed": effective.section_titles.get(t, t),
+        "sections": [{"title": t, "printed": effective.section_titles.get(t, t), "inherited": default.section_titles.get(t, t),
                       "source": source(t, own.section_titles, default.section_titles)} for t in section_titles(profile)],
     }

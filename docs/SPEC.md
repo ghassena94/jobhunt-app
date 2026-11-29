@@ -98,6 +98,14 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - As the owner my existing folder keeps working without a single setting changed.
 - As a user I am told in plain words when Overleaf refuses: wrong token, a plan without Git access, wrong address, offline.
 
+### Iteration 12 — a comment that is carried out, or said to be not
+- As the candidate I write "show only LinkedIn and GitHub, keep the link" or "call the section Projects" and the page changes exactly so — without the AI touching my header, and without my projects disappearing. (T99, T100)
+- As the candidate I set those link texts and titles once in Settings, or for one job in the CV studio, and no AI request is spent. (T103, T106)
+- As the candidate I write "add that I built …" and it is in this CV, marked as mine, and offered for my bullet bank — where it only goes when I have read it and clicked. (T101, T104)
+- As the candidate I see, in yellow on top of the result, what I asked for and did not get, why, and the button that gets it. (T102, T106)
+- As the candidate I do not have to repeat myself: what I asked two revisions ago still holds. (T102, T103)
+- As the candidate I am told why a CV came out German, and can switch. (T103, T106)
+
 ## 4. Implementation decisions
 
 (Full detail in DESIGN; ids match.)
@@ -134,12 +142,17 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - **D-30** The Overleaf token lives in one place (T90, T91): the macOS Keychain when it is there, else `~/.jobhunt/config.json` (0600). It reaches git through an environment variable of the one process that needs it and an inline credential helper — never a URL, `.git/config`, an argument, a log line or an answer of the API; the UI shows a hint (`olp_…x9Zk`). The Mac's own credential helpers are switched off for these calls so the token is not copied into a second store.
 - **D-31** An imported CV is the source of truth, the AI only restructures (T94): every word and number of a proposed bullet bank must stand in the text that was read; what does not is shown and blocks the write. Only the user may add to it, knowingly — the same rule the fact guard applies to a tailored CV, one step earlier.
 - **D-32** The app writes its own format and leaves the user's file alone (T94, T96): the bank and base CVs are written as `resume.cls` documents beside the user's `main.tex`, which is never changed. A tailored CV is typeset with the workspace's `resume.cls` when it has one, else with the app's bundled class — the look of a moderncv or awesome-cv original is not reproduced (out of scope for step 1).
+- **D-34** **Layout is the app's, not the AI's** (T99, T100): the text of a header link and the title of a section are changed by `cv.layout` + `render_cv`, deterministically. The AI may *ask* (`layout_requests`, data validated by the app — never LaTeX); the user may set them without any AI (Settings default; per CV in the studio). The address of a link is never changed, the mail address never relabelled, a label may only name its link, and a rename never removes entries.
+- **D-35** **One rule for a fact stated in a comment** (T101): a fact the candidate states about their own work in the comment or the feedback **may be used in this CV** — it is their statement, marked "from your comment" — **and is offered as a bullet for the Bank**; it enters the Bank only by D-36. The app, not the AI, decides whether a proposed bullet is such a fact: every number, tool, name, rank and content word must be in the comments of this chain or in the Bank. The posting is never a source of facts; a fact the candidate did not state is still refused and listed under "not done". Prompt (rule 12) and guard say the same, so two runs with the same request cannot diverge the way runs 4 and 5 did.
+- **D-36** **The app may write `master_cv.tex` — one bullet, one click** (T104; amends "the app never edits the Bank"): only `bank.add_bullet`, only from "Add to bank" after the user has seen the diff, only an `\item` into an existing entry, escaped, verified by parsing. Never from a CV run, never from an AI answer directly. Not committed; the next Commit & push offers the file.
+- **D-37** **A refusal is data and is shown first** (T102): `not_done` items (`request`, `reason`, `how_to_fix`, `kind`) from the AI and from the app's own validation are stored with the version and shown above the rationale with the action that resolves them. The rationale stays prose about emphasis.
+- **D-38** **Feedback adds up** (T102, T103): the Comment and every Feedback of a chain stay in force; a repeated request is carried out or listed; the layout of a job, the facts of earlier comments and what was left undone travel with the chain (and the layout also to a new CV of the job).
 - **D-33** One loopback exception to "tests never use the network" (T91): the token path is tested against a git HTTP server on 127.0.0.1 inside the test process; nothing leaves the machine.
 
 ## 5. Module interfaces
 
 See DESIGN §3. The interfaces that other tickets depend on and must not change without updating DESIGN:
-`ConfigStore`, `Store`, `parse_cv_tex`/`load_profile`, `tex_to_rich`/`rich_to_tex`, `AIProvider`/`ask`, `CvDraft`/`normalise`, `guard.check`, `render_cv`, `Compiler`, `generate_cv`, `RunService`, `import_all`/`export_tracker`, `save_version`/`set_status`/`GitRepo`.
+`cv.layout.Layout`/`resolve`, `cv.commentfacts.adopt`, `bank.add_bullet`, `ConfigStore`, `Store`, `parse_cv_tex`/`load_profile`, `tex_to_rich`/`rich_to_tex`, `AIProvider`/`ask`, `CvDraft`/`normalise`, `guard.check`, `render_cv`, `Compiler`, `generate_cv`, `RunService`, `import_all`/`export_tracker`, `save_version`/`set_status`/`GitRepo`.
 
 ## 6. Testing decisions
 
@@ -170,7 +183,7 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Multi-user, remote hosting, authentication, mobile app.
 - Automatic applying, filling a portal's form (the app writes answers to copy, T33), sending emails, LinkedIn automation or crawling job boards.
 - Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
-- Editing `master_cv.tex`, base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles.
+- Editing `master_cv.tex` beyond **adding one bullet on a click** (D-36), base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles; searching the web for projects or facts.
 - Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
 - Automatic commit/push; force-push; Overleaf API.
 - Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).

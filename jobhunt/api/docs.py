@@ -125,12 +125,25 @@ def _letter(deps, lead_id: int) -> dict:
     return doc
 
 
+def _header(deps, lead: dict, profile) -> str:
+    """The letter's header is the CV's (T99): the link texts of Settings, and what the job's newest CV changed."""
+    from ..cv.layout import Layout, apply_links
+    layout = deps.default_layout()
+    versions = deps.store.list_versions(lead["id"])
+    if versions:
+        try:
+            layout = layout.merged(Layout.parse(deps.store.get_version(versions[-1]["id"])["layout"]))
+        except ValueError:
+            pass
+    return apply_links(profile.preamble, layout.link_labels)
+
+
 def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:
     """The PDF of the stored letter (T69), compiled if it has to be; the letter's doc then carries what
     came out (`pdf`). Returns (doc, files). Raises ApiError (the Bank can not be read) and CompileError."""
     profile = _profile(deps, lead)
     names = upload_names(candidate_name(profile), lead["company"], doc.get("language") or "en")
-    stored = ensure_pdf(doc, lead, deps.store.get_posting(lead["id"]), preamble=profile.preamble, search_path=profile.cv_repo,
+    stored = ensure_pdf(doc, lead, deps.store.get_posting(lead["id"]), preamble=_header(deps, lead, profile), search_path=profile.cv_repo,
                         data_dir=deps.paths.data_dir, filename=names.letter, compiler=deps.compiler, today=deps.today(),
                         force=force)
     if doc.get("pdf") != stored.info:

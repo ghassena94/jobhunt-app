@@ -508,3 +508,27 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .wsource-text summary{cursor:pointer}
 .wbar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid #2e2e2e;padding:12px 0 6px;margin-top:14px}
 @media (max-width:760px){.wsources{grid-template-columns:1fr}.wrow{flex-direction:column;align-items:stretch}.wfield.narrow{flex:1}}
+
+/* ---- what became of a comment (T99–T104) ---- */
+.notdone{border:1px solid #ffd24a88;background:#ffd24a1c;color:#ffe9a3;border-radius:10px;padding:12px 14px;font-size:13px;margin:10px 0}
+.notdone>b{color:#ffdf6b;font-size:13.5px}
+.notdone ul,.factbox ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.notdone li{background:#00000033;border-left:3px solid #ffd24a;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+.notdone .req{font-weight:600;color:#fff3c4;margin-bottom:2px}
+.notdone li b{color:#ffe9a3;font-weight:600}
+.factbox{border:1px solid #6ec8ff55;background:#6ec8ff12;border-radius:10px;padding:12px 14px;font-size:13px;margin:10px 0}
+.factbox>b{color:var(--hyb)}
+.factbox li{background:#00000033;border-left:3px solid var(--hyb);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+#cv-result .okbox{margin:10px 0}
+#cv-result .okbox ul{margin:6px 0 0}
+.fromc{color:var(--hyb);text-transform:none;letter-spacing:0;font-size:10.5px;white-space:nowrap}
+.layoutpanel summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.layoutpanel summary::-webkit-details-marker{display:none}
+.layoutpanel summary::before{content:"▸";color:var(--muted)}
+.layoutpanel[open] summary::before{content:"▾"}
+.layoutpanel.flash{border-color:var(--accent)}
+.layoutpanel .facts label .note{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+pre.diff{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfcfcf;background:#1a1a1a;border-radius:10px;padding:10px 12px;margin:8px 0;max-height:260px;overflow:auto}
+pre.diff .dadd{color:#b9f293;background:#9cee6914;display:inline-block;width:100%}
+pre.diff .ddel{color:#ff9d9d}
+pre.diff .dat{color:var(--dim)}

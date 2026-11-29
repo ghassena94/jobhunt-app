@@ -646,7 +646,81 @@ def run() -> None:
     check(not tmp.exists(), "the temp state was not cleaned up")
     step("server stopped, temp state removed")
     connect_overleaf()
+    comment_requests()
     print("SMOKE OK")
+
+
+GERMAN_POSTING = ("Werkstudent (m/w/d) Softwareentwicklung\n\nIhre Aufgaben: Sie unterstützen unser Team bei der Entwicklung "
+                  "von internen Werkzeugen mit Python und SQL und arbeiten mit den Fachbereichen zusammen. Wir bieten eine "
+                  "Arbeitszeit von bis zu 20 Stunden pro Woche und eine Vergütung von 16 EUR pro Stunde.\n"
+                  "Ihr Profil: Sie sind eingeschrieben und haben erste Erfahrung mit Docker. Sehr gute Deutschkenntnisse.")
+THESIS = "Emphasize my bachelor's thesis work on data quality assessment tools."
+ASK_LINKS = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "
+             "hovers over them he still can click the link. feel free to search and put the best suitable project for the position.")
+ASK_RENAME = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
+              "the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and manegement tool "
+              "to test the data cleaning on machine learning algorithms downstream")
+
+
+def comment_requests() -> None:
+    """Iteration 12 (T99–T105): the owner's Siemens session against the real tectonic — link texts and a section
+    title the app changes, a fact of the comment in the CV and (after the click only) in master_cv.tex, what was
+    not done as data, the layout without an AI request, the push of the changed bank."""
+    with Server(git=True) as server:
+        lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == COMPANY)
+        bank_file = server.cv_repo / "master_cv.tex"
+        bank_before = bank_file.read_bytes()
+        v1 = server.make_cv(lead["id"], comment=THESIS, language="en")
+        v2 = server.make_cv(lead["id"], comment=ASK_LINKS, language="en", parent_version_id=v1["id"])
+        tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
+        check("\\href{https://www.linkedin.com/in/alex-example}{LinkedIn}" in tex and "\\href{https://github.com/alex-example}{GitHub}" in tex,
+              "the link texts were not changed (or the address was)")
+        check([n["kind"] for n in v2["outcome"]["not_done"]] == ["bank"] and len(v2["outcome"]["applied"]) == 2, f"run 3: {v2['outcome']}")
+        check(v2["ats"]["ok"], f"the CV with the new link texts is not ATS-readable: {v2['ats']['findings'][:2]}")
+        pdf_text = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2])).pages[0].extract_text()
+        check("LinkedIn" in pdf_text and "linkedin.com/in/alex-example" not in pdf_text and "alex@example.com" in pdf_text,
+              "the PDF does not print the new link text (or lost the mail address)")
+        step("comment → layout: “LinkedIn” / “GitHub” printed, the addresses kept, the search said as not done, ATS-readable")
+
+        v3 = server.make_cv(lead["id"], comment=ASK_RENAME, language="en", parent_version_id=v2["id"])
+        tex = server.request("GET", f"/api/cv-versions/{v3['id']}/tex")[2].decode()
+        projects = [e["entry_id"] for e in v3["draft"]["entries"] if e["entry_id"].startswith("projects-")]
+        check("\\begin{rSection}{Projects}" in tex and "{AI Projects}" not in tex and len(projects) == 2, f"rename with entries kept: {projects}")
+        check(v3["outcome"]["not_done"] == [] and len(v3["outcome"]["proposed"]) == 1 and v3["guard"]["ok"], f"run 4: {v3['outcome']}")
+        fact = v3["outcome"]["proposed"][0]
+        check(fact["used"] and not fact["in_bank"] and "end to end pipeline" in tex, "the fact of the comment is not in the CV")
+        check(len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v3['id']}/pdf")[2])).pages) == 1, "not one page")
+        check(bank_file.read_bytes() == bank_before, "a CV run wrote master_cv.tex")
+        step("comment → rename + fact: section “Projects” with both entries, the thesis fact in the CV (1 page), the bank untouched")
+
+        wording = "Extended the **REIN** benchmark and built an end-to-end data quality pipeline to test data cleaning on downstream ML algorithms."
+        preview = server.call("POST", "/api/bank/bullets/preview", {"entry_id": fact["entry_id"], "text": wording})
+        check("+\\item Extended the \\textbf{REIN} benchmark" in preview["diff"] and bank_file.read_bytes() == bank_before, "the preview wrote, or shows no diff")
+        added = server.call("POST", "/api/bank/bullets", {"entry_id": fact["entry_id"], "text": wording})
+        check(bank_file.read_text().count("\\item Extended the \\textbf{REIN} benchmark") == 1, "the bullet is not in master_cv.tex")
+        health = server.get("/api/settings/health")
+        check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 24, f"the bank after the addition: {health['profiles'][0]}")
+        status = server.get("/api/git/status")
+        check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
+        server.call("POST", "/api/git/commit-push", {})
+        check(added["line"] in server.run_git(server.remote, "show", "main:master_cv.tex"), "the pushed bank lacks the bullet")
+        step("add to bank: preview is a diff and writes nothing; the click adds one \\item; the bank parses (24 bullets); pushed on Commit & push")
+
+        made = server.call("POST", f"/api/cv-versions/{v3['id']}/layout", {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"},
+                                                                          "section_titles": {"AI Projects": "Projects", "Technical Skills": "Skills"}})
+        v4 = server.get(f"/api/cv-versions/{made['version_id']}")
+        tex = server.request("GET", f"/api/cv-versions/{v4['id']}/tex")[2].decode()
+        check("\\begin{rSection}{Skills}" in tex and v4["draft"] == v3["draft"] and v4["comment"] == "", "the layout version")
+        refused = server.call("POST", f"/api/cv-versions/{v3['id']}/layout", {"link_labels": {"linkedin": "\\textbf{x}"}}, expect=422)
+        check("plain text" in refused["error"]["message"], f"LaTeX as a link text: {refused}")
+        server.call("PUT", "/api/settings", {"cv_layout": {"section_titles": {"AI Projects": "Projects"}}})
+        other = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Contoso Energy")
+        server.call("PUT", f"/api/leads/{other['id']}/posting", {"text": GERMAN_POSTING})
+        german = server.make_cv(other["id"])
+        tex = server.request("GET", f"/api/cv-versions/{german['id']}/tex")[2].decode()
+        check(german["language"] == "de" and german["outcome"]["language"]["text"] == "German — the posting is German", f"why German: {german['outcome']['language']}")
+        check("\\begin{rSection}{Projekte}" in tex and "KI-Projekte" not in tex, "the default rename is not translated in a German CV")
+        step("layout without AI: a version with “Skills”, LaTeX refused; the default of Settings in a German CV (“Projekte”), which says why it is German")
 
 
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
@@ -709,4 +783,4 @@ def connect_overleaf() -> None:
 
 
 if __name__ == "__main__":
-    main(run)
+    main(comment_requests if "--requests" in sys.argv else run)

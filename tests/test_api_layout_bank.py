@@ -41,7 +41,7 @@ def test_a_version_carries_its_layout_its_outcome_and_why_it_is_in_its_language(
     links = version["layout_view"]["links"]
     assert [(l["target"], l["label"], l["source"]) for l in links] == [
         ("linkedin", "linkedin.com/in/alex-example", "cv_file"), ("github", "github.com/alex-example", "cv_file")]
-    assert {"title": "AI Projects", "printed": "AI Projects", "source": "cv_file"} in version["layout_view"]["sections"]
+    assert {"title": "AI Projects", "printed": "AI Projects", "inherited": "AI Projects", "source": "cv_file"} in version["layout_view"]["sections"]
 
 
 def test_a_german_cv_says_why_it_is_german(client):
@@ -94,7 +94,7 @@ def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
     assert "{LinkedIn}" in tex and "\\begin{rSection}{Projects}" in tex and "{github.com/alex-example}" in tex
     assert v2["draft"] == v1["draft"] and v2["changes"] == v1["changes"]
     assert client.get(f"/api/cv-versions/{v2['id']}/pdf").status_code == 200
-    assert {"title": "AI Projects", "printed": "Projects", "source": "this_cv"} in v2["layout_view"]["sections"]
+    assert {"title": "AI Projects", "printed": "Projects", "inherited": "AI Projects", "source": "this_cv"} in v2["layout_view"]["sections"]
     assert client.get(f"/api/cv-versions/{v1['id']}").json()["layout"] == {"link_labels": {}, "section_titles": {}}
 
 
@@ -129,7 +129,7 @@ def test_the_default_layout_is_a_setting_and_is_checked(client):
     assert r.status_code == 200 and r.json()["cv_layout"] == {"link_labels": {"github": "GitHub"}, "section_titles": {}}
     assert client.get("/api/settings/layout").json()["links"][1] == {
         "target": "github", "name": "GitHub", "url": "https://github.com/alex-example", "original": "github.com/alex-example",
-        "label": "GitHub", "source": "default"}
+        "label": "GitHub", "inherited": "GitHub", "source": "default"}
     for bad in ({"link_labels": {"github": "{x}"}}, {"link_labels": {"github": "Best coder"}},
                 {"section_titles": {"Nope": "Projects"}}, {"link_labels": "x"}):
         assert client.put("/api/settings", json={"cv_layout": bad}).status_code == 422, bad
@@ -243,3 +243,16 @@ def test_a_bank_the_app_changed_is_part_of_the_next_commit_and_push(app, cv_repo
     assert "\\item " + FACT in git(remote, "show", "main:master_cv.tex")
     (cv_repo / "master_cv.tex").write_text("% my own edit\n" + (cv_repo / "master_cv.tex").read_text())
     assert client.get("/api/git/status").json()["files"] == []            # an edit by hand is still the user's to commit
+
+
+def test_the_cover_letter_has_the_header_of_the_cv(client, deps):
+    """One application, one header: the link texts of Settings and of the job's CV are the letter's too."""
+    lead_id = northwind(client)
+    client.put("/api/settings", json={"cv_layout": {"link_labels": {"linkedin": "LinkedIn"}}})
+    v1 = make_cv(client, lead_id)
+    assert client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"github": "GitHub"}}).status_code == 200
+    assert client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": "en", "comment": ""}).status_code == 200
+    assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
+    letter = deps.compiler.calls[-1]
+    assert "\\href{https://www.linkedin.com/in/alex-example}{LinkedIn}" in letter
+    assert "\\href{https://github.com/alex-example}{GitHub}" in letter and "\\begin{rSection}" not in letter

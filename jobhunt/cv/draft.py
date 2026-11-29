@@ -105,6 +105,11 @@ def _same(profile, a: BulletDraft, b: BulletDraft) -> bool:
     declared = profile.declared(a.source_id, b.source_id)
     if declared is not None:
         return declared
+    # T101: what the candidate stated in a comment is no "other wording" of a Bank bullet — they asked for it
+    # to be added (found in a real run: the stated thesis fact fell out against the thesis bullet). Two
+    # statements of the same fact, from two comments, are still one point.
+    if (profile.bullets[a.source_id].origin == "comment") != (profile.bullets[b.source_id].origin == "comment"):
+        return False
     return same_point(a.text, b.text) or same_point(profile.bullets[a.source_id].text, profile.bullets[b.source_id].text)
 
 

@@ -10,7 +10,7 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 
 | Term | Meaning |
 |---|---|
-| **CV repo** | The folder of the **CV workspace** — for the owner the private git repo `jobHunt/` (renamed from `cv_auto_edit/`; synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md`. |
+| **CV repo** | The folder of the **CV workspace** — for the owner the private git repo `jobHunt/` (renamed from `cv_auto_edit/`; synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` — and one bullet into `master_cv.tex` when the user clicks **Add to bank** (T104). |
 | **CV workspace** | Where the CV repo comes from (iteration 11): `overleaf` (cloned from `git.overleaf.com` into `<data dir>/workspace/`), `github` (cloned the same way) or `local` (a folder on this Mac — the owner's `../jobHunt`). One seam: `workspace.Workspaces`. |
 | **Bank** | `master_cv.tex` — every true bullet, bullet alternative, summary and skill. The only source of facts. |
 | **Base CV** | `application_cvs/<category>/base_cv.tex` — the default 1-page selection for a Category. Starting point and diff baseline for every tailored CV. |
@@ -34,6 +34,12 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **CV draft** | The structured content the AI returns: language, summary, chosen/reworded bullets per entry (each pointing at a Bank bullet), skills order. Never LaTeX. |
 | **CV run** | One execution of the CV pipeline for a lead (queued → running → done/failed, with a stage). |
 | **CV version** | Immutable result of a successful run: draft, `cv.tex`, PDF, guard report, change report. Numbered per lead (v1, v2 …). |
+| **Layout** | What a CV prints that is neither a fact nor the AI's text, and that the app changes itself (T99): the **text of a header link** and the **title of a section**. A default in Settings, and what one job's CV changes on top. |
+| **Layout request** | The AI's way to ask for a layout change it recognised in a comment: `{kind, target, label}` — data the app validates, never LaTeX. |
+| **Comment fact** / **Proposed bullet** | Something the candidate states about their own work in a Comment or Feedback and the Bank does not have. Allowed in this CV ("from your comment"), offered as a bullet for the Bank (D-35). |
+| **Add to bank** | The one click that writes a bullet into `master_cv.tex` — after the user has read, edited and seen the diff (T104, D-36). |
+| **Not done** | A request of a Comment or Feedback that was not carried out: `{request, reason, how_to_fix, kind}`, from the AI or from the app's own checks. Shown on top of the result, in yellow. |
+| **Outcome** | What became of a comment's requests, stored with the CV version: `not_done`, `proposed`, `applied` (layout sentences), `language` (why this language). |
 | **Fact-guard** | Deterministic checker that compares a CV draft with the Profile and rejects/flags facts not in the Bank. Produces the **Guard report**. |
 | **Finding** | One guard result: rule, severity (`error`/`warning`), location, action taken (`repaired`/`reverted`/`flagged`). |
 | **Change report** | Diff of a CV version against the Base CV (kept / reworded / swapped in / removed / dropped to fit / reverted). |
@@ -74,7 +80,7 @@ Browser (vanilla JS SPA, dashboard look)        127.0.0.1:8765 only
 - **D-2 Frontend = vanilla JS SPA, no build step.** ES modules + one CSS file served as static files from `jobhunt/web/`. Reason: the current dashboard is already a client-rendered vanilla app; its CSS and card/filter code port 1:1, and a single JSON API serves UI, tests and smoke script. No HTMX/Alpine/React. No CDN at runtime: `marked.min.js` is vendored; font stack `Inter, system-ui, sans-serif` without the Google Fonts request.
 - **D-3 One process, one user.** Server binds `127.0.0.1` only. Long work (CV runs, the automatic fit analysis of T32) runs in a `ThreadPoolExecutor(max_workers=2)`; the browser polls run status every second (no SSE/WebSocket). Exception: the AI calls a user starts by hand for one document (fit analysis, cover letter, follow-up, prep, form answers) are synchronous routes (≤ 120 s, §6) — one call, one spinner, no run to resume.
 - **D-4 Composition root.** `jobhunt.app.create_app(deps: Deps) -> FastAPI`. `Deps` holds `paths`, `store`, `config`, `provider_factory`, `compiler`, `clock`, `git`, `executor`, `fetch_posting`. Production wiring is in `__main__.py`; tests build `Deps` with temp dirs, `FakeProvider`, `FakeCompiler`. Modules accept their dependencies; none read env vars or global state.
-- **D-5 Facts never pass through the AI.** Entry headers (employer, title, dates, place), contact header and section structure are rendered from the Profile. The AI only chooses, orders and rewords bullets, writes the summary and orders skills.
+- **D-5 Facts never pass through the AI.** Entry headers (employer, title, dates, place), contact header and section structure are rendered from the Profile. The AI only chooses, orders and rewords bullets, writes the summary and orders skills. What it cannot write it may ask the app for as data — the text of a header link, a section title (`layout_requests`, D-34) — and a fact the candidate states in a comment reaches the CV as a checked bullet, never as free text (D-35).
 
 ### Directory layout
 
@@ -103,6 +109,9 @@ jobhunt-app/
     cv/ats.py              ats_check(), read_back(), extract_text() — the PDF as a machine reads it (T40)
     cv/derived.py          derive(), mask() — spans of time and counts the Bank's dates give (T64), the number of languages and the semester of a degree (T75); free text only
     language.py            detect(), resolve(), for_lead(), choices() — the one language rule of every document (T63)
+    cv/layout.py           Layout, LayoutRequest, links(), apply_links(), resolve(), view() — link texts and section titles the app applies (T99)
+    cv/commentfacts.py     adopt(), refusal() — is a proposed bullet really what the candidate wrote in a comment? (T101)
+    bank.py                entries(), preview(), add_bullet() — "Add to bank": one \item into master_cv.tex, on a click (T104)
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
     cv/runs.py             RunService (executor + persistence)
@@ -123,6 +132,7 @@ jobhunt-app/
     today.py               today_view(), mark_seen() — the Today list of Home (T36)
     setup.py               first_run() — the three first-run steps of Home (T49)
     ics.py                 calendar_file() — deadlines and follow-ups as an .ics download (T37)
+    api/bank.py            /bank/entries, /bank/bullets/preview, /bank/bullets (T104)
     api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
@@ -257,6 +267,11 @@ class SkillGroupDraft(BaseModel): group_id: str; items: list[str]
 class CvDraft(BaseModel):
     language: Literal["en", "de"]; summary: str
     entries: list[EntryDraft]; skills: list[SkillGroupDraft]; rationale: str
+    # the requests of an answer (T99–T102) — taken out by generate_cv; `content()` is the draft without them,
+    # which is what is stored and what a prompt shows
+    layout_requests: list[LayoutRequest] = []          # {kind: link_label | section_title, target, label}
+    proposed_bank_bullets: list[ProposedBullet] = []   # {id ("new-1"), entry_id, text}
+    not_done: list[NotDone] = []                       # {request, reason, how_to_fix, kind: bank|layout|language|other}
 
 def normalise(draft: CvDraft, profile: Profile, posting: str = "") -> tuple[CvDraft, list[Finding]]
 ```
@@ -316,8 +331,10 @@ than `check_text`, which has no entry to compare with.
 
 ### 3.8 `cv.render`
 ```python
-def render_cv(profile: Profile, draft: CvDraft) -> str      # complete cv.tex
+def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str      # complete cv.tex
 ```
+`layout` (T99, §3.17): `apply_links` replaces the text of the header's `\href`s; a renamed section title replaces the English title *before* translation, so "AI Projects" → "Projects" prints "Projekte" in a German CV (a title the table does not have is printed as typed). `printed_text` takes the same layout.
+
 `preamble` verbatim from the Base CV, plus one line before `\begin{document}` (`render.NO_LIGATURES`, T40: under XeTeX / tectonic an unbreakable zero-width space between `f` and a following `f`, `i` or `l` keeps the ligatures apart, so the PDF's text says “workflows” and not “workﬂows” — glue and not a kern, because after an explicit kern TeX stops hyphenating the word before it; guarded by `\ifdefined\XeTeXinterchartoks`, so pdfLaTeX on Overleaf skips it) (babel option swapped to `ngerman` for `de`; `I18N["de"]` translates the three fixed section titles, known project/skills titles and skill-group labels, and month names / "Present" → "heute" in header fields that hold a year, and the language names and levels of the `languages` skill line ("Arabic (Native)" → "Arabisch (Muttersprache)", fixed table `I18N["de"]["languages"]`, unknown words printed as they are) — entry titles, employers, places and project types are never translated), then sections in fixed order: Summary, Education, Work Experience, projects sections, Technical Skills. Entry headers from the Profile through `rich_to_tex`; bullets and summary from the draft through `rich_to_tex`. Section titles, skill-group labels and month names come from a fixed `I18N[language]` table. Output uses only `rSection`/`rSubsection`/`\item`/`\textbf` — same shape as a hand-written `cv.tex`, so it compiles on Overleaf with `resume.cls` unchanged.
 
 ### 3.9 `cv.compile` — the compiler seam
@@ -366,6 +383,8 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
 ```
 One call does: prompt → `ask` → `normalise` → `check` → (one AI repair round if errors) → deterministic revert of anything still failing → `render_cv` → compile → Tighten loop → `diff_against_base`. **A returned `CvResult` always has `guard.ok == True` and `pages == 1`.** Details in §4.1. The system prompt depends on the Profile only (`system_prompt(profile)`), so it is byte-identical for every job. Untrusted text (lead fields, posting, comment, feedback) cannot open or close a delimiter of any prompt of the app: such tags are replaced by `[tag]` (`prompts.untrusted`; `prompts.TAGS` is the one list of delimiters, shared by the CV, analysis, letter, follow-up, prep and apply-pack prompts). A failing repair call (any `AIError`) does not fail the run — the deterministic revert still applies; only errors of the draft call propagate. `cv.changes.ChangeReport` = `summary` (kept/reworded/reverted), `entries[].bullets[]` (kept/reworded/added/removed/dropped_for_fit/reverted with before/after; for `reverted`, `before` is the text the guard rejected) and `skills[]`.
 
+**The requests of an answer (T99–T102).** After `ask`, before `normalise`: (1) the facts of earlier comments of the chain (`CvRequest.comment_bullets`) and the proposals of this answer that `commentfacts.adopt` accepts become bullets of a copy of the Profile (`Profile.with_bullets`, origin `comment`; the AI's handles "new-1" are replaced by the bullets' ids) — the system prompt keeps the Bank as it is, a `<comment_bullets>` block lists the others; (2) `layout.resolve` turns `layout_requests` into a `Layout`, merged default ← `own_layout` ← new; (3) `not_done` is cleaned and the app's own refusals are added. After `normalise`, `_keep_renamed` puts back the entries of a section that was to be renamed and came back empty. `check(…, comment=)` marks a Bank bullet that took words of the comment. `CvResult.layout` is what this CV changes; `CvResult.outcome` = `Outcome(not_done, proposed (with `used`), applied)`. System-prompt rules 11–14 state the same contract to the model: ask for layout as data and never delete entries for a rename; a fact of the comment has one door; list what was not done; feedback adds up.
+
 ### 3.11 `cv.runs` — `RunService`
 ```python
 class RunService:
@@ -373,6 +392,8 @@ class RunService:
     def get(self, run_id) -> RunView          # status queued|running|done|failed, stage, error{code,message}, version_id
 ```
 Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the version (PDF to `data/cv/<lead_id>/<n>.pdf`), maps exceptions to `error.code`. One active run per lead (second `start` → `RunConflict`). On boot, runs left `queued/running` are marked failed (`interrupted`). The executor is injectable (`Deps.executor`; tests use `InlineExecutor` / `HeldExecutor` from `cv.runs`). `start` also raises `UnknownLead` / `UnknownVersion` (a parent version must belong to the lead). On a regenerate the run's text is Feedback: the chain sent to the pipeline is every Feedback since the first version (oldest first), and the first run's Comment stays the `<comment>`. `GET /leads/{id}` carries `active_run` (run id or null) so that a reloaded page can resume polling. Versions store the PDF path relative to the data dir.
+
+`RunService.relayout(version_id, layout)` (T99): a new version with the same draft, guard and change report, rendered with the new layout and compiled — no AI request; its run has an empty comment and the old version as parent, so the feedback chain passes through it. A run gives `generate_cv` the default layout (Settings), the job's own (the version revised, else the job's newest version), the comment facts of the parent that the Bank still lacks and its `not_done`; it stores `layout` and `outcome` (with `language`: `language.view` of what `for_lead` resolved — why the CV is in this language).
 
 `RunService.run_now(lead_id, …, pack=)` (T38) is `start` without the executor: the run is made in the caller's thread and its id returned when it has finished.
 
@@ -565,6 +586,32 @@ def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResul
 
 **The class.** `TectonicCompiler` searches the workspace first and `jobhunt/assets/` second: a workspace's own `resume.cls` wins, the bundled one is the fallback.
 
+### 3.17 `cv.layout`, `cv.commentfacts`, `bank` — what a comment asks beyond bullets (iteration 12)
+
+```python
+class Layout(BaseModel):            # frozen; both maps hold plain text only (validators), `parse()` gives one-sentence errors
+    link_labels: dict[str, str]     # "linkedin" → "LinkedIn"
+    section_titles: dict[str, str]  # "AI Projects" → "Projects" (the English title the CV files / the app print)
+    def merged(self, over) -> Layout
+def links(preamble) -> list[Link(target, url, text)]          # header \href s; never mailto: / tel:
+def apply_links(preamble, labels) -> str                      # text replaced through tex_escape; the URL untouched
+def section_titles(profile) -> list[str]                      # Professional Summary, Education, Work Experience, project sections, skills title
+def resolve(requests, profile) -> tuple[Layout, list[Rejected(request, reason)]]
+def view(profile, default, own) -> dict                       # per link / title: printed, inherited, source this_cv | default | cv_file
+```
+**Why a label is checked for meaning.** A link text is printed in the header; with only a character check it would be a place for a claim the fact-guard never sees. `_may_say`: every word is part of the link's own address or text, the site's name, or one of a few plain words ("profile", "website").
+
+```python
+def adopt(proposals, profile, said) -> (ids: {handle → bullet id}, accepted: [CommentBullet], refused: [(proposal, reason)])
+def refusal(text, entry_id, profile, said) -> str | None      # the reason, in the user's words
+```
+`refusal`, in order: the entry exists; one line ≤ 300 characters; something was said; `guard.check_text(text, profile, allowed=said, strict_names=True)` has no error (number, term, seniority, unstated claim, name); `unknown_words` is empty — every content word (stemmed) is in the comments or the Bank, or within `difflib` 0.8 of a word of the comments (their typos may be corrected: "exteneded" → "extended").
+
+```python
+def entries(cv_repo) -> list[dict];  def preview(cv_repo, entry_id, text) -> Addition;  def add_bullet(cv_repo, entry_id, text) -> Addition
+```
+`bank` finds the entry in the file by the same id rule as the parser (`<kind>-<slug(title + second line)>`), inserts `item_tex(text)` before the entry's alternatives marker (below any `% variant-of` line of the last bullet) or before `\end{rSubsection}`, and **proves the result**: the new text parses, the entry has the bullet under `bullet_id(entry, text)`, not as an alternative, the Bank has exactly one bullet more and the same entries. Otherwise nothing is written. Line endings and the file's mode are kept; the write is temp file + `os.replace`.
+
 ## 4. Flows
 
 ### 4.1 Make CV (core)
@@ -630,11 +677,14 @@ cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, 
 cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex TEXT, pdf_path,
             guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved_folder NULL, created_at,
             ats JSON NULL (T40; NULL = stored before the check, computed when read),
+            layout JSON NULL (T99: what this CV changes on top of the default of Settings; NULL = nothing),
+            outcome JSON NULL (T102: {not_done, proposed, applied, language}; NULL = made before iteration 12),
             UNIQUE(lead_id, n))
 analyses(id PK, lead_id FK, data JSON, model, created_at)
 docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep'|'follow_up'|'form_answers', data JSON, model, created_at)
 imports(id PK, at, pulled INT, stats JSON)
-app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON)
+app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON),
+                                                       -- `bank_edited` (T104: "Add to bank" changed master_cv.tex since the last push)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
 ```
 Timestamps are ISO-8601 UTC strings from the injected `clock` (`clock.stamp`; the user's calendar day is `clock.local_day`; routers use `Deps.stamp()` / `Deps.today()`). Derived at read time by `leads.view.present(lead, today)` — the lead as every route returns it — and never stored: Freshness, `closes_on` / `closes_in_days` / `closing_soon` (T31), `has_cv`, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
@@ -664,6 +714,9 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /leads/{id}/cv-runs` | start a run → `202 {run_id}` · `409 run_conflict` |
 | `GET /cv-runs/{id}` | status / stage / error / `version_id` |
 | `GET /cv-versions/{id}` | draft, guard, changes, dropped, model, coverage, `ats` (the ATS report, T40), saved_folder · `…/pdf` (inline) · `…/tex` |
+| `POST /cv-versions/{id}/layout {link_labels, section_titles}` | **T99** the layout of this CV, set by the user: everything it changes on top of the default → a new version of the same content `{version_id}`, made by the app (no AI). `422` with the reason (not plain text, a link text that says something else, no such link / section), `409 run_conflict` / `cannot_fit` / `compile_failed`. `GET /cv-versions/{id}` carries `layout`, `layout_view` (per link and title: printed, inherited, source) and `outcome` (`not_done`, `proposed` with `in_bank` / `entry` / `used`, `applied`, `language`) |
+| `GET /settings/layout` | the header links and the section titles of the three Base CVs with what the default layout (`cv_layout` of `PUT /settings`, checked the same way) prints |
+| `GET /bank/entries` · `POST /bank/bullets/preview {entry_id, text}` · `POST /bank/bullets {entry_id, text}` | **T104** the Bank's entries · the change as `{bullet_id, entry, text, line, diff, file}` — nothing written · the same, written into `master_cv.tex`. `404` unknown entry, `409 already_in_bank`, `422` (empty, two lines, > 300 characters), `409 profile_error` |
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder, path, application, letter}` — also the CV under its upload name (T69); a letter the job already has is saved with it (`letter: {saved_path, saved_pdf, pdf_error}` or null) |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |

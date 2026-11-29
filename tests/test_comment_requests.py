@@ -227,3 +227,47 @@ def test_a_revision_sees_what_was_left_undone(profile):
     assert "<previous_not_done>\n- rename AI Projects — Section titles are fixed.\n</previous_not_done>" in user
     assert "<feedback>\n1. rename it\n2. i told you\n</feedback>" in user and "<layout>" in user
     assert '"layout_requests"' not in user                       # the drafts shown are the CV's content only
+
+
+# ---- found in the real run (VERIFICATION §15) --------------------------------------------------------
+
+def test_a_fact_of_the_comment_is_not_dropped_as_another_wording_of_a_bank_bullet(profile):
+    """The real thesis bullet and the stated fact share "benchmark of data … tools" — the app took the new bullet
+    for a variant of the old one and removed it, while the rationale said it was added."""
+    said = "add that i extended the benchmark of data validation tools and built an end to end pipeline to test data cleaning"
+    text = "Extended the benchmark of data validation tools and built an end-to-end pipeline to test data cleaning."
+    thesis = entry_of(profile.base_draft, BSC).bullets[0]
+    assert "benchmark of data validation tools" in thesis.text
+    result, _ = run(profile, proposing(profile, text), comment=said)
+    assert bullets(result.draft, BSC)[:2] == [text, thesis.text]
+    assert [(p.text, p.used) for p in result.outcome.proposed] == [(text, True)]
+    assert not [f for f in result.guard.findings if f.rule in ("structure", "variant")]
+
+
+def test_the_same_fact_stated_twice_is_one_bullet(profile):
+    said = ["add that i built an end to end pipeline to test data cleaning on machine learning",
+            "i told you: i built an end to end pipeline that tests the impact of data cleaning on machine learning"]
+    first = "Built an end-to-end pipeline to test data cleaning on machine learning."
+    second = "Built an end-to-end pipeline that tests the impact of data cleaning on machine learning."
+
+    def add(draft):
+        bullet = type(draft.entries[0].bullets[0])
+        entry_of(draft, BSC).bullets[:0] = [bullet(source_id="new-1", text=first, priority=2), bullet(source_id="new-2", text=second, priority=1)]
+
+    response = answer(profile, add, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": first},
+                                                           {"id": "new-2", "entry_id": BSC, "text": second}])
+    result, _ = run(profile, response, comment=said[0], previous=Previous(draft=profile.base_draft, feedback=[said[1]]))
+    mine = [b for b in bullets(result.draft, BSC) if "pipeline" in b]
+    assert mine == [second]                                        # the better-ranked wording; both are still offered
+    assert sorted(p.used for p in result.outcome.proposed) == [False, True]
+
+
+def test_the_bachelors_thesis_of_someone_with_a_bsc_is_not_a_new_degree(profile):
+    """The real run spent a repair request on "bachelor's" in the summary — the bank's header says B.Sc."""
+    from jobhunt.cv.guard import check
+    draft = profile.base_draft.model_copy(deep=True)
+    draft.summary = "Computer Science Master student whose bachelor's thesis benchmarked data validation tools."
+    entry_of(draft, BSC).bullets[0].text = "Bachelor's thesis: built a **multi-dimensional benchmark of data validation tools** by extending an open-source test suite."
+    assert [f for f in check(draft, profile).findings if f.rule == "seniority"] == []
+    draft.summary = "Computer Science student with a PhD thesis on data validation tools."      # a degree the bank does not have
+    assert [f.excerpt for f in check(draft, profile).findings if f.rule == "seniority"] == ["PhD"]

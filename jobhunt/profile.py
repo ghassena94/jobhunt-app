@@ -165,6 +165,8 @@ class Profile:
         if first is None or second is None or first.entry_id != second.entry_id or a == b:
             return False
         declared = self.declared(a, b)
+        if declared is None and (first.origin == "comment") != (second.origin == "comment"):
+            return False                      # a fact stated in a comment is never a variant of a Bank bullet (T101)
         return same_point(first.text, second.text) if declared is None else declared
 
 

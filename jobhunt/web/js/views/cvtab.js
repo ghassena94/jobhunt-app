@@ -8,6 +8,7 @@ import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
+import { bankDialog } from '../bank.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
@@ -82,7 +83,7 @@ function changesView(v) {
     else if (b.status === 'reverted') text = `<del>${esc(b.before)}</del><br>${rich(b.after)}`;
     else if (b.status === 'removed' || b.status === 'dropped_for_fit') text = `<span class="gone">${rich(b.before)}</span>`;
     else text = rich(b.after ?? b.before);
-    return `<li class="chg ${esc(b.status)}"><span class="st">${esc(STATUS_LABEL[b.status] || b.status)}</span><div>${text}</div></li>`;
+    return `<li class="chg ${esc(b.status)}"><span class="st">${esc(STATUS_LABEL[b.status] || b.status)}${b.from_comment ? '<br><span class="fromc" title="This is something you stated in a comment — your bullet bank does not have it (yet). It is kept in this CV; “Add to bank” keeps it for the next one.">from your comment</span>' : ''}</span><div>${text}</div></li>`;
   };
   const summary = c.summary.status === 'kept' ? `<div>${rich(c.summary.after)}</div>`
     : c.summary.status === 'reworded' ? `<div>${wordDiff(c.summary.before, c.summary.after)}</div>`
@@ -170,6 +171,58 @@ export function atsView(a, leadId) {
     <details class="atstext"><summary>What an ATS reads (${a.chars} characters)</summary><pre>${esc(a.text)}</pre></details>`;
 }
 
+// ---- what became of the comment (T99–T102) ---------------------------------------------------------
+// The yellow box on top of a result: what was asked and not done, with the way to get it done; then what the app
+// changed itself, the facts of the comment (in this CV, and offered for the bank), and why this language.
+const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
+
+function undoneAction(n, i, v) {
+  if (n.kind === 'bank') return `<button class="btn sm" data-bank-add="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`;
+  if (n.kind === 'layout') return '<button class="btn sm" data-layout-open title="Link texts and section titles are changed by the app itself — no AI request.">Rename section / link text…</button>';
+  if (n.kind === 'language') return `<button class="btn sm" data-switch-lang="${OTHER[v.language][0]}" title="One AI request: the same CV, written in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>`;
+  return '';
+}
+
+function outcomeBox(v) {
+  const o = v.outcome || {};
+  const undone = o.not_done || [], proposed = o.proposed || [], applied = o.applied || [];
+  const notDone = undone.length ? `<div class="notdone" id="cv-not-done" role="status">
+      <b>⚠ ${undone.length} thing${undone.length === 1 ? '' : 's'} you asked for ${undone.length === 1 ? 'was' : 'were'} not done</b>
+      <ul>${undone.map((n, i) => `<li><div class="req">${esc(n.request)}</div>
+        <div><b>Why:</b> ${esc(n.reason)}</div>${n.how_to_fix ? `<div><b>What you can do:</b> ${esc(n.how_to_fix)}</div>` : ''}${undoneAction(n, i, v)}</li>`).join('')}</ul></div>` : '';
+  const done = applied.length ? `<div class="okbox" id="cv-applied-layout"><b>✓ Changed by the app</b> <span class="note">(no AI — exact)</span>
+      <ul class="plain">${applied.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';
+  const facts = proposed.length ? `<div class="factbox" id="cv-proposed"><b>New from your comment</b> <span class="note">— not in your bullet bank yet</span>
+      <ul>${proposed.map((p, i) => `<li><div>${rich(p.text)}</div>
+        <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
+        ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`}</li>`).join('')}</ul>
+      <p class="note">You stated this in a comment, so this CV may say it. Without “Add to bank” the next CV does not know it.</p></div>` : '';
+  const l = o.language;
+  const [name, ...why] = l ? l.text.split(' — ') : [];
+  const language = l ? `<p class="note langline" id="cv-why-language">Language of this CV: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}
+      <button class="btn small" data-switch-lang="${OTHER[v.language][0]}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this CV again, in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button></p>` : '';
+  return notDone + done + facts + language;
+}
+
+function layoutPanel(v) {
+  const view = v.layout_view;
+  if (!view) return '';
+  const changed = view.links.filter(l => l.source === 'this_cv').length + view.sections.filter(s => s.source === 'this_cv').length;
+  const from = { this_cv: 'this CV', default: 'Settings', cv_file: '' };
+  const row = (kind, key, label, value, inherited, source) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
+      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}"></label>`;
+  return `<details class="panel layoutpanel" id="cv-layout" ${ctx.layoutOpen ? 'open' : ''}>
+      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
+      <p class="note">These are applied by the app itself, exactly as typed: the address a link opens never changes, and a renamed section keeps its entries. In a German CV a title is translated (“Projects” → “Projekte”). Empty a field to go back to what your CV files or Settings say.</p>
+      <div class="tag">Links in the header</div>
+      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
+      <div class="tag" style="margin-top:12px">Section titles</div>
+      <div class="facts">${view.sections.map(s => row('section', s.title, s.title, s.printed, s.inherited, s.source)).join('')}</div>
+      <div class="acts" style="margin-top:10px"><button class="btn pri" id="cv-layout-apply" ${busy() ? 'disabled' : ''}>Apply — new version, no AI request</button>
+        <a class="btn" href="#/settings" title="Settings → CV layout: the same fields, for every new CV">Set as default in Settings…</a></div>
+    </details>`;
+}
+
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
@@ -179,9 +232,10 @@ function reviewPane() {
     : ctx.sub === 'keywords' ? keywordsView(v)
     : ctx.sub === 'ats' ? atsView(v.ats, ctx.leadId)
     : changesView(v);
-  return `<div class="panel">
+  return `<div class="panel" id="cv-result">
       <div class="tag">v${v.n} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : ''}
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? '<p class="note">Layout changed by you — same content as the version before, no AI request.</p>' : ''}
+      ${outcomeBox(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
       ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
     </div>
@@ -193,7 +247,9 @@ function reviewPane() {
       <div class="tag">Not quite right?</div>
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button></div>
+      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“add that I built …”) and it is used in this CV and offered for your bank.</p>
     </div>
+    ${layoutPanel(v)}
     ${saveBox(v)}`;
 }
 
@@ -381,8 +437,41 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply');
   if (!t) return;
+  if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
+    const o = ctx.version.outcome;
+    const from = t.dataset.bankProposed !== undefined ? o.proposed[Number(t.dataset.bankProposed)] : o.not_done[Number(t.dataset.bankAdd)];
+    const added = await bankDialog({ entry_id: from?.entry_id, text: from?.text || '' });
+    if (!added) return;
+    await act(selectVersion(ctx.versionId));
+    return render();
+  }
+  if (t.dataset.layoutOpen !== undefined) {
+    ctx.layoutOpen = true;
+    render();
+    const panel = $('#cv-layout');
+    if (panel) { panel.scrollIntoView({ block: 'center' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
+    return;
+  }
+  if (t.id === 'cv-layout-apply') {             // T99: the app renders the same CV again — no AI request
+    const body = { link_labels: {}, section_titles: {} };
+    document.querySelectorAll('#cv-layout [data-layout]').forEach(el => {
+      const value = el.value.trim();
+      if (value && value !== el.dataset.inherited) body[el.dataset.layout === 'link' ? 'link_labels' : 'section_titles'][el.dataset.key] = value;
+    });
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/layout`, body));
+    if (!r) return;
+    ctx.layoutOpen = true;
+    await reloadDetail();
+    await selectVersion(r.version_id);
+    toast(`CV v${ctx.version.n} is ready — layout changed, no AI request`);
+    return render();
+  }
+  if (t.dataset.switchLang) {                   // one AI request: the version shown, in the other language
+    const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';
+    return startRun({ comment: `Write this CV in ${name}.`, language: code, category: ctx.version.category, parent_version_id: ctx.versionId });
+  }
   if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
     if (!r) return;

@@ -1106,10 +1106,142 @@ def connect_wizard() -> None:
             raise Failure(str(exc)) from None
 
 
+THESIS = "Emphasize my bachelor's thesis work on data quality assessment tools."
+ASK_LINKS = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "
+             "hovers over them he still can click the link. feel free to search and put the best suitable project for the position.")
+ASK_RENAME = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
+              "the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and manegement tool "
+              "to test the data cleaning on machine learning algorithms downstream")
+
+
+def comment_requests() -> None:
+    """Iteration 12 (T99–T106): the owner's Siemens session in the browser — the yellow "not done" box with its
+    buttons, what the app changed itself, the fact of the comment with "Add to bank" (edit → diff → written), the
+    layout panel (no AI), why a CV is German, and the default layout in Settings. Pictures: `requests-*.png`."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": "Working Student Data Quality Management. You support our team in data quality, "
+                        "data management and reporting with Python and SQL. You are enrolled at a university and work up to 20 hours per week."})
+            v1 = server.make_cv(lead["id"], comment=THESIS, language="en")
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/cv")
+            chrome.wait_for_selector("iframe.pdf")
+            check("Language of this CV: English" in chrome.js("document.querySelector('#cv-why-language').innerText"), "an English CV does not say why it is English")
+            check(not chrome.js("!!document.querySelector('#cv-not-done')"), "a CV whose comment was done has a 'not done' box")
+
+            # run 3: link texts (done by the app) and a search (not possible) — said on top, with a button
+            chrome.fill("#cv-feedback", ASK_LINKS)
+            chrome.click("#cv-regenerate")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v2' && !!document.querySelector('#cv-not-done')", "v2 with its 'not done' box", timeout=180)
+            box = chrome.js("document.querySelector('#cv-not-done').innerText")
+            check("1 thing you asked for was not done" in box and "search" in box and "Why:" in box and "What you can do:" in box and "Add to bank…" in box,
+                  f"the 'not done' box: {box!r}")
+            done = chrome.js("document.querySelector('#cv-applied-layout').innerText")
+            check("LinkedIn link reads “LinkedIn”" in done and "still opens https://www.linkedin.com/in/alex-example" in done and "GitHub" in done,
+                  f"what the app changed: {done!r}")
+            colour = chrome.js("getComputedStyle(document.querySelector('#cv-not-done')).borderTopColor")
+            check(colour.startswith("rgba(255, 210, 74"), f"the 'not done' box is not yellow: {colour}")
+            check(chrome.js("document.querySelector('#cv-not-done').getBoundingClientRect().top < document.querySelector('.rationale').getBoundingClientRect().top"),
+                  "the 'not done' box is not above the rationale")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "requests-not-done")
+
+            # run 4: rename + a new fact — nothing left undone; the fact is in the CV and offered for the bank
+            chrome.fill("#cv-feedback", ASK_RENAME)
+            chrome.click("#cv-regenerate")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v3' && !!document.querySelector('#cv-proposed')", "v3 with the fact of the comment", timeout=180)
+            check(not chrome.js("!!document.querySelector('#cv-not-done')"), "run 4 was doable, yet something is 'not done'")
+            fact = chrome.js("document.querySelector('#cv-proposed').innerText")
+            check("New from your comment" in fact and "end to end pipeline" in fact and "used in this CV" in fact and "Add to bank…" in fact, f"the proposed bullet: {fact!r}")
+            done = chrome.js("document.querySelector('#cv-applied-layout').innerText")
+            check("“AI Projects” is titled “Projects”; its entries are unchanged" in done, f"the rename: {done!r}")
+            marks = chrome.js("[...document.querySelectorAll('.review .fromc')].map(e => e.textContent)")
+            check(marks == ["from your comment"], f"'from your comment' in What changed: {marks}")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "requests-proposed")
+            v3 = server.get(f"/api/leads/{lead['id']}")["versions"][-1]
+            page_png(server.request("GET", f"/api/cv-versions/{v3['id']}/pdf")[2], "requests-cv-page")
+
+            # Add to bank: read and edit → the diff → only then written
+            bank_file = server.cv_repo / "master_cv.tex"
+            before = bank_file.read_bytes()
+            chrome.click('[data-bank-proposed="0"]')
+            chrome.wait_for_selector(".modal #bank-text")
+            check("end to end pipeline" in chrome.js("document.querySelector('#bank-text').value"), "the dialog does not start with the proposed bullet")
+            check("B.Sc. Computer Science" in chrome.js("document.querySelector('#bank-entry').selectedOptions[0].textContent"), "the entry is not preselected")
+            chrome.fill("#bank-text", "Extended the **REIN** benchmark and built an end-to-end data quality pipeline to test data cleaning on downstream ML algorithms.")
+            shoot(chrome, "requests-bank-edit", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for_selector(".modal #bank-diff .dadd")
+            diff = chrome.js("document.querySelector('#bank-diff .dadd').innerText")
+            check(diff.startswith("+\\item Extended the \\textbf{REIN} benchmark"), f"the diff: {diff!r}")
+            check(bank_file.read_bytes() == before, "the bank was written before the user confirmed")
+            shoot(chrome, "requests-bank-diff", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for("document.querySelector('#toast').textContent.startsWith('Added to your bullet bank')", "the bank was written")
+            check(bank_file.read_text().count("\\item Extended the \\textbf{REIN} benchmark") == 1, "the bullet is not in master_cv.tex")
+            check(server.get("/api/git/status")["files"] == ["master_cv.tex"], "Commit & push does not offer the changed bank")
+
+            # the layout of one CV, by hand: no AI request
+            used = server.get("/api/meta")["ai_budget"]["used"]
+            chrome.click("#cv-layout summary")
+            chrome.wait_for_selector('#cv-layout [data-layout="section"][data-key="Technical Skills"]')
+            fields = chrome.js("[...document.querySelectorAll('#cv-layout [data-layout]')].map(e => e.dataset.key + '=' + e.value)")
+            check("linkedin=LinkedIn" in fields and "AI Projects=Projects" in fields and "Education=Education" in fields, f"the layout fields: {fields}")
+            chrome.fill('#cv-layout [data-layout="section"][data-key="Technical Skills"]', "Skills")
+            chrome.js("document.querySelector('#cv-layout').scrollIntoView({block: 'start'})")
+            shoot(chrome, "requests-layout-panel")
+            chrome.click("#cv-layout-apply")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v4'", "v4 after the layout change", timeout=120)
+            check(server.get("/api/meta")["ai_budget"]["used"] == used, "the layout change cost an AI request")
+            v4 = server.get(f"/api/leads/{lead['id']}")["versions"][-1]
+            tex = server.request("GET", f"/api/cv-versions/{v4['id']}/tex")[2].decode()
+            check("\\begin{rSection}{Skills}" in tex and "\\begin{rSection}{Projects}" in tex and "{LinkedIn}" in tex, "v4 does not have the layout")
+            chrome.wait_for("document.querySelector('#cv-result').innerText.includes('Layout changed by you')", "the note of a layout version")
+
+            # why German — and the way out
+            other = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Contoso Energy")
+            server.call("PUT", f"/api/leads/{other['id']}/posting", {"text": GERMAN_POSTING})
+            server.make_cv(other["id"])
+            chrome.goto(server.base + f"/?fresh=3#/lead/{other['id']}/cv")
+            chrome.wait_for_selector("#cv-why-language")
+            why = chrome.js("document.querySelector('#cv-why-language').innerText")
+            check("Language of this CV: German — the posting is German" in why and "Switch to English" in why, f"why German: {why!r}")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "requests-language-why")
+            chrome.click("#cv-why-language [data-switch-lang]")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v2' && document.querySelector('#cv-why-language')?.innerText.includes('English — you chose it')",
+                            "the English version after 'Switch to English'", timeout=180)
+
+            # the default for every CV
+            chrome.js("location.hash = '#/settings'")
+            chrome.wait_for_selector("#cv-layout-card")
+            chrome.fill('#cv-layout-card [data-default-layout="link"][data-key="linkedin"]', "LinkedIn")
+            chrome.fill('#cv-layout-card [data-default-layout="link"][data-key="github"]', "GitHub")
+            chrome.fill('#cv-layout-card [data-default-layout="section"][data-key="AI Projects"]', "Projects")
+            chrome.click("#set-layout-save")
+            chrome.wait_for("document.querySelector('#cv-layout-card').innerText.includes('3 changed')", "the saved default layout")
+            check(server.get("/api/settings")["cv_layout"] == {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"}, "section_titles": {"AI Projects": "Projects"}},
+                  "the default layout was not saved")
+            chrome.js("document.querySelector('#cv-layout-card').scrollIntoView({block: 'start'})")
+            shoot(chrome, "requests-settings-layout")
+            chrome.fill('#cv-layout-card [data-default-layout="link"][data-key="github"]', "Best coder in Berlin")
+            chrome.click("#set-layout-save")
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('may only name the link')", "a link text that says something else is refused")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("comment requests: not-done box, app-made layout, fact → bank (edit, diff, write), layout panel, language reason, Settings default")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
+    comment_requests()
 
 
 if __name__ == "__main__":
-    main(connect_wizard if "--connect" in sys.argv else run_all)
+    main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv else run_all)

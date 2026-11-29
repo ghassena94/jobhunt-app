@@ -933,3 +933,55 @@ Owner's product decision (2026-11-29): the app moves toward a product where **an
 - **T96:** `write_bank` copies the bundled class into a workspace that has none (Overleaf must compile the files too); the compiler fallback covers a folder where it was deleted.
 - **T97:** the first-run redirect happens only for `not_found` + nothing configured — the owner's install never sees it. The wizard screenshots are their own function (`scripts/screenshot.py --connect` runs them alone).
 - **Not built:** reproducing the look of the user's original class; several workspaces side by side; a per-workspace store; trimming the three base CVs differently per category at import; OAuth with Overleaf (it has none for Git); Windows/Linux secret stores → IDEAS #114–#122.
+
+## Iteration 12 — a comment that is carried out, or said to be not
+
+Found in the owner's first real session (2026-11-29, `data/jobhunt.db`, lead 3 — Siemens "Data Quality Management", CV runs 1–6, Anthropic API): of five things asked in comments, the AI could do one. "Show only LinkedIn / GitHub and keep the link" — the contact header is not in the draft; "remove AI from AI Projects" — section titles are fixed; "add that I extended the REIN benchmark and built an end-to-end pipeline" — not in the bank, so refused in run 4, folded into another bullet in run 5 (ordinary words pass the guard), where — unable to rename — the AI also **deleted both project entries**. Every refusal was explained, in the rationale, in grey; the owner read it as being ignored. The new fact lived in version 5 only. Run 1 was German because the posting is, which nothing said afterwards.
+
+The rule of the iteration: **what a comment asks is carried out — by the AI where it is the AI's, by the app where it is not — or it is said, on top, in yellow, with the way to get it.** Nothing here weakens "never invent a fact": what the app adds is the candidate's own statement, checked against the candidate's own words.
+
+### T99 — Layout the app applies itself
+**Build:** `jobhunt/cv/layout.py`. `Layout(link_labels: {target → text}, section_titles: {title → new title})`; `links(preamble)` (the `\href`s of the header — never `mailto:`), `apply_links`, `section_titles(profile)`, `resolve(requests, profile) → (Layout, rejected[reason])`, `describe`, `view`. `render_cv(profile, draft, layout)` and `printed_text(…, layout)`: a renamed title goes through the same German table as any title (more entries added). A label is plain text of ≤ 40 signs, escaped by `tex_escape`, and may only say what the link is (words of its own address, the site's name, "profile" …); a rename names a section the CV prints and is plain words without numbers.
+**AC:** the address of a link is never changed; the mail address stays readable; LaTeX in a label or title is refused; "AI Projects" → "Projects" prints "Projekte" in a German CV; entries and items are the same before and after a rename; the skills section's title is renamed without touching a skill group.
+**Tests (pure): `tests/test_layout.py`.**
+
+### T100 — `layout_requests`: the AI asks, the app decides
+**Build:** `CvDraft.layout_requests: [{kind: link_label | section_title, target, label}]`. `generate_cv` validates them with `layout.resolve`, merges default (Settings) ← what this job's CV changed before ← the new requests, renders with the result, returns `CvResult.layout` (what this CV changes). A refused request is a `not_done` item of the app. **A rename is not a removal:** when a section the comment asked to rename lost every entry it had in the version revised (or the Base CV), the entries are put back (`structure` / `repaired`). Prompt rule 11; `<layout>` in the user prompt says what the page prints now.
+**AC (S1):** valid requests are in the tex; an invalid one is not and is reported; run 5's answer (rename + both projects deleted) keeps both projects; without a rename the AI may still leave a project section out.
+
+### T101 — One rule for a fact stated in a comment
+**Build:** SPEC D-35. `CvDraft.proposed_bank_bullets: [{id, entry_id, text}]`; `jobhunt/cv/commentfacts.py` — `adopt(proposals, profile, said)`: an entry of the Bank; one bullet's length; no number, tool, name, rank or claim that is in neither the comments nor the Bank (`guard.check_text` with the comments as `allowed`, names strict); no content word from elsewhere (a typo of the comment may be corrected, `difflib` ≥ 0.8). What passes becomes a bullet of this CV's Profile (`Profile.with_bullets`, origin `comment`) under the id it will have in the Bank, so `normalise`, the guard and Tighten treat it like any bullet. `guard.check(…, comment=)`: an English Bank bullet that now says ≥ 2 content words of the comment which neither its Bank bullet nor its entry has gets a `comment-fact` warning. `BulletChange.from_comment`. Prompt rule 12.
+**AC (S1):** the pipeline fact is in the CV, guard ok, `from_comment`, id = `bullet_id(entry, text)`; "on Kubernetes", "for 40 datasets", "as senior researcher", "award-winning" → refused with the word named, not in the CV; without a comment nothing can be proposed; a carried bullet of an earlier comment is not dropped as "not from your bank".
+
+### T102 — `not_done`: refusals as data
+**Build:** `CvDraft.not_done: [{request, reason, how_to_fix, kind: bank | layout | language | other}]`; `pipeline.Outcome(not_done, proposed, applied, language)` stored with the version. The app adds its own items (a refused layout request or proposed bullet, `source: app`, with `entry_id` / `text` for "Add to bank") and drops an AI item of kind `layout` about a link or title it did change. Prompt rules 13 and 14 (feedback adds up; a repeated request is done now or listed); `<previous_not_done>` on a regenerate.
+**AC (S1 + S2):** items are stored and returned; empty ones dropped; the revision's prompt has the last version's.
+
+### T103 — Store, runs, routes
+**Build:** migration 9 (`cv_versions.layout`, `.outcome`; NULL reads as "nothing"). `RunService`: the job's layout carries over (the version revised, else the job's newest), the facts of earlier comments of the chain that the Bank still lacks are passed on, `outcome.language` = `language.view(resolved)`; `relayout(version_id, layout)` — a new version of the same content, rendered and compiled by the app, **no AI request**. Routes: `GET /cv-versions/{id}` + `layout`, `layout_view`, `outcome` (each proposed bullet with `in_bank`, `entry`); `POST /cv-versions/{id}/layout`; `cv_layout` in `PUT /settings` (checked against the Base CVs); `GET /settings/layout`. The cover letter's header uses the same link texts.
+**AC (S2): `tests/test_api_layout_bank.py`.**
+
+### T104 — Add to my bullet bank
+**Build:** `jobhunt/bank.py` — `entries`, `preview`, `add_bullet`: one `\item` (through `rich_to_tex`) into the entry of `master_cv.tex`, before its `% --- alternatives ---` line or at its end; the new file must parse with exactly that bullet more; atomic. Routes `GET /bank/entries`, `POST /bank/bullets/preview` (a unified diff; writes nothing), `POST /bank/bullets`. A bank the app changed is offered by the next **Commit & push** (`app_state.bank_edited`); an edit by hand still is not. D-36.
+**AC (S2):** a CV run never writes the bank; preview writes nothing; the click adds one line; LaTeX typed into the bullet is text; a duplicate, an unknown entry, two lines, 301 characters are refused with the file untouched; pushed with the next publish.
+
+### T105 — The fake provider and the regression
+**Build:** `FakeProvider` recognises the requests by plain patterns over comment + feedback ("link … LinkedIn", "delete the AI from AI Projects" / "only as projects", "I have built …", "search" in the newest message). `tests/test_real_run_siemens.py` replays runs 3, 4 and 5 with the comments exactly as typed.
+**AC:** link texts changed with the href left; section renamed with both entries; the pipeline bullet proposed for the bank and allowed in the CV; `not_done` empty for everything doable (only the web search is listed, in run 3); run 5 keeps what runs 3 and 4 asked.
+
+### T106 — The UI
+**Build:** CV studio: on top of a result a **yellow box** "N things you asked for were not done" (request · why · what you can do · a button: *Add to bank…*, *Rename section / link text…*, *Switch to English*), a green "Changed by the app (no AI — exact)", a blue "New from your comment" with *Add to bank…* per bullet, and "Language of this CV: German — the posting is German" with *Switch to English*; "from your comment" in What changed; a panel **Header & section titles** (apply → new version, no AI). `web/js/bank.js`: edit → the diff → *Add to bank*. Settings → **CV layout** (the default).
+**AC (S12):** `scripts/screenshot.py --requests` — 8 PNGs `requests-*.png`, read.
+
+### T107 — Verification gate
+**Build:** smoke (`--requests` alone, part of the whole run) with the real tectonic; one real run through the Claude CLI on a temp copy (≤ 3 requests); USER_GUIDE "How comments work"; DESIGN, SPEC D-34–D-38, VERIFICATION §15, IDEAS.
+
+### Built differently from the brief (iteration 12)
+- **`layout_requests` items are `{kind, target, label}`** for both kinds (for a rename: `target` = the title now, `label` = the new one), not `{from, to}`: one strict schema for every provider, and `from` is a reserved word in the model code.
+- **The mail address is not a link whose text can change.** The ATS check (T40) looks for the address in the PDF's text; "E-mail" as the text would hide it from a parser and a recruiter. The request is answered as not done, with that reason.
+- **A link text is checked for what it says**, not only for its signs: it is a place on the page where a claim could be put ("Senior Engineer"), so it may only name its link.
+- **Facts of a comment have one door.** The brief's "the guard allows it" is done by making the fact a bullet of this CV's Profile — not by widening the guard for every bullet. Folding a fact into another bullet (run 5) cannot be forbidden by a deterministic check when it uses ordinary words; it is marked (`comment-fact`, "from your comment") instead, and the prompt asks for the one door.
+- **The layout of a job carries over to "Generate new"** as well as to a regenerate (the comment chain does not — a new CV starts from its own comment, as before).
+- **`Switch to English` is one AI request** (the same CV, written again); the layout buttons are none.
+- **Not built:** adding a new *entry* (a thesis project of its own) from the app — "Add to bank" adds a bullet to an entry the bank has; removing or editing a bank bullet; a per-job layout that undoes a Settings default; link texts for the base CVs' own PDFs (CVs view); searching the web for projects (out of scope, §7) → IDEAS #123–#128.
+

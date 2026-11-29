@@ -494,7 +494,8 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
         clean = plain(text)
         for pattern in _SENIORITY:
             for m in pattern.finditer(clean):
-                if not _claim_stated(m.group(0), reference):
+                # "bachelor's thesis" where the header says "B.Sc." is the same degree (a real run spent a repair on it)
+                if not _claim_stated(m.group(0), reference) and not _degree_stated(m.group(0), reference):
                     add("seniority", "error", where, m.group(0),
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
 

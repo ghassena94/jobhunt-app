@@ -128,8 +128,9 @@ def test_the_view_says_what_is_printed_and_where_it_comes_from(profile):
     shown = view(profile, Layout(link_labels={"linkedin": "LinkedIn"}), Layout(section_titles={"AI Projects": "Projects"}))
     assert shown["links"] == [
         {"target": "linkedin", "name": "LinkedIn", "url": "https://www.linkedin.com/in/alex-example",
-         "original": "linkedin.com/in/alex-example", "label": "LinkedIn", "source": "default"},
+         "original": "linkedin.com/in/alex-example", "label": "LinkedIn", "inherited": "LinkedIn", "source": "default"},
         {"target": "github", "name": "GitHub", "url": "https://github.com/alex-example",
-         "original": "github.com/alex-example", "label": "github.com/alex-example", "source": "cv_file"}]
-    assert {"title": "AI Projects", "printed": "Projects", "source": "this_cv"} in shown["sections"]
-    assert {"title": "Education", "printed": "Education", "source": "cv_file"} in shown["sections"]
+         "original": "github.com/alex-example", "label": "github.com/alex-example", "inherited": "github.com/alex-example",
+         "source": "cv_file"}]
+    assert {"title": "AI Projects", "printed": "Projects", "inherited": "AI Projects", "source": "this_cv"} in shown["sections"]
+    assert {"title": "Education", "printed": "Education", "inherited": "Education", "source": "cv_file"} in shown["sections"]
