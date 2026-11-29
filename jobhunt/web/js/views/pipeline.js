@@ -3,6 +3,7 @@
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshApplications, refreshLead, refreshMeta, state } from '../state.js';
+import { deadlineChip } from '../card.js';
 
 export const STATUSES = [['to-apply', 'To apply'], ['applied', 'Applied'], ['interview', 'Interview'],
                          ['offer', 'Offer'], ['rejected', 'Rejected'], ['ghosted', 'Ghosted']];
@@ -18,6 +19,7 @@ export function appCard(a, { compact = false } = {}) {
       <span class="chip">${esc(CATEGORY[a.category] || a.category)}</span>
       ${a.applied_on ? `<span class="chip" title="Applied on ${esc(a.applied_on)}">applied ${esc(shortDate(a.applied_on))}</span>` : ''}
       ${follow}
+      ${a.status === 'to-apply' ? deadlineChip(a) : ''}
       ${a.possibly_ghosted ? `<span class="chip due" title="No news for ${a.days_quiet} days">👻 quiet for ${a.days_quiet} days</span>` : ''}
     </div>
     ${a.next_step ? `<div class="note">Next: ${esc(a.next_step)}</div>` : ''}
@@ -33,14 +35,15 @@ export function renderPipeline(main) {
   const apps = state.applications;
   const due = apps.filter(a => a.follow_up_due).length, ghost = apps.filter(a => a.possibly_ghosted).length;
   main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span></h2>
+    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span>
+      <a class="btn more" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines of the jobs you saved or want to apply to, and your follow-up dates — open the file in your calendar app. Download it again after changes: the events are updated, not doubled.">📅 Calendar file</a></h2>
     ${apps.length ? '' : '<div class="empty">No applications yet — save a CV or press “Mark applied” on a job.</div>'}
     <div class="kanban" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => {
       const cards = apps.filter(a => a.status === s);
       return `<section class="kcol" data-status="${s}"><h3>${label} <span>${cards.length}</span></h3>
         <div class="kcards">${cards.map(a => appCard(a)).join('') || '<p class="note">—</p>'}</div></section>`;
     }).join('')}</div>
-    <p class="note" style="margin-top:14px">Drag a card to another column or use its status menu. Every change is written to <code>tracker.md</code>; nothing is committed.</p>`;
+    <p class="note" style="margin-top:14px">Drag a card to another column or use its status menu. Every change is written to <code>tracker.md</code>; nothing is committed. “To apply” is sorted by deadline: the job that closes first is on top.</p>`;
 }
 
 async function change(leadId, body, message) {

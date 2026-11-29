@@ -1,0 +1,74 @@
+"""Deadlines and follow-up dates as an iCalendar file (T37) — for the calendar the week is planned in.
+
+`calendar_file` is text only: nothing is sent anywhere, the user downloads the file and opens it in a
+calendar app. Events are all-day and have stable UIDs, so importing a newer file updates the events
+instead of doubling them. RFC 5545: CRLF line ends, lines folded at 75 octets, text escaped.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from .applications import OPEN_STATUSES, pipeline_view
+from .leads.view import present, wants_deadline
+from .store import Store
+
+HEADER = ("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//JobHunt//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+          "X-WR-CALNAME:JobHunt")
+
+
+def escape(text: str) -> str:
+    """TEXT value: backslash, semicolon and comma escaped, a line break written as \\n, control characters dropped."""
+    text = text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    return "".join(c for c in text if c >= " ")
+
+
+def fold(line: str) -> str:
+    """A content line of more than 75 octets continues on the next line after one space."""
+    parts, current, size = [], "", 0
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > 75:
+            parts.append(current)
+            current, size = " ", 1
+        current += char
+        size += width
+    return "\r\n".join([*parts, current])
+
+
+def _day(iso: str) -> str:
+    return iso.replace("-", "")
+
+
+def _event(uid: str, stamp: str, day: str, summary: str, description: str, alarm: str = "") -> list[str]:
+    lines = ["BEGIN:VEVENT", f"UID:{uid}@jobhunt.local", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{_day(day)}",
+             f"DTEND;VALUE=DATE:{_day((date.fromisoformat(day) + timedelta(days=1)).isoformat())}",
+             f"SUMMARY:{escape(summary)}", f"DESCRIPTION:{escape(description)}", "TRANSP:TRANSPARENT"]
+    if alarm:                                   # 09:00 on the day before an all-day event
+        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{escape(alarm)}", "TRIGGER:-PT15H", "END:VALARM"]
+    return [*lines, "END:VEVENT"]
+
+
+def calendar_file(store: Store, today: date, now: datetime, base_url: str) -> str:
+    """One event per deadline of a job the user means to apply to (saved or to-apply; not hidden, not
+    applied to, not passed) and one per follow-up date of an open application. `base_url`: where the
+    app answers, for the link in the description."""
+    stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines: list[str] = list(HEADER)
+    leads: list[dict[str, Any]] = [present(lead, today) for lead in store.list_leads(include_gone=True)]
+    for lead in sorted((l for l in leads if wants_deadline(l) and (l["closes_in_days"] or 0) >= 0 and l["closes_on"]),
+                       key=lambda l: (l["closes_on"], l["id"])):
+        has_cv = lead["cv_versions"] > 0
+        lines += _event(f"jobhunt-deadline-{lead['id']}", stamp, lead["closes_on"],
+                        f"Deadline: {lead['company']} — {lead['title']}",
+                        f"Applications close on {lead['closes_on']}. " + (f"CV v{lead['cv_versions']} is ready." if has_cv else "No CV yet.")
+                        + f"\n{base_url}/#/lead/{lead['id']}/{'activity' if has_cv else 'cv'}",
+                        alarm=f"Deadline tomorrow: {lead['company']}")
+    for app in sorted((a for a in pipeline_view(store, today) if a["follow_up_on"] and a["status"] in OPEN_STATUSES),
+                      key=lambda a: (a["follow_up_on"], a["lead_id"])):
+        about = (f"Applied on {app['applied_on']}. " if app["applied_on"] else "") + (f"Next step: {app['next_step']}" if app["next_step"] else "")
+        lines += _event(f"jobhunt-followup-{app['lead_id']}", stamp, app["follow_up_on"],
+                        f"Follow up: {app['company']} — {app['title']}",
+                        f"{about.strip()}\n{base_url}/#/lead/{app['lead_id']}/activity".strip())
+    return "\r\n".join(fold(line) for line in [*lines, "END:VCALENDAR"]) + "\r\n"

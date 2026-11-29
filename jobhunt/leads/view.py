@@ -37,6 +37,12 @@ def scopes(lead: dict[str, Any]) -> list[str]:
 CLOSING_SOON_DAYS = 7
 
 
+def wants_deadline(lead: dict[str, Any]) -> bool:
+    """A job the user means to apply to: saved, or waiting as `to-apply` — and neither hidden nor applied to."""
+    status = lead.get("application_status")
+    return bool((lead["saved"] or status == "to-apply") and not lead["hidden"] and status in (None, "to-apply"))
+
+
 def closing(lead: dict[str, Any], today: date) -> dict[str, Any]:
     """When applications close and whether that needs the user's attention (T31).
     `closes_on`: the deadline the posting text names, else the date the site gives (`validThrough`);
@@ -48,10 +54,8 @@ def closing(lead: dict[str, Any], today: date) -> dict[str, Any]:
         days = (date.fromisoformat(closes_on) - today).days if closes_on else None
     except ValueError:
         closes_on, days = None, None
-    status = lead.get("application_status")
-    wanted = (lead["saved"] or status == "to-apply") and not lead["hidden"] and status in (None, "to-apply")
     return {"closes_on": closes_on, "closes_in_days": days,
-            "closing_soon": bool(wanted and days is not None and 0 <= days <= CLOSING_SOON_DAYS)}
+            "closing_soon": bool(wants_deadline(lead) and days is not None and 0 <= days <= CLOSING_SOON_DAYS)}
 
 
 def present(lead: dict[str, Any], today: date) -> dict[str, Any]:

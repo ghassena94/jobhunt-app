@@ -383,3 +383,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
   .trow .btn{grid-row:1;grid-column:3;min-width:0}
   .today-head .btn{white-space:nowrap}
 }
+
+/* T37 — calendar file link in a heading */
+h2 a.btn.more{margin-left:auto;color:#ddd;font-size:12px;border:1px solid #3a3a3a;padding:6px 10px;border-radius:9px;white-space:nowrap}
+h2 a.btn.more:hover{border-color:var(--accent)}

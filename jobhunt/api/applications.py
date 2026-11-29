@@ -67,6 +67,17 @@ def list_applications(request: Request):
     return {"applications": pipeline_view(deps.store, _today(deps))}
 
 
+@router.get("/calendar.ics")
+def calendar(request: Request):
+    """Deadlines and follow-up dates as a file for the user's calendar app (T37). Nothing is sent anywhere."""
+    from fastapi.responses import Response
+    from ..ics import calendar_file
+    deps = request.app.state.deps
+    text = calendar_file(deps.store, _today(deps), deps.clock(), f"http://127.0.0.1:{deps.paths.port}")
+    return Response(text.encode("utf-8"), media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="jobhunt.ics"'})
+
+
 # ---- Commit & push (explicit) -------------------------------------------------------------------
 
 class PublishBody(BaseModel):

@@ -401,9 +401,9 @@ importer and the lead a route returns, so it is last; T36 is built before it and
 
 ### T37 — Deadlines and follow-ups as a calendar file
 **Goal:** deadlines and follow-up dates are where the week is planned — in the calendar — and the to-apply column is in the order of urgency. (IDEAS #42)
-**Build:** `calendar.ics(store, today, now)` → an iCalendar file (RFC 5545: CRLF, lines folded at 75 octets, text escaped, all-day `VEVENT`s with stable `UID`s so that a second import updates instead of duplicating): one event per deadline of a job that is saved or to-apply (not hidden, not applied, not past) and one per follow-up date of an open application. `GET /api/calendar.ics` (attachment `jobhunt.ics`). `pipeline_view` gives every application `closes_on` / `closes_in_days` and returns the `to-apply` ones soonest deadline first (no deadline after, a passed deadline last); the board shows the deadline chip. Links on the Pipeline and in Today.
+**Build:** `ics.calendar_file(store, today, now, base_url)` (not `calendar.py`: the name of a stdlib module) → an iCalendar file (RFC 5545: CRLF, lines folded at 75 octets, text escaped, all-day `VEVENT`s with stable `UID`s so that a second import updates instead of duplicating): one event per deadline of a job that is saved or to-apply (not hidden, not applied, not past) and one per follow-up date of an open application. `GET /api/calendar.ics` (attachment `jobhunt.ics`). `pipeline_view` gives every application `closes_on` / `closes_in_days` and returns the `to-apply` ones soonest deadline first (no deadline after, a passed deadline last); the board shows the deadline chip. Links on the Pipeline and in Today.
 **AC:** literal file for a literal store state (one deadline, one follow-up): `BEGIN:VCALENDAR` … `DTSTART;VALUE=DATE:20261204`, the `UID`s are the same on a second call; a company name with `,` `;` and a line break is escaped; a line longer than 75 octets is folded; an applied job has no deadline event; three to-apply applications come back in the literal order by deadline.
-**Tests (S2, pure at `calendar.ics`).**
+**Tests (S2).**
 
 ### T38 — Apply pack for the shortlist
 **Goal:** "Prepare my top 5 saved jobs": the packs are made one after another while the user does something else. (IDEAS #41)

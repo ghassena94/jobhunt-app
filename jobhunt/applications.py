@@ -401,11 +401,16 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     """Every Application as the board shows it. Derived at read time, never stored:
     `follow_up_due` (the follow-up date has come and the application is still open),
     `days_quiet` (days since the last thing that happened: an event, else the applied / created date),
-    `possibly_ghosted` (status `applied` and quiet for more than 21 days)."""
+    `possibly_ghosted` (status `applied` and quiet for more than 21 days),
+    `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
+    from .leads.view import closing
     last_event = store.last_event_times()
+    closes = {lead["id"]: closing(lead, today) for lead in store.list_leads(include_gone=True)}
     out = []
     for app in store.list_applications():
         app.pop("tracker_row", None)
+        deadline = closes.get(app["lead_id"], {})
+        app["closes_on"], app["closes_in_days"] = deadline.get("closes_on"), deadline.get("closes_in_days")
         days = [date.fromisoformat(d) for d in (app["applied_on"], app["created_on"]) if d]
         if app["lead_id"] in last_event:
             days.append(_local_day(last_event[app["lead_id"]]))
@@ -415,7 +420,16 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
             and app["status"] in OPEN_STATUSES
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
         out.append(app)
-    return out
+
+    def urgency(app: dict[str, Any]) -> tuple:
+        """What waits to be sent comes first, the soonest deadline on top (T37): a deadline ahead, then
+        none, then a passed one; everything else keeps its order (oldest first)."""
+        if app["status"] != "to-apply":
+            return (1, 0, "")
+        days = app["closes_in_days"]
+        return (0, 1, "") if days is None else (0, 0, app["closes_on"]) if days >= 0 else (0, 2, app["closes_on"])
+
+    return sorted(out, key=urgency)
 
 
 # ---- apply checklist (T25) -----------------------------------------------------------------------
