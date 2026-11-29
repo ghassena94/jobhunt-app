@@ -11,6 +11,7 @@ import io
 import shutil
 import sys
 import urllib.parse
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +59,8 @@ def run() -> None:
         check(len(reverted) >= 1, "the invented bullet was not reported as reverted")
         check(len(version["dropped"]) >= 1, "the over-long draft did not need Tighten")
         check(version["stages_seen"][-1] == "done", f"the run did not end in stage done: {version['stages_seen']}")
+        check(version["draft"]["rationale"] == "fake (written after the CV was final)",
+              f"the rationale was not written again after the drops and the revert: {version['draft']['rationale']!r}")
         step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {len(version['dropped'])} bullets dropped to fit")
 
         status, headers, pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
@@ -174,15 +177,55 @@ def run() -> None:
         step("posting from the browser lands on its lead (wrong token refused); chips 16–20 h/week · 15 €/h · start now; "
              "3 variant groups in the bank")
 
+        # ---- iteration 2: auto-analysis (T32), deadline (T31), apply pack (T33) ----------------------
+        blue = handed["lead"]["id"]
+        marked = server.call("PATCH", f"/api/leads/{blue}", {"saved": True})
+        check(marked["auto_analysis"] is True, "bookmarking a job with a posting did not queue its fit analysis")
+        scored = server.wait_for("the automatic fit analysis", lambda: (
+            lambda d: d if not d["auto_analysis"]["pending"] else None)(server.get(f"/api/leads/{blue}")))
+        check(scored["analysis"] is not None and scored["auto_analysis"]["error"] is None and scored["lead"]["fit_score"] is not None,
+              f"the automatic analysis left no score: {scored['auto_analysis']}, analysis {scored['analysis']}, score {scored['lead']['fit_score']}")
+        again = server.call("PATCH", f"/api/leads/{blue}", {"saved": True})
+        check(again["auto_analysis"] is False, "the same posting was queued for analysis twice")
+        closes = date.today() + timedelta(days=3)
+        with_deadline = server.call("PUT", f"/api/leads/{blue}/posting", {
+            "text": f"Working Student AI agent development, 16-20 hours per week. Bewerbungsfrist: {closes:%d.%m.%Y}"})
+        check(with_deadline["posting"]["facts"]["deadline"] == closes.isoformat(), f"deadline: {with_deadline['posting']['facts']}")
+        server.wait_for("the analysis of the changed posting", lambda: not server.get(f"/api/leads/{blue}")["auto_analysis"]["pending"])
+        card = next(l for l in server.get("/api/leads")["leads"] if l["id"] == blue)
+        check((card["closes_on"], card["closes_in_days"], card["closing_soon"]) == (closes.isoformat(), 3, True),
+              f"closing soon: {card['closes_on']}, {card['closes_in_days']}, {card['closing_soon']}")
+        step(f"saved job analysed without a click (fit {scored['lead']['fit_score']}/100, not twice); "
+             f"deadline {closes.isoformat()} read from the posting → closing soon")
+
+        packed = server.apply_pack(blue, comment="start 1 February", language="en", questions=["When can you start?"])
+        check(packed["status"] == "done" and packed["pack_result"] == {"cv": "made", "letter": "made", "answers": "made", "errors": {}},
+              f"apply pack: {packed['status']} {packed['pack_result']} {packed['error']}")
+        check(packed["stages_seen"][-1] == "done" and packed["version_id"], f"apply pack stages: {packed['stages_seen']}")
+        docs = server.get(f"/api/leads/{blue}")["docs"]
+        check("Blue Yonder Labs" in docs["cover_letter"]["text"], "the pack's cover letter is missing")
+        answers = docs["form_answers"]["answers"]
+        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers),
+              f"the pack's form answers: {answers}")
+        status, _, raw = server.request("POST", f"/api/leads/{blue}/form-answers/save", {})
+        check(status == 409 and b"no_application" in raw, f"answers were saved without an application folder ({status})")
+        blue_folder = Path(server.call("POST", f"/api/cv-versions/{packed['version_id']}/save", {})["path"])
+        server.call("POST", f"/api/leads/{blue}/form-answers/save", {})
+        check((blue_folder / "form_answers.md").read_text(encoding="utf-8").count("\n## ") == 4, "form_answers.md lacks the four answers")
+        second = server.apply_pack(blue)
+        check(second["pack_result"] == {"cv": "kept", "letter": "kept", "answers": "made", "errors": {}} and second["version_id"] is None,
+              f"second apply pack: {second['pack_result']}")
+        step("apply pack: CV v1 + cover letter + 4 form answers in one run; saved next to cv.pdf; a second run keeps CV and letter")
+
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")
-        check([c["lead_id"] for c in cvs if c["kind"] == "tailored"] == [lead["id"]], "the saved tailored CV is not listed")
+        check(sorted(c["lead_id"] for c in cvs if c["kind"] == "tailored") == sorted([lead["id"], blue]), "the saved tailored CVs are not listed")
         status, headers, bank = server.request("GET", "/api/cvs/bank/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the bank PDF answered {status}")
         check("ALEX EXAMPLE" in pypdf.PdfReader(io.BytesIO(bank)).pages[0].extract_text(), "the bank PDF is not the bank")
         check(server.request("GET", "/api/cvs/bank/pdf")[2] == bank, "the cached bank PDF differs")
-        tailored = next(c for c in cvs if c["kind"] == "tailored")
+        tailored = next(c for c in cvs if c["kind"] == "tailored" and c["lead_id"] == lead["id"])
         check(server.request("GET", tailored["pdf_url"])[2] == (folder / "cv.pdf").read_bytes(), "the tailored preview is not cv.pdf")
         reports = server.get("/api/reports")["reports"]
         check(len(reports) == 1 and reports[0]["title"].startswith("Aim for AI deployment roles"), f"reports: {reports}")

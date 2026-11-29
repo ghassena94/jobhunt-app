@@ -152,6 +152,31 @@ class Server:
             time.sleep(0.3)
 
 
+    def apply_pack(self, lead_id: int, timeout: float = 180, **body) -> dict:
+        """Start an apply-pack run and poll it to the end; the finished run with the stages seen."""
+        run_id = self.call("POST", f"/api/leads/{lead_id}/apply-pack", body, expect=202)["run_id"]
+        deadline, stages = time.monotonic() + timeout, []
+        while True:
+            run = self.get(f"/api/cv-runs/{run_id}")
+            if run["stage"] not in stages:
+                stages.append(run["stage"])
+            if run["status"] in ("done", "failed"):
+                return {**run, "stages_seen": stages}
+            if time.monotonic() > deadline:
+                raise Failure(f"the apply-pack run was still '{run['stage']}' after {timeout:.0f} s")
+            time.sleep(0.2)
+
+    def wait_for(self, what: str, ready, timeout: float = 30):
+        """Poll `ready()` until it returns something true."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            value = ready()
+            if value:
+                return value
+            time.sleep(0.2)
+        raise Failure(f"{what} did not happen within {timeout:.0f} s")
+
+
 # ---- PNG (enough to read one pixel; no imaging library) ------------------------------------------
 
 def png_pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:

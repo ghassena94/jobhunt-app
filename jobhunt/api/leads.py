@@ -38,6 +38,7 @@ def list_leads(request: Request):
 
 @router.get("/leads/{lead_id}")
 def get_lead(lead_id: int, request: Request):
+    auto = request.app.state.auto.state(lead_id)       # before the data: "not pending" must mean the analysis is in it
     detail = request.app.state.deps.store.get_lead_detail(lead_id)
     if detail is None:
         raise not_found("Lead")
@@ -46,7 +47,7 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
-    detail["auto_analysis"] = request.app.state.auto.state(lead_id)
+    detail["auto_analysis"] = auto
     return detail
 
 
