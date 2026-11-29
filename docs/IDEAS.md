@@ -58,5 +58,6 @@ Living list, added to on every improvement loop. Priority: P1 (next), P2 (soon),
 | 52 | **Ask before applying twice**: "Mark applied" on a job with an "applied here" chip asks once, naming the other application | T39 shows the chip; the moment of the mistake is the click | P3 | idea |
 | 53 | **Shortlist by urgency**: a saved job whose deadline is within the week goes to the front of "Prepare my top 5", whatever its score | T38 orders by fit score only; T36 shows the deadline but the pack may not be made in time | P2 | idea |
 | 54 | **Saved jobs that have closed**: a Today line "2 saved jobs have closed or left the lists — remove them?" | Saved fills up with jobs that can no longer be applied to; T31/T39 know which ones | P3 | idea |
+| 55 | **ATS readability check** on every compiled PDF: extract the text back (pdftotext-style), verify reading order, that bullets/umlauts/ß survive and the posting's top keywords are findable as plain text | Many companies (SAP, Siemens, Big4) parse CVs with an ATS; a PDF that looks right can still read as garbage | P1 | idea |
 
 Technical debt found by the code review (not features) is tracked in `REVIEW.md`: thin routers (STD-5), `posting.py` split (STD-7), one `Clock` type (STD-10), category/language/status types (STD-9), symlink test for `_confined` (SEC-7).
