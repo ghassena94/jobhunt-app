@@ -304,3 +304,76 @@ def test_missing_tracker_is_created_on_export_with_its_header(cv_repo, store):
     text = path.read_text()
     assert text.startswith("# Applications Tracker\n") and "| Date | Company | Role | Category | Folder | Status | Next step |" in text
     assert text.count("\n| 2026-") == 2
+
+
+# ---- found in the review (docs/REVIEW.md SPEC-1, 2, 3, 6) -----------------------------------------
+
+def tracker_rows(repo: Path) -> list[str]:
+    text = (repo / "application_cvs" / "tracker.md").read_text()
+    return [line for line in text.splitlines() if line.startswith("| 20")]
+
+
+def add_tracker_row(repo: Path, row: str) -> None:
+    path = repo / "application_cvs" / "tracker.md"
+    path.write_text(path.read_text() + row + "\n")
+
+
+def test_application_of_a_job_that_shares_company_and_title_with_another_is_not_duplicated_by_imports(cv_repo, store):
+    # two different jobs with one company and title: their company+title key identifies neither
+    from jobhunt.applications import set_status
+    from tests.conftest import FixedClock
+    add_berlin_rows(cv_repo,
+                    BERLIN_ROW.format(num=91, company="Twin GmbH", title="Werkstudent (m/w/d)", url="https://twin.example/jobs/1"),
+                    BERLIN_ROW.format(num=92, company="Twin GmbH", title="Werkstudent (m/w/d)", url="https://twin.example/jobs/2"))
+    import_all(cv_repo, store, TODAY)
+    twins = [l for l in store.list_leads() if l["company"] == "Twin GmbH"]
+    assert len(twins) == 2
+    set_status(twins[1]["id"], "applied", store=store, cv_repo=cv_repo, clock=FixedClock())
+    for _ in range(3):
+        stats = import_all(cv_repo, store, TODAY)
+        assert stats.tracker["new_leads"] == 0
+    assert len([l for l in store.list_leads(include_gone=True) if l["company"] == "Twin GmbH"]) == 2
+    assert len(store.list_applications()) == 3                 # the fixture's two and this one
+    assert store.get_application(twins[1]["id"])["status"] == "applied"
+    assert store.get_application(twins[0]["id"]) is None
+    assert len([r for r in tracker_rows(cv_repo) if "Twin GmbH" in r]) == 1
+
+
+def test_tracker_row_in_the_wording_of_another_list_stays_one_row_when_the_status_changes(cv_repo, store):
+    # the job is "Working Student Data" in the Berlin list and "Werkstudent Data" in the alerts; the
+    # tracker row was written by hand in the alerts' wording
+    from jobhunt.applications import set_status
+    from tests.conftest import FixedClock
+    url = "https://beta.example/jobs/7"
+    add_berlin_rows(cv_repo, BERLIN_ROW.format(num=93, company="Beta AG", title="Working Student Data", url=url))
+    alerts = cv_repo / "application_cvs" / "job_leads_alerts.md"
+    text = alerts.read_text()
+    marker = "\n## Hybrid"
+    assert marker in text
+    alerts.write_text(text.replace(marker, f"| 94 | 🟢 this week | 2026-11-27 | med | 📍 Berlin | Beta AG | [Werkstudent Data]({url}) "
+                                           f"| Berlin | listed | [Indeed]({url}) |\n" + marker, 1))
+    add_tracker_row(cv_repo, "| 2026-11-25 | Beta AG | Werkstudent Data | technical | | applied | |")
+    import_all(cv_repo, store, TODAY)
+    beta = by_company(store, "Beta AG")
+    assert beta["title"] == "Working Student Data" and beta["application_status"] == "applied"
+    set_status(beta["id"], "interview", store=store, cv_repo=cv_repo, clock=FixedClock())
+    assert [r for r in tracker_rows(cv_repo) if "Beta AG" in r] == [
+        "| 2026-11-25 | Beta AG | Working Student Data | technical | | interview | |"]
+    import_all(cv_repo, store, TODAY)
+    assert store.get_application(beta["id"])["status"] == "interview" and len(store.list_applications()) == 3
+
+
+def test_impossible_date_in_the_tracker_is_not_stored_and_the_board_still_works(cv_repo, store):
+    from jobhunt.applications import pipeline_view
+    add_tracker_row(cv_repo, "| 2026-02-30 | Datefail GmbH | Werkstudent QA | technical | | applied | |")
+    import_all(cv_repo, store, TODAY)
+    app = store.get_application(by_company(store, "Datefail GmbH")["id"])
+    assert (app["status"], app["applied_on"]) == ("applied", None)
+    assert len(pipeline_view(store, TODAY)) == 3
+    assert "| 2026-02-30 | Datefail GmbH |" in "\n".join(tracker_rows(cv_repo))      # the file is the user's: left as it is
+
+
+def test_trailing_slash_in_the_tracker_folder_is_not_part_of_the_folder(cv_repo, store):
+    add_tracker_row(cv_repo, "| 2026-11-26 | Slash GmbH | Werkstudent Ops | technical | technical/2026-11_Slash-GmbH_Werkstudent-Ops/ | applied | |")
+    import_all(cv_repo, store, TODAY)
+    assert store.get_application(by_company(store, "Slash GmbH")["id"])["folder"] == "technical/2026-11_Slash-GmbH_Werkstudent-Ops"
