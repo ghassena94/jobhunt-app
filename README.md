@@ -7,7 +7,17 @@ test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 ## Getting started
 
 **First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — start to "Commit & push to
-Overleaf" in ten short steps, and the two checks only you can do.
+Overleaf" in ten short steps, and the two checks only you can do. The guide was walked literally as a
+first-time user before the first real session; what that found and what was changed is in
+[`docs/UX_WALKTHROUGH.md`](docs/UX_WALKTHROUGH.md).
+
+> **The CV repo's GitHub repository was renamed to `ghassena94/jobHunt`** (29 November 2026). The local folder
+> is still `../cv_auto_edit`; the app does not care about either name and reads the address from the folder's
+> own `origin`. **Settings → CV repo**, the **Sync** dialog and the **Commit & push** dialog show it
+> (`github.com/ghassena94/jobHunt`). If one of them shows the old name:
+> `git -C ../cv_auto_edit remote set-url origin https://github.com/ghassena94/jobHunt.git`.
+> **Overleaf** has its own link to GitHub and may need it made again (Menu → GitHub → unlink, then link the
+> project to `ghassena94/jobHunt`).
 
 On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
 It disappears after your first CV.
@@ -16,27 +26,33 @@ It disappears after your first CV.
    [`uv`](https://docs.astral.sh/uv/) and `tectonic` (`brew install tectonic`); nothing else to install.
 2. **Connect an AI** (card step 1). Press **Connect AI** — it opens **Settings** — and either choose
    **Use my Claude subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an
-   Anthropic API key. Press **Test connection**. Without an AI the app still shows leads, the pipeline
+   Anthropic API key. The badge reads **chosen — not tested yet** until you press **Test connection** (one small
+   request) and it answers. Without an AI the app still shows leads, the pipeline
    and your CVs. While you are there, fill in **Application facts** (earliest start, hours per week, pay
    expectation, notice period): cover letters and form answers may then state them — and only them.
    **Check your CV repo** (card step 2) needs no click when it is green: it says where the repo was
    found, how many bullets your bank has and that `tectonic` is installed. When it is not green it says
    what is wrong (folder not found, a line of `master_cv.tex` the app cannot read, `tectonic` missing)
    and **Open Settings** shows the details under *CV repo*.
-3. **Make a CV** (card step 3: **Make your first CV** opens the best fresh job). Click **Make CV** on a job card, paste the posting (or **Fetch from job link** /
-   **Paste from clipboard**), optionally type a comment ("German CV", "emphasize Odoo"), **Generate**.
+3. **Make a CV** (card step 3: **Make your first CV** opens the best fresh job). Click **Make CV** on a job card — a job
+   without a posting opens on its **Posting** tab: paste the posting (or **Fetch from job link** /
+   **Paste from clipboard**), **Save posting**, **Next: make the CV →** — optionally type a comment ("German CV",
+   "emphasize Odoo"), **Generate**. A job with no posting and only a LinkedIn link asks before it spends a request
+   on a title-only CV.
    Review *What changed* and *Fact check*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
-   the text a company's applicant-tracking system reads from it), then **Save to applications**. **Commit & push** publishes it
-   to GitHub/Overleaf — only when you click and confirm.
+   the text a company's applicant-tracking system reads from it), then **Save to applications** — a strip above the
+   Make CV box then says what is next (cover letter, checklist, Commit & push). **Commit & push…** publishes it
+   to GitHub/Overleaf — only when you click and confirm, and the dialog names the repository.
    Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
    and short answers to the usual form questions; paste the form's own questions into the **Answers**
    tab first. Start date, hours and pay are written only as your Application facts (or the comment) state them.
-4. **Prepare several at once.** Bookmark the jobs you like. Under **Saved**, **Prepare my top 5** makes
+4. **Prepare several at once.** Save the jobs you like (the bookmark on a card). Under **Saved**, **Prepare my top 5** makes
    the apply packs of your best saved jobs (by fit score) one after another in the background — up to
    three AI requests per job; **Cancel the rest** stops after the job that is being written.
 5. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
    jobs closing this week, applications ready to send, leads that are new since you last pressed
-   **Seen** — each with one button. **Calendar file** (there and on the Pipeline) downloads your
+   **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — the best
+   of your leads** instead. **Calendar file** (there and on the Pipeline) downloads your
    deadlines and follow-up dates as `jobhunt.ics` for your calendar app; download it again after
    changes, the events are updated, not doubled.
 6. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
@@ -53,7 +69,10 @@ Good to know:
 - **The app pulls your CV repo when it starts** (`git pull --ff-only` in `../cv_auto_edit`, in the
   background, fast-forward only — it never merges, commits or pushes on its own, and a failed pull
   changes nothing). Turn it off in **Settings → Sync → "Pull the CV repo from GitHub when JobHunt
-  starts"**; **Sync** in the sidebar then pulls on demand.
+  starts"**; **Sync** at the bottom of the sidebar ("Sync · 4 min ago · 0 new") then pulls on demand and names the
+  repository it pulls from.
+- **One AI request is made without a click on an AI button:** storing the posting of a job you have saved starts
+  its fit analysis. The Posting tab says so beforehand; **Settings → Sync** switches it off.
 - **LinkedIn postings** are never fetched by the app. Copy the text and use *Paste from clipboard*,
   or drag the **→ JobHunt** bookmark from **Settings → Posting from the browser** into your bookmarks
   bar: select the posting text on the job page, click the bookmark, and the text lands on that job.
@@ -180,8 +199,11 @@ a CV with a line past the margin, keywords matched by word form, "+ keyword" int
 sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
 letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
 link past its margin, "Show in Finder" (answered, not opened), the LinkedIn kit with and without findings, Settings — and a
-first start without an AI (its own server) for the setup card — and writes 74 PNGs from `home.png` to
-`first-run-narrow.png`; two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
+first start without an AI (its own server) for the setup card, and — on a third server — **the first session as
+the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
+question before a title-only pack, the strip after Save, the letter, the checklist that knows about it, Commit &
+push from the checklist with the repository named, Sync, the announced fit analysis; each check is a finding of
+`docs/UX_WALKTHROUGH.md`) — and writes 83 PNGs from `home.png` to `session-posting-auto.png`; two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
 rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
@@ -195,7 +217,8 @@ mode 0600) or choose **Use my Claude subscription**, which runs your local Claud
 
 ## Publish and sync
 
-- **Commit & push** (in a saved CV's box) shows the files first and publishes only after you confirm:
+- **Commit & push…** (on the Activity checklist, above the Make CV box and in a saved CV's box) shows the files
+  and the repository (`origin`, host and path — a token in the URL is never shown) first and publishes only after you confirm:
   `git pull --ff-only`, `add` of exactly those files, `commit`, `push`. Nothing else in the CV repo is touched.
 - **Sync** (bottom of the sidebar) re-imports the lead lists, optionally after a pull. With "pull on start"
   (Settings) the CV repo is pulled in the background each time JobHunt starts.

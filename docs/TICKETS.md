@@ -119,7 +119,7 @@ Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T
 | 84 | T84 Today on the first day: "Start here" (UX W-04, W-13) | T36 | I10 | done (section `start`, not counted as "to do") |
 | 85 | T85 "Sync" by name, and which GitHub repository (UX W-05, W-06; the rename to `ghassena94/jobHunt`) | T15, T19 | I10 | done (`gitrepo.shown_remote`; credentials never shown) |
 | 86 | T86 Settings says what is true about the AI connection (UX W-10, W-11) | T11, T49 | I10 | done (`ai_tested` in the config; `meta.auto_analyse`) |
-| 87 | T87 User guide and README after the walkthrough; the repo rename (UX W-08, W-11, W-12) | T55 | I10 | open |
+| 87 | T87 User guide and README after the walkthrough; the repo rename (UX W-08, W-11, W-12) | T55 | I10 | done |
 | 88 | T88 Smoke, screenshots, statuses, ideas | T81–T87 | I10 | open |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.

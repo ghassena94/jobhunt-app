@@ -17,19 +17,34 @@ is missing: `brew install tectonic`.
 On the first start Home shows a card **Set up JobHunt** with three steps. The next three sections are
 those steps.
 
+> **The CV repo was renamed on GitHub (29 November 2026).** It is now `ghassena94/jobHunt`; the folder on
+> this Mac is still `cv_auto_edit` and nothing in the app depends on the name. The local copy already points
+> at the new address — **Settings → CV repo** shows it: *Pulls from and pushes to github.com/ghassena94/jobHunt*.
+> If it shows the old name, run `git remote set-url origin https://github.com/ghassena94/jobHunt.git` in
+> `cv_auto_edit` (GitHub forwards the old address for a while, so nothing breaks before you do).
+> **Overleaf** keeps its own link to GitHub: if *Menu → GitHub → Pull GitHub changes* fails or shows the old
+> repository, unlink GitHub in that menu and link the project to `ghassena94/jobHunt` again — see §10.
+
 ## 2. Connect your Claude Code subscription (2 minutes)
 
 1. Press **Connect AI** on the card (or **Settings** in the sidebar).
 2. Choose **Use my Claude subscription**. This uses the `claude` command you are already logged in to —
    no key, and the app never sees your login.
-3. Press **Test connection**. It should say *Claude Code CLI … connected*.
-4. While you are in Settings, fill in **Application facts**: earliest start, hours per week, pay
-   expectation, notice period. Cover letters and form answers may state these — and only these.
+   The badge beside *AI connection* now reads **chosen — not tested yet**: the `claude` command was found,
+   whether your login works is not known yet.
+3. Press **Test connection** (one small request). It should say *✓ Connection works* and the badge turns
+   to **connected**. If it says you are not logged in: run `claude` in a terminal, then `/login`.
+4. While you are in Settings, scroll to **Application facts** (the fifth box): earliest start, hours per
+   week, pay expectation, notice period → **Save facts**. Cover letters and form answers may state these —
+   and only these.
+5. **Home** in the sidebar takes you back; the card now shows step 1 green.
 
 Each "Generate", "Apply pack", "Analyse fit" or letter is one or a few requests against your Claude
-plan. The app never makes a request you did not ask for: if you close it while it is preparing several
-jobs and come back later, Home asks **"Resume preparing 3 packs?"** and waits for **Resume** or
-**Don't**.
+plan. The app makes a request only when you press such a button — with **one exception it tells you about**:
+when you store the posting of a job you have **saved**, its fit analysis runs by itself (one request; the
+Posting tab says so before you save, and **Settings → Sync** switches it off). Nothing else: if you close the
+app while it is preparing several jobs and come back later, Home asks **"Resume preparing 3 packs?"** and
+waits for **Resume** or **Don't**.
 
 **AI budget.** The app counts its requests and stops at a daily limit — 40 by default, about ten jobs with
 their packs. **Settings → AI budget** shows "N of 40 used today" and lets you change the number (0 = no
@@ -42,7 +57,8 @@ you press **Resume** the next day or after raising the limit.
 
 Step 2 of the card should be green: *Found at …/cv_auto_edit · N bullets in your bank · 3 base CVs
 read · tectonic ready*. If it is not, it says what is wrong (folder not found, a line of
-`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV repo*.
+`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV repo* — also which GitHub
+repository the folder pulls from and pushes to.
 
 The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It only ever writes inside
 `application_cvs/` and to `tracker.md` / `job_leads_app.md`.
@@ -57,24 +73,33 @@ Home → **Today** lists what needs you, most urgent first:
 - **New since your last visit** — fresh leads, best fit first.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
-For each new lead: open it, read the posting, then **bookmark** it (worth applying), **hide** it (not
-for you) or leave it. When you are through, press **Seen — clear the list**; only later leads are new
-from then on.
+**On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
+**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, best fit first. Work through
+them the same way as through new leads on any later day:
+
+For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
+job site opens in a new browser tab). Read the posting, then **save** it — the bookmark icon in the corner of
+its card; saved jobs are under **Saved** in the sidebar — **Hide** it (not for you) or leave it. When you are
+through, press **Seen — clear the list**; from then on this place lists the leads that arrive later.
 
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
 
 ## 5. Make a CV for one job (5 minutes)
 
-Pick one bookmarked job and press **Make CV**.
+Pick one saved job and press **Make CV**. The job opens where the work starts: on its **Posting** tab while
+it has no posting, on the **CV** tab once it has one.
 
 1. **Posting tab:** get the posting text in. **Fetch from job link** works for many company sites.
-   LinkedIn is never fetched — copy the text and press **Paste from clipboard** (or use the
-   **→ JobHunt** bookmark from Settings).
-   The chip under it says whether it really is a working-student job (≤ 20 h/week).
+   LinkedIn is never fetched — copy the text on the job page and press **Paste from clipboard** (or use the
+   **→ JobHunt** bookmark from Settings), then **Save posting**.
+   The line above the text says whether it really is a working-student job (≤ 20 h/week).
+   Then press **Next: make the CV →**.
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
-   gaps and the posting's keywords. For bookmarked jobs this happens by itself once the posting is there.
+   gaps and the posting's keywords. For saved jobs this happens by itself once the posting is there.
 3. **CV tab:** type a comment if you want ("emphasize Odoo") and press **Generate**.
+   If the job still has no posting and only a LinkedIn link, the app asks first — *Paste the posting* or
+   *Use the title only* — because a CV made from a job title alone is rarely worth a request.
    About a minute. You get a one-page PDF on the left.
    **Which language?** Under the Auto / EN / DE buttons a line says it before you spend a request:
    *Language: German — the posting is German*. Auto follows the posting; EN or DE overrules it; so does a
@@ -119,7 +144,7 @@ To the right of the PDF, below the Generate box, there are four tabs:
 - **ATS** — the text a company's applicant-tracking system reads from the PDF. You want
   **ATS-readable ✓** above the PDF. A red **⚠ ATS** says what a machine would misread.
 
-Not happy? Write what to change in the feedback box → **Regenerate** makes v2; v1 stays.
+Not happy? Write what to change in the feedback box → **Regenerate from v1** makes v2; v1 stays.
 
 Read the PDF itself once, top to bottom. The checks catch invented facts and broken text; they do not
 judge whether the CV is the one you want to send.
@@ -128,7 +153,8 @@ judge whether the CV is the one you want to send.
 
 **Save to applications** (above the PDF, and again at the end of the review column) writes
 `application_cvs/<category>/<company>-<role>/` with `cv.tex`, `cv.pdf` and `job.md`, and adds the job to
-`tracker.md` as *to-apply*. Nothing leaves your computer yet.
+`tracker.md` as *to-apply*. Nothing leaves your computer yet. A green strip above the Make CV box then says
+what is left — **Next: cover letter →**, **Apply checklist**, **Commit & push…**.
 The same PDF is also there under the name a recruiter files it by — `Aicha_Ghassen_CV_Siemens.pdf` (your
 name as it is in the CV's header, then the company). If the job already has a cover letter, this one Save
 takes it along. If you made a cover letter or answers later, their tabs have **Save next to the CV**.
@@ -138,7 +164,9 @@ letter and Answers tabs and on each tailored CV of the **CVs** view.)
 
 ### The cover letter as a PDF
 
-A portal wants two PDFs. On the **Cover letter** tab, under the text:
+A portal wants two PDFs. On the **Cover letter** tab, first get the text: **Write letter** on the right (one
+request; a comment like "mention I can start in January" is optional) — or type your own and **Save edits**.
+(**Apply pack** in §5 has written it already.) Then, under the text:
 
 1. **Recipient** — the company, and its address when the posting states one. Change the lines if you
    know better (a contact person, a department); empty the box to get the default back.
@@ -182,12 +210,16 @@ applied → follow-up date.
 
 1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab, or
    the files in the application folder); the answers can be copied from their tab.
-2. Back in the app press **Mark applied**. This sets today's date and a follow-up date one week ahead.
+2. Back in the app press **Mark applied today** on the checklist. This sets today's date and a follow-up
+   date one week ahead.
+
+The checklist's **Commit & push…** is §10 — it is not needed for applying; do it now or later.
 
 ## 9. Follow-ups
 
-When the follow-up date arrives the job appears under **Follow-ups due** on Home. **Draft e-mail**
-writes a short, polite follow-up (one request) that you copy into your mail program. Change the status
+When the follow-up date arrives the job appears under **Follow-ups due** on Home. **Draft e-mail** opens
+its Activity tab; **Write follow-up e-mail** there writes a short, polite follow-up (one request) that you
+copy into your mail program. Change the status
 on the **Pipeline** board as answers come in (interview, offer, rejected, ghosted).
 **📅 Calendar file** on Home downloads deadlines and follow-up dates for your calendar app.
 
@@ -207,12 +239,17 @@ removed and why.
 
 ## 10. Commit & push to Overleaf
 
-In the saved CV's box press **Commit & push**. The app shows exactly which files it will publish
-(the application folder and `tracker.md`) and the commit message; nothing happens until you confirm.
-Then: `git pull --ff-only`, add exactly those files, commit, push.
+Press **Commit & push…** — on the Activity checklist, in the green strip above the Make CV box or in the
+saved CV's box. The app shows exactly which files it will publish (the application folder and `tracker.md`),
+the commit message and **the repository it pushes to** — expect `github.com/ghassena94/jobHunt`; nothing
+happens until you confirm. Then: `git pull --ff-only`, add exactly those files, commit, push.
 
 In Overleaf: **Menu → GitHub → Pull GitHub changes**. Your tailored `cv.tex` is then in
 the project.
+
+**After the rename.** Overleaf remembers the repository it was linked to. If the pull there fails, or the
+GitHub menu still names the old repository: **Menu → GitHub → unlink**, then link the project to
+`ghassena94/jobHunt` again and pull. Your files in Overleaf and on GitHub are not touched by re-linking.
 
 ---
 
@@ -232,13 +269,15 @@ full.
 
 ### B. The first real push
 
-1. Before you press **Commit & push**, read the file list in the dialog: it must contain only your new
-   application folder and `tracker.md` / `job_leads_app.md`.
+1. Before you confirm **Commit & push**, read the dialog: the file list must contain only your new
+   application folder and `tracker.md` / `job_leads_app.md`, and the repository must be
+   `github.com/ghassena94/jobHunt`.
 2. Confirm. Expect *pushed* and the reminder to pull in Overleaf.
 3. On GitHub: one new commit with exactly those files. In Overleaf: pull, open the new `cv.tex`,
    compile.
 4. If git refuses (for example because the remote has changes): nothing was pushed and nothing is lost —
-   the message shows git's own words. **Sync** in the sidebar pulls; then try again.
+   the message shows git's own words. **Sync** (bottom of the sidebar: *Sync · 4 min ago · 0 new*) →
+   **Pull from GitHub & import** pulls; then try again.
 
 Note: Overleaf compiles with pdfLaTeX, the app with tectonic. The page can differ by a line. If the
 Overleaf PDF is the one you send, look at it once before sending.
@@ -254,6 +293,11 @@ Overleaf PDF is the one you send, look at it once before sending.
   was sent. Raise the number in Settings → AI budget, or go on tomorrow.
 - **The app was closed while it prepared several jobs** — Home asks whether to resume. **Don't** costs
   nothing.
-- **A lead is missing** — **Sync** in the sidebar re-reads the lists from the CV repo.
+- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the lists from
+  the CV repo.
+- **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
+  under it has the one command that changes it.
+- **The page shows something you just changed as unchanged** — it should not any more (the job is re-read
+  on every tab change); reload the page and tell `docs/UX_WALKTHROUGH.md`.
 - Everything the app keeps is in `jobhunt-app/data/` (its database and PDFs) and in your CV repo.
   Deleting `data/` resets the app; your CV repo is untouched.
