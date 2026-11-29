@@ -52,6 +52,25 @@ def shoot(chrome: Chrome, name: str, overlay: bool = False) -> None:
     step(f"{name}.png  ({len(png) // 1024} kB, background #{bytes(pixel).hex()})")
 
 
+def page_png(pdf: bytes, name: str) -> None:
+    """T69: the PDF itself as a picture (`pdftoppm`), so that the page — not the browser's viewer — can be looked at:
+    typography, umlauts, one page."""
+    import subprocess
+    import tempfile
+    check(bool(shutil.which("pdftoppm")), "pdftoppm is not installed (brew install poppler)")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "page.pdf").write_bytes(pdf)
+        subprocess.run(["pdftoppm", "-png", "-r", "110", str(Path(tmp) / "page.pdf"), str(Path(tmp) / "page")], check=True, timeout=60)
+        pages = sorted(Path(tmp).glob("page-*.png"))
+        check(len(pages) == 1, f"{name}: the PDF has {len(pages)} pages, expected one")
+        png = pages[0].read_bytes()
+    (SCREENS / f"{name}.png").write_bytes(png)
+    width, height = png_size(png)
+    check(len(png) > 20_000 and abs(height / width - 297 / 210) < 0.01, f"{name}.png is not an A4 page ({width}×{height}, {len(png)} bytes)")
+    check(tuple(png_pixel(png, 5, 5)[:3]) == (255, 255, 255), f"{name}.png: the paper is not white")
+    step(f"{name}.png  (the PDF page itself, {width}×{height}, {len(png) // 1024} kB)")
+
+
 def run() -> None:
     check(bool(shutil.which("tectonic")), "tectonic is not installed (brew install tectonic)")
     print("JobHunt screenshots")
@@ -114,7 +133,8 @@ def run() -> None:
             chrome.click("#cv-publish")
             chrome.wait_for_selector(".modal .files li")
             listed = chrome.js("[...document.querySelectorAll('.modal .files li')].map(li => li.textContent)")
-            check(len(listed) == 4 and all(f.startswith("application_cvs/") for f in listed), f"unexpected files to publish: {listed}")
+            check(len(listed) == 5 and all(f.startswith("application_cvs/") for f in listed)                  # T69: + the CV under its upload name
+                  and any(f.endswith("/Example_Alex_CV_Northwind.pdf") for f in listed), f"unexpected files to publish: {listed}")
             shoot(chrome, "publish-dialog", overlay=True)
             chrome.click('.modal [data-m="ok"]')
             chrome.wait_for("!document.querySelector('.modal-back') && !!document.querySelector('.gitout')", "the publish result")
@@ -205,9 +225,44 @@ def run() -> None:
             letter = chrome.js("document.querySelector('#letter-text').value")
             check("Globex" not in letter and "Kind regards" in letter, "the letter kept the invented claim or has no closing")
             check(chrome.js("document.querySelectorAll('.findings li').length") >= 1, "the removed sentence is not reported")
+            # T73: "Put back" on the removed sentence — it returns to its paragraph and stays marked
+            check(chrome.js("document.querySelectorAll('[data-put-back]').length") >= 1, "a removed sentence has no “Put back” button")
+            chrome.js("document.querySelector('[data-put-back]').scrollIntoView({block: 'center'})")
+            shoot(chrome, "letter-removed")
+            chrome.click("[data-put-back]")
+            chrome.wait_for("document.querySelector('#letter-text').value.includes('Globex')", "the sentence put back")
+            check(chrome.js("document.querySelectorAll('[data-put-back]').length") == 0
+                  and "You put this sentence back" in chrome.js("document.querySelector('.findings').innerText"),
+                  "the finding of a sentence that was put back does not say so")
+            shoot(chrome, "letter-put-back")
+            # the letter that goes out must not keep the invented claim: write it again, without the directive
+            chrome.fill("#letter-comment", "mention that I can start in January")
+            chrome.js("window.confirm = () => true")
+            chrome.click("#letter-write")
+            chrome.wait_for("!document.querySelector('#letter-text').value.includes('Globex') && document.querySelector('#letter-write').textContent === 'Write again'",
+                            "the letter written again", timeout=60)
+            # T69: the PDF for the upload — recipient, Make PDF, one page, read back, the recruiter's file names
+            check(chrome.js("document.querySelector('#letter-recipient').value") == "Northwind AG", "the recipient box is not the company")
+            chrome.fill("#letter-recipient", "Northwind AG\nPeople & Culture\nHauptstraße 12\n10115 Berlin")
+            chrome.click("#letter-pdf")
+            chrome.wait_for_selector("iframe.letterpdf", timeout=60)
+            marks = chrome.js("[...document.querySelectorAll('#letter-pdf-panel .ok1')].map(m => m.innerText)")
+            check(marks == ["1 page ✓", "text readable ✓"], f"the marks of the letter PDF: {marks}")
+            files = chrome.js("document.querySelector('#letter-pdf-panel .upfiles').innerText")
+            check("Example_Alex_Cover_Letter_Northwind.pdf" in files and "Example_Alex_CV_Northwind.pdf" in files, f"the upload names: {files!r}")
+            check(not chrome.js("document.querySelector('#letter-both').disabled"), "“Download both” is disabled although the job has a CV")
             chrome.click("#letter-save")
             chrome.wait_for("document.querySelector('.letter .acts .note').textContent.includes('Saved:')", "the saved letter")
+            saved_note = chrome.js("document.querySelector('.letter .acts .note').innerText")
+            check("Example_Alex_Cover_Letter_Northwind.pdf" in saved_note, f"the letter tab does not name the saved PDF: {saved_note!r}")
+            chrome.js("document.querySelector('#drawer').scrollTop = 0")
             shoot(chrome, "letter")
+            chrome.js("document.querySelector('#letter-pdf-panel').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)                                             # the PDF viewer paints the page
+            shoot(chrome, "letter-pdf")
+            status, headers, raw = server.request("GET", f"/api/leads/{lead_hash.rsplit('/', 1)[1]}/cover-letter/pdf?download=1")
+            check(status == 200 and "Example_Alex_Cover_Letter_Northwind.pdf" in headers.get("content-disposition", ""), "the letter download")
+            page_png(raw, "letter-page")
 
             chrome.js(f"location.hash = '{lead_hash}/prep'")
             chrome.wait_for_selector("#prep-run")
@@ -635,12 +690,30 @@ def run() -> None:
             cv_language = server.get(f"/api/leads/{german}")["versions"][-1]["language"]
             check(cv_language == "de", f"the CV the queue made from the German job title is {cv_language!r}")     # no posting then: the title decided
             notes = chrome.js("[...document.querySelectorAll('#letter-lang-line, #letter-lang-line + .note.amber')].map(p => p.innerText)")
-            check(notes == ["Language: German — the posting is German"], f"the letter tab's language line (CV and letter agree): {notes}")
+            check(notes == ["Language: German — like your CV for this job"], f"the letter tab's language line (T70: the letter follows the CV): {notes}")
             chrome.click('[data-letter-lang="en"]')                    # the other language than the CV: the tab says so before a request is spent
             chrome.wait_for_selector("#letter-lang-line + .note.amber")
             notes = chrome.js("[...document.querySelectorAll('#letter-lang-line, #letter-lang-line + .note.amber')].map(p => p.innerText)")
             check(notes[0] == "Language: English — you chose it" and "for this job is German" in notes[1], f"the warning about two languages: {notes}")
             shoot(chrome, "letter-language")
+            # T69: a German letter as the page that is uploaded — umlauts, ß, the German date and subject line
+            server.call("PUT", f"/api/leads/{german}/cover-letter", {"text": (
+                "Sehr geehrte Damen und Herren,\n\n"
+                "mit großem Interesse bewerbe ich mich als Werkstudent im Bereich Datenqualität. Die Verbindung aus sauberen Daten und "
+                "Automatisierung beschäftigt mich seit meiner Bachelorarbeit, in der ich Werkzeuge zur Datenvalidierung verglichen habe.\n\n"
+                "Bei Acme Motors habe ich KI-Agenten mit Claude Code gebaut, die wiederkehrende Abläufe im Support übernehmen und den "
+                "manuellen Aufwand um 50 % gesenkt haben. Bei der Initech GmbH habe ich ein Odoo-Modul von der Idee bis zum Einsatz "
+                "entwickelt – „Qualität“ hieß dort: 90 % weniger Dateneingabe von Hand, geprüft im täglichen Betrieb.\n\n"
+                "Ich studiere Informatik im Master, spreche fließend Deutsch und kann 20 Stunden pro Woche arbeiten. Über ein Gespräch "
+                "freue ich mich; gern erläutere ich Ihnen dort, wie ich an neue Aufgaben herangehe.\n\n"
+                "Mit freundlichen Grüßen\nAlex Example")})
+            server.call("PUT", f"/api/leads/{german}/cover-letter/recipient", {"text": "Adatum SE\nPersonalabteilung\nKönigstraße 5\n70173 Stuttgart"})
+            made = server.call("POST", f"/api/leads/{german}/cover-letter/pdf", {})["cover_letter"]["pdf"]
+            check(made["one_page"] and made["ats"]["ok"] and "_Anschreiben_" in made["filename"], f"the German letter PDF: {made}")
+            status, _, raw = server.request("GET", f"/api/leads/{german}/cover-letter/pdf")
+            check(status == 200, f"the German letter PDF answered {status}")
+            page_png(raw, "letter-page-de")
+            step(f"German letter: {made['filename']}, {made['layout']}, {made['ats']['lines_found']}/{made['ats']['lines_total']} lines read back")
             chrome.js("location.hash = '#/settings'")
             chrome.wait_for_selector("#set-language")
             check(chrome.js("document.querySelector('#set-language').value") == "auto", "the default language is not 'same as the posting'")

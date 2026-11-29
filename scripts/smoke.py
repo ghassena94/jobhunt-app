@@ -27,6 +27,8 @@ from _harness import Failure, Server, main, step                    # noqa: E402
 
 COMPANY = "Müller & Söhne GmbH"
 FOLDER = "Mueller-Soehne-GmbH_Werkstudent-KI-Agenten"
+CV_UPLOAD = "Example_Alex_CV_Mueller_Soehne.pdf"                    # T69: <Last>_<First>_CV_<Company>.pdf, the name of the CV header
+LETTER_UPLOAD = "Example_Alex_Cover_Letter_Mueller_Soehne.pdf"
 
 
 def check(condition: bool, reason: str) -> None:
@@ -90,8 +92,10 @@ def run() -> None:
         folder = Path(saved["path"])
         check(saved["folder"].endswith(FOLDER) and saved["folder"].startswith("hybrid/"), f"unexpected folder {saved['folder']}")
         check(folder.is_relative_to(server.cv_repo / "application_cvs"), "saved outside the temp CV repo")
-        for name in ("cv.tex", "cv.pdf", "job.md"):
+        for name in ("cv.tex", "cv.pdf", "job.md", CV_UPLOAD):         # T69: the CV also under the name a recruiter files it by
             check((folder / name).is_file() and (folder / name).stat().st_size > 0, f"{name} is missing in {folder}")
+        check((folder / CV_UPLOAD).read_bytes() == (folder / "cv.pdf").read_bytes(), f"{CV_UPLOAD} is not the saved cv.pdf")
+        check(saved["letter"] is None, f"a CV saved for a job without a letter reports one: {saved['letter']}")
         check(len(pypdf.PdfReader(str(folder / "cv.pdf")).pages) == 1, "the saved cv.pdf is not 1 page")
         job = (folder / "job.md").read_text()
         check(COMPANY in job and "> We build AI agents" in job, "job.md lacks the company or the posting")
@@ -157,12 +161,58 @@ def run() -> None:
         letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"comment": "[fake:invent]", "language": "en"})["cover_letter"]
         check(COMPANY in letter["text"] and "Globex" not in letter["text"], "the cover letter is wrong or kept the invented claim")
         check(any(f["action"] == "removed" for f in letter["findings"]), "the invented sentence was not reported as removed")
+        # T73: the removed sentence comes back with one call, where it stood, and no AI request is spent
+        used = server.get("/api/meta")["ai_budget"]["used"]
+        removed = next(i for i, f in enumerate(letter["findings"]) if f["action"] == "removed" and f.get("sentence"))
+        back = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/put-back", {"finding": removed})["cover_letter"]
+        sentence = letter["findings"][removed]["sentence"]
+        check(sentence in back["text"] and "Globex" in back["text"] and back["edited"] and back["text"].count("\n\n") == letter["text"].count("\n\n"),
+              "the removed sentence did not return to its paragraph")
+        check(all(f["action"] == "flagged" and f["severity"] == "warning" for f in back["findings"]), f"put back: {back['findings']}")
+        check(server.request("POST", f"/api/leads/{lead['id']}/cover-letter/put-back", {"finding": removed})[0] == 409, "the sentence was put back twice")
+        check(server.get("/api/meta")["ai_budget"]["used"] == used, "putting a sentence back spent an AI request")
         edited = letter["text"].replace("Dear Hiring Team,", "Dear Ms Müller,")
         server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": edited})
         stored = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/save", {})
         check((folder / "cover_letter.md").read_text(encoding="utf-8") == edited + "\n", "cover_letter.md is not the edited letter")
         check(stored["cover_letter"]["saved_path"] == f"{saved['folder']}/cover_letter.md", "the letter's saved path is wrong")
-        step(f"cover letter: {len(letter['findings'])} invented claim(s) removed, edit kept, saved next to cv.pdf")
+        step(f"cover letter: {len(letter['findings'])} invented claim(s) removed, put back with one call (no AI request), edit kept, saved next to cv.pdf")
+
+        # T69: the letter as a PDF in the CV's design (real tectonic), read back, under the recruiter's name
+        made = stored["cover_letter"]["pdf"]
+        check(stored["pdf_error"] is None and stored["cover_letter"]["saved_pdf"] == f"{saved['folder']}/{LETTER_UPLOAD}",
+              f"the letter's PDF was not saved: {stored['pdf_error']} / {stored['cover_letter']['saved_pdf']}")
+        check(made["one_page"] and made["pages"] == 1 and made["layout"] == "11 pt" and made["filename"] == LETTER_UPLOAD, f"letter PDF: {made}")
+        check(made["ats"]["ok"] and made["ats"]["lines_found"] == made["ats"]["lines_total"] and made["recipient"] == [COMPANY],
+              f"the letter PDF does not read back: {made['ats']} / {made['recipient']}")
+        names = sorted(p.name for p in folder.iterdir())
+        check(names == sorted([CV_UPLOAD, LETTER_UPLOAD, "cover_letter.md", "cover_letter.tex", "cv.pdf", "cv.tex", "job.md"]),
+              f"the application folder holds {names}")
+        reader = pypdf.PdfReader(str(folder / LETTER_UPLOAD))
+        page = reader.pages[0].extract_text()
+        today = date.today()
+        written = f"Berlin, {today.day} {today.strftime('%B')} {today.year}"
+        check(len(reader.pages) == 1 and page.strip().startswith("ALEX EXAMPLE") and "alex@example.com" in page, "the letter PDF lacks the CV's header")
+        check(written in page and "Application for Werkstudent KI/Agenten" in page and "Dear Ms Müller," in page and COMPANY in page
+              and "Kind regards," in page and "(m/w/d)" not in page.split("Dear Ms")[0], f"the letter PDF's page: {page[:400]!r}")
+        check("% jobhunt: cover letter" in (folder / "cover_letter.tex").read_text(encoding="utf-8"), "cover_letter.tex is not the letter's tex")
+        status, headers, raw = server.request("GET", f"/api/leads/{lead['id']}/cover-letter/pdf?download=1")
+        check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{LETTER_UPLOAD}"'
+              and raw == (folder / LETTER_UPLOAD).read_bytes(), f"the letter download: {status} {headers.get('content-disposition')}")
+        status, headers, raw = server.request("GET", f"/api/leads/{lead['id']}/upload/cv.pdf")
+        check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{CV_UPLOAD}"' and raw[:5] == b"%PDF-",
+              f"the CV download: {status} {headers.get('content-disposition')}")
+        hostile = server.call("PUT", f"/api/leads/{lead['id']}/cover-letter/recipient", {"text": "Müller & Söhne GmbH\n\\input{/etc/passwd} [x] 100% #1\n10115 Berlin"})
+        again = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/pdf", {})["cover_letter"]["pdf"]
+        status, _, raw = server.request("GET", f"/api/leads/{lead['id']}/cover-letter/pdf")
+        page = pypdf.PdfReader(io.BytesIO(raw)).pages[0].extract_text()
+        check(again["one_page"] and again["ats"]["ok"] and "\\input{/etc/passwd} [x] 100% #1" in page and "root:" not in page,
+              f"a hostile recipient line was not printed as text: {page[:300]!r}")
+        server.call("PUT", f"/api/leads/{lead['id']}/cover-letter/recipient", {"text": ""})
+        upload = server.get(f"/api/leads/{lead['id']}")["upload"]
+        check(upload["cv"] == CV_UPLOAD and upload["letter"] == LETTER_UPLOAD and upload["recipient"] == [COMPANY], f"upload names of the lead: {upload}")
+        step(f"upload files: {LETTER_UPLOAD} — 1 page, {made['layout']}, header of the CV, “{written}”, subject line, "
+             f"{made['ats']['lines_found']}/{made['ats']['lines_total']} lines read back; {CV_UPLOAD} beside cv.pdf; a hostile recipient line is printed as text")
 
         prep = server.call("POST", f"/api/leads/{lead['id']}/interview-prep", {})["interview_prep"]
         check(len(prep["questions"]) >= 3 and all(q["bullets"] for q in prep["questions"]), "prep questions lack bank bullets")
@@ -471,7 +521,7 @@ def run() -> None:
             "Werkstudent Datenqualität (w/m/d). Du unterstützt unser Team bei der Sicherstellung der Datenqualität und "
             "arbeitest eng mit den Fachbereichen zusammen. Wir bieten flexible Arbeitszeiten und die Möglichkeit, mobil zu "
             "arbeiten. Sehr gute Deutschkenntnisse sind für diese Stelle erforderlich. Wir freuen uns auf deine Bewerbung. "
-            "20 Stunden pro Woche. [fake:claim]")})["posting"]
+            "20 Stunden pro Woche. [fake:claim]\nStichworte: Daten, Sprachen, Deutsch, Python, Lagerverwaltung")})["posting"]
         check(posting["language"] == "de", f"the posting's language was not read: {posting['language']!r}")
         server.wait_for("the analysis of the German posting", lambda: not server.get(f"/api/leads/{german}")["auto_analysis"]["pending"])
         said = server.get(f"/api/leads/{german}")["language"]["choices"]["auto"]
@@ -486,9 +536,28 @@ def run() -> None:
         sheet = server.call("POST", f"/api/leads/{german}/interview-prep", {})["interview_prep"]
         made["prep"] = sheet["language"]
         check(set(made.values()) == {"de"}, f"Auto on a German posting gave more than one language: {made}")
+        # T70: with a CV there, the documents follow the CV — also against the Settings default
+        follows = server.get(f"/api/leads/{german}")["language"]
+        check(follows["cv"] == "de" and follows["documents"]["auto"]["text"] == "German — like your CV for this job"
+              and follows["choices"]["auto"]["reason"] == "posting", f"what Auto means for the documents: {follows}")
+        # T72: the Keywords tab reads the German CV as printed and agrees with the ATS check about every keyword
+        german_cv = server.get(f"/api/cv-versions/{done['version_id']}")
+        tab = {i["keyword"]: i for i in german_cv["coverage"]["items"]}
+        ats = {k["keyword"]: k["status"] for k in german_cv["ats"]["keywords"]}
+        differ = [k for k in tab if (tab[k]["status"] == "in_cv") != (ats.get(k, "not_in_cv") != "not_in_cv")
+                  or ("translation" in tab[k]) != (ats.get(k) == "translation")]
+        check(len(tab) >= 4 and not differ, f"Keywords tab and ATS check disagree about {differ}: {[(tab[k], ats.get(k)) for k in differ]} of {list(tab)}")
+        check(all(tab[k]["status"] == "in_cv" and "translation" not in tab[k] and ats[k] == "found" for k in ("Daten", "Sprachen", "Deutsch")),
+              f"the German CV's own labels are not read as printed: {[(tab[k], ats.get(k)) for k in ('Daten', 'Sprachen', 'Deutsch')]}")
+        # T71: the fake's own advice ("in a few sentences") and "in three sentences" are no claims
+        check(not any("sentence" in u.casefold() or u in ("three", "3") for q in sheet["questions"] for u in q["unverified"]),
+              f"advice about the answer is listed as a claim: {[q['unverified'] for q in sheet['questions']]}")
         server.call("PUT", "/api/settings", {"default_language": "en"})
         default = server.get(f"/api/leads/{german}/language")
         check(default["text"] == "English — your default in Settings", f"the default of Settings: {default}")
+        letter_language = server.get(f"/api/leads/{german}/language?document=true")
+        check(letter_language["text"] == "German — like your CV for this job", f"a letter against the Settings default: {letter_language}")
+        check(server.call("POST", f"/api/leads/{german}/cover-letter", {})["cover_letter"]["language"] == "de", "the letter left its CV's language")
         asked = server.get(f"/api/leads/{german}/language?asked=auto&comment=Bitte%20auf%20Deutsch")
         check(asked["text"] == "German — your comment asks for it", f"a comment that asks for German: {asked}")
         server.call("PUT", "/api/settings", {"default_language": "auto"})
@@ -501,6 +570,8 @@ def run() -> None:
         check(sorted((f["rule"], f["excerpt"]) for f in doc["findings"]) == [("number", "12"), ("seniority", "12 years")],
               f"derived facts in a letter: {[(f['rule'], f['excerpt']) for f in doc['findings']]}")
         step(f"language: German posting → {made} on Auto, “{said['text']}” before generating; Settings default and a comment overrule it; "
+             f"with the German CV there a letter stays German against the default (“{letter_language['text']}”); "
+             f"Keywords tab and ATS check agree on all {len(tab)} keywords of the German CV; "
              f"prep lists {sheet['questions'][0]['unverified']} as not in the Bank; “two years … two working-student roles” kept, “12 years” reported")
 
         cvs = server.get("/api/cvs")["cvs"]

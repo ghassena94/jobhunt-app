@@ -205,7 +205,9 @@ def ordinary_german_noun(word: str) -> bool:
     """A noun a German CV uses, by its ending or as (the last part of) a listed noun: "Endanwendern",
     "Supportanfragen", "Automatisierung" — not "Globex", "Siemens", "Telekom"."""
     low = word.casefold()
-    return low in _GERMAN_ADDRESS or low.endswith(_NOUN_ENDINGS) or low.translate(_UMLAUTS).endswith(_NOUN_FORMS)
+    # "Datenvalidierungs-Tools": the first part of a hyphenated compound keeps its linking s
+    return (low in _GERMAN_ADDRESS or low.endswith(_NOUN_ENDINGS) or low.removesuffix("s").endswith(_NOUN_ENDINGS)
+            or low.translate(_UMLAUTS).endswith(_NOUN_FORMS))
 
 
 # Words that are capitalised only because they start a sentence, or that join names: "Bei Initech GmbH", "Die
@@ -219,6 +221,22 @@ at for from with without the a an on as since during after before by my our your
 both all while when where there here then also and""".split())
 
 
+# A run of capitalised words ends where its sentence ends: "… von Datenqualitäts-Tools. Praktische Erfahrung …"
+# is no name "Tools Praktische" (found in a real German CV, VERIFICATION §11). A dot after an abbreviation or an
+# initial ("Dr.", "Inc.", "J.") ends nothing.
+_ABBREVIATION = frozenset("dr prof mr ms mrs mx inc ltd corp co st jr sr nr no dipl ing".split())
+
+
+def _within_sentence(run: str) -> str:
+    kept = []
+    for token in run.split():
+        kept.append(token)
+        bare = token.rstrip(".!?")
+        if token != bare and not (token.endswith(".") and (bare.casefold() in _ABBREVIATION or len(bare) == 1)):
+            break
+    return " ".join(kept)
+
+
 def named(text: str, language: str) -> list[str]:
     """Words that stand where a name of an organisation or a person stands, each once, in order."""
     clean = plain(text)
@@ -226,7 +244,7 @@ def named(text: str, language: str) -> list[str]:
     runs += [m.group(1) for m in _ORG_SUFFIX.finditer(clean)] + [m.group(1) for m in _ADDRESSED.finditer(clean)]
     out: list[str] = []
     for run in runs:
-        for part in _NAME_PART.findall(run):
+        for part in _NAME_PART.findall(_within_sentence(run)):
             if (part[0].isupper() and len(part) > 1 and part not in out      # "At Acme Motors I built": "I" is no name
                     and part.casefold() not in _NEVER_A_NAME):
                 out.append(part)

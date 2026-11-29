@@ -28,13 +28,13 @@ function pdfPanel(ctx, letter, dirty) {
   return `<div class="panel" id="letter-pdf-panel">
       <div class="tag">PDF for the upload${pdf ? ` · ${esc(pdf.layout)}` : ''}</div>
       <label class="note" for="letter-recipient">Recipient — printed above the date${letter.recipient ? '' : (up.recipient || []).length > 1 ? ' (address found in the posting)' : ''}</label>
-      <textarea id="letter-recipient" class="ta recipient" rows="3" placeholder="Company&#10;Street and number&#10;Postcode Town">${esc(recipient)}</textarea>
+      <textarea id="letter-recipient" class="ta recipient" rows="4" placeholder="Company&#10;Street and number&#10;Postcode Town">${esc(recipient)}</textarea>
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
         <button class="btn ${pdf && !dirty ? '' : 'pri'}" id="letter-pdf" ${ctx.pdfing ? 'disabled' : ''}>${ctx.pdfing ? 'Making…' : pdf ? 'Make PDF again' : 'Make PDF'}</button>
         ${marks}
-        <span class="vacts"><button class="btn pri" id="letter-both" ${both}>Download both</button></span>
+        <span class="vacts"><button class="btn ${pdf && !dirty && up.cv_version_id ? 'pri' : ''}" id="letter-both" ${both} title="Makes the PDF if the letter has changed, then downloads the CV and the letter under these names.">Download both</button></span>
       </div>
-      <p class="note files">Your files: <a href="/api/leads/${lead.id}/cover-letter/pdf?download=1" download><code>${esc(pdf?.filename || up.letter)}</code></a>${up.cv_version_id ? ` · <a href="/api/leads/${lead.id}/upload/cv.pdf" download><code>${esc(up.cv)}</code></a>` : ` · <span class="dim">${esc(up.cv)} — no CV yet</span>`}</p>
+      <p class="note upfiles">Your files: <a href="/api/leads/${lead.id}/cover-letter/pdf?download=1" download><code>${esc(pdf?.filename || up.letter)}</code></a>${up.cv_version_id ? ` · <a href="/api/leads/${lead.id}/upload/cv.pdf" download><code>${esc(up.cv)}</code></a>` : ` · <span class="dim">${esc(up.cv)} — no CV yet</span>`}</p>
       ${ctx.pdfError ? `<div class="errbox">${esc(ctx.pdfError)}</div>` : ''}${problems}
       ${pdf ? `<iframe class="pdf letterpdf" title="Cover letter preview" src="/api/leads/${lead.id}/cover-letter/pdf?v=${esc(pdf.digest)}#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>`
         : '<p class="note">Same header and fonts as your CV, the date and a subject line in the letter’s language, one page. Nothing is sent to an AI for it.</p>'}
