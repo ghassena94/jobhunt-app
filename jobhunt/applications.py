@@ -147,12 +147,18 @@ def _own_file(folder: Path, name: str) -> Path:
     return path
 
 
+def _users(store: Store, relative: str) -> set[int]:
+    """The leads whose Application names this folder. tracker.md is written by hand too, so it can be
+    more than one (a row copied and not finished)."""
+    return {a["lead_id"] for a in store.list_applications() if a["folder"] == relative}
+
+
 def _choose_folder(store: Store, cv_repo: Path, lead: dict, category: str, today: date) -> str:
     name = f"{today:%Y-%m}_{folder_slug(lead['company'])}_{folder_slug(lead['title'])}"
     for n in range(1, 100):
         relative = f"{category}/{name}" if n == 1 else f"{category}/{name}-{n}"
-        owner = store.folder_owner(relative)
-        taken = owner not in (None, lead["id"]) or (owner is None and _confined(cv_repo, relative).exists())
+        users = _users(store, relative)
+        taken = bool(users - {lead["id"]}) or (not users and _confined(cv_repo, relative).exists())
         if not taken:
             return relative
     raise PathNotAllowed(name)
@@ -243,7 +249,11 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     import_tracker(cv_repo, store, now)                       # hand edits of tracker.md first
     lead = store.get_lead(version["lead_id"])
     application = store.get_application(lead["id"])
-    relative = (application or {}).get("folder") or _choose_folder(store, cv_repo, lead, version["category"], today)
+    relative = (application or {}).get("folder")
+    if not relative or _users(store, relative) - {lead["id"]}:
+        # no folder yet — or one that tracker.md also gives to another application: this CV must not
+        # be written over that one's files (review 2), so the job gets a folder of its own
+        relative = _choose_folder(store, cv_repo, lead, version["category"], today)
     folder = _confined(cv_repo, relative)
 
     pdf = (Path(data_dir) / version["pdf_path"]).resolve()
@@ -284,8 +294,8 @@ def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: 
         raise UnknownLead(lead_id)
     application = store.get_application(lead_id)
     folder = _confined(Path(cv_repo), application["folder"]) if application and application.get("folder") else None
-    if folder is None or not folder.is_dir():
-        raise NoApplication(lead_id)
+    if folder is None or not folder.is_dir() or _users(store, application["folder"]) - {lead_id}:
+        raise NoApplication(lead_id)                      # also: a folder that is another application's too (review 2)
     clean = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch >= " " or ch == "\n")
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
     path = _own_file(folder, name)
