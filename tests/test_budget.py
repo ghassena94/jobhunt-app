@@ -208,3 +208,26 @@ def test_a_queue_paused_for_the_budget_stays_paused_over_a_restart(paths, clock)
     with make_client(deps) as restarted:
         view = queue(restarted)["queue"]
         assert view["status"] == "paused" and view["paused_for"] == "budget" and again.requests == []
+
+
+def test_a_failure_that_may_have_reached_a_model_is_counted(tmp_path, clock):
+    """T80 (REVIEW I3-12): `AIUnavailable` is also a CLI that ran and failed, and a 5xx of the API — the request
+    may have been worked on, so it is not given back. Only what surely was not sent is."""
+    from jobhunt.ai import AIRequest, AIUnavailable
+    from jobhunt.ai.claude_cli import ClaudeCliProvider
+
+    class Proc:
+        returncode, stdout, stderr = 1, "", "internal error after 40 s"
+
+    budget = AiBudget(Store(tmp_path / "b.db"), limit=lambda: 5, today=lambda: clock().date())
+    ran = BudgetedProvider(ClaudeCliProvider("claude", "claude-fable-5-2", runner=lambda *a, **k: Proc()), budget)
+    with pytest.raises(AIUnavailable) as failed:
+        ran.complete_json(AIRequest(task="t", system="s", user="u", schema={}))
+    assert failed.value.maybe_sent is True and budget.usage()["used"] == 1
+
+    def missing(*a, **k):
+        raise FileNotFoundError("claude")
+    absent = BudgetedProvider(ClaudeCliProvider("claude", "claude-fable-5-2", runner=missing), budget)
+    with pytest.raises(AIUnavailable) as not_there:
+        absent.complete_json(AIRequest(task="t", system="s", user="u", schema={}))
+    assert not_there.value.maybe_sent is False and budget.usage()["used"] == 1          # given back

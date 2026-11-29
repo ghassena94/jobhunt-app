@@ -71,7 +71,8 @@ class AnthropicProvider:
             raise AIUnavailable("Could not reach the Anthropic API — check your internet connection.") from None
         except anthropic.APIStatusError as exc:
             if exc.status_code >= 500:
-                raise AIUnavailable("The Anthropic API is having trouble right now — try again in a moment.") from None
+                raise AIUnavailable("The Anthropic API is having trouble right now — try again in a moment.",
+                                    maybe_sent=True) from None
             detail = redact(str(getattr(exc, "message", "") or ""))[:300]
             raise AIBadRequest(f"Anthropic did not accept the request ({exc.status_code}): {detail}".rstrip(": ")) from None
 

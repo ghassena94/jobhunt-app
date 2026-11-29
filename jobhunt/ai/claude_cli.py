@@ -103,7 +103,7 @@ class ClaudeCliProvider:
         if status == 429 or _RATE.search(text):
             raise AIRateLimited("Your Claude plan's limit is reached for now — try again later.")
         detail = redact(text)[:300]
-        raise AIUnavailable(f"Claude Code CLI failed: {detail}" if detail else "Claude Code CLI failed.")
+        raise AIUnavailable(f"Claude Code CLI failed: {detail}" if detail else "Claude Code CLI failed.", maybe_sent=True)
 
 
 def _last_json_object(stdout: str) -> dict | None:

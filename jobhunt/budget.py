@@ -89,8 +89,9 @@ class BudgetedProvider:
         self._budget.spend()
         try:
             return self._inner.complete_json(req)
-        except (AIUnavailable, AIAuthError):
-            self._budget.give_back()
+        except (AIUnavailable, AIAuthError) as exc:
+            if not getattr(exc, "maybe_sent", False):       # a CLI that ran and failed, a 5xx: it may have been worked on
+                self._budget.give_back()
             raise
 
 

@@ -97,8 +97,15 @@ class AIInvalidOutput(AIError):
 
 
 class AIUnavailable(AIError):
+    """`maybe_sent`: the request may have reached a model before it failed (a CLI that ran and exited with an
+    error, a 5xx of the API) — the daily budget then keeps it counted (REVIEW I3-12)."""
+
     code = "provider_unavailable"
     default_message = "The AI provider could not be reached."
+
+    def __init__(self, user_message: str | None = None, *, code: str | None = None, maybe_sent: bool = False):
+        super().__init__(user_message, code=code)
+        self.maybe_sent = maybe_sent
 
 
 class AITimeout(AIError):
