@@ -95,6 +95,7 @@ LEAD_SELECT = """
            (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score,
            (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS reposts,
            (SELECT MIN(substr(h.detail, 1, 10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS first_posted,
+           (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
            (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'relisted') AS relisted,
            (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
@@ -141,6 +142,7 @@ class Store:
         d["posting_warning"] = bool(check) and not json.loads(check).get("ok", True)
         d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
         d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
+        d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)   # T42
         d["relisted"] = bool(d["relisted"])
         return d
 

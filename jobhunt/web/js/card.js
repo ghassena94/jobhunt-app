@@ -59,7 +59,7 @@ export function card(j) {
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
         ${j.gone ? '<span class="chip">no longer listed</span>' : ''}
       </div>
-      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
+      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
       <div class="plats">${plats}</div>
       <div class="acts">
         <a class="btn pri" href="#/lead/${j.id}/cv">Make CV</a>

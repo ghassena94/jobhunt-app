@@ -4,7 +4,7 @@ import { topBar } from './home.js';
 import { AGE, AGE_ICON, fitRank, isApplied, state } from '../state.js';
 import { mountShortlist } from '../shortlist.js';
 
-const dateNum = j => (j.posted_date ? Date.parse(j.posted_date) : 0);
+const dateNum = j => ((j.newest_posted || j.posted_date) ? Date.parse(j.newest_posted || j.posted_date) : 0);   // a repost sorts as new (T42)
 const ageIdx = j => AGE.indexOf(j.freshness);
 
 const score = j => j.fit_score ?? -1;

@@ -26,7 +26,7 @@ def test_listed_lead_has_flags_freshness_scopes_and_application_state(client):
 
 def test_freshness_buckets_at_the_fixture_clock(client):
     assert lead_of(client, "Contoso Energy")["freshness"] == "1–2 weeks"     # ≈2026-11-20, 8 days
-    assert lead_of(client, "Adatum SE")["freshness"] == "2–4 weeks"          # 2026-11-05, 23 days
+    assert lead_of(client, "Adatum SE")["freshness"] == "this week"          # 2026-11-05, posted again 2026-11-22 (T42)
     assert lead_of(client, "Tailspin Toys")["freshness"] == "older"          # 2026-10-10
     assert lead_of(client, "Fabrikam")["freshness"] == "unknown"             # —
 

@@ -46,7 +46,7 @@ def _new_detail(lead: dict) -> str:
     lists = {o["list"] for o in lead["origins"]}
     parts = [f"fit: {lead['fit']}" if lead["fit"] else "", lead["location"],
              "added by you" if "app" in lists else "from alert" if lists == {"alerts"} else "",
-             f"posted {lead['posted_date']}" if lead["posted_date"] and "app" not in lists else "",
+             f"posted {lead['newest_posted']}" if lead["newest_posted"] and "app" not in lists else "",
              f"reposted ×{lead['reposts']} (first posted {lead['first_posted']})" if lead["reposts"] else "",
              "listed again" if lead["relisted"] else "",
              f"you applied at this company ({lead['also_applied']['status']})" if lead.get("also_applied") else ""]
@@ -92,7 +92,7 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
            and l["id"] not in listed and not l["hidden"]
            and not l["gone"] and l["application_status"] is None and l["scopes"]]
-    new.sort(key=lambda l: (_FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["posted_date"]).toordinal() if l["posted_date"] else 0),
+    new.sort(key=lambda l: (_FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
                             l["id"]))
     total_new = len(new)
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")

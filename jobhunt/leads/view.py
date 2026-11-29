@@ -87,7 +87,7 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     the newest application to *another* job of the same company (T39) — the user should know before
     applying twice."""
     out = {**lead, **closing(lead, today)}
-    out["freshness"] = freshness(lead["posted_date"], today)
+    out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again (T42)
     out["scopes"] = scopes(lead)
     out["has_cv"] = lead["cv_versions"] > 0
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)
