@@ -21,10 +21,14 @@ function resultText(i) {
   return i.error || i.status;
 }
 
+// T44: a job that closes within the week is first in the queue, whatever its score.
+const closesText = i => (i.closes_in_days == null || i.closes_in_days > 7 ? ''
+  : i.closes_in_days === 0 ? '⏳ closes today' : i.closes_in_days === 1 ? '⏳ closes tomorrow' : `⏳ closes in ${i.closes_in_days} days`);
+
 function itemRow(i) {
   return `<li class="qrow ${esc(i.status)}"><span class="qicon" title="${esc(i.status)}">${ICON[i.status] || ''}</span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
-    <span class="tdetail">${i.fit_score != null ? `fit ${esc(i.fit_score)}/100 · ` : ''}${esc(resultText(i))}</span>
+    <span class="tdetail">${closesText(i) ? `<b class="urgent">${closesText(i)}</b> · ` : ''}${i.fit_score != null ? `fit ${esc(i.fit_score)}/100 · ` : ''}${esc(resultText(i))}</span>
     ${i.status === 'done' ? `<a class="btn pri" href="#/lead/${i.lead_id}/activity">Review &amp; send</a>`
       : i.status === 'failed' ? `<a class="btn" href="#/lead/${i.lead_id}/cv">Open</a>` : '<span></span>'}</li>`;
 }
@@ -37,7 +41,7 @@ function html() {
   if (!q.items.length) {
     return `<div class="panel shortlist"><div class="shead"><div><div class="tag">Apply packs for your shortlist</div>
       <p class="note">${!connected ? 'Connect an AI in <a href="#/settings">Settings</a> first.'
-        : left ? `CV, cover letter and form answers for your ${left === 1 ? 'best saved job' : `${Math.min(N, left)} best saved jobs`} (by fit score), one after another — you review them when they are ready.`
+        : left ? `CV, cover letter and form answers for your ${left === 1 ? 'best saved job' : `${Math.min(N, left)} best saved jobs`} (closing this week first, then by fit score), one after another — you review them when they are ready.`
         : 'Every saved job already has its CV, cover letter and form answers — or nothing is saved yet.'}</p></div>${startButton}</div></div>`;
   }
   const done = q.items.filter(i => i.status === 'done').length;
@@ -85,7 +89,7 @@ async function start() {
     title: `Prepare ${Q.candidates.length === 1 ? 'this job' : `these ${Q.candidates.length} jobs`}?`,
     ok: 'Start',
     body: `<ol class="plain qpick">${Q.candidates.map(c => `<li><b>${esc(c.company)}</b> — ${esc(c.title)}
-        <span class="note">${c.fit_score != null ? `fit ${esc(c.fit_score)}/100` : 'no fit score yet'}${c.has_cv ? ' · has a CV (kept)' : ''}</span></li>`).join('')}</ol>
+        <span class="note">${closesText(c) ? `<b class="urgent">${closesText(c)} — first</b> · ` : ''}${c.fit_score != null ? `fit ${esc(c.fit_score)}/100` : 'no fit score yet'}${c.has_cv ? ' · has a CV (kept)' : ''}</span></li>`).join('')}</ol>
       <p class="note">One job after another: a CV (if the job has none), a cover letter (if it has none) and answers to the three usual form questions — up to three AI requests per job, counted against your plan or key. The language follows the posting. Start date, hours and pay are written only as stated in <a href="#/settings">Settings → Application facts</a>${facts ? '' : ' (nothing stated yet)'}.</p>`,
   });
   if (!ok) return;

@@ -14,6 +14,7 @@ import threading
 from datetime import datetime
 from typing import Any, Callable
 
+from ..leads.view import CLOSING_SOON_DAYS, closing
 from ..store import Store
 from .runs import RunConflict, RunService, UnknownLead
 
@@ -75,18 +76,26 @@ class PackQueue:
     # ---- interface -----------------------------------------------------------------------
     def candidates(self, n: int = DEFAULT_JOBS) -> list[dict[str, Any]]:
         """The saved jobs worth a pack, best first: not hidden, not applied to, not already complete
-        (CV + cover letter + form answers), not waiting in the queue. Order: fit score of the
-        analysis (highest first), jobs without a score after them by the list's fit label."""
+        (CV + cover letter + form answers), not waiting in the queue, not closed. Order: jobs that
+        close within the week first, soonest first (T44 — a pack must be ready before the deadline,
+        whatever the score); then the fit score of the analysis (highest first), jobs without a
+        score after them by the list's fit label."""
         kinds = self.store.doc_kinds()
+        today = self.clock().astimezone().date()
         with self._lock:
             waiting = {i["lead_id"] for i in self._items if i["status"] in ("queued", "running")}
         found = [lead for lead in self.store.list_leads()
                  if lead["saved"] and not lead["hidden"] and lead["application_status"] in (None, "to-apply")
                  and lead["id"] not in waiting
                  and not (lead["cv_versions"] > 0 and COMPLETE <= kinds.get(lead["id"], set()))]
-        found.sort(key=lambda l: (l["fit_score"] is None, -(l["fit_score"] or 0), _FIT_RANK.get(l["fit"], 5), l["id"]))
+        days = {lead["id"]: closing(lead, today)["closes_in_days"] for lead in found}
+        found = [lead for lead in found if days[lead["id"]] is None or days[lead["id"]] >= 0]
+        urgent = lambda l: days[l["id"]] is not None and days[l["id"]] <= CLOSING_SOON_DAYS
+        found.sort(key=lambda l: (not urgent(l), days[l["id"]] if urgent(l) else 0,
+                                  l["fit_score"] is None, -(l["fit_score"] or 0), _FIT_RANK.get(l["fit"], 5), l["id"]))
         return [{"lead_id": l["id"], "company": l["company"], "title": l["title"], "category": l["category"],
-                 "fit_score": l["fit_score"], "has_cv": l["cv_versions"] > 0} for l in found[:n]]
+                 "fit_score": l["fit_score"], "has_cv": l["cv_versions"] > 0, "closes_in_days": days[l["id"]]}
+                for l in found[:n]]
 
     def start(self, n: int = DEFAULT_JOBS) -> dict[str, Any]:
         """Queue the packs of the top `n` candidates. Raises QueueBusy, NothingToPrepare."""

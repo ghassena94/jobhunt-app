@@ -159,3 +159,34 @@ def test_job_with_a_cv_run_in_progress_is_skipped(held):
     items = queue(client)["queue"]["items"]
     assert [(i["company"], i["status"]) for i in items] == [(A, "skipped"), (B, "done")]
     assert items[0]["error"] == "A CV is already being made for this job."
+
+
+# ---- T44: a job that closes this week goes first --------------------------------------------------------
+
+def closes(client, lead_id, score, deadline: str) -> None:
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": f"Werkstudent, 20 h/Woche. Bewerbungsfrist: {deadline}. SCORE {score}"})
+
+
+def test_a_job_that_closes_this_week_goes_before_a_better_score(app):
+    client, _, ids = app
+    closes(client, ids[B], 60, "01.12.2026")                              # today is 2026-11-28: 3 days left
+    assert [(c["company"], c["fit_score"], c["closes_in_days"]) for c in queue(client)["candidates"]] == [
+        (B, 60, 3), (A, 80, None), (C, None, None)]
+    client.post("/api/pack-queue", json={"n": 1})
+    assert statuses(client) == [(B, "done")]
+
+
+def test_two_urgent_jobs_go_soonest_first_and_a_deadline_next_week_is_not_urgent(app):
+    client, _, ids = app
+    closes(client, ids[C], 10, "30.11.2026")                              # 2 days
+    closes(client, ids[B], 60, "05.12.2026")                              # 7 days: still this week
+    closes(client, ids[A], 80, "06.12.2026")                              # 8 days: by score
+    assert [(c["company"], c["closes_in_days"]) for c in queue(client)["candidates"]] == [(C, 2), (B, 7), (A, 8)]
+
+
+def test_a_job_whose_deadline_has_passed_is_no_candidate(app):
+    client, _, ids = app
+    closes(client, ids[A], 80, "27.11.2026")                              # yesterday
+    assert [c["company"] for c in queue(client)["candidates"]] == [B, C]
+    assert client.post("/api/pack-queue", json={"n": 5}).status_code == 202
+    assert statuses(client) == [(B, "done"), (C, "done")]
