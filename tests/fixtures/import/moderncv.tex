@@ -1,0 +1,44 @@
+%% A CV in moderncv — synthetic persona for tests (iteration 11)
+\documentclass[11pt,a4paper,sans]{moderncv}
+\moderncvstyle{classic}
+\moderncvcolor{blue}
+\usepackage[utf8]{inputenc}
+\usepackage[scale=0.75]{geometry}
+
+\name{Jane}{Doe}
+\title{Data Engineer}
+\address{Hauptstra\ss e 12}{80331 M\"unchen}{Germany}
+\phone[mobile]{+49~170~1234567}
+\email{jane.doe@example.org}
+\social[linkedin]{jane-doe-data}
+\social[github]{janedoe}
+
+\begin{document}
+\makecvtitle
+
+\section{Profile}
+Data engineer with five years of experience building batch and streaming pipelines for retail analytics. % comment: not part of the CV
+
+\section{Experience}
+\cventry{2021--Present}{Senior Data Engineer}{Northwind Retail GmbH}{Munich}{}{%
+\begin{itemize}
+\item Migrated 140 nightly ETL jobs from cron to \textbf{Apache Airflow}, cutting failed runs by 35\%.
+\item Built a streaming ingestion service with Kafka \& Spark that handles 2 million events per day.
+\item Mentored three junior engineers and introduced code review guidelines.
+\end{itemize}}
+\cventry{2019--2021}{Data Analyst}{Contoso AG}{Stuttgart}{}{Automated the weekly sales report in Python and SQL, saving eight hours per week.}
+
+\section{Education}
+\cventry{2017--2019}{M.Sc. Data Science}{Technical University of Munich}{Munich}{\textit{Grade 1.4}}{Thesis on anomaly detection in time series.}
+\cventry{2014--2017}{B.Sc. Mathematics}{University of Stuttgart}{Stuttgart}{}{}
+
+\section{Skills}
+\cvitem{Programming}{Python, SQL, Scala, Bash}
+\cvitem{Data}{Airflow, Kafka, Spark, dbt, PostgreSQL, BigQuery}
+\cvitem{Cloud}{AWS (S3, EMR, Lambda), Docker, Terraform}
+
+\section{Languages}
+\cvitemwithcomment{German}{Native}{}
+\cvitemwithcomment{English}{C1}{Cambridge Certificate}
+
+\end{document}

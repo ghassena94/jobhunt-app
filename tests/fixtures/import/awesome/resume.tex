@@ -1,0 +1,23 @@
+%!TEX TS-program = xelatex
+% Awesome-CV — synthetic persona for tests (iteration 11); the sections are separate files
+\documentclass[11pt, a4paper]{awesome-cv}
+\geometry{left=1.4cm, top=.8cm, right=1.4cm, bottom=1.8cm, footskip=.5cm}
+\fontdir[fonts/]
+\colorlet{awesome}{awesome-red}
+
+\name{Omar}{Haddad}
+\position{Backend Engineer{\enskip\cdotp\enskip}Site Reliability}
+\address{Lindenallee 5, 20259 Hamburg}
+\mobile{(+49) 151 5550123}
+\email{omar@haddad.example}
+\github{ohaddad}
+\linkedin{omar-haddad}
+
+\begin{document}
+\makecvheader
+\makecvfooter{\today}{Omar Haddad~~~·~~~Résumé}{\thepage}
+
+\input{sections/experience.tex}
+\input{sections/education}
+\input{sections/skills.tex}
+\end{document}

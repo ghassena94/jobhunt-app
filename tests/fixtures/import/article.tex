@@ -1,0 +1,37 @@
+% A hand-made CV in plain article — synthetic persona for tests (iteration 11)
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+\newcommand{\entry}[4]{\noindent\textbf{#1} \hfill #2 \\ \textit{#3} \hfill \textit{#4}}
+
+\begin{document}
+\begin{center}
+{\LARGE \textbf{Mei Tanaka}} \\[4pt]
+Köln, Germany $\cdot$ \href{mailto:mei.tanaka@example.net}{mei.tanaka@example.net} $\cdot$ +49 221 5557788 \\
+\href{https://github.com/meitanaka}{github.com/meitanaka}
+\end{center}
+
+\section*{Summary}
+Product-minded frontend developer with 4 years of experience in React and TypeScript; shipped two design systems.
+
+\section*{Work Experience}
+\entry{Frontend Developer}{06/2021 -- today}{Tailspin Toys GmbH}{Cologne}
+\begin{itemize}[leftmargin=*]
+  \item Rebuilt the checkout in React and TypeScript, raising conversion from 2.1\% to 2.9\%.
+  \item Led the design system used by 6 product teams (48 components, Storybook).
+\end{itemize}
+
+\entry{Junior Web Developer}{09/2019 -- 05/2021}{Wingtip Media}{D\"usseldorf}
+\begin{itemize}[leftmargin=*]
+  \item Maintained 15 customer websites built with Vue.js and Laravel.
+\end{itemize}
+
+\section*{Education}
+\entry{B.A. Media Informatics}{2016 -- 2019}{TH K\"oln}{Cologne}
+
+\section*{Skills}
+\textbf{Frontend:} React, TypeScript, Vue.js, CSS, Storybook \\
+\textbf{Other:} Node.js, Laravel, Figma, Jest
+\end{document}
