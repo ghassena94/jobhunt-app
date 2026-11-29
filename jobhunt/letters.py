@@ -167,6 +167,22 @@ def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "e
     return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead))
 
 
+def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str) -> dict:
+    """Keep the user's edit of the cover letter, or a letter typed by hand (REVIEW STD-5: this was
+    the route's own work). The stored letter keeps its language (a first letter is "en"), is checked
+    again with nothing removed, and is no longer "saved": the file in the CV repo has the old text.
+    `profile` None — the Bank can not be read — keeps the text without findings. Returns the stored doc."""
+    doc = store.latest_doc(lead_id, "cover_letter")
+    language = doc["language"] if doc else "en"
+    findings = [f.model_dump() for f in check_letter(text, profile, lead, language)] if profile is not None else []
+    changes = {"text": text, "findings": findings, "saved_path": None, "edited": True}
+    if doc is None:
+        store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, now)
+    else:
+        store.update_doc(doc["id"], **changes)
+    return store.latest_doc(lead_id, "cover_letter")
+
+
 # ---- follow-up e-mail (T25) ----------------------------------------------------------------------
 
 class FollowUpDraft(BaseModel):

@@ -1,4 +1,6 @@
-"""Routes of the documents around an application: cover letter (T21) and interview prep (T22)."""
+"""Routes of the documents around an application: cover letter (T21), form answers (T33), follow-up
+(T25) and interview prep (T22). Thin: each validates, calls one function of `letters` / `pack` / `prep` /
+`applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
 from typing import Annotated, Literal
@@ -10,7 +12,7 @@ from ..ai import AIError
 from ..applications import NoApplication, PathNotAllowed, save_cover_letter, save_form_answers
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
-from ..letters import check_letter, letter_doc, write_cover_letter, write_follow_up
+from ..letters import keep_edit, letter_doc, write_cover_letter, write_follow_up
 from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
 from ..prep import interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
@@ -53,8 +55,6 @@ def _facts(deps) -> dict:
     return deps.config.load().application_facts if deps.config is not None else {}
 
 
-
-
 @router.post("/leads/{lead_id}/cover-letter")
 def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
@@ -80,19 +80,11 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
     text = body.text.strip()
     if not text:
         raise ApiError(422, "invalid_request", "text: the letter is empty")
-    doc = deps.store.latest_doc(lead_id, "cover_letter")
-    language = doc["language"] if doc else "en"
     try:
-        findings = [f.model_dump() for f in check_letter(text, load_profile(deps.cv_repo(), lead["category"]),
-                                                         lead_info(lead), language)]
+        profile = load_profile(deps.cv_repo(), lead["category"])
     except (ProfileError, OSError):
-        findings = []
-    changes = {"text": text, "findings": findings, "saved_path": None, "edited": True}
-    if doc is None:
-        deps.store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, deps.stamp())
-    else:
-        deps.store.update_doc(doc["id"], **changes)
-    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
+        profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
+    return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp())}
 
 
 @router.post("/leads/{lead_id}/cover-letter/save")
