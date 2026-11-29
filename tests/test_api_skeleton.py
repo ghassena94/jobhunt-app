@@ -80,7 +80,7 @@ def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
     p = Paths.from_env({"HOME": str(tmp_path)}, app_root=tmp_path / "x" / "jobhunt-app")
     assert p.port == 8765
     assert p.data_dir == tmp_path / "x" / "jobhunt-app" / "data"
-    assert p.cv_repo == tmp_path / "x" / "cv_auto_edit"
+    assert p.cv_repo == tmp_path / "x" / "jobHunt"
     assert p.reports_dir == tmp_path / "x" / "reports"
     assert p.home == tmp_path / ".jobhunt"
     assert p.tectonic_bin == "tectonic"

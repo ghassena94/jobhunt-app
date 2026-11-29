@@ -41,7 +41,7 @@ class Paths:
             app_root=app_root,
             home=path("JOBHUNT_HOME", user_home / ".jobhunt"),
             data_dir=path("JOBHUNT_DATA_DIR", app_root / "data"),
-            cv_repo=path("JOBHUNT_CV_REPO", app_root.parent / "cv_auto_edit"),
+            cv_repo=path("JOBHUNT_CV_REPO", app_root.parent / "jobHunt"),
             reports_dir=path("JOBHUNT_REPORTS_DIR", app_root.parent / "reports"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
