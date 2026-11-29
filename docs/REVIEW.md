@@ -237,7 +237,7 @@ questions: security of a local app, can a fabricated fact reach a saved CV, data
 Method: every finding was reproduced first — with the fake provider, a real git repository with a local
 bare remote, real tectonic, real threads, a listener on the loopback interface — then written as a failing
 test (`tests/test_review2_*.py`, 69 tests), then fixed, one commit per fix (`Review2: …`). 828 tests before,
-896 passed + 1 strict xfail after; `scripts/smoke.py` passes.
+896 passed + 1 strict xfail after; `scripts/smoke.py` and `scripts/screenshot.py` pass.
 
 | Area | High | Medium | Low |
 |---|---|---|---|
@@ -318,6 +318,5 @@ start — a documented setting, not a commit or push; worth a line in the first-
 15 findings: 3 High, 8 Medium, 4 Low. Fixed: 12 (all High and Medium), each test-first in its own commit.
 Open: R2-5 (a new company name is only a warning — a design decision). Accepted: R2-6, R2-11.
 Not reviewed line by line: `letters.py`, `prep.py`, `cv/ats.py`, `cv/changes.py`, the JS views beyond their
-HTML sinks, `scripts/screenshot.py` (not run after these changes — the CSP change touches every page; run it
-before the next release).
+HTML sinks, `scripts/screenshot.py` (run after the CSP change of R2-7: every screen and the framed PDFs still pass).
 
