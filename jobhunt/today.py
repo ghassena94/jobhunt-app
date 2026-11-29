@@ -11,7 +11,7 @@ from datetime import date
 from typing import Any
 
 from .applications import pipeline_view
-from .leads.view import present
+from .leads.view import applied_companies, present
 from .store import Store
 
 SEEN_KEY = "today_seen_at"
@@ -47,12 +47,14 @@ def _new_detail(lead: dict) -> str:
              "added by you" if "app" in lists else "from alert" if lists == {"alerts"} else "",
              f"posted {lead['posted_date']}" if lead["posted_date"] and "app" not in lists else "",
              f"reposted ×{lead['reposts']} (first posted {lead['first_posted']})" if lead["reposts"] else "",
-             "listed again" if lead["relisted"] else ""]
+             "listed again" if lead["relisted"] else "",
+             f"you applied at this company ({lead['also_applied']['status']})" if lead.get("also_applied") else ""]
     return " · ".join(p for p in parts if p)
 
 
 def today_view(store: Store, today: date) -> dict[str, Any]:
-    leads = [present(lead, today) for lead in store.list_leads()]
+    applied = applied_companies(store.list_applications())
+    leads = [present(lead, today, applied) for lead in store.list_leads()]
     by_id = {lead["id"]: lead for lead in leads}
     since = seen_mark(store)
     listed: set[int] = set()

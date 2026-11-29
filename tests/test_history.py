@@ -115,3 +115,9 @@ def test_second_job_at_a_company_the_user_applied_to_says_so(client):
     assert client.patch(f"/api/leads/{other['id']}", json={"saved": True}).json()["lead"]["also_applied"] == expected
     assert client.get(f"/api/leads/{other['id']}").json()["lead"]["also_applied"] == expected
     assert lead_of(client, "Northwind AG")["also_applied"] is None
+
+
+def test_today_says_that_a_new_lead_is_at_a_company_already_applied_to(client, clock):
+    clock.now = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
+    add_job(client, "Wingtip Consulting GmbH")
+    assert [i["detail"] for i in section(client, "new")] == ["added by you · you applied at this company (applied)"]
