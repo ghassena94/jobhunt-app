@@ -212,7 +212,7 @@ def rationale_prompt(draft: CvDraft, profile: Profile, dropped: Sequence[str], r
     parts.append("The CV in <final_cv> is finished. After <first_rationale> was written, the bullets in <dropped> were "
                  "left out to keep it on one page and the texts in <reverted> were rejected by the fact checker and "
                  "replaced by the candidate's own wording. Write `rationale` again for the CV as it is now: 2–4 plain "
-                 "sentences for the candidate, in the language of the CV, on what this CV emphasises for this job and "
+                 "sentences (at most 500 characters) for the candidate, in the language of the CV, on what this CV emphasises for this job and "
                  "why. Describe only what is in <final_cv>; do not present anything from <dropped> or <reverted> as "
                  "part of the CV.")
     return "\n\n".join(parts)
@@ -231,6 +231,15 @@ def _stale_note(language: str, dropped: int, reverted: int) -> str:
     return f"(Written before the CV was final: {' and '.join(parts)} — see “What changed”.)"
 
 
+def _whole_sentences(text: str, limit: int) -> str:
+    """`text` within `limit` characters, ending with its last whole sentence when it has to be cut."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
+    return cut[:end + 1] if end > 0 else cut
+
+
 def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, system: str, dropped: Sequence[str],
                      reverted: dict[str, str]) -> tuple[str, bool]:
     """(the rationale of the finished CV, whether a fallback model answered). One small call; when it
@@ -240,7 +249,7 @@ def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, sys
                              Rationale, max_tokens=2000, effort="low")
     except AIError:
         answer, result = None, None
-    text = re.sub(r"\s+", " ", answer.rationale).strip()[:MAX_RATIONALE] if answer else ""
+    text = _whole_sentences(re.sub(r"\s+", " ", answer.rationale).strip(), MAX_RATIONALE) if answer else ""
     if text:
         return text, bool(result.fallback_used)
     return f"{draft.rationale} {_stale_note(draft.language, len(dropped), len(reverted))}".strip(), False

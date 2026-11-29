@@ -76,3 +76,32 @@ The adapter is covered offline against recorded response shapes only.
 
 Needs the owner: one "Commit & push" of a saved CV in the real repo, then Overleaf → Menu → GitHub →
 Pull. Offline it is covered against a bare repository (tests and `scripts/screenshot.py`).
+
+## 5. Iteration 2: length budget and rationale on the real bank (T29, T30)
+
+2026-11-29, Claude Code CLI, `claude-fable-5-2`, temp copy of the CV repo without `.git`, real tectonic.
+One German Make CV (hybrid base, language `de`), two real calls in total. The posting was a short German
+working-student text **written for this run** in the style of the casavi ad (not the real ad), so the
+numbers show the mechanism, not a like-for-like repeat of §1.
+
+| | §1 (before T29) | now |
+|---|---|---|
+| Budget told to the model | none ("stay close to the base draft") | `german: 12 bullets` (base CV: 14) |
+| Bullets the model returned | base number plus a few | 12 — exactly the budget |
+| Dropped by Tighten | 4, then 3 | 1 |
+| Guard findings | none | none |
+| Calls | 1 draft | 1 draft (25 s) + 1 rationale (5 s) |
+
+- The model kept to the budget and chose itself what to leave out; one bullet still had to go, so the 85 %
+  factor is close but not generous for this bank. Left at 0.85: one drop costs one compile (~1 s) and the
+  rationale is rewritten anyway. If real runs keep losing a bullet, lower `GERMAN_LENGTH` to 0.8.
+- The rationale after the fact named what the final CV leads with and listed what was left out for the page
+  ("… sind das Bugfixing bei CarOnSale, die Odoo-Migration bei Flavity … nicht enthalten") — the §1 problem
+  (praising a dropped bullet) did not occur.
+- **Surprise, fixed with a regression test:** that rationale was 700+ characters and was cut in the middle of
+  a sentence ("… belegt die Bank"). It now ends with its last whole sentence, and the prompt asks for at most
+  500 characters.
+- Read in the PDF text: one page, no `"`-shorthand damage (REVIEW SEC-1), umlauts printed.
+
+Not run with a real model in this iteration (offline tests and the fake provider only): the automatic fit
+analysis (T32) and the apply pack's form answers (T33).

@@ -639,10 +639,19 @@ def test_empty_rationale_answer_counts_as_no_answer_and_a_german_cv_gets_a_germa
                                       "der Lebenslauf auf eine Seite passt — siehe „What changed“.)")
 
 
-def test_rationale_is_never_part_of_the_cv_and_is_cut_to_one_short_line(profile):
-    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": "First line.\nSecond \\input{x} " + "x" * 900}}))
-    assert "\n" not in result.draft.rationale and len(result.draft.rationale) == 700
+def test_rationale_is_never_part_of_the_cv_and_is_one_line(profile):
+    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": "First line.\nSecond \\input{x} line."}}))
+    assert result.draft.rationale == "First line. Second \\input{x} line."
     assert "First line" not in result.tex and "input{x}" not in result.tex
+
+
+def test_rationale_that_runs_too_long_ends_with_its_last_whole_sentence(profile):
+    # real run: 700 characters ended in the middle of a sentence ("… belegt die Bank")
+    long = "Leads with the agent work. " + "It also keeps the Odoo modules. " * 25 + "And then it goes on without an end " * 3
+    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": long}}))
+    assert len(result.draft.rationale) <= 700 and result.draft.rationale.endswith("It also keeps the Odoo modules.")
+    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": "x" * 900}}))
+    assert result.draft.rationale == "x" * 700                      # nothing to end on: cut
 
 
 class FellBack(FakeProvider):
