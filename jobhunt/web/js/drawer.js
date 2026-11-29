@@ -26,9 +26,23 @@ function header(lead, active, backHash) {
 }
 
 export async function reloadDetail() {
-  ctx.detail = await api('GET', `/leads/${ctx.leadId}`);
-  await Promise.all([refreshLead(ctx.leadId), refreshApplications()]);
+  const leadId = ctx.leadId;
+  const detail = await api('GET', `/leads/${leadId}`);
+  if (ctx.leadId !== leadId) return detail;            // another job was opened meanwhile: not its detail
+  ctx.detail = detail;
+  await Promise.all([refreshLead(leadId), refreshApplications()]);
   return ctx.detail;
+}
+
+// T81: what a tab shows about the job beyond its own piece — the language line, the checklist, the upload names —
+// is derived by the server from everything else (posting, CV, letter). A tab that only patched its own piece left
+// the other tabs stale ("no posting text" after a posting was saved; "☐ Cover letter written" after the letter).
+const derived = d => JSON.stringify([d.language, d.checklist, d.docs, d.application, d.upload, d.posting?.fetched_at,
+                                     d.versions.map(v => [v.id, v.saved_folder]), d.events.length, d.analysis?.created_at]);
+function refreshOnTabChange() {
+  const leadId = ctx.leadId, tab = ctx.tab, before = derived(ctx.detail);
+  reloadDetail().then(d => { if (ctx.leadId === leadId && ctx.tab === tab && ctx.detail && derived(d) !== before) renderTab(); })
+    .catch(() => {});
 }
 
 export function wsBanner(p) {
@@ -165,6 +179,7 @@ export function openDrawer(id, tab, backHash) {
   if (sameLead) {                      // only the tab changed: keep what the user typed
     drawer.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.getAttribute('href').endsWith('/' + active)));
     renderTab();
+    refreshOnTabChange();
     return true;
   }
   stopPolling();
@@ -262,16 +277,15 @@ $('#drawer').addEventListener('click', async e => {
     try { r = await api('POST', `/leads/${leadId}/posting/fetch`, {}); } catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return;
     Object.assign(ctx, { fetching: false, fetchError: error });
-    if (r) { ctx.detail.posting = r.posting; ctx.postingDraft = null; await refreshLead(leadId); toast(r.auto_analysis ? 'Posting fetched — analysing the fit…' : 'Posting fetched'); document.dispatchEvent(new Event('jobhunt:leads')); if (r.auto_analysis) analysing(leadId); }
+    if (r) { ctx.postingDraft = null; await reloadDetail().catch(() => { ctx.detail.posting = r.posting; }); toast(r.auto_analysis ? 'Posting fetched — analysing the fit…' : 'Posting fetched'); document.dispatchEvent(new Event('jobhunt:leads')); if (r.auto_analysis) analysing(leadId); }
     return renderTab();
   }
   if (e.target.id !== 'posting-save') return;
   const text = $('#posting-text').value;
   const r = await act(api('PUT', `/leads/${ctx.leadId}/posting`, { text }));
   if (!r) return;
-  ctx.detail.posting = r.posting;
   Object.assign(ctx, { postingDraft: null, fetchError: '' });
-  await refreshLead(ctx.leadId);
+  await reloadDetail().catch(() => { ctx.detail.posting = r.posting; });      // T81: the language line and the checklist follow the posting
   document.dispatchEvent(new Event('jobhunt:leads'));
   toast(r.auto_analysis ? 'Posting saved — analysing the fit…' : r.posting ? 'Posting saved' : 'Posting removed');
   if (r.auto_analysis) analysing(ctx.leadId);

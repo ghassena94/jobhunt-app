@@ -840,7 +840,53 @@ def run() -> None:
             step("first-run-narrow.png  (430 px wide)")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
+    first_session()
     print(f"SCREENSHOTS OK → {SCREENS}")
+
+
+GERMAN_POSTING = ("Werkstudent (m/w/d) Softwareentwicklung\n\nIhre Aufgaben: Sie unterstützen unser Team bei der Entwicklung "
+                  "von internen Werkzeugen mit Python und SQL und arbeiten mit den Fachbereichen zusammen. Wir bieten eine "
+                  "Arbeitszeit von bis zu 20 Stunden pro Woche und eine Vergütung von 16 EUR pro Stunde.\n"
+                  "Ihr Profil: Sie sind eingeschrieben und haben erste Erfahrung mit Docker. Sehr gute Deutschkenntnisse.")
+
+
+def first_session() -> None:
+    """Iteration 10: the user guide's path as a first-time user walks it (docs/UX_WALKTHROUGH.md) — its own server,
+    so nothing an earlier step made is in the way. Each check is a finding of the walkthrough that must stay fixed."""
+    with Server(git=True, budget=None) as server, Chrome(WIDTH, HEIGHT) as chrome:      # the app's default budget of 40
+        try:
+            leads = server.get("/api/leads")["leads"]
+            job = next(l for l in leads if l["company"] == "Contoso Energy")          # a German title, only a LinkedIn link
+            chrome.goto(server.base + f"/#/lead/{job['id']}/cv")
+            chrome.wait_for_selector("#cv-lang-line")
+            line = chrome.js("document.querySelector('#cv-lang-line').innerText")
+            check("job title is German" in line, f"before a posting the language line should speak of the title: {line!r}")
+
+            # W-01 (T81): a posting saved on one tab is known on the next — no reload
+            chrome.click('.tabs a[href$="/posting"]')
+            chrome.fill("#posting-text", GERMAN_POSTING)
+            chrome.click("#posting-save")
+            chrome.wait_for_selector("#ws-banner")
+            chrome.click('.tabs a[href$="/cv"]')
+            chrome.wait_for("document.querySelector('#cv-lang-line')?.innerText.includes('the posting is German')",
+                            "the CV tab's language line after the posting was saved (it said 'no posting text')")
+            chrome.click("#cv-generate")
+            chrome.wait_for_selector("iframe.pdf", timeout=180)
+            used = server.get("/api/meta")["ai_budget"]
+            chrome.wait_for(f"document.querySelector('#cv-ai-line').innerText.includes('{used['used']} of {used['limit']} AI requests')",
+                            "the AI counter of the Make CV box after a run (it lagged behind the sidebar)")
+            chrome.click(".vacts [data-save]")
+            chrome.wait_for_selector("#cv-applied")
+            chrome.click('.tabs a[href$="/letter"]')
+            chrome.wait_for_selector("#letter-write")
+            chrome.click("#letter-write")
+            chrome.wait_for("document.querySelector('#letter-text')?.value.length > 80", "the letter", timeout=60)
+            chrome.click('.tabs a[href$="/activity"]')
+            chrome.wait_for("[...document.querySelectorAll('#checklist li.done .what')].some(e => e.textContent.includes('Cover letter written'))",
+                            "the checklist's 'Cover letter written' after the letter was written on the other tab")
+            shoot(chrome, "session-checklist")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
 
 
 if __name__ == "__main__":

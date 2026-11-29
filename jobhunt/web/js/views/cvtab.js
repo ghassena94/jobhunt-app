@@ -223,6 +223,9 @@ function budgetLine() {
     : ` · ${esc(b.used)} of ${esc(b.limit)} AI requests used today`;
 }
 
+const aiLine = () => { const p = state.meta?.provider || {}; return connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''; };
+document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // T81: the counter is today's, not the last render's
+
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
 function controls() {
@@ -244,7 +247,7 @@ function controls() {
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line')}
     <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
-    <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''}</p>
+    <p class="note" id="cv-ai-line">${aiLine()}</p>
     ${connected() ? '' : cta}
     <div id="run-box">${runBox()}</div>
     ${packBox()}

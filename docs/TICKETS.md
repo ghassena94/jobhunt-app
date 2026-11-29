@@ -28,6 +28,7 @@ Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T3
 Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57   T67←T17   T68 (gate)
 Iteration 8:   T69←T21,T40,T13   T70←T63   T71←T57,T66   T72←T58,T20   T73←T57,T64   T74 (gate)
 Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79←T57,T63   T80 (gate)
+Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T85←T15,T19   T86←T11,T49   T87←T55   T88 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -112,6 +113,14 @@ Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79�
 | 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | done (`reveal.py`, `open -R` as an argument list; not yet clicked on the real Mac) |
 | 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | done (`linkedin.py`, view "LinkedIn"; fake provider only — no real call was left) |
 | 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | done (1669 tests, smoke, 74 PNGs — 4 new, all read; 2 real calls: one true sentence lost and one Bank wording swapped — both fixed) |
+| 81 | T81 The job drawer never shows stale state (UX W-01) | T63, T25 | I10 | done |
+| 82 | T82 No request spent on a job without a posting unasked (UX W-02) | T16, T33 | I10 | open |
+| 83 | T83 One step leads to the next: posting → CV → letter → checklist (UX W-03, W-07, W-08, W-09, W-17) | T10, T25, T69 | I10 | open |
+| 84 | T84 Today on the first day: "Start here" (UX W-04, W-13) | T36 | I10 | open |
+| 85 | T85 "Sync" by name, and which GitHub repository (UX W-05, W-06; the rename to `ghassena94/jobHunt`) | T15, T19 | I10 | open |
+| 86 | T86 Settings says what is true about the AI connection (UX W-10, W-11) | T11, T49 | I10 | open |
+| 87 | T87 User guide and README after the walkthrough; the repo rename (UX W-08, W-11, W-12) | T55 | I10 | open |
+| 88 | T88 Smoke, screenshots, statuses, ideas | T81–T87 | I10 | open |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -797,3 +806,47 @@ measures that before it adds anything, and then builds the two ideas that need t
 - **T78:** for a folder the server selects the CV under its upload name inside it (else `cv.pdf`, else the folder) — `open -R <folder>` alone would show the folder closed in its parent. The path may also be one file of the folder (the letter tab sends the letter's PDF). `Deps.reveal` is injected; `JOBHUNT_NO_REVEAL=1` for the two scripts. The Activity checklist did not get the button (the three tabs and the CVs view did).
 - **T79:** the role texts are checked **more** strictly than the ticket said: `guard.misattributed` — a number or a tool the Bank has, but not at that entry, is an `attribution` error (a role text has an entry to compare with; a letter has none). The kit is stored in `app_state` (`linkedin_kit:<language>`), not in `docs` (it belongs to no job). No Auto language: EN or DE, both can be kept. The category button chooses whose Base CV summary the AI reads first. Education entries may get a text too. **Not built:** editing a text in place, "Put back" (→ IDEAS).
 - **T80:** the real run found two faults, fixed in one commit before the gate: a sentence about the company lost to the `term` rule, and a Bank wording the AI chose swapped for one with tools the posting does not ask for (business CVs only). REVIEW I3-12 was cheap after all and is fixed (a failure that may have reached a model stays counted).
+
+## Iteration 10 — the first real session
+
+The owner is awake and uses the app for real. Before anything was built, `docs/USER_GUIDE.md` was followed
+literally as a first-time user — the real UI in headless Chrome, a temp data dir, the fake provider and a temp
+copy of the real CV repo — and every confusion, dead end, wording problem and guide/app mismatch was written
+down with a severity: `docs/UX_WALKTHROUGH.md` (W-01 … W-18). The tickets below fix those findings; each names
+them. Prefer fewer clicks, clearer labels, visible progress, good empty states. The GitHub repository of the CV
+repo was renamed to `ghassena94/jobHunt` on the same day. Decisions are in the commits.
+
+### T81 — The job drawer never shows stale state (UX W-01)
+**Goal:** what one tab changes, the next tab knows — without a reload.
+**Build:** `drawer.js`: on every tab change of the open job the detail is read again (`GET /leads/{id}`, no AI) and the tab is re-rendered when something derived differs (language choices, checklist, documents, application, upload names, versions); what the user typed lives in `ctx` and survives. Saving or fetching a posting re-reads the whole detail instead of patching `posting`. `reloadDetail` no longer writes one job's detail into another job's drawer. The "AI: … N of 40 AI requests used today" line of the Make CV box follows `jobhunt:meta` like the sidebar.
+**AC (screenshot script, `first_session`):** posting saved → CV tab says "the posting is German" (was: "no posting text"); letter written → Activity ticks "Cover letter written" (was: unticked until a reload); after a run the Make CV box shows the same count as `GET /meta`.
+
+### T82 — No request spent on a job without a posting unasked (UX W-02)
+**Goal:** a title-only CV or pack is a decision, not an accident.
+**Build:** `posting.fetch.fetch_outlook(lead)` → `{fetchable, never, hosts}` from `candidate_links` (pure); `GET /leads/{id}` carries it as `posting_outlook`. CV tab without a posting: the amber note says what is true for this job — "Generate first tries to read it from <host>" only when a link can be read, else "LinkedIn is never read by the app — the CV would be tailored from the title only". **Generate**, **Apply pack** and **Retry** on a job with no posting and nothing to fetch ask first: "Paste the posting" (primary, opens the Posting tab) / "Use the title only".
+**AC:** only LinkedIn links → `fetchable` false, `never` ["LinkedIn"]; a company link → true with its host; no link → false; the dialog appears before any request and "Paste the posting" spends none (budget unchanged).
+**Tests (pure; S2 for the route; screenshot).**
+
+### T83 — One step leads to the next (UX W-03, W-07, W-08, W-09, W-17)
+**Build:** **Make CV** (cards, setup card) opens `#/lead/<id>/make`: the Posting tab while the job has neither posting nor CV, else the CV tab. Posting tab: after a posting is stored the primary button is **Next: make the CV →**; the note says in plain words what happens with the text. CV tab: once the shown version is saved a strip above the Make CV box says what is next (the first open step of the apply checklist, with its button). Activity: the checklist's **Commit & push…** opens the publish dialog itself. Cover letter tab without a letter: says that Recipient / Make PDF / Download both appear once there is a text.
+**AC (screenshot):** Make CV on a job without a posting lands on Posting; after Save posting "Next: make the CV →" leads to the CV tab; after Save to applications the strip names the next open step; the checklist's Commit & push shows the file list dialog.
+
+### T84 — Today on the first day (UX W-04, W-13)
+**Build:** `today_view`: while the user has never pressed **Seen** and no lead is new, the section `start` — "Start here — the best of your leads" — lists up to 8 leads (not saved, hidden, gone, applied to or with a CV; best fit, then newest) with the action "Review"; **Seen — clear the list** ends it. A follow-up due today says "follow-up is due today". The empty state names the date like the header does.
+**AC:** a fresh store with leads → `start` with ≤ 8 items, counted in `count`; after `mark_seen` → gone; a new lead after the first import → `new`, not `start`; saved / hidden / applied leads are not in it; due today → "is due today", earlier → "was due on …".
+**Tests (pure).**
+
+### T85 — "Sync" by name, and which GitHub repository (UX W-05, W-06)
+**Build:** `gitrepo.shown_remote(url)` (pure): `https://user:token@github.com/ghassena94/jobHunt.git`, `git@github.com:ghassena94/jobHunt.git` → `github.com/ghassena94/jobHunt` — credentials never shown; `SubprocessGitRepo.remote()` reads `git remote get-url origin` (no network). `GET /import/status`, `GET /git/status` and `GET /settings` carry `remote`. Shown in the Sync dialog, the Commit & push dialog ("pushed to **github.com/ghassena94/jobHunt**") and Settings → CV repo, with the hint what to do after a rename. The sidebar button reads "Sync · imported 4 min ago · 0 new".
+**AC:** the three URL shapes; a local path is shown as it is; no remote → None and the dialogs say "no remote"; a token never appears in any answer.
+**Tests (pure; S2; a temp repository for `remote()`).**
+
+### T86 — Settings says what is true about the AI connection (UX W-10, W-11)
+**Build:** not connected → "No AI connected — choose one of the two below" (not "open Settings"); the subscription chosen and never tested → badge "chosen — not tested yet" until **Test connection** succeeded once for that provider (`ai_tested` in the config, cleared when the provider or key changes); the setup card names the provider as the user knows it ("your Claude subscription", "Anthropic API key"). Posting tab: one line when saving will start a fit analysis by itself (a saved job, the setting on).
+**Tests (S2 for the settings; pure for the setup card).**
+
+### T87 — User guide and README after the walkthrough
+**Build:** `USER_GUIDE.md` follows the app as walked: the first day's Today, "Save" not "bookmark", Make CV → Posting first, **Write letter** before the PDF, the one request the app makes by itself, "Sync" as labelled; a section on the repository rename (GitHub `ghassena94/jobHunt`; `git remote set-url`; Overleaf may need the GitHub link made again). README the same.
+
+### T88 — Verification gate
+**Build:** `scripts/smoke.py` and `scripts/screenshot.py` green; every new or changed PNG read; statuses; `IDEAS.md`; `DESIGN.md` §8; `UX_WALKTHROUGH.md` "fixed by" verified against the app by walking the guide once more.
