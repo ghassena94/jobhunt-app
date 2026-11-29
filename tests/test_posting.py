@@ -268,6 +268,11 @@ def test_enrolled_student_with_twenty_hours_is_not_a_full_time_role_because_the_
     ("Working student or intern (internship possible) in product, up to 20h / week", "20 h/week"),
     ("Werkstudent Marketing — wir sind 24 Stunden am Tag für Kunden da.", None),
     ("Join our team as a working student.", None),
+    # review SPEC-4
+    ("Werkstudent: 40 h/Woche in den Semesterferien, sonst 20 h/Woche", "20 h/week"),
+    ("Working student, 20 hours weekly; up to 40 hours per week during the semester break.", "20 h/week"),
+    ("Werkstudent Kommunikation. Du arbeitest intern und extern mit Teams, Teilzeit 15 h/Woche", "15 h/week"),
+    ("Teilzeit (15 Stunden wöchentlich): Du betreust interne und externe Anfragen, sowohl intern als auch beim Kunden.", "15 h/week"),
 ])
 def test_working_student_postings_are_ok(text, hours):
     check = working_student_check(text)
@@ -286,6 +291,11 @@ def test_working_student_postings_are_ok(text, hours):
     ("Pflichtpraktikant (m/w/d) Softwareentwicklung", "internship"),
     ("Internship Product Management, 6 months", "internship"),
     ("Software Engineering Intern (m/f/d)", "internship"),
+    # review SPEC-4
+    ("Wir bieten eine 40-Stunden-Woche und flexible Arbeitszeiten", "40 h/week"),
+    ("Werkstudent Vertrieb, 30 Stunden wöchentlich", "30 h/week"),
+    ("Working student, 25 hours weekly", "25 h/week"),
+    ("Assistenz, 39 Wochenstunden", "39 h/week"),
 ])
 def test_unsuitable_postings_get_a_warning(text, reason):
     check = working_student_check(text)

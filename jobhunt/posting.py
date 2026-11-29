@@ -435,12 +435,18 @@ MAX_HOURS = 20
 _WS = re.compile(r"werkstudent|werkstudierende|working[\s-]*student|student\s+assistant|studentische[rs]?\s+\w+|"
                  r"student(?:en)?job|studentenjob|enrolled\s+(?:at|in)\b|immatrikuliert|eingeschrieben", re.IGNORECASE)
 _FULL_TIME = re.compile(r"\bvollzeit|\bfull[\s-]?time\b", re.IGNORECASE)
-_INTERNSHIP = re.compile(r"prakti(?:kum|kant|ka)\w*|\binternships?\b|\binterns?\b", re.IGNORECASE)
+# "intern" is also a German adjective ("intern und extern", "sowohl intern als auch …"): not an internship.
+_INTERNSHIP = re.compile(r"prakti(?:kum|kant|ka)\w*|\binternships?\b|"
+                         r"(?<!sowohl )(?<!arbeitest )(?<!arbeiten )\binterns?\b(?!\s+(?:und|oder|sowie|wie|als)\b)",
+                         re.IGNORECASE)
 _NUM = r"(\d{1,2}(?:[.,]\d)?)"
 _HOURS = re.compile(
-    _NUM + r"(?:\s*(?:-|–|—|bis|to)\s*" + _NUM + r")?\s*"
+    _NUM + r"(?:\s*(?:-|–|—|bis|to)\s*" + _NUM + r")?[\s-]*"
     r"(?:(?P<weekly_unit>wochenstunden)|h|hrs?|hours?|std|stunden)\b\.?"
-    r"(?P<week>\s*(?:/|per|pro|je|a|die|in der)?\s*(?:week|woche|wk)\b)?", re.IGNORECASE)
+    r"(?P<week>\s*(?:/|-|per|pro|je|a|die|in der)?\s*(?:week|woche|wk)\b|\s*(?:wöchentlich|weekly)\b)?", re.IGNORECASE)
+# A working student may work more between semesters: hours stated for the break are not the weekly limit.
+_BREAK = re.compile(r"semesterferien|vorlesungsfrei|semester\s+break|lecture[\s-]free|term\s+break", re.IGNORECASE)
+_CLAUSE_END = ",;.!?\n"
 
 
 @dataclass(frozen=True)
@@ -461,14 +467,24 @@ def _fmt(value: float) -> str:
     return str(int(value)) if value == int(value) else str(value)
 
 
+def _clause(text: str, start: int, end: int) -> str:
+    """The clause around text[start:end]: back to and up to the nearest , ; . ! ? or line break."""
+    left = max(text.rfind(ch, 0, start) for ch in _CLAUSE_END) + 1
+    rights = [i for i in (text.find(ch, end) for ch in _CLAUSE_END) if i >= 0]
+    return text[left:min(rights) if rights else len(text)]
+
+
 def _weekly_hours(text: str) -> tuple[float, float] | None:
-    """(low, high) hours per week the posting states. A figure without "per week" only counts when
-    it is a typical full-time week (35–42), so "24 Stunden am Tag" is not read as a week."""
+    """(low, high) hours per week the posting states for the semester: the first weekly figure that
+    is not about the semester break. A figure without "per week" only counts when it is a typical
+    full-time week (35–42), so "24 Stunden am Tag" is not read as a week."""
     fallback = None
     for m in _HOURS.finditer(text):
         low = _number(m.group(1))
         high = _number(m.group(2)) if m.group(2) else low
         if m.group("week") or m.group("weekly_unit"):
+            if _BREAK.search(_clause(text, m.start(), m.end())):
+                continue
             return (min(low, high), max(low, high))
         if fallback is None and 35 <= high <= 42 and low == high:
             fallback = (low, high)
