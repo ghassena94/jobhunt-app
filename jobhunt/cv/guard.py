@@ -187,7 +187,8 @@ stakeholder endkunde fachbereich geschäft geschäftsführung vorstand kundschaf
 anfang interesse freude grund hilfe seite frage antwort chance thema idee blick sicht wissen stärke schwerpunkt fokus
 alltag umfeld kultur mission vision wert wachstum zukunft herz gespräch rückmeldung termin anschreiben lebenslauf
 bewerbung anzeige ausschreibung website webseite karriereseite homepage portal haus hand kopf weg schritt teil art
-weise fall beispiel einblick überblick eindruck ansatz methode technik technologie sprache wort text nachricht""".split()
+weise fall beispiel einblick überblick eindruck ansatz methode technik technologie sprache wort text nachricht
+aufbau ausbau umbau entwurf einstieg umstieg wechsel abschluss betreuung übergang vergleich rollout""".split()
 # Capitalised words of a formal German letter that are never a name.
 _GERMAN_ADDRESS = frozenset("sie ihr ihre ihrem ihren ihrer ihres ihnen".split())
 _NOUN_ENDINGS = ("ung", "ungen", "heit", "heiten", "keit", "keiten", "schaft", "schaften", "tion", "tionen", "sion",

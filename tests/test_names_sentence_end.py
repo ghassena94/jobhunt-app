@@ -44,3 +44,11 @@ def test_the_first_part_of_a_hyphenated_compound_is_an_ordinary_noun():
     from jobhunt.cv.guard import ordinary_german_noun
     assert all(ordinary_german_noun(w) for w in ("Datenvalidierungs", "Qualitäts", "Sicherheits", "Automatisierungs", "Integrations"))
     assert not any(ordinary_german_noun(w) for w in ("Globex", "Siemens", "Telekom", "Bosch"))
+
+
+def test_what_one_does_beim_is_no_company(profile):
+    """ "beim Aufbau einer Web-App" — "beim" stands before a company ("beim Kunden") and before an activity."""
+    text = "Leitung eines studentischen Teams beim Aufbau einer Web-App, beim Umstieg auf React und beim Entwurf der Datenbank."
+    found = check_text(text, profile, "paragraph 1", language="de")
+    assert [f.excerpt for f in found if f.rule == "new-capitalised"] == []
+    assert "Globex" in [f.excerpt for f in check_text("Ich war beim Globex tätig.", profile, "p", language="de") if f.rule == "new-capitalised"]
