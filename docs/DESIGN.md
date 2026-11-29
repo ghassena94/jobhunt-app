@@ -94,6 +94,7 @@ jobhunt-app/
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
     cv/runs.py             RunService (executor + persistence)
+    cv/shortlist.py        PackQueue — apply packs for the best saved jobs, one after another (T38)
     applications.py        save_version(), set_status(), publish(), GitRepo
     gitrepo.py             SubprocessGitRepo (the real git adapter)
     posting.py             fetch_posting(), working_student_check()
@@ -288,6 +289,8 @@ class RunService:
 ```
 Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the version (PDF to `data/cv/<lead_id>/<n>.pdf`), maps exceptions to `error.code`. One active run per lead (second `start` → `RunConflict`). On boot, runs left `queued/running` are marked failed (`interrupted`). The executor is injectable (`Deps.executor`; tests use `InlineExecutor` / `HeldExecutor` from `cv.runs`). `start` also raises `UnknownLead` / `UnknownVersion` (a parent version must belong to the lead). On a regenerate the run's text is Feedback: the chain sent to the pipeline is every Feedback since the first version (oldest first), and the first run's Comment stays the `<comment>`. `GET /leads/{id}` carries `active_run` (run id or null) so that a reloaded page can resume polling. Versions store the PDF path relative to the data dir.
 
+`RunService.run_now(lead_id, …, pack=)` (T38) is `start` without the executor: the run is made in the caller's thread and its id returned when it has finished.
+
 ### 3.12 `leads.importer`
 ```python
 def import_all(cv_repo: Path, store: Store, today: date, *, now=None, pulled=False) -> ImportStats    # idempotent
@@ -447,6 +450,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
+| `GET /pack-queue?n=` · `POST /pack-queue {n}` · `DELETE /pack-queue` | **Shortlist packs (T38)**, `cv.shortlist.PackQueue`: `{queue: {status idle\|running\|done\|cancelled, items[{lead_id, company, title, fit_score, status queued\|running\|done\|failed\|skipped\|cancelled, run_id, result, error}], started_at, finished_at}, candidates[]}` · start packs for the top `n` (1–10, default 5) candidates → `202`; `409 queue_busy` while one runs, `409 nothing_to_prepare` · cancel: queued jobs become `cancelled`, the running one finishes. Candidates: saved, not hidden, not applied to, not complete (CV + letter + answers), not queued; best analysis score first, then the list's fit label. Each job is an ordinary apply-pack run made with `RunService.run_now` (the caller's thread); a job submits the next one when it has finished, so the queue never uses more than one of the two workers. In memory only: a restart forgets the queue, not what it made |
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` |
 | `GET /calendar.ics` | `ics.calendar_file(store, today, now, base_url)` (T37): an iCalendar file (attachment `jobhunt.ics`) with one all-day event per deadline of a job that is saved or `to-apply` (not hidden, not applied to, not passed; alarm 09:00 the day before) and one per follow-up date of an open application. UIDs `jobhunt-deadline-<lead>` / `jobhunt-followup-<lead>` are stable, so a newer file updates the events. CRLF, 75-octet folding, TEXT escaping; nothing is sent anywhere |
 | `GET /today` · `POST /today/seen` | the Today view (T36) · move the "new since" mark to now, returns the view |

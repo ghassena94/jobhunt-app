@@ -88,6 +88,7 @@ def meta(request: Request):
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},
         "provider": provider_status(deps),
+        "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
         "tools": tool_checks(deps),
     }
 

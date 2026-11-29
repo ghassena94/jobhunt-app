@@ -2,6 +2,7 @@ import { esc } from '../util.js';
 import { card } from '../card.js';
 import { topBar } from './home.js';
 import { AGE, AGE_ICON, fitRank, isApplied, state } from '../state.js';
+import { mountShortlist } from '../shortlist.js';
 
 const dateNum = j => (j.posted_date ? Date.parse(j.posted_date) : 0);
 const ageIdx = j => AGE.indexOf(j.freshness);
@@ -45,6 +46,7 @@ export function renderJobs(main, { savedOnly = false } = {}) {
   const sort = savedOnly ? F.savedSort : F.sort;       // Saved has its own order: best analysed fit first
   const r = filtered(list, { showDone: savedOnly, sort });   // a saved job is always shown under Saved
   main.innerHTML = topBar() + `<h2 style="margin-top:6px">${savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs'}</h2>
+  ${savedOnly ? '<div id="shortlist"></div>' : ''}
   <div class="filters">
     ${chipGroup('scope', [['all', 'All'], ['berlin', '📍 Berlin'], ['remote', '🏠 Remote'], ['alerts', '📬 Alerts']], true)}
     ${chipGroup('cat', [['all', 'All'], ['technical', 'Technical'], ['hybrid', 'Hybrid'], ['business', 'Business / IS']])}
@@ -62,4 +64,5 @@ export function renderJobs(main, { savedOnly = false } = {}) {
   </div>
   ${r.length ? `<div class="grid">${r.map(card).join('')}</div>` : `<div class="empty">${list.length ? 'No jobs match these filters.' : savedOnly ? 'Nothing saved yet — use the bookmark on a job card.' : 'No leads imported yet.'}</div>`}`;
   document.getElementById('scat').value = F.cat;
+  if (savedOnly) mountShortlist();
 }

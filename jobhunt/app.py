@@ -185,6 +185,8 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,
                                   enabled=lambda: deps.config is None or deps.config.load().auto_analyse)
+    from .cv.shortlist import PackQueue
+    app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock)
     app.state.runs.recover()
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api):
         app.include_router(api.router)

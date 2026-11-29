@@ -78,6 +78,21 @@ class RunService:
         """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict.
         `pack` (T33): an apply-pack run — the CV if the lead has none, then the cover letter if there
         is none, then answers to the form's `questions`."""
+        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions)
+        self.executor.submit(self._execute, run_id)
+        return run_id
+
+    def run_now(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None, *,
+                pack: bool = False, questions: list[str] | None = None) -> int:
+        """The same run, done in the caller's thread: returns its id when it has finished (done or
+        failed — read it with `get`). For work that is already in the background and must stay in
+        order (the shortlist queue, T38). Raises UnknownLead, RunConflict."""
+        run_id = self._create(lead_id, comment, language, category, None, pack=pack, questions=questions)
+        self._execute(run_id)
+        return run_id
+
+    def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None, *,
+                pack: bool, questions: list[str] | None) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         if parent_version_id is not None:
@@ -89,7 +104,6 @@ class RunService:
                                        questions=questions)
         if run_id is None:
             raise RunConflict(lead_id)
-        self.executor.submit(self._execute, run_id)
         return run_id
 
     def get(self, run_id: int) -> dict[str, Any] | None:
