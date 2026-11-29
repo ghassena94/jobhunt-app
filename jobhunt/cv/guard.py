@@ -7,6 +7,7 @@ bullet falls back to the user's own wording.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from pydantic import BaseModel, computed_field
 
@@ -37,11 +38,71 @@ class GuardReport(BaseModel):
 
 # ---- vocabulary of the rules --------------------------------------------------------------------
 
-_NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*(?:\s?%)?")
+# A number starts where no letter or digit stands before it ("v2" and "1.2" are words); an underscore
+# is not a letter: "_90%" prints as a number (review 2).
+_NUMBER = re.compile(r"(?<![^\W_])(?<!\.)\d+(?:[.,]\d+)*(?:\s?%)?")
 _PURE_NUMBER = re.compile(r"^\d+(?:[.,]\d+)*%?$")
 _WORD = re.compile(r"[\w+#./-]+")
 _ABBREVIATIONS = {"e.g", "i.e", "u.s", "a.k.a", "z.b", "u.a", "d.h", "o.ä", "bzw", "vs"}
 _DE_EQUIVALENT = {"ki": "ai"}            # German abbreviations of a term the Bank has in English
+
+# ---- numbers written as words (review 2) ----------------------------------------------------------
+# "fifty percent", "five years", "zwanzig Mitarbeiter", "doubled" state a number as much as digits do.
+# A word with a value passes when the source has that value (as a word or in digits); a word of
+# quantity without one ("dozen", "doubled", "hundreds") passes when the source has a word of the same
+# kind; "half" also passes for a source that says 50%. "one" / "ein" are articles and are left alone.
+_UNITS_EN = ("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+             "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")
+_TENS_EN = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_UNITS_DE = ("zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn",
+             "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn")
+_TENS_DE = ("zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig")
+_NUMBER_WORDS: dict[str, str] = {
+    **{word: str(n) for n, word in enumerate(_UNITS_EN, start=2)}, **{word: str(n * 10) for n, word in enumerate(_TENS_EN, start=2)},
+    **{word: str(n) for n, word in enumerate(_UNITS_DE, start=2)}, **{word: str(n * 10) for n, word in enumerate(_TENS_DE, start=2)},
+    "dreissig": "30", "fuenf": "5", "zwoelf": "12",
+    "hundred": "100", "hundert": "100", "thousand": "1000", "tausend": "1000",
+    "million": "1000000", "billion": "1000000000", "milliarde": "1000000000",
+    **dict.fromkeys(("half", "halved", "halving", "halves", "hälfte", "halbiert", "halbierte", "halbierung", "halbieren"), "~half"),
+    **dict.fromkeys(("double", "doubled", "doubling", "doubles", "twice", "twofold", "verdoppelt", "verdoppelte", "verdoppelung",
+                     "verdopplung", "verdoppeln", "doppelt", "doppelte", "zweifach", "zweimal"), "~double"),
+    **dict.fromkeys(("triple", "tripled", "tripling", "thrice", "threefold", "verdreifacht", "verdreifachung", "dreifach",
+                     "dreimal"), "~triple"),
+    **dict.fromkeys(("quadrupled", "quadrupling", "fourfold", "vervierfacht", "vierfach", "fivefold", "tenfold", "zehnfach",
+                     "hundredfold", "hundertfach", "thousandfold", "tausendfach"), "~manifold"),
+    **dict.fromkeys(("dozen", "dozens", "dutzend", "dutzende"), "~dozen"),
+    **dict.fromkeys(("hundreds", "hunderte", "hunderten"), "~hundreds"),
+    **dict.fromkeys(("thousands", "tausende", "tausenden"), "~thousands"),
+    **dict.fromkeys(("millions", "millionen", "billions", "milliarden"), "~millions"),
+}
+_DE_COMPOUND = re.compile(r"^(ein|" + "|".join(_UNITS_DE[:8]) + r")und(" + "|".join(_TENS_DE) + r")$")
+_LETTERS = re.compile(r"[^\W\d_]+")
+
+
+def number_words(text: str) -> list[tuple[str, str]]:
+    """(excerpt, value) for every number that is written as a word — or as a sign such as ½, ² or Ⅻ,
+    whose value is the sign itself. Values of quantity words start with "~"."""
+    out = []
+    clean = plain(text)
+    for m in _LETTERS.finditer(clean):
+        low = m.group(0).casefold()
+        value = _NUMBER_WORDS.get(low)
+        if value is None and (compound := _DE_COMPOUND.match(low)):
+            unit = 1 if compound.group(1) == "ein" else int(_NUMBER_WORDS[compound.group(1)])
+            value = str(int(_NUMBER_WORDS[compound.group(2)]) + unit)
+        if value is not None:
+            out.append((m.group(0), value))
+    out += [(ch, ch) for ch in clean if unicodedata.category(ch) in ("No", "Nl")]
+    return out
+
+
+def stated_values(text: str) -> set[str]:
+    """Every value a text states, in digits or in words — what a number word of a rewording may say."""
+    values = {value for _, value, _ in numbers(text)} | {value for _, value in number_words(text)}
+    if any(value == "50" and percent for _, value, percent in numbers(text)):
+        values.add("~half")
+    return values
+
 
 # Names that are technology wherever they appear capitalised, even without digits or odd casing.
 KNOWN_TECH = frozenset("""
@@ -178,6 +239,9 @@ class _Facts:
         summaries = [s.text for s in profile.summaries]
         self.summary_numbers = {(v, p) for text in summaries + all_bullets + list(headers.values())
                                 for _, v, p in numbers(text)}
+        self.summary_values = set().union(*(stated_values(text) for text in summaries + all_bullets + list(headers.values())), set())
+        # a number the Bank writes as a word may be written in digits
+        self.summary_numbers |= {(v, False) for v in self.summary_values if not v.startswith("~")}
         self.summary_reference = " ".join(summaries + list(headers.values())).casefold()
         # name → entries that mention it (organisation, product, tool); global names belong to no entry
         self.global_names = {w.casefold() for text in summaries for w, _ in words(text)}
@@ -255,10 +319,13 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
             seen.add((rule, where, excerpt.casefold()))
             findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
 
-    def check_numbers(text: str, where: str, allowed: set[tuple[str, bool]], origin: str) -> None:
+    def check_numbers(text: str, where: str, allowed: set[tuple[str, bool]], origin: str, values: set[str]) -> None:
         for excerpt, value, percent in numbers(text):
             if not any(v == value and (p or not percent) for v, p in allowed):
                 add("number", "error", where, excerpt, f"The number {excerpt} is not in {origin}.")
+        for excerpt, value in number_words(text):                 # "fifty percent", "five years", "doubled" (review 2)
+            if value not in values:
+                add("number", "error", where, excerpt, f"The number “{excerpt}” is not in {origin}.")
 
     def check_terms(text: str, where: str) -> set[str]:
         flagged = set()
@@ -284,7 +351,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
                 add("new-capitalised", "warning", where, word, f"“{word}” looks like a name that is not in your bullet bank.")
 
     # ---- summary
-    check_numbers(draft.summary, "summary", facts.summary_numbers, "your bullet bank")
+    check_numbers(draft.summary, "summary", facts.summary_numbers, "your bullet bank", facts.summary_values)
     flagged = check_terms(draft.summary, "summary")
     check_seniority(draft.summary, "summary", facts.summary_reference)
     if len(plain(draft.summary)) > MAX_SUMMARY_LEN:
@@ -302,7 +369,9 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
                 add("structure", "error", bullet.source_id, bullet.text[:60], "Bullet does not come from your bullet bank.")
                 continue
             where = bullet.source_id
-            check_numbers(bullet.text, where, {(v, p) for _, v, p in numbers(source.text)}, "the bank bullet it is based on")
+            in_source = stated_values(source.text)
+            check_numbers(bullet.text, where, {(v, p) for _, v, p in numbers(source.text)}
+                          | {(v, False) for v in in_source if not v.startswith("~")}, "the bank bullet it is based on", in_source)
             flagged = check_terms(bullet.text, where)
             source_words = {w.casefold() for w, _ in words(source.text)}
             for word, _ in words(bullet.text):
