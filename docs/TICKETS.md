@@ -20,6 +20,7 @@ T01 ─┬─ T02 ── T03 ───────────────┬─
 Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
                T20←T10   T21←T13,T16   T22←T17   T23←T03,T05
 Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
+Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T38←T32,T33,T34   T39←T02 (T36 shows it)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -57,6 +58,12 @@ Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 | 31 | T31 Deadline reminder | T28 | I2 | done |
 | 32 | T32 Auto-analyse saved jobs | T17 | I2 | done |
 | 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | done |
+| 34 | T34 Application facts in Settings | T33 | I3 | planned |
+| 35 | T35 Guard: experience claims, whole-word seniority | T07, T33 | I3 | planned |
+| 36 | T36 Today view on Home | T18, T31, T33 | I3 | planned |
+| 37 | T37 Deadlines and follow-ups as a calendar file | T18, T31 | I3 | planned |
+| 38 | T38 Apply pack for the shortlist | T32, T33, T34 | I3 | planned |
+| 39 | T39 Lead history and repost detection | T02 | I3 | planned |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -359,3 +366,53 @@ The code review before this iteration is in `REVIEW.md`; its fixes are separate 
 **Build:** `pack.write_form_answers(lead, posting, profile, questions, comment, language, provider)` — answers (60–110 words each) to three standard questions (why this company, why you, a relevant project) plus up to five questions the user pastes from the form; every sentence passes the letter's fact check (`guard.check_text`; a failing sentence is removed and reported); availability, hours and pay are never written by the AI unless the comment states them. Stored as doc `form_answers`; `POST /leads/{id}/form-answers`, `POST …/form-answers/save` → `form_answers.md` in the Application folder. `POST /leads/{id}/apply-pack {comment, language, category?, questions?}` starts a CV run marked `pack`: it makes the CV if the lead has none, then the cover letter if there is none, then the form answers (stages `letter`, `answers`); a failing letter or answers step does not fail the run — `pack_result` says what was made, kept or failed. UI: "Apply pack" button beside Generate, an **Answers** tab (questions box, answers with Copy, fact-check box, Save next to the CV).
 **AC:** with the fake provider a pack run on a lead without anything ends `done` with a CV version, a stored cover letter and three answers; a second pack run keeps the CV and the (edited) letter and writes new answers; a scripted answer with an invented number loses that sentence and reports it; a pasted question appears with its answer, a sixth is ignored; `form_answers.md` lands next to `cv.pdf` (409 before a CV is saved); a provider failure in the letter step leaves the CV version stored, `pack_result.letter == "failed"` and the message in `pack_result.errors.letter`.
 **Tests (S1-style at `write_form_answers`, S2, S9).**
+
+---
+
+## Iteration 3 — the week of applying in one place
+
+Goal: a working student opens the app in the morning and sees what to do today, the app already knows
+the facts every form asks for, and the documents for the best saved jobs are waiting. Chosen from
+`IDEAS.md`: #45 (the daily list), #39 (the facts typed into every comment today), #44 + #38 (the two known
+holes of the guard, both found by a real run / the review), #42 (deadlines where a student plans: the
+calendar), #41 (the remaining cost per application is the click and the wait), #7 (only after the importer
+keeps the history — REVIEW STD-8). Decisions taken while the owner was AFK are in the commits.
+
+Order: T34 before T38 (a queued pack has no comment — the facts must come from Settings). T39 changes the
+importer and the lead a route returns, so it is last; T36 is built before it and only gains a line from it.
+
+### T34 — Application facts in Settings
+**Goal:** earliest start, hours per week, pay expectation and notice period are typed once, not into the comment of every job. (IDEAS #39)
+**Build:** `Config.application_facts` (`earliest_start`, `hours_per_week`, `pay`, `notice` — one line each, ≤ 120 characters, empty = not stated), `PUT /settings {application_facts}`, a Settings panel. `prompts.facts_block(facts)` → a `<my_facts>` block (tag added to `prompts.TAGS`) in the user prompt of form answers and cover letter; the rule of both prompts names it as the only other source of availability, hours and pay besides the comment. The guard allows the words and numbers of the stated facts (`check_text(allowed=…)`), exactly as it allows the comment. The stored answers / letter remember which facts were given (`facts`), the Answers and Letter tabs show them as "from your settings". An apply-pack run (T33) reads them too.
+**AC:** a scripted answer that repeats the start date and hours from Settings keeps its sentence and the prompt carries them inside `<my_facts>`; the same answer without the setting loses the sentence (number); a fact value can not open a prompt delimiter; an over-long or multi-line fact, or an unknown fact name, is a 422 and nothing is written; `GET /settings` returns the facts; a pack run writes them into the answers' prompt; the system prompt is unchanged by the facts (Profile-only, cacheable).
+**Tests (S1-style at `write_form_answers` / `write_cover_letter`, S8, S2).**
+
+### T35 — Guard: experience claims and whole-word seniority
+**Goal:** a word of the coursework line or the skills list does not become "used in projects", and "lead" does not pass because the Bank says "leading". (IDEAS #44, #38; REVIEW SPEC-8)
+**Build:** (a) `seniority` compares whole words: the matched word or phrase must stand in the reference as words of its own. (b) `Profile` evidence per term, derived in the guard: `work` (a bullet or header of a work / projects entry names it), `study` (only an education entry does), `listed` (only the skills list or a summary). New rule `experience`, severity `warning`, never removes or reverts: in free text (`check_text`: letters, form answers, follow-up) a sentence that names a `listed` term together with usage wording ("used", "experience with", "in projects", "eingesetzt", "Erfahrung mit" …), or a `study` term with usage wording and no word of studying in the sentence, or a `study`/`listed` term with work wording ("at work", "in production", "beruflich", "als Werkstudent") — unless the sentence denies it ("not", "never", "nicht", "kein", "bisher nicht"). In a CV (`check`): a bullet that names a technology-shaped term which neither its source bullet nor any bullet or header of its own entry has, and which is in the Bank only as `listed`/`study` for that entry. The Answers, Letter and Fact check views show flagged findings apart from removed ones ("read this sentence").
+**AC:** literal cases, positive and negative each: "lead" vs. a Bank that only has "leading"/"led"; "5 years" still an error; the fixture's `TensorFlow` (skills only) in "I used TensorFlow in several projects" is flagged and the sentence stays; "TensorFlow is on my skills list" and "I have not used TensorFlow at work" are not; `AWS` (coursework bullet) with "in my coursework projects" is not flagged, with "at work" it is; `Docker` (a work bullet has it) never; a CV bullet of a work entry that gains `TensorFlow` gets one `experience` warning and the version is still stored (`guard.ok`).
+**Tests (S6, S1-style at `write_form_answers`).**
+
+### T36 — Today view on Home
+**Goal:** one list that says what to do today, each line with its one next action. (IDEAS #45)
+**Build:** `today.today_view(store, today, since)` and `GET /api/today` → sections in this order: **Follow-ups due** (action "Draft e-mail" → Activity), **Closing this week** (saved or to-apply, 0–7 days left; action "Make CV" when the job has none, else "Apply" → Activity), **Ready to send** (not applied, not hidden, has a CV version, a cover letter and form answers; action "Review & send" → Activity), **New since your last visit** (first seen after the mark, not hidden / gone / applied / tracker-only; best fit first; at most 12 shown, `total` says how many; action "Review" → Posting). The mark is stored (`store` key `today_seen_at`), starts at the first import, and moves only when the user presses "Seen" (`POST /api/today/seen`) — a reload must not empty the list. Home shows the section above the stat tiles; nothing to do → one calm line.
+**AC:** with the injected clock at literal dates: a lead first seen after the mark is listed, one before is not, a hidden / applied one is not; after `POST /today/seen` the new list is empty and a later import's lead appears again; a due follow-up, a deadline in 7 days (not 8), and a lead with CV + letter + answers appear under their sections with the literal action label and link; a job that is applied to is in none of the three "do" sections except follow-ups; every item has exactly one action.
+**Tests (S2).**
+
+### T37 — Deadlines and follow-ups as a calendar file
+**Goal:** deadlines and follow-up dates are where the week is planned — in the calendar — and the to-apply column is in the order of urgency. (IDEAS #42)
+**Build:** `calendar.ics(store, today, now)` → an iCalendar file (RFC 5545: CRLF, lines folded at 75 octets, text escaped, all-day `VEVENT`s with stable `UID`s so that a second import updates instead of duplicating): one event per deadline of a job that is saved or to-apply (not hidden, not applied, not past) and one per follow-up date of an open application. `GET /api/calendar.ics` (attachment `jobhunt.ics`). `pipeline_view` gives every application `closes_on` / `closes_in_days` and returns the `to-apply` ones soonest deadline first (no deadline after, a passed deadline last); the board shows the deadline chip. Links on the Pipeline and in Today.
+**AC:** literal file for a literal store state (one deadline, one follow-up): `BEGIN:VCALENDAR` … `DTSTART;VALUE=DATE:20261204`, the `UID`s are the same on a second call; a company name with `,` `;` and a line break is escaped; a line longer than 75 octets is folded; an applied job has no deadline event; three to-apply applications come back in the literal order by deadline.
+**Tests (S2, pure at `calendar.ics`).**
+
+### T38 — Apply pack for the shortlist
+**Goal:** "Prepare my top 5 saved jobs": the packs are made one after another while the user does something else. (IDEAS #41)
+**Build:** `cv.shortlist.PackQueue(store, runs, executor, clock)`: `candidates(n)` — saved, not hidden, not applied, not already complete (CV + letter + answers), best fit score first (no score last, then the list's fit label); `start(n)` (1–10, default 5; `QueueBusy` while one is running) → the jobs run strictly one after another as ordinary apply-pack runs (T33: makes only what is missing; language auto; facts from Settings, T34); `cancel()` — the job that is running finishes, the rest become `cancelled`; `view()` — per job `queued | running | done | failed | skipped | cancelled` with its `pack_result` or error. A job that already has a run in progress is `skipped`. `RunService.run_now` runs one run in the caller's thread. Routes `GET /api/pack-queue?n=` (queue + candidates), `POST /api/pack-queue {n}`, `DELETE /api/pack-queue`. The queue lives in memory: after a restart it is gone, what it made is not (Today's "Ready to send" reads the stored documents). UI: Saved view "Prepare my top 5" with a confirmation that lists the jobs, progress with Cancel.
+**AC:** with three saved jobs with scores 80 / 60 / none and one applied: `start(2)` makes packs for the 80 and the 60 job in that order and leaves the others alone; a second `start` while running is 409; with a held executor: after the first job, `cancel` leaves the second `cancelled` and without documents; a provider failure in one job marks it `failed` and the next one still runs; a job that is already complete is not a candidate.
+**Tests (S2 with `InlineExecutor` / `HeldExecutor`).**
+
+### T39 — Lead history and repost detection
+**Goal:** see that a job was posted again or came back — a company that is still hiring — and never apply twice to one company unknowingly. (IDEAS #7, REVIEW STD-8)
+**Build:** first the data: table `lead_history(lead_id, at, kind, detail)`; `Store.upsert_lead` records `reposted` (`<old> → <new>`) when an existing lead's posting date moves forward by 7 days or more, and `relisted` when a lead that was gone is in a list again; `mark_gone` records `gone`. Nothing is rewritten for the past: history starts with this version. `leads.view.present` gives every lead `reposts` (count), `first_posted` (the oldest known posting date), `relisted` (bool) — chip "🔁 reposted ×2" with the first date; `leads.view.same_company(leads)` adds `also_applied: {lead_id, title, status, applied_on}` when another lead of the same company (normalised name) has an application beyond `to-apply` — chip "applied at this company". Today's new-lead line mentions a repost.
+**AC:** an import after the list moved a job's date from `2026-11-01` to `2026-11-20` records one `reposted` event and `GET /leads` shows `reposts: 1`, `first_posted: "2026-11-01"`; the same import again adds nothing; a date that moves by 3 days or backwards records nothing; a job that leaves the lists and returns is `relisted` with `gone` and `relisted` in its history; a second job of a company the user applied to carries `also_applied`, the applied job itself does not.
+**Tests (S3, S2).**
