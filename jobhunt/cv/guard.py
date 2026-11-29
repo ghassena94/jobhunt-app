@@ -558,6 +558,69 @@ def _degree_stated(word: str, reference: str) -> bool:
     return any(degree.search(word) and degree.search(reference) for degree in _DEGREES)
 
 
+# Independent review 3 — what the lists above do not reach in prose. Each is a claim only the Bank (or the
+# user's comment) can make; one that stands there in the same words passes.
+# A span of time without a digit or a number word: "over a decade", "several years", "mehrjährige Berufserfahrung".
+_VAGUE_SPAN = re.compile(
+    r"\b(?:decades?|jahrzehnt\w*|(?:several|many|numerous|multiple|countless|a\s+couple\s+of|a\s+few)\s+years|"
+    r"long-?standing|longtime|mehrjährig\w*|langjährig\w*|jahrelang\w*|"
+    r"(?:viele[nr]?|mehrere[nr]?|etliche[nr]?|zahlreiche[nr]?|einige[nr]?)\s+jahren?|"
+    r"(?:a|one)\s+year\s+and\s+a\s+half|(?:one|two|three)\s+and\s+a\s+half\s+years|anderthalb|eineinhalb|zweieinhalb)\b",
+    re.IGNORECASE)
+# A share written as a word: "by a third", "ein Viertel" — followed by "of" or the end of the phrase, so
+# "a third project" (an ordinal) and "im dritten Quartal" are left alone.
+_SHARE = re.compile(
+    r"\b(?:a|one|two|three|four)[\s-]+(?:thirds?|quarters?|fifths?|tenths?)\b(?=\s+(?:of|less|more)\b|\s*[.,;:!?)]|\s*$)|"
+    r"\b(?:ein|einem|zwei|drei|vier)\s+(?:drittel|viertel|fünftel|zehntel)\b", re.IGNORECASE)
+# An honour: a grade, a prize, a grant.
+_HONOUR = re.compile(
+    r"\b(?:with\s+(?:distinction|hono[u]?rs)|(?:summa|magna)\s+cum\s+laude|cum\s+laude|top\s+of\s+(?:my|the|our)\s+(?:class|year|cohort)|"
+    r"best\s+in\s+(?:my|the)\s+(?:class|year)|valedictorian|scholarships?|fellowships?|stipendi\w+|"
+    r"(?:first|second|third|1st|2nd|3rd|ersten?|zweiten?|dritten?)\s+(?:prize|place|preis|platz)|prize[- ]?winn\w+|award[- ]?winn\w+|"
+    r"(?:won|received|earned|was\s+awarded|awarded)\s+(?:\w+\s+){0,3}(?:awards?|prizes?|medals?)|preisträger\w*|"
+    r"mit\s+auszeichnung|ausgezeichnet\s+mit|jahrgangsbeste\w*|klassenbeste\w*|bestnote\w*|dean'?s\s+list)\b", re.IGNORECASE)
+# A language somebody speaks. English and German names; a name the Bank has in either passes.
+_LANGUAGE_NAMES = {
+    "english": "englisch", "german": "deutsch", "french": "französisch", "spanish": "spanisch", "italian": "italienisch",
+    "portuguese": "portugiesisch", "dutch": "niederländisch", "russian": "russisch", "polish": "polnisch",
+    "turkish": "türkisch", "arabic": "arabisch", "chinese": "chinesisch", "mandarin": "mandarin", "japanese": "japanisch",
+    "korean": "koreanisch", "hindi": "hindi", "swedish": "schwedisch", "danish": "dänisch", "norwegian": "norwegisch",
+    "finnish": "finnisch", "greek": "griechisch", "czech": "tschechisch", "hungarian": "ungarisch", "romanian": "rumänisch",
+    "ukrainian": "ukrainisch", "persian": "persisch", "hebrew": "hebräisch", "vietnamese": "vietnamesisch",
+}
+_LANGUAGE = re.compile(r"(?<!\w)(" + "|".join(sorted({*_LANGUAGE_NAMES, *_LANGUAGE_NAMES.values()}, key=len, reverse=True))
+                       + r")(?:e[nrsm]?|kenntniss?e?n?|sprachig\w*)?(?!\w)", re.IGNORECASE)
+_SPEAKS = re.compile(
+    r"\b(?:fluen\w+|speak\w*|spoken|spoke|native|mother\s+tongue|proficien\w+|\w+lingual|language\s+skills?|"
+    r"fließend\w*|flüssig\w*|sprech\w*|spreche|spricht|sprach\w+|muttersprach\w*|verhandlungssicher\w*|\w*kenntniss?e?n?|"
+    r"beherrsch\w*|[abc][12])\b", re.IGNORECASE)
+
+
+def _language_stated(name: str, reference: str) -> bool:
+    english = name if name in _LANGUAGE_NAMES else next(en for en, de in _LANGUAGE_NAMES.items() if de == name)
+    return any(re.search(rf"(?<!\w){re.escape(form)}", reference) for form in (english, _LANGUAGE_NAMES[english]))
+
+
+def unstated_claims(text: str, reference: str, skills: str = "") -> list[tuple[str, str, str]]:
+    """(rule, excerpt, message) for spans of time, shares, honours and spoken languages of free text that
+    `reference` (the Bank and what the user wrote, casefolded) does not state. `skills`: the skills list
+    (casefolded) — where a CV names its languages."""
+    out = []
+    for rule, pattern, message in (
+            ("seniority", _VAGUE_SPAN, "“{0}” claims a span of time your bullet bank does not state."),
+            ("number", _SHARE, "The share “{0}” is not in your bullet bank."),
+            ("seniority", _HONOUR, "“{0}” claims an honour your bullet bank does not state.")):
+        for m in pattern.finditer(text):
+            phrase = re.sub(r"\s+", " ", m.group(0))
+            if not _stands_alone(phrase, reference):
+                out.append((rule, phrase, message.format(phrase)))
+    for sentence in (s for s in _SENTENCE_END.split(text) if _SPEAKS.search(s)):
+        for m in _LANGUAGE.finditer(sentence):
+            if not _language_stated(m.group(1).casefold(), f"{reference} {skills}"):
+                out.append(("term", m.group(1), f"“{m.group(1)}” is a language your bullet bank does not list."))
+    return out
+
+
 # T71 — advice about an answer, not a fact about the candidate: "in three sentences", "name two examples",
 # "2–3 bullet points". Only parts of an answer count; a unit that can measure work (minutes, steps, points,
 # lines) is left to the number rule: "saved 30 minutes per ticket" is a claim.
@@ -653,6 +716,9 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                 else:
                     add("seniority", m.group(0),
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
+    skills = " ".join(item for group in profile.skill_groups for item in [group.label, *group.items]).casefold()
+    for rule, excerpt, message in unstated_claims(stated, reference, skills):       # independent review 3
+        add(rule, excerpt, message)
     may_be_named = extra_words | {part.casefold() for text_ in known for part in _NAME_PART.findall(text_ or "")}
     for word in named(text, language):
         low = word.casefold()
