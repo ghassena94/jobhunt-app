@@ -76,7 +76,7 @@ function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel">
     <div class="tag">CV workspace</div>
-    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there (and a bullet bank, when you import one).</p>
+    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there — a bullet bank when you import one, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>.</p>
     <p id="set-source"><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
       ${WS && WS.kind !== 'local' ? `<b>${esc(WS.remote || '')}</b> <span class="note">· copy in <code>${esc(WS.folder)}</code></span>` : ''}
       ${WS?.token?.stored ? `<span class="note">· token <span class="chip fit-high">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}

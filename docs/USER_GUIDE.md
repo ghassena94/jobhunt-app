@@ -101,7 +101,8 @@ read · tectonic ready*. If it is not, it says what is wrong (folder not found, 
 repository the folder pulls from and pushes to.
 
 The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It only ever writes inside
-`application_cvs/` and to `tracker.md` / `job_leads_app.md`.
+`application_cvs/` and to `tracker.md` / `job_leads_app.md` — with one exception you control: **Add to bank**
+writes one bullet into `master_cv.tex` when you click it (see *How comments work*).
 
 ## 4. Triage Today (5 minutes)
 
@@ -187,9 +188,56 @@ To the right of the PDF, below the Generate box, there are four tabs:
   **ATS-readable ✓** above the PDF. A red **⚠ ATS** says what a machine would misread.
 
 Not happy? Write what to change in the feedback box → **Regenerate from v1** makes v2; v1 stays.
+What a comment can and cannot change — and what to do when it cannot — is the next section.
 
 Read the PDF itself once, top to bottom. The checks catch invented facts and broken text; they do not
 judge whether the CV is the one you want to send.
+
+## How comments work (read once — it saves you three regenerates)
+
+A comment (before **Generate**) or feedback (before **Regenerate**) is read by the AI. Three different things
+can happen to what you ask, and the result tells you which, **on top, before anything else**:
+
+| You ask for … | Who does it | What you see |
+|---|---|---|
+| **Emphasis and wording** — "lead with the thesis", "shorter summary", "drop the plugin project", "German CV" | The AI. It chooses, orders and rewords bullets **of your bullet bank**, writes the summary, orders the skills. | The CV, and *What changed*. |
+| **The page itself** — the text of a link in the header ("show only LinkedIn and GitHub, keep the link"), the title of a section ("call AI Projects just Projects") | **The app**, exactly as asked. The AI only passes the request on; it never writes your header. The address a link opens is never changed, and a renamed section **keeps its entries**. | Green: **✓ Changed by the app (no AI — exact)**. |
+| **Something new about you** — "add that I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV may say it. The app checks that the bullet says only what you wrote (no number, tool or claim added) and marks it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
+| Anything that could not be done — a project that is not in your bank, "search the web", a fact you did not state | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
+
+**The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
+get it:
+- **Add to bank…** — the thing is missing from your bullet bank. Write it as a bullet (see below), then
+  regenerate.
+- **Rename section / link text…** — opens *Header & section titles*; you type it yourself, no AI.
+- **Switch to English / German** — one AI request: the same CV in the other language.
+
+Nothing in yellow means: everything you asked was done. You do not need to repeat a request — **what you
+asked in earlier feedback still holds** for every later Regenerate of that CV (the link texts, the section
+title and the facts you stated travel with it).
+
+**Add to my bullet bank.** A fact you state in a comment lives in that CV only. To keep it:
+1. Press **Add to bank…** on the blue box (or on a yellow line).
+2. Choose the entry it belongs to, and **edit the bullet until it is exactly true** — it becomes a fact for
+   every future CV, letter and answer. `**two asterisks**` make bold.
+3. **Preview the change** shows the one line that will be added to `master_cv.tex`, as a diff.
+4. **Add to bank** writes it. Not before, and never by itself.
+
+The file changes on this Mac only. The next **Commit & push** lists `master_cv.tex` among the files and takes
+it to Overleaf. Adding a *new entry* (a project of its own, a new job) is still done in `master_cv.tex` by
+hand — in Overleaf, then **Sync**.
+
+**Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
+header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
+the new text, in a few seconds. For every new CV and cover letter at once: **Settings → CV layout**. In a
+German CV a title is translated ("Projects" → "Projekte"). The e-mail address cannot be given another text —
+a recruiter's system must be able to read it.
+
+**Why is my CV German?** Under the comment of every result: *Language of this CV: German — the posting is
+German*, with **Switch to English**. To never get German by itself: **Settings → Language → Always English**.
+
+What the AI still cannot do, by design: state anything about you that is neither in your bank nor written
+by you in a comment — also when the posting asks for it — and look anything up on the internet.
 
 ## 7. Save (1 minute)
 
@@ -336,6 +384,11 @@ Overleaf PDF is the one you send, look at it once before sending.
   was sent. Raise the number in Settings → AI budget, or go on tomorrow.
 - **The app was closed while it prepared several jobs** — Home asks whether to resume. **Don't** costs
   nothing.
+- **"I asked for something and it is not in the CV"** — look at the yellow box on top of the result; it says
+  why and has the button. If there is no yellow box and it is still not there, write it again in the feedback
+  box in other words — and tell `docs/UX_WALKTHROUGH.md`.
+- **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (Overleaf, or any
+  editor); the app only ever adds.
 - **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the lists from
   the CV repo.
 - **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line

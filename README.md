@@ -151,6 +151,12 @@ Good to know:
 - **LinkedIn** (sidebar): headline, About and a description per role from your bullet bank, EN or DE, with
   LinkedIn's character limits and a Copy button per block. Fact-checked like a letter; a role's description
   may only say what that job's bullets say. You paste it yourself — nothing is sent to LinkedIn.
+- **A comment is carried out, or said to be not.** "Show only LinkedIn and GitHub" and "call the section
+  Projects" are done by the app itself (the link still opens the same address, the section keeps its entries;
+  also without any AI: CV studio → *Header & section titles*, or Settings → *CV layout*). "Add that I built …"
+  is in that CV, marked *from your comment*, and offered for your bullet bank — **Add to bank…** shows the
+  one line as a diff and writes `master_cv.tex` only on your click. What could not be done stands in a yellow
+  box on top of the result with the reason and a button. See `docs/USER_GUIDE.md` → *How comments work*.
 - **"a line runs out of the margin"** beside a letter's *1 page ✓*: a link or id too long to break.
 - What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
   review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
