@@ -40,12 +40,13 @@ function renderPosting(body) {
   body.innerHTML = `<div class="panel">
     <div class="tag">Job posting text</div>
     ${wsBanner(p)}
-    <p class="note">The text of the job ad. It is used to tailor the CV and is treated as untrusted data. Fetching works on many company sites; LinkedIn and most job boards block it — then open the job page and paste the text.</p>
+    <p class="note">The text of the job ad. It is used to tailor the CV and is treated as untrusted data. Fetching works on many company sites. LinkedIn is never fetched: copy the text there and use “Paste from clipboard”, or send it with the bookmarklet from <a href="#/settings">Settings</a>.</p>
     ${ctx.fetchError ? `<div class="errbox soft">${esc(ctx.fetchError)}</div>` : ''}
     <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(typed)}</textarea>
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
       <button class="btn pri" id="posting-save">Save posting</button>
       <button class="btn" id="posting-fetch" ${ctx.fetching ? 'disabled' : ''}>${ctx.fetching ? 'Fetching…' : 'Fetch from job link'}</button>
+      <button class="btn" id="posting-paste" title="Copy the posting on the job page, then press this">Paste from clipboard</button>
       <span class="note">${p ? `${esc(p.source)}${p.url ? ` from ${esc(hostOf(p.url))}` : ''} · ${esc((p.fetched_at || '').slice(0, 10))} · ${p.text.length} characters` : 'No posting saved yet.'}</span>
     </div></div>`;
 }
@@ -219,6 +220,15 @@ $('#drawer').addEventListener('click', async e => {
     if (!status) return toast('Pick a status first');
     return saveApplication({ status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
                              next_step: $('#act-next').value, notes: $('#act-notes').value }, 'Application saved');
+  }
+  if (e.target.id === 'posting-paste') {
+    let text = '';
+    try { text = (await navigator.clipboard.readText()).trim(); }
+    catch { $('#posting-text').focus(); return toast('The browser did not allow reading the clipboard — press ⌘V in the box'); }
+    if (!text) return toast('The clipboard holds no text — copy the posting first');
+    ctx.postingDraft = text;
+    renderTab();
+    return toast(`${text.length} characters pasted — check them, then “Save posting”`);
   }
   if (e.target.id === 'posting-fetch') {
     const leadId = ctx.leadId;

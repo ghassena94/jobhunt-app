@@ -45,14 +45,14 @@ export async function syncDialog() {
   return done;
 }
 
-export async function addJobDialog() {
+export async function addJobDialog(prefill = {}) {     // prefill: { url, posting } from the bookmarklet
   let created = null;
   const field = (id, label, attrs = '') => `<label class="wide">${label}<input class="inp" id="${id}" ${attrs}></label>`;
   const ok = await dialog({
     title: 'Add a job', ok: 'Add job',
-    body: `<p class="note">For a job you found yourself. It is written to <code>job_leads_app.md</code> in your CV repo; a job that is already in your lists is merged, not duplicated.</p>
+    body: `${prefill.posting ? `<div class="okbox" style="margin-bottom:10px">The text you selected (${prefill.posting.length} characters) is stored as this job's posting.</div>` : ''}<p class="note">For a job you found yourself. It is written to <code>job_leads_app.md</code> in your CV repo; a job that is already in your lists is merged, not duplicated.</p>
       <div class="form" style="grid-template-columns:1fr 1fr">
-        ${field('nj-url', 'Link to the posting', 'type="url" placeholder="https://…" maxlength="2000"')}
+        ${field('nj-url', 'Link to the posting', `type="url" placeholder="https://…" maxlength="2000" value="${esc(prefill.url || '')}"`)}
         <label>Company<input class="inp" id="nj-company" maxlength="200" required></label>
         <label>Category<select class="sel" id="nj-category">${Object.entries(CATEGORY).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
         ${field('nj-title', 'Job title', 'maxlength="200" required')}
@@ -67,9 +67,12 @@ export async function addJobDialog() {
     },
   });
   if (!ok || !created) return;
+  if (prefill.posting) {
+    try { await api('PUT', `/leads/${created.lead.id}/posting`, { text: prefill.posting }); } catch (e) { toast(e.message); }
+  }
   await loadAll();
   document.dispatchEvent(new Event('jobhunt:leads'));
-  toast(created.created ? 'Job added — paste its posting next' : 'That job was already in your lists — opened it');
+  toast(prefill.posting ? 'Job added with its posting' : created.created ? 'Job added — paste its posting next' : 'That job was already in your lists — opened it');
   location.hash = `#/lead/${created.lead.id}/posting`;
 }
 

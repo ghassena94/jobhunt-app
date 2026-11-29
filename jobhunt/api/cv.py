@@ -1,7 +1,9 @@
 """CV routes — runs, versions, PDF, pasted Posting. Thin: validate, call RunService / Store."""
 from __future__ import annotations
 
+import secrets
 from typing import Literal
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -10,11 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..errors import ApiError, not_found
 from .extras import version_coverage
+from ..leads.markdown import page_keys
+from ..leads.view import present
 from ..posting import PostingError, fetch_for_lead, save_posting
 
 router = APIRouter(prefix="/api")
 
 MAX_POSTING = 200_000
+INBOX_CHARS = 30_000                 # what the bookmarklet hands over: it travels in a URL fragment
 
 
 class RunBody(BaseModel):
@@ -109,3 +114,53 @@ def fetch_posting_route(lead_id: int, request: Request):
         raise ApiError(409, "posting_blocked", str(exc)) from None
     return {"posting": save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
                                     deps.clock().isoformat(timespec="seconds"), url=found.url)}
+
+
+# ---- posting from the browser (T26) ---------------------------------------------------------------
+# The bookmarklet does not talk to this server from the page the user is reading (that page's CSP
+# would block it, and a cross-origin route would need a hole in the CSRF rule). It opens the app
+# with the selected text in the URL fragment; the app's own page posts it here. The token proves
+# that the hand-over comes from the user's bookmarklet and not from a link some site made up.
+
+class InboxBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(max_length=200)
+    url: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=MAX_POSTING)
+
+
+def bookmarklet(port: int, token: str) -> str:
+    script = ("(()=>{const s=String(getSelection()).trim()||document.body.innerText;"
+              f"window.open('http://127.0.0.1:{port}/#/inbox/'+encodeURIComponent(JSON.stringify("
+              f"{{token:'{token}',url:location.href,text:s.slice(0,{INBOX_CHARS})}})))}})()")
+    return "javascript:" + quote(script, safe="()=>{}:;,.'!+/|")
+
+
+@router.get("/postings/inbox/bookmarklet")
+def get_bookmarklet(request: Request):
+    deps = request.app.state.deps
+    token = deps.config.inbox_token()
+    return {"token": token, "bookmarklet": bookmarklet(deps.paths.port, token)}
+
+
+@router.post("/postings/inbox")
+def posting_inbox(body: InboxBody, request: Request):
+    """Text the user selected on a job page. Stored on the lead that has this page among its links;
+    an unknown page is reported back so the UI can offer "Add job". Nothing is requested."""
+    deps = request.app.state.deps
+    if not secrets.compare_digest(body.token.encode(), deps.config.inbox_token().encode()):
+        raise ApiError(403, "bad_token", "This did not come from your JobHunt bookmarklet — copy it again from Settings.")
+    url, text = body.url.strip(), body.text.strip()
+    try:
+        parts = urlsplit(url)
+        is_web = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        is_web = False
+    if not is_web or not text:
+        raise ApiError(422, "invalid_request", "url: an http(s) link and some text are needed")
+    lead_id = next((found for found in (deps.store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
+    if lead_id is None:
+        return {"matched": False, "url": url, "lead": None, "posting": None}
+    posting = save_posting(deps.store, lead_id, text, "browser", deps.clock().isoformat(timespec="seconds"), url=url)
+    return {"matched": True, "url": url, "posting": posting,
+            "lead": present(deps.store.get_lead(lead_id), deps.clock().astimezone().date())}

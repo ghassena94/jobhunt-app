@@ -79,6 +79,24 @@ def url_key(url: str) -> str | None:
     return f"url:{host}{path.lower()}" + (f"?{query}" if query else "")
 
 
+def page_keys(url: str) -> list[str]:
+    """Dedupe keys of the page a user is looking at, best first. LinkedIn shows one job under several
+    addresses: /jobs/view/<id>, /jobs/view/<slug>-<id> and ?currentJobId=<id> on search pages."""
+    keys: list[str] = []
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return keys
+    if (parts.hostname or "").lower().endswith("linkedin.com"):
+        current = dict(parse_qsl(parts.query)).get("currentJobId", "")
+        if current.isdigit():
+            keys.append(f"li:{current}")
+    key = url_key(url)
+    if key:
+        keys.append(key)
+    return keys
+
+
 def lead_keys(company: str, title: str, urls: list[str]) -> set[str]:
     keys = {k for k in (url_key(u) for u in urls if u) if k}
     if norm(company) and norm(title):

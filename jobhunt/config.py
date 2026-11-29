@@ -171,6 +171,26 @@ class ConfigStore:
             raise
         return self.load()
 
+    def inbox_token(self) -> str:
+        """The per-install secret of the browser bookmarklet (~/.jobhunt/inbox_token, 0600); made on
+        first use. It is not part of `public_view()`."""
+        path = self.home / "inbox_token"
+        try:
+            token = path.read_text(encoding="utf-8").strip()
+            if len(token) >= 20:
+                return token
+        except OSError:
+            pass
+        import secrets
+        token = secrets.token_urlsafe(24)
+        self.home.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.home, 0o700)
+        fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".token-", suffix=".tmp")    # created 0600
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token + "\n")
+        os.replace(tmp, path)
+        return token
+
     def public_view(self) -> dict[str, Any]:
         saved, effective = self._saved(), self.load()
         key = effective.anthropic_api_key

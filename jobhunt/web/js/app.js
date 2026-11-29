@@ -8,7 +8,7 @@ import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
 import { renderResearch } from './views/research.js';
-import './sync.js';
+import { addJobDialog } from './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
@@ -33,9 +33,31 @@ function renderPage(hash) {
   else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
 
+// Hand-over from the bookmarklet (Settings): #/inbox/<JSON with token, url, text>. The payload is
+// taken out of the address bar at once; the server checks the token and finds the lead.
+async function inbox(payload) {
+  history.replaceState(null, '', pageHash);
+  if (!main.innerHTML) renderPage(pageHash);
+  let data = null;
+  try { data = JSON.parse(decodeURIComponent(payload || '')); } catch { /* not ours */ }
+  if (!data || typeof data.text !== 'string' || !data.text.trim()) return toast('Nothing arrived from the bookmarklet — select the posting text first');
+  const r = await act(api('POST', '/postings/inbox', { token: String(data.token || ''), url: String(data.url || ''), text: data.text }));
+  if (!r) return;
+  if (r.matched) {
+    await refreshLead(r.lead.id);
+    document.dispatchEvent(new Event('jobhunt:leads'));
+    toast(`Posting stored for ${r.lead.company}`);
+    location.hash = `#/lead/${r.lead.id}/posting`;
+  } else {
+    toast('This page is not in your lists yet — add it as a job');
+    addJobDialog({ url: r.url, posting: data.text });
+  }
+}
+
 function route() {
   const hash = location.hash || '#/home';
   const { view, a, b } = parse(hash);
+  if (view === 'inbox') return inbox(a);
   if (view === 'lead') {
     if (!main.innerHTML) renderPage(pageHash);
     if (!openDrawer(a, b, pageHash)) { toast('That job is not in the list any more'); location.hash = pageHash; }

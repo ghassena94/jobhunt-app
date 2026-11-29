@@ -5,6 +5,7 @@ import { CATEGORY, loadAll, refreshMeta, state } from '../state.js';
 
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
+let B = null;          // GET /postings/inbox/bookmarklet
 let testResult = null;
 let root = null;
 
@@ -81,14 +82,23 @@ function syncCard() {
     <p class="note">Nothing is ever committed or pushed without a click.</p></div>`;
 }
 
+function browserCard() {
+  if (!B) return '';
+  return `<div class="panel"><div class="tag">Posting from the browser</div>
+    <p class="note">For LinkedIn and other pages JobHunt must not read itself. Drag this button into your bookmarks bar. On a job page, select the posting text and click the bookmark: JobHunt opens with the text stored on that job — or offers to add the job when it is not in your lists.</p>
+    <div class="ctlrow"><a class="btn pri" id="bookmarklet" href="${esc(B.bookmarklet)}" title="Drag me to the bookmarks bar">→ JobHunt</a>
+      <button class="btn" id="set-bm-copy">Copy the bookmark's address</button></div>
+    <p class="note">The page you are reading is not contacted by JobHunt, and JobHunt requests nothing: the text travels inside your browser. The bookmark carries a secret of this installation, so only it can hand text over.</p></div>`;
+}
+
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${repoCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
 }
 
 async function reload() {
-  [S, H] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health')]);
+  [S, H, B] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null)]);
   await refreshMeta();
   document.dispatchEvent(new Event('jobhunt:meta'));
   render();
@@ -120,6 +130,12 @@ document.addEventListener('click', async e => {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-repo-save') {
     if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved — leads re-imported')) await loadAll();
+  } else if (id === 'bookmarklet') {
+    e.preventDefault();
+    toast('Drag this button to your bookmarks bar — clicking it here does nothing');
+  } else if (id === 'set-bm-copy') {
+    try { await navigator.clipboard.writeText(B.bookmarklet); toast('Copied — create a bookmark and paste this as its address'); }
+    catch { toast('Could not copy — drag the button instead'); }
   } else if (id === 'set-test') {
     testResult = 'running';
     $('#test-result').innerHTML = testBox();
