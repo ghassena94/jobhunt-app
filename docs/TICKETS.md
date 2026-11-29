@@ -106,13 +106,13 @@ Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79�
 | 72 | T72 Keyword coverage reads the CV as it is printed | T58, T20 | I8 | done (`render.printed_text`; Keywords tab and ATS check agree line by line) |
 | 73 | T73 Put a removed sentence back with one click | T57, T64 | I8 | done (`letters.put_back`; no AI request) |
 | 74 | T74 Smoke, screenshots, statuses, ideas | T69–T73 | I8 | done (1228 tests, smoke, 70 PNGs — two are the letter PDF's page itself; 2 real calls; three faults of the German fact check found in the real run and fixed) |
-
-| 75 | T75 False-positive audit: true sentences of the real bank are never removed | T57, T64 | I9 | todo |
+| 75 | T75 False-positive audit: true sentences of the real bank are never removed | T57, T64 | I9 | done (170 true sentences: 159 → 170 kept; 42 false: 40 removed before and after — `VERIFICATION.md` §12) |
 | 76 | T76 The letter PDF says when a line runs out of the margin (REVIEW I3-11) | T69, T52 | I9 | todo |
 | 77 | T77 A referral nobody stated (REVIEW I3-10) | T57 | I9 | todo |
 | 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | todo |
 | 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | todo |
 | 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | todo |
+
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
 Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run beside T08–T10.

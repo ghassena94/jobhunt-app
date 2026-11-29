@@ -14,7 +14,7 @@ from pydantic import BaseModel, computed_field
 
 from ..profile import Profile
 from ..words import forms, tokens
-from .derived import derive, mask
+from .derived import derive, mask, semesters_beyond
 from .draft import CvDraft, Finding
 
 __all__ = ["check", "check_text", "errors_and_warnings", "Finding", "GuardReport"]
@@ -188,12 +188,13 @@ anfang interesse freude grund hilfe seite frage antwort chance thema idee blick 
 alltag umfeld kultur mission vision wert wachstum zukunft herz gespräch rückmeldung termin anschreiben lebenslauf
 bewerbung anzeige ausschreibung website webseite karriereseite homepage portal haus hand kopf weg schritt teil art
 weise fall beispiel einblick überblick eindruck ansatz methode technik technologie sprache wort text nachricht
-aufbau ausbau umbau entwurf einstieg umstieg wechsel abschluss betreuung übergang vergleich rollout""".split()
+aufbau ausbau umbau entwurf einstieg umstieg wechsel abschluss betreuung übergang vergleich rollout
+zahl mandant klient analyse workshop mensch strategie industrie kollegin meeting feedback""".split()
 # Capitalised words of a formal German letter that are never a name.
 _GERMAN_ADDRESS = frozenset("sie ihr ihre ihrem ihren ihrer ihres ihnen".split())
 _NOUN_ENDINGS = ("ung", "ungen", "heit", "heiten", "keit", "keiten", "schaft", "schaften", "tion", "tionen", "sion",
                  "sionen", "ität", "itäten", "ment", "ments", "nis", "nisse", "nissen", "ismus", "tum", "logie", "logien",
-                 "wesen", "arbeit", "arbeiten")
+                 "wesen", "arbeit", "arbeiten", "ik", "iken")
 
 
 _UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
@@ -279,7 +280,13 @@ _WORKLIKE = ("work", "projects")
 # A German noun that says what an English verb of the Bank says: "Leitung eines Teams" is "led a team", no
 # rank the Bank lacks (found in a real German CV, VERIFICATION §11: the true bullet was put back in English).
 # Only the activity — "Teamleiter", "leitende" stay claims of rank.
-_SAME_CLAIM = {"leitung": re.compile(r"\b(?:led|leading|headed|geleitet|leitete|leiten)\b", re.IGNORECASE)}
+_LED = re.compile(r"\b(?:led|leading|headed|geleitet|leitete|leiten)\b", re.IGNORECASE)
+# T75: "Projektleiter" is what a German letter calls the Bank's "Project Manager"; "Führungserfahrung" is what
+# having led or managed a team gives (English "leadership experience" was never a finding).
+_PROJECT_MANAGER = re.compile(r"\bproje[ck]t[\s-]?manager(?:in)?\b|\bproje[ck]t[\s-]?(?:lead|leiter(?:in)?)\b", re.IGNORECASE)
+_LED_A_TEAM = re.compile(r"\b(?:led|leading|headed|managed|geleitet|leitete|geführt)\b[^.;]{0,60}\bteams?\b", re.IGNORECASE)
+_SAME_CLAIM = {"leitung": _LED, "projektleiter": _PROJECT_MANAGER, "projektleiterin": _PROJECT_MANAGER,
+               "führungserfahrung": _LED_A_TEAM, "führungserfahrungen": _LED_A_TEAM}
 
 
 def _claim_stated(phrase: str, reference: str) -> bool:
@@ -639,14 +646,34 @@ _ADVICE = re.compile(rf"(?<![\w.,%])(?P<a>{_ADVICE_NUMBER})(?:\s*(?:-|–|or|to|
                      re.IGNORECASE)
 
 
-def _without_advice(text: str) -> str:
-    """`text` with the numbers of advice about the answer blanked (same length)."""
+# T75 — a count of what the text itself lists is no fact about the candidate: "Two things draw me to this
+# role: …", "aus zwei Gründen", "both sides". Only small numbers and only nouns that count nothing one could
+# have done ("three projects", "two clients", "three points" stay numbers to check).
+_RHETORIC = re.compile(
+    r"(?<![\w.,%])(?P<a>[2-4]|two|three|four|zwei|drei|vier)(?:\s+(?:main|key|good|simple|big|other|more|further|"
+    r"wesentlichen?|wichtigen?|guten?|weiteren?|zentralen?))?\s+"
+    r"(?:things|reasons|aspects|sides|ways|perspectives|worlds|goals|strengths|topics|themes|qualities|"
+    r"dinge[n]?|gründe[n]?|aspekte[n]?|seiten|perspektiven|welten|ziele[n]?|stärken|themen|eigenschaften)\b(?!\s*[-/])",
+    re.IGNORECASE)
+# Abbreviations of everyday business language that name no technology and no skill (T75): "As my CV shows",
+# "between business and IT", "KMU". Only in free text, and only in capitals; a CV bullet keeps the strict rule.
+_EVERYDAY_ABBREVIATIONS = frozenset({"IT", "CV", "EU", "USA", "UK", "OK", "PS", "KMU", "SME", "SMEs", "B2B", "B2C", "DACH"})
+_ORDINAL_TOKEN = re.compile(r"^\d{1,2}(?:st|nd|rd|th)$", re.IGNORECASE)      # "1st": its digit is the number rule's
+
+
+def _blanked(text: str, pattern: re.Pattern, groups: tuple[str, ...]) -> str:
+    """`text` with the named groups of every match of `pattern` blanked (same length)."""
     chars = list(text)
-    for m in _ADVICE.finditer(text):
-        for group in ("a", "b"):
+    for m in pattern.finditer(text):
+        for group in groups:
             if m.group(group):
                 chars[m.start(group):m.end(group)] = " " * (m.end(group) - m.start(group))
     return "".join(chars)
+
+
+def _without_advice(text: str) -> str:
+    """`text` with the numbers of advice about the answer blanked (same length)."""
+    return _blanked(text, _ADVICE, ("a", "b"))
 
 
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
@@ -687,7 +714,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
             findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
 
     # what the Bank's dates give is no claim to check (T64): those numbers are blanked for the number rules
-    stated = mask(plain(text), derive(profile, today), _NUMBER_WORDS)
+    derived = derive(profile, today)
+    stated = _blanked(mask(plain(text), derived, _NUMBER_WORDS), _RHETORIC, ("a",))
     if advice:
         stated = _without_advice(stated)
     for excerpt, value, percent in numbers(stated):
@@ -696,8 +724,11 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
     for excerpt, value in number_words(stated):                     # "ten years", "doubled", "a dozen" (review 3)
         if value not in facts.summary_values | extra_values:
             add("number", excerpt, f"The number “{excerpt}” is not in your bullet bank.")
+    for excerpt in semesters_beyond(stated, derived):               # "in my third semester" of a degree begun in October
+        add("number", excerpt, f"“{excerpt}” is later than the dates of your studies in the bullet bank give.")
     for word, _ in words(text):
         if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
+                and word not in _EVERYDAY_ABBREVIATIONS and not _ORDINAL_TOKEN.match(word)
                 and not in_vocabulary(word, facts.vocab, language)):
             add("term", word, f"“{word}” is not in your bullet bank.")
     for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):      # a job-title word as experience
