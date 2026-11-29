@@ -104,7 +104,9 @@ jobhunt-app/
     cv/shortlist.py        PackQueue — apply packs for the best saved jobs, one after another (T38), kept in the store and resumed (T41)
     applications.py        save_version(), set_status(), publish(), GitRepo
     gitrepo.py             SubprocessGitRepo (the real git adapter)
-    posting.py             fetch_posting(), working_student_check()
+    posting/               the package's __init__ is its interface (T47): fetch.py (SSRF-guarded request, links of a lead),
+                           extract.py (page → text, JSON-LD fields), check.py (working-student check), facts.py (hours, pay,
+                           start, deadline), store.py (save_posting, backfill_facts)
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
