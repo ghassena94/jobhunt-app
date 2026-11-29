@@ -29,10 +29,11 @@ function todayHtml() {
   const sections = T.sections.filter(s => s.items.length);
   const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : 'nothing waiting'}</span></h2>
     <a class="btn" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines and follow-up dates for your calendar app">📅 Calendar file</a></div>`;
+  const notes = (T.notes || []).map(n => `<a class="tnote" href="${esc(n.href)}">⚡ ${esc(n.text)} <span>Open →</span></a>`).join('');
   if (!sections.length) {
-    return `<section class="today">${head}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${esc((T.since || '').slice(0, 10) || 'the first import')}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
+    return `<section class="today">${head}${notes}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${esc((T.since || '').slice(0, 10) || 'the first import')}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
   }
-  return `<section class="today">${head}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
+  return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' ? '<button class="btn" id="today-seen" title="You have looked at these: only leads that arrive later are new">Seen — clear the list</button>' : ''}</h3>
       ${s.items.map(todayRow).join('')}

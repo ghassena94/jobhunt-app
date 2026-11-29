@@ -2,11 +2,13 @@
 
 `PackQueue` runs ordinary apply-pack runs (T33) for the best saved jobs strictly one after another on
 the shared executor — each job submits the next when it has finished, so a queue never holds more
-than one worker and can be cancelled between two jobs. The queue itself lives in memory: after a
-restart it is gone; what it made (CV versions, letters, answers) is in the store.
+than one worker and can be cancelled between two jobs. The queue is kept in the store (T41,
+`app_state.pack_queue`, written on every change): `resume()` at start lets a queue that was running
+go on where it stopped; what it made (CV versions, letters, answers) is in the store anyway.
 """
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from datetime import datetime
@@ -20,6 +22,33 @@ MAX_JOBS = 10
 DEFAULT_JOBS = 5
 COMPLETE = {"cover_letter", "form_answers"}
 _FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}
+STATE_KEY = "pack_queue"
+_IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None}
+
+
+def stored_view(store: Store) -> dict[str, Any]:
+    """The queue as the store has it — what `PackQueue.view()` last said, also after a restart."""
+    try:
+        saved = json.loads(store.get_state(STATE_KEY) or "null")
+    except ValueError:
+        saved = None
+    if not isinstance(saved, dict) or not isinstance(saved.get("items"), list):
+        return {**_IDLE, "items": []}
+    return {**_IDLE, **{k: saved.get(k) for k in _IDLE if k in saved}}
+
+
+def finished_note(store: Store, since: str | None) -> dict[str, str] | None:
+    """One line for Today about a queue that has finished since `since` (the "Seen" mark)."""
+    view = stored_view(store)
+    if view["status"] != "done" or not since or (view["finished_at"] or "") <= since:
+        return None
+    ready = sum(i["status"] == "done" for i in view["items"])
+    failed = len(view["items"]) - ready
+    parts = [f"{ready} pack{'s are' if ready != 1 else ' is'} ready to review" if ready else "no pack could be made"]
+    if failed and ready:
+        parts.append(f"{failed} could not be made")
+    how = " after a restart" if view["resumed_at"] else ""
+    return {"key": "shortlist", "text": f"Your shortlist finished{how}: {', '.join(parts)}.", "href": "#/saved"}
 
 
 class QueueBusy(Exception):
@@ -38,6 +67,7 @@ class PackQueue:
         self._status = "idle"                       # idle | running | done | cancelled
         self._started: str | None = None
         self._finished: str | None = None
+        self._resumed: str | None = None            # when a restart picked the queue up again (T41)
 
     def _now(self) -> str:
         return self.clock().isoformat(timespec="seconds")
@@ -67,7 +97,8 @@ class PackQueue:
             if not chosen:
                 raise NothingToPrepare()
             self._items = [{**c, "status": "queued", "run_id": None, "result": None, "error": None} for c in chosen]
-            self._status, self._started, self._finished = "running", self._now(), None
+            self._status, self._started, self._finished, self._resumed = "running", self._now(), None, None
+            self._save()
         self.executor.submit(self._step)
         return self.view()
 
@@ -79,12 +110,43 @@ class PackQueue:
                     if item["status"] == "queued":
                         item["status"] = "cancelled"
                 self._status, self._finished = "cancelled", self._now()
+                self._save()
         return self.view()
+
+    def resume(self) -> bool:
+        """At start: load the stored queue. One that was running goes on — the job that was being
+        written when the process ended is queued again (a pack run makes only what is missing), jobs
+        that are finished stay as they are. A cancelled or finished queue is only shown. True when it resumed."""
+        saved = stored_view(self.store)
+        with self._lock:
+            self._items = [dict(i) for i in saved["items"] if isinstance(i, dict) and "lead_id" in i and "status" in i]
+            self._status, self._started, self._finished = saved["status"], saved["started_at"], saved["finished_at"]
+            self._resumed = saved["resumed_at"]
+            if self._status != "running":
+                return False
+            for item in self._items:
+                if item["status"] == "running":
+                    item.update(status="queued", run_id=None)
+            if not any(i["status"] == "queued" for i in self._items):
+                self._status, self._finished = "done", self._now()
+                self._save()
+                return False
+            self._resumed = self._now()
+            self._save()
+        self.executor.submit(self._step)
+        return True
 
     def view(self) -> dict[str, Any]:
         with self._lock:
-            return {"status": self._status, "items": [dict(i) for i in self._items], "started_at": self._started,
-                    "finished_at": self._finished}
+            return self._view()
+
+    def _view(self) -> dict[str, Any]:
+        return {"status": self._status, "items": [dict(i) for i in self._items], "started_at": self._started,
+                "finished_at": self._finished, "resumed_at": self._resumed}
+
+    def _save(self) -> None:
+        """Called with the lock held, after every change."""
+        self.store.set_state(STATE_KEY, json.dumps(self._view(), ensure_ascii=False))
 
     # ---- the worker ------------------------------------------------------------------------
     def _step(self) -> None:
@@ -94,6 +156,7 @@ class PackQueue:
             if item is None:
                 return
             item["status"] = "running"
+            self._save()
         outcome: dict[str, Any]
         try:
             run = self.runs.get(self.runs.run_now(item["lead_id"], pack=True))
@@ -111,5 +174,6 @@ class PackQueue:
             more = any(i["status"] == "queued" for i in self._items)
             if not more and self._status == "running":
                 self._status, self._finished = "done", self._now()
+            self._save()
         if more:
             self.executor.submit(self._step)

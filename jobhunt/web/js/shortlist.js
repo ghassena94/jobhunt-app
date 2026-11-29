@@ -44,7 +44,7 @@ function html() {
   const title = running ? `Preparing your shortlist — ${done} of ${q.items.length} ready`
     : q.status === 'cancelled' ? `Stopped — ${done} of ${q.items.length} ready` : `Shortlist prepared — ${done} of ${q.items.length} ready`;
   return `<div class="panel shortlist"><div class="shead"><div><div class="tag">${esc(title)}</div>
-      <p class="note">${running ? 'You can keep working: the packs are made in the background, one job at a time.' : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
+      <p class="note">${q.resumed_at ? `Picked up again after JobHunt was restarted (${esc(String(q.resumed_at).slice(0, 16).replace('T', ' '))} UTC) — nothing was made twice. ` : ''}${running ? 'You can keep working: the packs are made in the background, one job at a time.' : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
       ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>' : left && connected ? startButton : ''}</div>
     <ul class="qlist">${q.items.map(itemRow).join('')}</ul></div>`;
 }
