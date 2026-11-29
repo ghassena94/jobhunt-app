@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from ..ai import AIError, ask
 from ..config import MODELS
 from ..errors import ApiError
-from ..profile import CATEGORIES, ProfileError, load_profile
+from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
 FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start"}
@@ -77,12 +77,14 @@ def _profile_health(cv_repo: Path, category: str) -> dict[str, Any]:
         profile = load_profile(cv_repo, category)
     except ProfileError as exc:
         return {"category": category, "ok": False, "error": str(exc), "entries": [], "bullets": 0,
-                "alternatives": 0, "base_bullets": 0}
+                "alternatives": 0, "base_bullets": 0, "variant_groups": []}
     bullets = [b for e in profile.entries for b in e.bullets]
     return {"category": category, "ok": True, "error": None,
             "entries": [{"title": e.title, "subtitle": e.line2_left, "bullets": len(e.bullets)} for e in profile.entries],
             "bullets": len(bullets), "alternatives": sum(b.alternative for b in bullets),
-            "base_bullets": sum(len(e.bullets) for e in profile.base_draft.entries)}
+            "base_bullets": sum(len(e.bullets) for e in profile.base_draft.entries),
+            "variant_groups": [{"entry": g["entry"], "texts": g["texts"], "source": g["source"]}
+                               for g in variant_groups(profile)]}
 
 
 def tool_checks(deps, versions: bool = False) -> dict[str, Any]:

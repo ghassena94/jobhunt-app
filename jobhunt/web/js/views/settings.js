@@ -55,6 +55,16 @@ function testBox() {
     : `<div class="errbox"><b>Connection failed</b><pre>${esc(testResult.message)}</pre></div>`;
 }
 
+// Which bullets the app treats as wordings of one point (only one of a group goes into a CV).
+function variantsHtml(p) {
+  const groups = p.variant_groups || [];
+  return `<details class="variants"><summary>${groups.length} variant group${groups.length === 1 ? '' : 's'} <span class="note">— bullets treated as the same point</span></summary>
+    ${groups.map(g => `<div class="vg"><span class="note">${esc(g.entry)}</span> <span class="chip ${g.source === 'marked' ? 'fit-high' : ''}">${g.source === 'marked' ? 'marked by you' : 'detected'}</span>
+      <ul class="plain">${g.texts.map(t => `<li>${esc(t.replaceAll('**', ''))}</li>`).join('')}</ul></div>`).join('') || '<p class="note">None found.</p>'}
+    <p class="note">A CV shows one bullet of a group. To overrule the detection, add a comment line under a bullet in <code>master_cv.tex</code>:
+      <code>% variant-of: first words of the other bullet</code> or <code>% not-a-variant</code>.</p></details>`;
+}
+
 function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel">
@@ -68,7 +78,8 @@ function repoCard() {
     <div class="health">${H.profiles.map(p => `<div class="hp">
         <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'fit-high' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
         ${p.ok ? `<p class="note">${p.bullets} bullets in the bank (${p.alternatives} alternatives) · ${p.base_bullets} in this base CV</p>
-          <ul class="note">${p.entries.map(e => `<li>${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''} — ${e.bullets}</li>`).join('')}</ul>`
+          <ul class="note">${p.entries.map(e => `<li>${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''} — ${e.bullets}</li>`).join('')}</ul>
+          ${variantsHtml(p)}`
           : `<pre class="amber">${esc(p.error)}</pre>`}
       </div>`).join('')}</div>
     <div class="tag" style="margin-top:14px">PDF compiler</div>

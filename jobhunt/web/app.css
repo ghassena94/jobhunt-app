@@ -333,3 +333,8 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .checklist li.done .box{background:#9cee69;border-color:#9cee69}
 .checklist .what{flex:1}
 .checklist .btn{padding:4px 10px;font-size:12px}
+
+/* variant groups (T27) */
+.variants{margin-top:8px;font-size:13px}
+.variants summary{cursor:pointer}
+.variants .vg{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#1c1c1c}

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .cv.draft import BulletDraft, CvDraft, EntryDraft, SkillGroupDraft
 from .richtext import _braced, tex_to_rich
-from .words import slug, vocabulary
+from .words import same_point, slug, vocabulary
 
 CATEGORIES = ("technical", "hybrid", "business")
 SECTION_KINDS = {"Education": "education", "Work Experience": "work"}
@@ -23,6 +23,9 @@ SKILLS_TITLES = {"Technical Skills", "Skills"}
 _BEGIN_SECTION = re.compile(r"^\\begin\{rSection\}\{(.*)\}$")
 _ALTERNATIVES = re.compile(r"^%\s*-+\s*alternatives\s*-+\s*$", re.IGNORECASE)
 _ALT_SUMMARY = re.compile(r"^%\s*([^:%]+):\s*(.+)$")
+# "% variant-of: <first words of another bullet of the entry>" / "% not-a-variant[: <first words>]",
+# on the line after the bullet they are about. They overrule `words.same_point` (T27).
+_MARKER = re.compile(r"^%\s*(variant-of|not-a-variant)\s*(?::\s*(.*))?$", re.IGNORECASE)
 _SKILL_LINE = re.compile(r"^\\textbf\{(.+?):\}\s*(.*)$", re.DOTALL)
 
 
@@ -52,6 +55,8 @@ class Entry:
     line2_right: str
     bullets: list[Bullet] = field(default_factory=list)
     origin: str = "bank"
+    declared: dict[frozenset, bool] = field(default_factory=dict)   # {id, id} → same point? (markers in the Bank)
+    distinct: set[str] = field(default_factory=set)                  # bullets marked "% not-a-variant" (of anything)
 
 
 @dataclass
@@ -117,6 +122,59 @@ class Profile:
     def base_summary(self) -> str:
         return self.base_draft.summary
 
+    def declared(self, a: str, b: str) -> bool | None:
+        """What the Bank's markers say about two bullets: True (variants), False (distinct), None (nothing)."""
+        first, second = self.bullets.get(a), self.bullets.get(b)
+        if first is None or second is None or first.entry_id != second.entry_id or a == b:
+            return None
+        entry = self._entries[first.entry_id]
+        pair = frozenset((a, b))
+        if pair in entry.declared:
+            return entry.declared[pair]
+        return False if a in entry.distinct or b in entry.distinct else None
+
+    def same_point(self, a: str, b: str) -> bool:
+        """Do two Bank bullets of one entry make the same point? A marker in master_cv.tex decides;
+        without one, their words do (`words.same_point`)."""
+        first, second = self.bullets.get(a), self.bullets.get(b)
+        if first is None or second is None or first.entry_id != second.entry_id or a == b:
+            return False
+        declared = self.declared(a, b)
+        return same_point(first.text, second.text) if declared is None else declared
+
+
+def variant_groups(profile: Profile) -> list[dict]:
+    """The groups of Bank bullets that count as one point, per entry, in Bank order:
+    {"entry_id", "entry", "ids", "texts", "source": "marked" | "detected"}."""
+    out = []
+    for entry in profile.entries:
+        group_of: dict[str, list[str]] = {}
+        marked: set[int] = set()
+        for i, bullet in enumerate(entry.bullets):
+            for other in entry.bullets[:i]:
+                if profile.same_point(other.id, bullet.id):
+                    mine, theirs = group_of.get(bullet.id), group_of.setdefault(other.id, [other.id])
+                    if mine is None:
+                        theirs.append(bullet.id)
+                        group_of[bullet.id] = theirs
+                    elif mine is not theirs:
+                        theirs.extend(mine)
+                        for member in mine:
+                            group_of[member] = theirs
+                    if profile.declared(other.id, bullet.id):
+                        marked.add(id(group_of[bullet.id]))
+        seen: set[int] = set()
+        for bullet in entry.bullets:
+            members = group_of.get(bullet.id)
+            if members is None or id(members) in seen:
+                continue
+            seen.add(id(members))
+            ids = [b.id for b in entry.bullets if b.id in members]
+            out.append({"entry_id": entry.id, "entry": " · ".join(p for p in (entry.title, entry.line2_left) if p),
+                        "ids": ids, "texts": [profile.bullets[i].text for i in ids],
+                        "source": "marked" if any(profile.declared(a, b) for a in ids for b in ids) else "detected"})
+    return out
+
 
 def normalise_text(text: str) -> str:
     """The identity of a bullet: its words, without bold markers, case or spacing."""
@@ -162,6 +220,25 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
     in_alt_summaries = False
     item: list[str] = []
     item_line = 0
+    marks: list[tuple[int, str, str, str]] = []          # (line, bullet id, kind, first words) of the open entry
+
+    def resolve_marks() -> None:
+        assert entry is not None
+        for line_no, bid, kind, start in marks:
+            if not start:
+                if kind == "variant-of":
+                    raise ProfileError(file, line_no, "'% variant-of:' needs the first words of the other bullet")
+                entry.distinct.add(bid)
+                continue
+            try:
+                wanted = normalise_text(tex_to_rich(start))
+            except ValueError:
+                wanted = normalise_text(start)
+            target = next((b for b in entry.bullets if b.id != bid and normalise_text(b.text).startswith(wanted)), None)
+            if target is None:
+                raise ProfileError(file, line_no, f"'% {kind}': no other bullet of this entry starts with “{start[:60]}”")
+            entry.declared[frozenset((bid, target.id))] = kind == "variant-of"
+        marks.clear()
 
     def rich(tex: str, line_no: int) -> str:
         try:
@@ -208,7 +285,12 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
             continue
         if line.startswith("%"):
             flush_item()
-            if _ALTERNATIVES.match(line) and entry is not None:
+            marker = _MARKER.match(line) if entry is not None else None
+            if marker:
+                if not entry.bullets:
+                    raise ProfileError(file, line_no, f"'% {marker.group(1).lower()}' must follow the bullet it is about")
+                marks.append((line_no, entry.bullets[-1].id, marker.group(1).lower(), (marker.group(2) or "").strip()))
+            elif _ALTERNATIVES.match(line) and entry is not None:
                 in_alternatives = True
             elif "ALTERNATIVE SUMMARIES" in line:
                 in_alt_summaries = True
@@ -255,6 +337,7 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
             if entry is None:
                 raise ProfileError(file, line_no, "unexpected \\end{rSubsection}")
             flush_item()
+            resolve_marks()
             section.entries.append(entry)       # type: ignore[union-attr]
             entry = None
         elif line.startswith(r"\item"):

@@ -63,6 +63,15 @@ def source_text(profile, source_id: str) -> str:
 VARIANT_MARGIN = 2
 
 
+def _same(profile, a: BulletDraft, b: BulletDraft) -> bool:
+    """Do two bullets of a draft make the same point? A marker in the Bank decides (T27); without
+    one, their wording in the draft or in the Bank does."""
+    declared = profile.declared(a.source_id, b.source_id)
+    if declared is not None:
+        return declared
+    return same_point(a.text, b.text) or same_point(profile.bullets[a.source_id].text, profile.bullets[b.source_id].text)
+
+
 def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[list[BulletDraft], list[BulletDraft]]:
     """(kept, removed): of the bullets of one entry that make the same point — by their wording in the
     draft or by their Bank wording (a bullet and its alternative) — only the best one stays: the one
@@ -76,9 +85,7 @@ def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[
 
     kept: list[int] = []
     for i in sorted(range(len(bullets)), key=rank):
-        mine, my_source = bullets[i].text, profile.bullets[bullets[i].source_id].text
-        if not any(same_point(mine, bullets[k].text) or same_point(my_source, profile.bullets[bullets[k].source_id].text)
-                   for k in kept):
+        if not any(_same(profile, bullets[i], bullets[k]) for k in kept):
             kept.append(i)
     return ([b for i, b in enumerate(bullets) if i in kept], [b for i, b in enumerate(bullets) if i not in kept])
 
@@ -92,13 +99,12 @@ def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profi
     if any(b.source_id == bullet.source_id for e in profile.base_draft.entries for b in e.bullets):
         return None
     source = profile.bullets[bullet.source_id].text
-    taken = [t for o in others for t in (o.text, profile.bullets[o.source_id].text)]
     best = None
     for position, candidate in enumerate(entry.bullets):
-        if candidate.id in used or not same_point(source, candidate.text):
+        if candidate.id in used or not profile.same_point(bullet.source_id, candidate.id):
             continue
         text = source_text(profile, candidate.id)
-        if any(same_point(text, t) or same_point(candidate.text, t) for t in taken):
+        if any(_same(profile, BulletDraft(source_id=candidate.id, text=text, priority=3), other) for other in others):
             continue
         key = (-informativeness(text, posting_words), candidate.alternative, position)
         if best is None or key < best[0]:

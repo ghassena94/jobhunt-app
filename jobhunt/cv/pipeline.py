@@ -14,7 +14,6 @@ from typing import Callable, Sequence
 
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
-from ..words import same_point
 from .changes import ChangeReport, diff_against_base
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding, normalise, source_text
@@ -132,7 +131,7 @@ def bank_json(profile: Profile) -> dict:
                      "organisation": e.line2_left, "place": e.line2_right,
                      "bullets": [{"id": b.id, "text": b.text, "alternative": b.alternative,
                                   "variant_of": [o.id for o in e.bullets
-                                                 if o.id != b.id and same_point(o.text, b.text)]}
+                                                 if profile.same_point(o.id, b.id)]}
                                  for b in e.bullets]}
                     for e in profile.entries],
         "summaries": [{"label": s.label, "text": s.text} for s in profile.summaries],
