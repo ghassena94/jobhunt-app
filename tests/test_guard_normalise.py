@@ -387,6 +387,29 @@ def test_of_two_equally_ranked_variants_the_more_informative_one_stays(profile, 
     assert structure(findings) == [(weaker, "removed")]
 
 
+COURSEWORK_ALT_DE = "Vertiefende Kurse in **Distributed Systems, Cloud Computing, Functional Programming, Data Science**."
+
+
+def test_german_draft_keeps_its_wording_and_names_the_more_informative_bank_bullet(profile, draft):
+    # real run: the German CV kept "Multidisziplinäres Studierendenteam … geleitet" although the bank has the
+    # wording that names what was built. The Bank is English, so nothing is swapped in here — the finding
+    # names the better bullet (scored on the English Bank wording the German bullet comes from).
+    weaker, stronger = use_weaker_coursework(profile, draft)
+    draft.language = "de"
+    entry_of(draft, BSC).bullets[1].text = COURSEWORK_ALT_DE
+    fixed, findings = normalise(draft, profile)
+    assert entry_of(fixed, BSC).bullets[1].text == COURSEWORK_ALT_DE and entry_of(fixed, BSC).bullets[1].source_id == weaker
+    assert [(f.rule, f.severity, f.where, f.action, f.better) for f in findings] == [
+        ("variant", "warning", weaker, "flagged", stronger)]
+    assert "Docker" in findings[0].message
+
+
+def test_german_wording_of_a_base_cv_bullet_is_not_questioned(profile, draft):
+    draft.language = "de"
+    entry_of(draft, BSC).bullets[1].text = "Kurse: **Distributed Systems, Cloud Computing**."
+    assert normalise(draft, profile)[1] == []
+
+
 def test_missing_work_and_education_entries_are_readded_from_the_base(profile, draft):
     draft.entries = [e for e in draft.entries if e.entry_id not in (INITECH, MSC)]
     fixed, findings = normalise(draft, profile)

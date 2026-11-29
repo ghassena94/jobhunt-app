@@ -421,6 +421,69 @@ def test_german_bullet_with_a_changed_number_is_reverted_to_the_english_source_w
     assert "English" in result.guard.findings[-1].message
 
 
+# real run: the German CV had the weaker "Multidisziplinäres Studierendenteam … geleitet" bullet — the swap to the
+# more informative Bank wording only worked for English drafts.
+WEAK_DE = "Vertiefende Kurse in **Distributed Systems, Cloud Computing, Functional Programming, Data Science**."
+STRONG_DE = ("Kurse: **Distributed Systems, Cloud Computing, Data Science, Machine Learning**; Projekte mit "
+             "**Docker, AWS, REST und WebSockets**.")
+
+
+def german_with_weaker_variant(profile) -> tuple[dict, str, str]:
+    weaker = bank_id(profile, BSC, "Advanced coursework")
+    ids = {}
+
+    def mutate(draft):
+        bullet = entry_of(draft, BSC).bullets[1]
+        ids["stronger"], bullet.source_id, bullet.text, bullet.priority = bullet.source_id, weaker, WEAK_DE, 2
+    return german_draft(profile, mutate), weaker, ids["stronger"]
+
+
+def with_bullet(draft: dict, entry_id, index, **fields) -> dict:
+    out = json.loads(json.dumps(draft))
+    next(e for e in out["entries"] if e["entry_id"] == entry_id)["bullets"][index].update(fields)
+    return out
+
+
+def test_german_cv_gets_the_more_informative_bank_wording_translated_by_the_ai(profile):
+    first, weaker, stronger = german_with_weaker_variant(profile)
+    second = with_bullet(first, BSC, 1, source_id=stronger, text=STRONG_DE)
+    result, provider = run(profile, FakeProvider({"cv_draft": first, "cv_repair": second}), language="de")
+    assert [r.task for r in provider.requests] == ["cv_draft", "cv_repair"]
+    ask_again = provider.requests[1].user
+    assert weaker in ask_again and stronger in ask_again and "projects with **Docker, AWS, REST and WebSockets**" in ask_again
+    bullet = entry_of(result.draft, BSC).bullets[1]
+    assert (bullet.source_id, bullet.text, bullet.priority) == (stronger, STRONG_DE, 2)
+    assert "Projekte mit \\textbf{Docker, AWS, REST und WebSockets}" in result.tex and "Vertiefende Kurse" not in result.tex
+    assert [(f.rule, f.where, f.action) for f in result.guard.findings] == [("variant", weaker, "repaired")]
+    assert result.guard.ok is True and result.draft.language == "de"
+
+
+def test_german_cv_keeps_its_german_bullet_when_the_ai_does_not_take_the_better_wording(profile):
+    first, weaker, stronger = german_with_weaker_variant(profile)
+    result, provider = run(profile, FakeProvider({"cv_draft": first}), language="de")     # the fake repair changes nothing
+    assert [r.task for r in provider.requests] == ["cv_draft", "cv_repair"]
+    assert entry_of(result.draft, BSC).bullets[1].text == WEAK_DE
+    assert [(f.rule, f.severity, f.where, f.action) for f in result.guard.findings] == [
+        ("variant", "warning", weaker, "flagged")]
+    assert "Advanced coursework" not in result.tex and "Coursework:" not in result.tex      # no English slipped in
+
+
+def test_better_wording_that_comes_back_with_a_wrong_number_is_not_used(profile):
+    first, weaker, stronger = german_with_weaker_variant(profile)
+    second = with_bullet(first, BSC, 1, source_id=stronger, text=STRONG_DE.replace("WebSockets", "WebSockets, Note 1,3"))
+    result, _ = run(profile, FakeProvider({"cv_draft": first, "cv_repair": second}), language="de")
+    bullet = entry_of(result.draft, BSC).bullets[1]
+    assert (bullet.source_id, bullet.text) == (weaker, WEAK_DE)
+    assert "1,3" not in result.tex and "Coursework:" not in result.tex
+    assert [(f.rule, f.where, f.action) for f in result.guard.findings] == [("variant", weaker, "flagged")]
+
+
+def test_failing_repair_call_leaves_the_german_cv_as_drafted(profile):
+    first, weaker, _ = german_with_weaker_variant(profile)
+    result, _ = run(profile, FakeProvider({"cv_draft": first, "cv_repair": AIRateLimited(retry_after=5)}), language="de")
+    assert entry_of(result.draft, BSC).bullets[1].text == WEAK_DE and result.guard.ok
+
+
 def test_prompt_tells_the_ai_how_to_write_a_german_cv(profile):
     _, provider = run(profile, language="de")
     system = provider.requests[0].system

@@ -42,6 +42,7 @@ class Finding(BaseModel):
     excerpt: str
     message: str
     action: Literal["flagged", "repaired", "reverted", "removed"] = "flagged"
+    better: str = ""                # rule "variant": the Bank bullet that says more than the one at `where`
 
 
 MAX_SUMMARY = 700
@@ -82,10 +83,12 @@ def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[
     return ([b for i, b in enumerate(bullets) if i in kept], [b for i, b in enumerate(bullets) if i not in kept])
 
 
-def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profile, used: set[str], posting_words):
+def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profile, used: set[str], posting_words,
+                    english: bool = True):
     """The Bank bullet of this entry that makes the same point as `bullet`, is not in the CV, and is
     clearly more informative for this posting — or None. A bullet of the Base CV is the user's own
-    choice and is never replaced."""
+    choice and is never replaced. A German bullet is scored by the (English) Bank wording it comes
+    from: its own words can not be compared with the Bank's."""
     if any(b.source_id == bullet.source_id for e in profile.base_draft.entries for b in e.bullets):
         return None
     source = profile.bullets[bullet.source_id].text
@@ -100,7 +103,8 @@ def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profi
         key = (-informativeness(text, posting_words), candidate.alternative, position)
         if best is None or key < best[0]:
             best = (key, candidate.id, text)
-    if best is None or -best[0][0] < informativeness(bullet.text, posting_words) + VARIANT_MARGIN:
+    mine = bullet.text if english else source
+    if best is None or -best[0][0] < informativeness(mine, posting_words) + VARIANT_MARGIN:
         return None
     return best[1], best[2]
 
@@ -108,7 +112,9 @@ def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profi
 def normalise(draft: CvDraft, profile, posting: str = "") -> tuple[CvDraft, list[Finding]]:
     """Make the draft structurally legal, deterministically. Every fix is one `structure` Finding.
     The input is not modified. `posting` (posting text, keywords, job title) only decides which of
-    two wordings of the same point is the more informative one."""
+    two wordings of the same point is the more informative one. In a German draft a more informative
+    Bank wording is not swapped in (the Bank is English): it is named in a `variant` Finding
+    (`better` = its id) and `generate_cv` asks the AI for it in German."""
     posting_words = set(content_words(posting))
     findings: list[Finding] = []
 
@@ -149,14 +155,19 @@ def normalise(draft: CvDraft, profile, posting: str = "") -> tuple[CvDraft, list
             seen_sources.discard(bullet.source_id)
             note(bullet.source_id, bullet.text, "Says the same as another bullet of this entry — only the "
                  "better-ranked one was kept.", "removed")
-        if draft.language != "en":                             # the Bank is English: nothing to swap in
-            continue
+        english = draft.language == "en"
         singles = kept[entry_id]
         for i, bullet in enumerate(singles):
             # a wording the AI had in the draft and ranked lower stays out: that was its choice
             better = _better_variant(bullet, singles[:i] + singles[i + 1:], profile.entry(entry_id), profile,
-                                     seen_sources | {d.source_id for d in doubles}, posting_words)
-            if better is not None:
+                                     seen_sources | {d.source_id for d in doubles}, posting_words, english)
+            if better is not None and not english:
+                seen_sources.add(better[0])                    # one better wording is offered to one bullet only
+                findings.append(Finding(
+                    rule="variant", severity="warning", where=bullet.source_id, excerpt=bullet.text[:120],
+                    better=better[0], message="Your bank has a more informative wording of this point, in English: "
+                    f"“{better[1][:160]}”. Regenerate with feedback to use it."))
+            elif better is not None:
                 seen_sources.discard(bullet.source_id)
                 seen_sources.add(better[0])
                 singles[i] = BulletDraft(source_id=better[0], text=better[1], priority=bullet.priority)

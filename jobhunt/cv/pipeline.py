@@ -185,15 +185,26 @@ def user_prompt(req: CvRequest, profile: Profile) -> str:
     return "\n\n".join(parts)
 
 
-def repair_prompt(req: CvRequest, profile: Profile, draft: CvDraft, errors: Sequence[Finding]) -> str:
-    return "\n\n".join([
-        f"<draft>\n{_dump(draft.model_dump())}\n</draft>",
-        f"<findings>\n{_findings_text(errors, profile)}\n</findings>",
-        f"<language>{req.language}</language>",
-        "The fact checker rejected the parts of your draft listed in <findings>. Return the complete draft "
-        "again with only those parts fixed: remove the unsupported number, tool, name or claim, or go back "
-        "to the wording of the source bullet. Change nothing else.",
-    ])
+def repair_prompt(req: CvRequest, profile: Profile, draft: CvDraft, errors: Sequence[Finding],
+                  variants: Sequence[Finding] = ()) -> str:
+    """`variants`: bullets of a German draft for which the Bank has a more informative wording."""
+    parts = [f"<draft>\n{_dump(draft.model_dump())}\n</draft>"]
+    tasks = []
+    if errors:
+        parts.append(f"<findings>\n{_findings_text(errors, profile)}\n</findings>")
+        tasks.append("The fact checker rejected the parts of your draft listed in <findings>: remove the unsupported "
+                     "number, tool, name or claim, or go back to the wording of the source bullet.")
+    if variants:
+        parts.append("<better_wordings>\n" + "\n".join(
+            f"- replace the bullet with source_id {f.where} by bank bullet {f.better}: {profile.bullets[f.better].text}"
+            for f in variants) + "\n</better_wordings>")
+        tasks.append("For every bullet listed in <better_wordings> the bank has a wording of the same point that says "
+                     "more (it names what was built and with what): return that bank bullet instead — its id as "
+                     "`source_id`, the same place and `priority`, written in the language of the draft with every "
+                     "number and name it has and nothing it does not have.")
+    parts.append(f"<language>{req.language}</language>")
+    parts.append(" ".join(tasks) + " Return the complete draft again with only those parts changed. Change nothing else.")
+    return "\n\n".join(parts)
 
 
 # ---- steps --------------------------------------------------------------------------------------
@@ -228,6 +239,29 @@ def _revert(draft: CvDraft, profile: Profile, places: set[str]) -> CvDraft:
             if bullet.source_id in places:
                 bullet.text = source_text(profile, bullet.source_id)
     return out
+
+
+def _settle_variants(wanted: Sequence[Finding], before: CvDraft, repaired: CvDraft, errors: Sequence[Finding]
+                     ) -> tuple[CvDraft, set[str]]:
+    """What became of the better wordings the AI was asked for: (draft, ids of the bullets that were
+    replaced). A better wording that came back with something the guard rejects is taken out again and
+    the bullet of the first draft is back in its place — never an English revert for a point that
+    already had a true German wording."""
+    out = repaired.model_copy(deep=True)
+    rejected = {f.where for f in errors}
+    originals = {b.source_id: b for e in before.entries for b in e.bullets}
+    done: set[str] = set()
+    for finding in wanted:
+        present = {b.source_id for e in out.entries for b in e.bullets}
+        if finding.better not in present or finding.where in present:
+            continue
+        if finding.better not in rejected:
+            done.add(finding.where)
+            continue
+        for entry in out.entries:
+            entry.bullets = [originals[finding.where].model_copy() if b.source_id == finding.better else b
+                             for b in entry.bullets]
+    return out, done
 
 
 def _tighten_once(draft: CvDraft, profile: Profile) -> tuple[CvDraft, str] | None:
@@ -267,18 +301,27 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     history: list[Finding] = list(structure)
     reverted: dict[str, str] = {}
 
-    if report.errors:
+    variants = [f for f in structure if f.rule == "variant"]         # German draft: a better Bank wording exists
+    if report.errors or variants:
         first_errors = report.errors
         try:
             repaired_raw, ai_result = ask(provider, "cv_repair", system,
-                                          repair_prompt(req, profile, draft, first_errors), CvDraft)
+                                          repair_prompt(req, profile, draft, first_errors, variants), CvDraft)
         except AIError:
             pass                              # no repair: the deterministic revert below still makes it true
         else:
             repaired, more = normalise(_with_language(repaired_raw, req.language), profile, posting)
+            after = check(repaired, profile, keywords)
+            if variants:
+                repaired, swapped = _settle_variants(variants, draft, repaired, after.errors)
+                if swapped != {f.where for f in variants}:             # something was put back: look again
+                    repaired, more = normalise(repaired, profile, posting)
+                    after = check(repaired, profile, keywords)
+                history = [f.model_copy(update={"action": "repaired", "message": "Your bank has a more informative "
+                           f"wording of this point — it is used instead: “{profile.bullets[f.better].text[:160]}”"})
+                           if f.rule == "variant" and f.where in swapped else f for f in history]
             known = {_key(f) for f in history}
             history += [f for f in more if _key(f) not in known]
-            after = check(repaired, profile, keywords)
             still = {_key(f) for f in after.errors}
             history += [f.model_copy(update={"action": "repaired"}) for f in first_errors if _key(f) not in still]
             draft, report = repaired, after
