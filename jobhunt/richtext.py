@@ -17,9 +17,23 @@ _ESCAPES = {
     # word would change its spelling. \textquotedbl is the T1 font's own straight quote in every language.
     '"': r"\textquotedbl{}",
     "ß": r"\ss{}", "„": ",,", "“": "``", "”": "''", "‘": "`", "’": "'", "—": "---", "…": "...", "€": "EUR",
+    # Review 2 — the same trap for the signs between U+00A0 and U+00BF, × and ÷: the T1 font has other
+    # signs in their places (a non-breaking space printed "ă": "50ă%", × printed "Œ", ² "š", · "ů"), and
+    # arrows, ≥, •, − or a non-breaking hyphen are not in the font at all (they were not printed). Each
+    # is written so that it prints — under tectonic and under pdfLaTeX alike.
+    "\u00a0": "~", "\u202f": " ", "\u2009": " ", "\u200a": " ", "\u2007": " ", "\u2002": " ", "\u2003": " ",
+    "\u200b": "", "\u200c": "", "\u200d": "", "\u2060": "", "\ufeff": "", "\u00ad": "",
+    "×": "x", "÷": "/", "·": r"\textperiodcentered{}", "•": r"\textperiodcentered{}", "‧": r"\textperiodcentered{}",
+    "→": "->", "←": "<-", "↔": "<->", "⇒": "=>", "≥": ">=", "≤": "<=", "≠": "!=", "≈": r"\textasciitilde{}",
+    "±": "+/-", "−": "-", "‐": "-", "‑": "-", "‒": "--", "―": "---", "‚": ",", "‹": "<", "›": ">", "«": "<<", "»": ">>",
+    "′": "'", "″": "''", "¹": "1", "²": "2", "³": "3", "½": "1/2", "¼": "1/4", "¾": "3/4", "°": " deg", "µ": "u",
+    "£": "GBP", "¥": "JPY", "¢": "c", "¤": "", "©": "(c)", "®": "(R)", "™": "(TM)", "§": r"\S{}", "¶": "",
+    "¡": "!`", "¿": "?`", "ª": "a", "º": "o", "¬": "-", "¦": "|", "¨": "", "¯": "", "´": "'", "¸": "",
+    "✓": "", "✔": "", "★": "", "☆": "",
 }
 _SYMBOL_MACROS = {"%": "%", "&": "&", "_": "_", "#": "#", "$": "$", "{": "{", "}": "}", " ": " ", ",": " "}
-_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^", "ss": "ß", "textquotedbl": '"'}
+_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^", "ss": "ß", "textquotedbl": '"',
+                "textperiodcentered": "·", "S": "§"}
 _MACRO = re.compile(r"\\([A-Za-z]+|.)", re.DOTALL)
 
 
