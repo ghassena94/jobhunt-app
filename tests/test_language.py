@@ -84,16 +84,20 @@ def test_the_default_of_settings_wins_over_the_posting():
 def test_without_a_posting_a_german_job_title_decides_else_english():
     r = resolve("auto", title="Werkstudent (m/w/d) Datenqualität")
     assert (r.language, r.reason) == ("de", "title")
-    assert describe(r) == "German — the job title is German (no posting text yet)"
+    assert describe(r) == "German — the job title is German (no posting text, or too little to tell)"
     r = resolve("auto", title="Working Student AI Automation")
     assert (r.language, r.reason) == ("en", "fallback")
     assert describe(r) == "English — no posting text yet"
 
 
-def test_a_posting_in_neither_language_falls_back_to_english_and_says_so():
-    r = resolve("auto", posting_language=None, has_posting=True, title="Werkstudent (m/w/d)")
+def test_a_posting_whose_language_is_not_clear_leaves_it_to_the_title_and_says_so():
+    """Found by reading answers.png: a two-line English posting was called "neither German nor English"."""
+    r = resolve("auto", posting_language=None, has_posting=True, title="Working Student AI")
     assert (r.language, r.reason) == ("en", "unknown")
-    assert describe(r) == "English — the posting is neither German nor English"
+    assert describe(r) == "English — the posting's language is not clear (too little text, or neither German nor English)"
+    r = resolve("auto", posting_language=None, has_posting=True, title="Werkstudent (m/w/d) KI")
+    assert (r.language, r.reason) == ("de", "title")
+    assert describe(r) == "German — the job title is German (no posting text, or too little to tell)"
 
 
 # ---- the routes: everything of one application in one language -------------------------------------

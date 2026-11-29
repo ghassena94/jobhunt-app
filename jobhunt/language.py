@@ -7,7 +7,7 @@ fixed order, what "Auto" means — and every caller that spends an AI request se
 
 The order: the EN / DE button → a comment that asks for a language → (on a regenerate) the language of
 the version being revised → the default of Settings → the posting's language → a German job title when
-there is no posting → English.
+there is no posting (or its language is not clear) → English.
 """
 from __future__ import annotations
 
@@ -100,11 +100,9 @@ def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", po
         return Resolved(default, "default")
     if posting_language in LANGUAGES:
         return Resolved(posting_language, "posting")
-    if has_posting:
-        return Resolved("en", "unknown")
-    if title_language(title):
+    if title_language(title):                   # no posting, or one too short (or too mixed) to tell
         return Resolved("de", "title")
-    return Resolved("en", "fallback")
+    return Resolved("en", "unknown" if has_posting else "fallback")
 
 
 def describe(resolved: Resolved) -> str:
@@ -116,8 +114,8 @@ def describe(resolved: Resolved) -> str:
         "previous": "like the version you are revising",
         "default": "your default in Settings",
         "posting": f"the posting is {name}",
-        "title": "the job title is German (no posting text yet)",
-        "unknown": "the posting is neither German nor English",
+        "title": "the job title is German (no posting text, or too little to tell)",
+        "unknown": "the posting's language is not clear (too little text, or neither German nor English)",
         "fallback": "no posting text yet",
     }[resolved.reason]
     return f"{name} — {why}"

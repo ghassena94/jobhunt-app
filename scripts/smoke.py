@@ -397,7 +397,7 @@ def run() -> None:
                     {"text": "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung"})
         server.wait_for("the fit analysis with German keywords", lambda: (
             lambda d: d["analysis"] and "Agenten" in d["analysis"]["keywords"] and not d["auto_analysis"]["pending"])(server.get(f"/api/leads/{free[1]['id']}")))
-        german = server.make_cv(free[1]["id"], comment="")
+        german = server.make_cv(free[1]["id"], comment="", language="en")    # an English CV on purpose: Auto would be German (the job title, T63)
         cover = {i["keyword"]: (i["status"], i.get("form", False)) for i in server.get(f"/api/cv-versions/{german['id']}")["coverage"]["items"]}
         check(cover.get("Agenten") == ("in_cv", True) and cover.get("Supportworkflows") == ("in_cv", True) and cover.get("Python") == ("in_cv", False)
               and cover.get("Kubernetes") == ("not_in_bank", False), f"German word forms in keyword coverage: {cover}")

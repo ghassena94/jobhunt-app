@@ -99,6 +99,8 @@ jobhunt-app/
     cv/render.py           render_cv()
     cv/compile.py          Compiler port, TectonicCompiler, FakeCompiler, text_pdf()
     cv/ats.py              ats_check(), read_back(), extract_text() — the PDF as a machine reads it (T40)
+    cv/derived.py          derive(), mask() — spans of time and counts the Bank's dates give (T64); free text only
+    language.py            detect(), resolve(), for_lead(), choices() — the one language rule of every document (T63)
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
     cv/runs.py             RunService (executor + persistence)
@@ -135,7 +137,7 @@ jobhunt-app/
 | Provider (tests only) | from config | `JOBHUNT_PROVIDER=fake` |
 | Posting fetch | on | `JOBHUNT_NO_FETCH=1` (smoke/screenshot scripts; tests inject a fake fetcher through `Deps.fetch_posting`) |
 
-`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true, "application_facts": {"earliest_start"?, "hours_per_week"?, "pay"?, "notice"?}, "ai_daily_budget": 40, "strict_names": false}`. **AI budget (T59):** `ai_daily_budget` is the number of AI requests per local calendar day (0 = no limit, at most 500) — see §3.5a. **Strict names (T60):** `strict_names` makes the `new-capitalised` rule an error (§3.7); default off. **Application facts (T34):** one line each (≤ 120 characters), only stated ones are kept; `prompts.facts_block` puts them into the user prompt of the cover letter and the form answers as `<my_facts>` (never into a system prompt, never into the CV prompt), `check_text` allows their words and numbers like the comment's, and the stored letter / answers remember them (`facts`) so the UI can say "from your settings". `RunService(facts=…)` reads them for an apply-pack run.
+`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true, "application_facts": {"earliest_start"?, "hours_per_week"?, "pay"?, "notice"?}, "ai_daily_budget": 40, "strict_names": false, "default_language": "auto"}`. **Language (T63):** `default_language` is what “Auto” means for every document — `auto` (the posting's language), `en` or `de`; see §3.14a. **AI budget (T59):** `ai_daily_budget` is the number of AI requests per local calendar day (0 = no limit, at most 500) — see §3.5a. **Strict names (T60):** `strict_names` makes the `new-capitalised` rule an error (§3.7); default off. **Application facts (T34):** one line each (≤ 120 characters), only stated ones are kept; `prompts.facts_block` puts them into the user prompt of the cover letter and the form answers as `<my_facts>` (never into a system prompt, never into the CV prompt), `check_text` allows their words and numbers like the comment's, and the stored letter / answers remember them (`facts`) so the UI can say "from your settings". `RunService(facts=…)` reads them for an apply-pack run.
 If no key is saved, `ANTHROPIC_API_KEY` from the environment is used and shown as "from environment".
 
 ---
@@ -258,6 +260,15 @@ unknown `entry_id`/`source_id` or a source bullet that belongs to another entry 
 ### 3.7 `cv.guard`
 ```python
 def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] = frozenset(), *, strict_names=False) -> GuardReport
+def check_text(text, profile, where, *, language="en", allowed=(), mention_only=(), known=(), strict_names=False, today=None) -> list[Finding]
+# check_text (letters, answers, follow-up, prep): the `number` and duration rules do not see a number that
+# `cv.derived` covers (T64) — derive(profile, today) → months overall / of work, roles, working-student roles,
+# employers, degrees, projects; mask(text, derived, number_words) blanks "two" in "in the last two years" and in
+# "two working-student roles" when a unit beside it says what is counted and the Bank's dates give the value
+# ("N years": N, one month of tolerance; "over N": more; "almost N": at most six months short; counts: 2 … what the
+# Bank has). `today` is the app's day (routes: Deps.today(); pack runs: the run service's clock); None counts a
+# running entry only to the last month the Bank names. `check` (the CV) never uses it — a test pins that.
+# `named()` never takes a function word into a name ("Bei Initech GmbH", "Die Siemens AG", "At …").
 # strict_names (T60, a setting): `new-capitalised` is an error instead of a warning — the pipeline then repairs or reverts
 # GuardReport: findings: list[Finding]; ok: bool — no error that is still standing (action == "flagged");
 #              errors the pipeline repaired / reverted / removed stay in the report as history
@@ -366,6 +377,28 @@ class GitRepo:                                                       # seam: git
 ```
 `SubprocessGitRepo(cv_repo: Callable[[], Path], bin="git", runner=subprocess.run)`: arg lists, 60 s timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1` (a folder comes from tracker.md; `hybrid/*` is a folder name, not a wildcard — review 2); refuses (`GitError("repository")`) a CV repo folder without its own `.git`, so it never acts on a repository further up the tree. The app's *own paths* are `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` and the folders of the Applications; `status` is asked only for those and only the files it returns are staged.
 
+### 3.14a `language` — one rule for the language of every document (T63)
+```python
+def detect(text) -> "de" | "en" | None          # function words, deterministic; None: too short, mixed, another language
+def resolve(asked="auto", *, comment="", default="auto", posting_language=None, has_posting=None, title="", previous=None) -> Resolved
+# Resolved(language: "en"|"de", reason); describe(resolved) → "German — the posting is German"
+def for_lead(lead, posting, default, asked="auto", *, comment="", previous=None) -> Resolved   # resolve() for stored rows
+def choices(lead, posting, default) -> {posting, default, choices: {auto|en|de: {language, reason, text}}}   # in GET /leads/{id}
+```
+A CV, its cover letter, the form answers, the prep sheet and the follow-up of one job are in one language. The
+order, fixed: **the EN / DE button** (`chosen`) → **a comment or feedback that asks for a language** ("German CV",
+"auf Deutsch"; not one that mentions it — `comment`) → on a regenerate **the language of the version being revised**
+(`previous`) → **Settings `default_language`** (`default`) → **the posting's language** (`posting`; read once by
+`detect` when the posting is stored — `postings.language`, backfilled at start) → without a posting, or with one
+whose language is not clear (a few lines, a mix, another language), **a German job title** (`title`) → **English**
+(`fallback`; `unknown` when there is a posting that did not say).
+**The AI never chooses:** `Deps.language(lead, posting, asked, comment)` is called by the letter, answers, follow-up
+and prep routes, `RunService._execute` resolves once per run (after its own fetch of the posting) and passes the
+same value to `generate_cv` and `make_documents`; every prompt carries `<language>en|de</language>` (a test reads
+them all). The lower functions still accept `"auto"` for their own tests. The UI shows `choices[asked].text` under
+the language buttons before anything is generated and asks `GET /leads/{id}/language?asked=&comment=` when a comment
+is typed; the letter tab warns when the newest CV of the job is in the other language.
+
 ### 3.14 `posting`, `analysis`, `letters`, `prep`
 ```python
 def fetch_posting(url, http=None, resolve=system_dns) -> PostingText   # text, url; see §7 SSRF rules; raises PostingBlocked / PostingTooLarge
@@ -381,6 +414,10 @@ def keyword_coverage(keywords, cv_plain_text, profile) -> Coverage   # {items: [
 # form: true (T53) — matched only as another German word form or as the parts of a compound: words.WordSet(text_words).match(keyword_words)
 # → "exact" | "form" | None; words.german_stem removes one ending (no dictionary). The ATS keywords have the status `word_form` for it.
 # The fact-guard never uses word forms.
+# A translation of two or more words counts only where its words stand together and in order (T65):
+# WordSet(words, texts) keeps words.word_runs(text) — a run ends at a line break, a full stop or any sign but space,
+# hyphen, slash — and WordSet.has_phrase(phrase) looks for the phrase inside one run. The CV is one text; the Bank is
+# read piece by piece (analysis.bank_texts). A WordSet without texts keeps the old rule (every word, anywhere).
 def cv_plain_text(draft, profile) -> str                          # summary, entry headers, bullets, skill labels and items
 def bank_coverage(keywords, profile) -> dict                      # before a CV exists: in_bank | not_in_bank
 def write_cover_letter(lead, posting_text, profile, comment, language, provider, *, facts=None, strict_names=False) -> (CoverLetter, AIResult)
@@ -471,7 +508,8 @@ leads(id PK, company, title, url, category, category_override NULL (set by PATCH
       listing_status 'open'|'listed'|'unverified', platforms JSON, origins JSON,
       saved INT, hidden INT, gone INT, notes TEXT, first_seen_at, last_seen_at)
 lead_keys(key PK, lead_id FK)
-postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_check JSON)
+postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_check JSON, facts JSON,
+         language 'de'|'en'|'' (looked at, neither)|NULL (not read yet — backfilled at start; T63))
 applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row)
 events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV saved, pushed, notes
 cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, provider, model,
@@ -503,6 +541,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs |
 | `PATCH /leads/{id}` | `{saved?, hidden?, notes?, category?}` |
 | `POST /leads` | add a lead by hand (`company, title, category, url?, location?, label?, fit?`) → `201 {lead, created: true}`, or `200` with `created: false` when it merged into an existing lead; written to `job_leads_app.md` |
+| `GET /leads/{id}/language?asked=auto\|en\|de&comment=` | the language a document for this job would be written in, and why: `{language, reason, text}` (T63; reads only, no AI). `GET /leads/{id}` carries the same for each button under `language.choices` |
 | `PUT /leads/{id}/posting` | `{text}` (paste) · `POST /leads/{id}/posting/fetch` (`409 posting_blocked` → paste) |
 | `POST /leads/{id}/cv-runs` | start a run → `202 {run_id}` · `409 run_conflict` |
 | `GET /cv-runs/{id}` | status / stage / error / `version_id` |
@@ -512,7 +551,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
-| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?, ai_daily_budget?, strict_names?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
+| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?, ai_daily_budget?, strict_names?, default_language?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |

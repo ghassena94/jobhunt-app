@@ -74,8 +74,13 @@ Pick one bookmarked job and press **Make CV**.
    The chip under it says whether it really is a working-student job (≤ 20 h/week).
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
    gaps and the posting's keywords. For bookmarked jobs this happens by itself once the posting is there.
-3. **CV tab:** type a comment if you want ("German CV", "emphasize Odoo") and press **Generate**.
+3. **CV tab:** type a comment if you want ("emphasize Odoo") and press **Generate**.
    About a minute. You get a one-page PDF on the left.
+   **Which language?** Under the Auto / EN / DE buttons a line says it before you spend a request:
+   *Language: German — the posting is German*. Auto follows the posting; EN or DE overrules it; so does a
+   comment that asks for a language ("German CV"). The cover letter, the form answers, the prep sheet and
+   the follow-up e-mail follow the same rule, so an application is never in two languages. If you always
+   want English (or German), set it once in **Settings → Language**.
 
 Want everything at once? **Apply pack** makes the CV, a cover letter and answers to the usual form
 questions in one run (up to three requests).
@@ -100,6 +105,10 @@ To the right of the PDF, below the Generate box, there are four tabs:
   your bank (never claimed). A chip with **≈** is there in another word form ("automatisiert" for
   "Automatisierung"): fine for a human reader, but a strict keyword search would not find it — if the
   posting's own word is true for you, ask for it in the feedback box.
+  A chip with **+** is a keyword your bank has and this CV does not use: click it and "work in: …" is
+  written into the feedback box — then **Regenerate**. The click itself sends nothing.
+  A translated phrase of two words ("Prozessmanagement ≈ process management") counts only when your CV says
+  the two words together — "process" in one bullet and "management" in another is not it.
   **Automatisierung ≈ automation** means the keyword is there in the other language (a German posting, your
   English CV): a recruiter reads it as covered, a keyword search for the German word does not find it. For a
   German posting, make the German CV (language **DE**) — then the posting's own words are in it.

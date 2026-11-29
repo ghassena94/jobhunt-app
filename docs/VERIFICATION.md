@@ -258,3 +258,61 @@ Not executed with a real AI — worth a look in the owner's first session:
 - a **German CV by the real AI** with strict names on: the German name rule is a heuristic (DESIGN §3.7).
 - Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
 
+## 10. Iteration 7: one language per application, true sentences kept (T63–T67)
+
+2026-11-29. **Real Claude CLI calls: 2** (two were allowed) — Claude Code CLI 2.1.332, `claude-fable-5-2`, a temp
+copy of `../cv_auto_edit` without `.git` and without PDFs (deleted afterwards), hybrid base, real tectonic.
+The run went through the app's own routes (`TestClient`, real provider behind a cap that refuses a third
+request unsent): a lead "Siemens AG — Werkstudent Data Quality Management (w/m/d)" added by hand, a German
+posting **written for this run** in the style of the Siemens ad (SAP, Power BI, Stammdaten, Python, SQL —
+the coordinator's posting text is not in the repo), then **Generate** and **Write letter**, both with the
+language button on **Auto**. Automatic analysis was off, so nothing else was sent.
+
+| Step | Result |
+|---|---|
+| Posting stored | `postings.language` = `de` |
+| Before generating (`GET /leads/{id}` → `language.choices.auto`) | "German — the posting is German" |
+| Call 1 — `cv_draft`, 30 s, `<language>de</language>` | CV **German**, one page; guard ok — one `structure` warning (the AI returned two wordings of one coursework bullet, the better-ranked one was kept); ATS ok, no finding; 0 bullets dropped. Summary: "Masterstudent Information Systems Management an der TU Berlin … Bachelorarbeit zu einem Benchmark von Datenqualitätstools; angewandte Datenanalyse mit Python und SQL …" — no SAP, no Power BI |
+| Call 2 — `cover_letter`, 17 s, `<language>de</language>` | letter **German**, 223 words, formal ("Sie"), **0 findings** — no sentence removed, none flagged. It says "aus meinen Werkstudententätigkeiten", "Bei der Flavity GmbH habe ich …", "um 90 % reduziert", "Deutsch und Englisch … Niveau C1"; it does not claim SAP or Power BI |
+| AI counter | 2 of 10 used |
+
+**The finding of the coordinator's run is gone:** the same kind of posting on Auto gave an English CV and a German
+letter before T63; now both requests carried `de`, decided by the app before either was sent.
+
+What the letter shows about T64 and the name fix: "Bei der Flavity GmbH" and "bei CarOnSale" raised no
+`new-capitalised` finding. The model did not write a span of time or a count in this letter, so T64 was checked
+on the real bank without a model — `derive(profile, 2026-11-29)`: 37 months since the first date, 31 months of
+work, 3 roles (2 working-student), 3 employers, 2 degrees, 2 projects:
+
+| Sentence (checked with `guard.check_text` against the real bank, read only) | Result |
+|---|---|
+| "Over the last two years I have worked in two working-student roles." | no finding |
+| "In den letzten zwei Jahren habe ich in zwei Werkstudententätigkeiten gearbeitet." | no finding |
+| "Seit mehr als zwei Jahren arbeite ich neben dem Studium." | no finding |
+| "In drei Jahren Studium der Wirtschaftsinformatik habe ich gelernt, Daten zu analysieren." | no finding |
+| "I have five years of experience." | `number` error ("five") — removed from a letter |
+
+| What else | How | Result |
+|---|---|---|
+| Adjacent translations on the real bank (T65) | `bank_coverage` of 11 German keywords, read only | "Prozessmanagement" is now `not_in_bank` — the bank has "process" and "management" only in different places (the false positive §9 listed as covered); Datenanalyse → "data analytics", Datenqualität → "data quality", Projektmanagement → "project management", KI-Agenten → "ai agents", Softwareentwicklung → "software engineering", Automatisierung, Schnittstellen unchanged |
+| The language rule against the real server (T63) | `scripts/smoke.py`: a German posting, everything on Auto | CV, letter, answers and prep `de`; "German — the posting is German" before generating; Settings default `en` → "English — your default in Settings"; a comment "Bitte auf Deutsch" → "German — your comment asks for it" |
+| The language line in the UI (T63) | `cv-language.png`, `letter-language.png`, `settings-language.png` | the line under Auto / EN / DE; it follows the EN button and a typed comment ("English — your comment asks for it") without a reload; the letter tab's amber line when the CV of the job is in the other language; the Settings card |
+| The screenshots missing in §9 (T66) | `prep-unverified.png`, `home-budget-paused.png`, `shortlist-budget-paused.png` | "⚠ Not in your bullet bank: 73%, 4000 — the AI wrote this; say it only if it is true" under the first question only; Today "1 pack is waiting — today's AI budget is used up" with Resume / Don't; Saved "Paused — today's AI budget is used up · 1 pack waiting", one job done, one waiting, none failed |
+| "Use this keyword" (T67) | `cv-use-keyword.png` | "+ Sprints" (blue) → the feedback box says "work in: Sprints"; a second click adds nothing; the AI counter did not move |
+
+**Found by reading the new PNGs:** `letter-language.png` showed the finding "“Bei” looks like a name that is in
+neither your bullet bank nor the posting" on the fake provider's German letter — a real fault of the name rule
+(the capitalised first word of a sentence was taken into "… Initech GmbH"); with strict names on, the true
+sentence would have been removed. Fixed with tests (`tests/test_names_sentence_start.py`); the real letter
+above was written after the fix. `settings-language.png` was first cut off at the card's title (now centred). `answers.png` said "English — the
+posting is neither German nor English" for a two-line English posting: a posting too short to tell now leaves the
+choice to the job title, and the sentence says "the posting's language is not clear (too little text, or …)".
+
+Not executed with a real AI — worth a look in the owner's first session:
+- **form answers, prep and follow-up by the real AI** on Auto (the two calls went to the CV and the letter; the
+  other three go through the same `Deps.language` and are covered by tests and the smoke run with the fake provider).
+- a real letter **that states a span of time** ("in den letzten zwei Jahren"): the rule is checked on the real
+  bank above, not on a sentence a model wrote. A true sentence that is still removed → IDEAS #78.
+- a posting that mixes German and English heavily (IDEAS #79): `detect` then does not decide; a German job title
+  decides, else the app writes English and says "the posting's language is not clear".
+- Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.

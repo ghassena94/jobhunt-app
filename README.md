@@ -82,6 +82,14 @@ Good to know:
   "Automatisierung") or as the parts of a compound: fine for a reader, not found by a strict keyword search.
   **Automatisierung ≈ automation**: there in the other language (a German posting, your English CV) — a
   small fixed table, used for the keyword chips and the ATS check only, never to allow a claim.
+- **One language per application.** Under the Auto / EN / DE buttons the app says what you will get before
+  anything is generated — *Language: German — the posting is German*. The CV, the cover letter, the form
+  answers, the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a
+  language, else **Settings → Language**, else the language of the posting.
+- **True sentences stay in a letter.** "In the last two years", "two working-student roles", "seit über drei
+  Jahren" are not removed when the dates in your bank say so; "12 years of experience" still is.
+- **+ on a keyword** (Keywords tab of a CV): your bank has it, this CV does not use it — one click writes
+  "work in: …" into the feedback box.
 - **AI budget.** The app counts its AI requests and stops at a daily limit (40 by default; Settings → AI
   budget, 0 = no limit). The sidebar shows "12 / 40 today". At the limit nothing more is sent — the button
   says so — and a shortlist that is being prepared pauses instead of failing; **Resume** goes on the next
@@ -134,7 +142,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → a true sentence about time and roles kept
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
@@ -144,8 +152,10 @@ the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add 
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
 application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
 the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
-a CV with a line past the margin, keywords matched by word form, Settings — and a first start without an AI
-(its own server) for the setup card — and writes 55 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
+a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
+sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
+letter tabs for a German posting, Settings — and a first start without an AI
+(its own server) for the setup card — and writes 65 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.

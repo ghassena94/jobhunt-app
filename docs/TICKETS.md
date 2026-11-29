@@ -25,6 +25,7 @@ Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38
                T46, T47, T48: debt (behaviour-preserving)   T49←T11,T36
 Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53←T17,T40   T54←T48   T55   T56 (gate)
 Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T38   T60←T35   T61←T55   T62 (gate)
+Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57   T67←T17   T68 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -91,6 +92,12 @@ Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T3
 | 60 | T60 "Strict: new company names are errors" (a setting); German warns like English | T35 | I6 | done (default off; no xfail left) |
 | 61 | T61 First-session polish from the screenshots | T55 | I6 | done (5 things, listed below) |
 | 62 | T62 Smoke, screenshots, statuses, ideas | T57–T61 | I6 | done (1006 tests, smoke, 58 PNGs) |
+| 63 | T63 One language rule for CV, letter, answers, prep and follow-up | T20–T25, T33 | I7 | done (`language.py`; real run: CV and letter both German, `VERIFICATION.md` §10) |
+| 64 | T64 A letter does not lose a true sentence (spans and counts from the Bank's dates) | T57 | I7 | done (`cv/derived.py`; plus the fix for "Bei Initech GmbH") |
+| 65 | T65 A translated phrase stands together | T58 | I7 | done (real bank: "Prozessmanagement" no longer falsely covered) |
+| 66 | T66 The two screenshots that were missing | T59, T57 | I7 | done (3 PNGs, read) |
+| 67 | T67 "Use this keyword" | T17 | I7 | done (one click → feedback box, no request) |
+| 68 | T68 Smoke, screenshots, statuses, ideas | T63–T67 | I7 | done (1095 tests, smoke, 65 PNGs, 2 real calls) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -673,3 +680,11 @@ asleep are in the commits.
 
 ### T68 — Verification gate
 **Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T63–T67; every new or changed PNG is read; at most two real Claude CLI calls on a temp copy of the CV repo (German posting, Auto: CV and letter in the same language) recorded in `VERIFICATION.md` §10; statuses, `IDEAS.md`, `DESIGN.md`, `USER_GUIDE.md`, README updated.
+
+### Built differently from the ticket text (iteration 7)
+- **T63:** the order has one more step than the ticket: on a **regenerate**, Auto keeps the language of the version being revised (before the Settings default) — the UI used to send the version's language itself, which made a feedback "in English please" impossible. `Deps.language(lead, posting, asked, comment)` is the one call of the routes; the run service resolves inside the run, after its own attempt to fetch the posting. The lower functions (`generate_cv`, `write_cover_letter`, …) still accept `"auto"` for their own tests, and the CV prompt's sentence for it now says "the language of the posting" like the letter's — but no caller of the app sends it (a test reads every `<language>` the fake provider receives). The letter tab also warns when the newest CV of the job is in the other language. A posting whose language is not clear (a few lines, a mix, another language) leaves the choice to the job title and else gives English, saying so (`unknown`) — found by reading `answers.png`, where a two-line English posting was first called "neither German nor English".
+- **T64:** the fixture Bank has three employers, so the AC's "at three companies (Bank has two)" is tested as "five companies". "Almost N years" (at most six months short) and months ("16 months") were added; years next to a study word count from the first date of the Bank, years of work from the first work entry. A covered number gets no finding at all. `today` is a parameter of `check_text` and of the writers; the routes pass `Deps.today()`, a pack run the run service's clock. **Found on the way (own commit):** the company-suffix rule took the capitalised first word of a sentence into the name — "Bei Initech GmbH" was flagged as the unknown name "Bei" and, with strict names on, the true sentence was removed.
+- **T65:** `WordSet(words, texts)` — the word set is given the text it came from; one without text keeps the old rule (every word, anywhere) instead of failing. The Bank is read piece by piece (`analysis.bank_texts`).
+- **T66:** three PNGs, not two (`home-budget-paused`, `shortlist-budget-paused`, `prep-unverified`); the fake's marker is `[fake:claim]` in the posting text (a prep sheet has no comment).
+- **T67:** checked in `screenshot.py` (it needs a browser), not in `smoke.py`. A keyword that the Bank has only in the other language is written as `Datenanalyse (your bank says “data analytics”)`.
+- **T68:** the real run used a posting **written for the run** in the style of the Siemens ad (the coordinator's posting text was not in the repo).

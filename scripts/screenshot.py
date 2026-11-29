@@ -5,7 +5,9 @@ the CVs view and a research report with hostile markdown; since T25–T28: apply
 follow-up draft, posting facts and filter, the bookmarklet hand-over, variant groups; since T29–T33: the
 deadline chip, a fit score that arrives without a click, the apply pack and the Answers tab; since T34–T39:
 application facts in Settings and in the answers, a flagged experience claim, the shortlist queue, Today on
-Home, the calendar download, repost and "applied here" chips), then writes the screenshots to
+Home, the calendar download, repost and "applied here" chips; since T63–T67: the language line of the CV and letter
+tabs for a German posting, the Settings default, "+ keyword" into the feedback box, the prep sheet's "Not in your
+bullet bank" line and a shortlist paused for the AI budget), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """
@@ -463,7 +465,7 @@ def run() -> None:
             shoot(chrome, "cv-margin-factcheck")
 
             # T53: a keyword that is in the CV in another German word form is shown as such
-            server.make_cv(free[1]["id"], comment="")
+            server.make_cv(free[1]["id"], comment="", language="en")   # English on purpose (the legend is about an English CV); Auto: German title
             chrome.js(f"location.hash = '#/lead/{free[1]['id']}/cv'")
             chrome.js("location.reload()")
             chrome.wait_for_selector('[data-sub="keywords"]', timeout=60)
@@ -604,6 +606,46 @@ def run() -> None:
             server.wait_for("the queue to finish once the limit is raised", lambda: (
                 lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
             server.call("PUT", "/api/settings", {"auto_analyse": True})
+
+            # T63: the language is said before anything is generated — the posting's, a comment's, the Settings default
+            german = fresh[0]["id"]
+            server.call("PUT", f"/api/leads/{german}/posting", {"text": (
+                "Werkstudent Datenqualität (w/m/d)\nDu unterstützt unser Team bei der Sicherstellung der Datenqualität und "
+                "arbeitest eng mit den Fachbereichen zusammen. Wir bieten flexible Arbeitszeiten und die Möglichkeit, mobil zu "
+                "arbeiten. Sehr gute Deutschkenntnisse sind für diese Stelle erforderlich. Wir freuen uns auf deine Bewerbung.\n"
+                "20 Stunden pro Woche. Python, SQL.")})
+            server.wait_for("the analysis of the German posting", lambda: not server.get(f"/api/leads/{german}")["auto_analysis"]["pending"])
+            chrome.js(f"location.hash = '#/lead/{german}/cv'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector("#cv-lang-line")
+            line = chrome.js("document.querySelector('#cv-lang-line').innerText")
+            check(line == "Language: German — the posting is German", f"the language line of the CV tab: {line!r}")
+            chrome.click('[data-lang="en"]')
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: English — you chose it'", "the line after the EN button")
+            chrome.click('[data-lang="auto"]')
+            chrome.fill("#cv-comment", "English CV please, the team works in English")
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: English — your comment asks for it'",
+                            "the line after a comment that asks for English")
+            chrome.fill("#cv-comment", "")
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: German — the posting is German'", "the line without the comment")
+            chrome.js("document.querySelector('#cv-comment').scrollIntoView({block: 'center'})")
+            shoot(chrome, "cv-language")
+            chrome.js(f"location.hash = '#/lead/{german}/letter'")
+            chrome.wait_for_selector("#letter-lang-line")
+            cv_language = server.get(f"/api/leads/{german}")["versions"][-1]["language"]
+            check(cv_language == "de", f"the CV the queue made from the German job title is {cv_language!r}")     # no posting then: the title decided
+            notes = chrome.js("[...document.querySelectorAll('#letter-lang-line, #letter-lang-line + .note.amber')].map(p => p.innerText)")
+            check(notes == ["Language: German — the posting is German"], f"the letter tab's language line (CV and letter agree): {notes}")
+            chrome.click('[data-letter-lang="en"]')                    # the other language than the CV: the tab says so before a request is spent
+            chrome.wait_for_selector("#letter-lang-line + .note.amber")
+            notes = chrome.js("[...document.querySelectorAll('#letter-lang-line, #letter-lang-line + .note.amber')].map(p => p.innerText)")
+            check(notes[0] == "Language: English — you chose it" and "for this job is German" in notes[1], f"the warning about two languages: {notes}")
+            shoot(chrome, "letter-language")
+            chrome.js("location.hash = '#/settings'")
+            chrome.wait_for_selector("#set-language")
+            check(chrome.js("document.querySelector('#set-language').value") == "auto", "the default language is not 'same as the posting'")
+            chrome.js("document.querySelector('#language').scrollIntoView({block: 'center'})")
+            shoot(chrome, "settings-language")
 
             chrome.js("location.hash = '#/settings'")
             chrome.js("location.reload()")

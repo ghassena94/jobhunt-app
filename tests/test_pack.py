@@ -156,7 +156,7 @@ def test_scripted_answers_are_written_to_the_file_as_they_are(client, deps, muel
     deps.provider_factory = lambda: provider
     version = make_cv(client, mueller["id"], category="hybrid")
     client.post(f"/api/cv-versions/{version['id']}/save")
-    client.post(f"/api/leads/{mueller['id']}/form-answers", json={})
+    client.post(f"/api/leads/{mueller['id']}/form-answers", json={"language": "en"})    # Auto would be German: the job title is (T63)
     client.post(f"/api/leads/{mueller['id']}/form-answers/save")
     assert (deps.paths.cv_repo / "application_cvs" / FOLDER / "form_answers.md").read_text(encoding="utf-8") == (
         "# Form answers — Müller & Söhne GmbH — Werkstudent (m/w/d) KI/Agenten\n\n"

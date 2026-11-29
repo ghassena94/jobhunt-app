@@ -108,7 +108,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - **D-16** Saving follows the existing folder convention; git only on an explicit action, explicit paths, `pull --ff-only` first, no force.
 - **D-17** Posting text is untrusted: delimited in prompts, escaped in LaTeX and HTML; fetch has SSRF guards.
 - **D-18** No personal data in the app repo; tests use a synthetic persona fixture.
-- **D-19** Default language English; German via toggle or comment; entry titles are not translated.
+- **D-19** One language per application (since T63; before: default English, German via toggle or comment): the EN / DE button, else a comment that asks for a language, else the Settings default, else the posting's language (German title or English without a posting). The app decides and says so before generating; the AI is told. Entry titles are not translated.
 - **D-20** Cover letter and interview prep are markdown/structured text, not LaTeX/PDF.
 
 ## 5. Module interfaces
