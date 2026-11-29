@@ -1,6 +1,8 @@
 """Fetching a posting — the only place where the app requests a URL that came from outside, so the
 SSRF rules live here: http/https only, public addresses only (checked again on every redirect, which
-is followed by hand), 10 s, 2 MB, no cookies, no credentials, a plain browser User-Agent (DESIGN §7).
+is followed by hand — and once more when the connection is made, to the very address that was
+checked: `VettedBackend`), 10 s, 2 MB, no cookies, no credentials, a plain browser User-Agent
+(DESIGN §7).
 """
 from __future__ import annotations
 
@@ -10,6 +12,8 @@ import socket
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 from urllib.parse import urljoin, urlsplit
+
+import httpcore
 import httpx
 
 from .extract import MIN_CHARS, page_posting, pdf_to_text
@@ -77,6 +81,12 @@ def _checked(url: str, resolve: Callable[[str], Iterable[str]]) -> str:
         raise PostingBlocked("only http and https links can be fetched")
     if parts.username is not None or parts.password is not None:
         raise PostingBlocked("links with a user name are not fetched")
+    _public_addresses(host, resolve)
+    return parts.geturl()
+
+
+def _public_addresses(host: str, resolve: Callable[[str], Iterable[str]]) -> list[str]:
+    """The addresses of a host when every one of them is public — else PostingBlocked."""
     host = host.rstrip(".").lower()
     if host == "localhost" or host.endswith(".localhost"):
         raise PostingBlocked("local addresses are not fetched")
@@ -90,7 +100,40 @@ def _checked(url: str, resolve: Callable[[str], Iterable[str]]) -> str:
             raise PostingBlocked(f"{host} could not be found") from None
     if not addresses or not all(_is_public(a) for a in addresses):
         raise PostingBlocked("local and private addresses are not fetched")
-    return parts.geturl()
+    return addresses
+
+
+class VettedBackend(httpcore.NetworkBackend):
+    """The network of the app's own client (review 2). `_checked` looks a name up before the request;
+    the connection would look it up a second time, and a name that answers "public" first and
+    127.0.0.1 then (DNS rebinding) would be connected to. Here the name is looked up when the
+    connection is made, every answer must be public, and the socket goes to that address — never to
+    a second lookup. TLS still names the host of the link (certificate and SNI are unchanged)."""
+
+    def __init__(self, resolve: Callable[[str], Iterable[str]] = _system_resolve, inner: httpcore.NetworkBackend | None = None):
+        self._resolve, self._inner = resolve, inner or httpcore.SyncBackend()
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        address = _public_addresses(host, self._resolve)[0].split("%")[0]
+        return self._inner.connect_tcp(address, port, timeout=timeout, local_address=local_address,
+                                       socket_options=socket_options)
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise PostingBlocked("local addresses are not fetched")
+
+    def sleep(self, seconds: float) -> None:
+        self._inner.sleep(seconds)
+
+
+def own_client(resolve: Callable[[str], Iterable[str]] = _system_resolve) -> httpx.Client:
+    """The client of a real fetch: no proxy or other setting from the environment, no redirects by
+    itself, and connections only through `VettedBackend`."""
+    transport = httpx.HTTPTransport(trust_env=False)
+    pool = getattr(transport, "_pool", None)
+    if not isinstance(pool, httpcore.ConnectionPool) or not hasattr(pool, "_network_backend"):
+        raise PostingBlocked("this version of the HTTP library can not be confined to public addresses")   # never fetch unguarded
+    pool._network_backend = VettedBackend(resolve)
+    return httpx.Client(transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=False)
 
 
 # ---- fetch --------------------------------------------------------------------------------------
@@ -100,7 +143,7 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
     """Read the posting text behind a job link. Raises PostingBlocked / PostingTooLarge.
     `http` and `resolve` are the seams tests use (an httpx client on a mock transport, a fake DNS)."""
     own = http is None
-    client = http or httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False)
+    client = http or own_client(resolve)
     try:
         current = _checked(url, resolve)
         for _ in range(MAX_REDIRECTS + 1):
