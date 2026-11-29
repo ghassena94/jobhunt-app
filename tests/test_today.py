@@ -29,7 +29,7 @@ def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_n
     view = today(client)
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
         ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-        ("new", "New since your last visit"), ("closed", "Closed or gone")]
+        ("new", "New since your last visit"), ("start", "Start here — the best of your leads"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"
 
 
@@ -77,7 +77,7 @@ def test_due_follow_up_is_listed_with_the_draft_action(client, clock):
     at(clock, 2026, 12, 5)
     assert line(client, "follow_ups", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
-        "detail": "applied on 2026-11-28 · follow-up was due on 2026-12-05",
+        "detail": "applied on 2026-11-28 · follow-up is due today",              # T84: on the day itself
         "action": {"label": "Draft e-mail", "href": f"#/lead/{lead['id']}/activity"}}
 
 

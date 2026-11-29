@@ -1,6 +1,6 @@
 """Today — what to do today, from everything the app already knows (T36).
 
-Five sections in the order of urgency, each line with exactly one next action:
+Five sections in the order of urgency (and on the first day a sixth, "Start here", T84), each line with exactly one next action:
 follow-ups that are due, saved jobs that close this week, applications whose documents are ready to
 send, leads that are new since the user last said "seen" — and, last, saved jobs that can no longer
 be applied to (T45: the deadline has passed, or the job left the lists), with one step that removes
@@ -18,9 +18,11 @@ from .store import Store
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
+MAX_START = 8           # the first day's "Start here" (T84)
 READY_DOCS = {"cover_letter", "form_answers"}
 TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-          ("new", "New since your last visit"), ("closed", "Closed or gone"))
+          ("new", "New since your last visit"), ("start", "Start here — the best of your leads"),
+          ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}      # the one section-wide action
 
 
@@ -100,7 +102,8 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
             continue
         sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
         if app["follow_up_due"]:
-            detail, label = f"follow-up was due on {app['follow_up_on']}", "Draft e-mail"
+            due_today = app["follow_up_on"] == today.isoformat()
+            detail, label = ("follow-up is due today" if due_today else f"follow-up was due on {app['follow_up_on']}"), "Draft e-mail"
         else:
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         sections["follow_ups"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
@@ -130,15 +133,26 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
            and l["id"] not in listed and not l["hidden"]
            and not l["gone"] and l["application_status"] is None and l["scopes"]]
-    new.sort(key=lambda l: (FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
-                            l["id"]))
+    newest_best = lambda l: (FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
+                             l["id"])
+    new.sort(key=newest_best)
     total_new = len(new)
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                        for l in new[:MAX_NEW]]
+
+    # T84: the first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
+    # Until the user has pressed "Seen" once — and while nothing is new — the best leads nobody has touched are offered.
+    if store.get_state(SEEN_KEY) is None and not new:
+        start = [l for l in leads if l["id"] not in listed and not l["hidden"] and not l["saved"] and not l["gone"]
+                 and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]]
+        start.sort(key=newest_best)
+        sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
+                             for l in start[:MAX_START]]
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key)} for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
     notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
-    return {"date": today.isoformat(), "since": since, "sections": out, "count": sum(len(s["items"]) for s in out),
+    return {"date": today.isoformat(), "since": since, "sections": out,
+            "count": sum(len(s["items"]) for s in out if s["key"] != "start"),      # a suggestion is not something that waits
             "notes": notes}

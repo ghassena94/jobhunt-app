@@ -476,3 +476,4 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 /* T83: what comes next after "Save to applications" — above the Make CV box */
 .nextstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .nextstrip .acts{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.tstart{margin:2px 8px 8px}

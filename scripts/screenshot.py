@@ -860,8 +860,18 @@ def first_session() -> None:
         try:
             leads = server.get("/api/leads")["leads"]
             job = next(l for l in leads if l["company"] == "Contoso Energy")          # a German title, only a LinkedIn link
+            # W-04 (T84): the first day — Today has something to triage, and "Seen" is on the page
+            chrome.goto(server.base + "/#/home")
+            chrome.wait_for_selector('[data-today="start"] .trow')
+            rows = chrome.js("document.querySelectorAll('[data-today=\"start\"] .trow').length")
+            head = chrome.js("document.querySelector('#today .today-head h2').innerText")
+            check(1 <= rows <= 8 and "your first day" in head, f"Today on the first day: {rows} rows, head {head!r}")
+            check(chrome.js("!!document.querySelector('[data-today=\"start\"] #today-seen')"), "no 'Seen — clear the list' on the first day's list")
+            chrome.js("document.querySelector('#today').scrollIntoView()")
+            shoot(chrome, "session-today-start")
+
             # W-03 (T83): "Make CV" starts where the work starts — the posting
-            chrome.goto(server.base + "/#/jobs/all")
+            chrome.js("location.hash = '#/jobs/all'")
             chrome.wait_for_selector(f'.card[data-lead="{job["id"]}"] a.btn.pri')
             chrome.click(f'.card[data-lead="{job["id"]}"] a.btn.pri')
             chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-text')", "Make CV → the Posting tab")

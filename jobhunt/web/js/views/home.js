@@ -28,7 +28,7 @@ function setupHtml() {
 }
 
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------
-const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕', closed: '🚪' };
+const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕', start: '👋', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function todayRow(i, key) {
@@ -41,7 +41,7 @@ function todayHtml() {
   const T = state.today;
   if (!T) return '';
   const sections = T.sections.filter(s => s.items.length);
-  const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : 'nothing waiting'}</span></h2>
+  const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : sections.some(s => s.key === 'start') ? 'your first day — start with these' : 'nothing waiting'}</span></h2>
     <a class="btn" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines and follow-up dates for your calendar app">📅 Calendar file</a></div>`;
   // A note with actions is a question (T51: a shortlist found unfinished at start) — nothing happens without a click.
   const notes = (T.notes || []).map(n => (n.actions?.length
@@ -50,12 +50,13 @@ function todayHtml() {
         <a class="btn" href="${esc(n.href)}">Show</a></span></div>`
     : `<a class="tnote" href="${esc(n.href)}">⚡ ${esc(n.text)} <span>Open →</span></a>`)).join('');
   if (!sections.length) {
-    return `<section class="today">${head}${notes}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${esc((T.since || '').slice(0, 10) || 'the first import')}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
+    return `<section class="today">${head}${notes}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${T.since ? esc(longDate(T.since.slice(0, 10))) : 'the first import'}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
   }
   return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
-        ${s.key === 'new' ? '<button class="btn" id="today-seen" title="You have looked at these: only leads that arrive later are new">Seen — clear the list</button>' : ''}
+        ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.bulk ? `<button class="btn" id="today-bulk" data-path="${esc(s.bulk.path)}" title="These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.">${esc(s.bulk.label)}</button>` : ''}</h3>
+      ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with: open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
     </div>`).join('')}</section>`;
