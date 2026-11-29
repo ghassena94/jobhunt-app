@@ -356,3 +356,30 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .facts label{display:flex;flex-direction:column;gap:4px}
 .facts-note{margin-top:10px}
 @media(max-width:620px){.facts{grid-template-columns:1fr}}
+
+/* T36 — Today */
+.today{background:var(--panel);border:1px solid #2b2b2b;border-radius:var(--r);padding:6px 16px 14px;margin:0 0 18px}
+.today-head{display:flex;align-items:center;gap:12px}
+.today-head h2{margin:10px 0 6px;flex:1;flex-wrap:wrap}
+.today .tsec{margin-top:10px}
+.today h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 4px;display:flex;align-items:center;gap:8px;font-weight:600}
+.today h3 span{background:var(--panel2);color:#d6d6d6;border-radius:999px;padding:1px 7px;font-size:11px;letter-spacing:0}
+.today h3 .btn{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;padding:3px 9px}
+.trow{display:grid;grid-template-columns:10px minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 8px;border-radius:10px;color:inherit;text-decoration:none;border-top:1px solid #2b2b2b}
+.tsec h3+.trow{border-top:0}
+.trow:hover{background:#2a2a2a}
+.tdot{width:8px;height:8px;border-radius:50%;background:var(--tech)}
+.tdot.hybrid{background:var(--hyb)}.tdot.business{background:var(--bus)}
+.twho{display:flex;gap:8px;align-items:baseline;min-width:0}
+.twho b{white-space:nowrap}
+.twho span,.tdetail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12.5px}
+.trow .btn{white-space:nowrap;min-width:104px;text-align:center}
+.tmore{display:block;padding:6px 8px;text-decoration:none}
+.tmore:hover{color:var(--text)}
+@media (max-width:820px){
+  .trow{grid-template-columns:10px minmax(0,1fr) auto;row-gap:2px}
+  .twho{flex-direction:column;gap:0}
+  .tdetail{grid-column:2 / 4;grid-row:2;white-space:normal}
+  .trow .btn{grid-row:1;grid-column:3;min-width:0}
+  .today-head .btn{white-space:nowrap}
+}

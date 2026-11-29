@@ -1,0 +1,98 @@
+"""Today — what to do today, from everything the app already knows (T36).
+
+Four sections in the order of urgency, each line with exactly one next action:
+follow-ups that are due, saved jobs that close this week, applications whose documents are ready to
+send, and leads that are new since the user last said "seen". A job is listed once, in the first
+section it belongs to. Nothing here is stored except the mark of the last visit.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from .applications import pipeline_view
+from .leads.view import present
+from .store import Store
+
+SEEN_KEY = "today_seen_at"
+MAX_NEW = 12
+READY_DOCS = {"cover_letter", "form_answers"}
+_FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}
+TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
+          ("new", "New since your last visit"))
+
+
+def seen_mark(store: Store) -> str | None:
+    """Since when a lead counts as new: the last "seen", else the first import (so that a fresh
+    install does not call every lead new)."""
+    return store.get_state(SEEN_KEY) or store.first_import_at()
+
+
+def mark_seen(store: Store, now: str) -> None:
+    store.set_state(SEEN_KEY, now)
+
+
+def _item(lead_id: int, company: str, title: str, category: str, detail: str, label: str, tab: str) -> dict[str, Any]:
+    return {"lead_id": lead_id, "company": company, "title": title, "category": category, "detail": detail,
+            "action": {"label": label, "href": f"#/lead/{lead_id}/{tab}"}}
+
+
+def _days(n: int) -> str:
+    return "closes today" if n == 0 else "closes tomorrow" if n == 1 else f"closes in {n} days"
+
+
+def _new_detail(lead: dict) -> str:
+    lists = {o["list"] for o in lead["origins"]}
+    parts = [f"fit: {lead['fit']}" if lead["fit"] else "", lead["location"],
+             "added by you" if "app" in lists else "from alert" if lists == {"alerts"} else "",
+             f"posted {lead['posted_date']}" if lead["posted_date"] and "app" not in lists else "",
+             f"reposted ×{lead['reposts']}" if lead.get("reposts") else ""]
+    return " · ".join(p for p in parts if p)
+
+
+def today_view(store: Store, today: date) -> dict[str, Any]:
+    leads = [present(lead, today) for lead in store.list_leads()]
+    by_id = {lead["id"]: lead for lead in leads}
+    since = seen_mark(store)
+    listed: set[int] = set()
+    sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
+
+    for app in pipeline_view(store, today):
+        if not (app["follow_up_due"] or app["possibly_ghosted"]):
+            continue
+        applied = f"applied on {app['applied_on']}" if app["applied_on"] else ""
+        if app["follow_up_due"]:
+            detail, label = f"follow-up was due on {app['follow_up_on']}", "Draft e-mail"
+        else:
+            detail, label = f"quiet for {app['days_quiet']} days", "Update status"
+        sections["follow_ups"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
+                                            " · ".join(p for p in (applied, detail) if p), label, "activity"))
+        listed.add(app["lead_id"])
+
+    def line(lead: dict, detail: str, label: str, tab: str) -> dict:
+        listed.add(lead["id"])
+        return _item(lead["id"], lead["company"], lead["title"], lead["category"], detail, label, tab)
+
+    for lead in sorted((l for l in leads if l["closing_soon"]), key=lambda l: l["closes_in_days"]):
+        has_cv = lead["cv_versions"] > 0
+        detail = f"{_days(lead['closes_in_days'])} · {lead['closes_on']} · " + (f"CV v{lead['cv_versions']}" if has_cv else "no CV yet")
+        sections["deadlines"].append(line(lead, detail, "Apply" if has_cv else "Make CV", "activity" if has_cv else "cv"))
+
+    kinds = store.doc_kinds()
+    for lead in leads:
+        if (lead["id"] not in listed and not lead["hidden"] and lead["application_status"] in (None, "to-apply")
+                and lead["cv_versions"] > 0 and READY_DOCS <= kinds.get(lead["id"], set())):
+            sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
+                                          "Review & send", "activity"))
+
+    new = [l for l in leads if since and l["first_seen_at"] > since and l["id"] not in listed and not l["hidden"]
+           and not l["gone"] and l["application_status"] is None and l["scopes"]]
+    new.sort(key=lambda l: (_FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["posted_date"]).toordinal() if l["posted_date"] else 0),
+                            l["id"]))
+    total_new = len(new)
+    sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
+                       for l in new[:MAX_NEW]]
+
+    out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key])}
+           for key, title in TITLES]
+    return {"date": today.isoformat(), "since": since, "sections": out, "count": sum(len(s["items"]) for s in out)}

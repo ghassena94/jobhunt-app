@@ -11,6 +11,7 @@ export const state = {
   leads: [],
   applications: [],
   meta: null,
+  today: null,          // GET /today — what to do today (T36)
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
        plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, max20: false, hasPay: false },
@@ -21,8 +22,10 @@ export const isApplied = j => !!j.application_status && j.application_status !==
 export const alertOnly = j => j.origins.length > 0 && j.origins.every(o => o.list === 'alerts');
 
 export async function loadAll() {
-  const [leads, meta, apps] = await Promise.all([api('GET', '/leads'), api('GET', '/meta'), api('GET', '/applications')]);
+  const [leads, meta, apps, today] = await Promise.all([api('GET', '/leads'), api('GET', '/meta'), api('GET', '/applications'),
+                                                        api('GET', '/today').catch(() => null)]);
   state.leads = leads.leads;
+  state.today = today;
   state.meta = meta;
   state.applications = apps.applications;
 }
@@ -62,6 +65,11 @@ export async function refreshLead(id) {
   const i = state.leads.findIndex(l => l.id === lead.id);
   if (i >= 0) state.leads[i] = lead; else state.leads.push(lead);
   return lead;
+}
+
+export async function refreshToday() {
+  state.today = await api('GET', '/today').catch(() => state.today);
+  return state.today;
 }
 
 export async function refreshMeta() {

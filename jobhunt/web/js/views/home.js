@@ -1,7 +1,7 @@
-import { esc } from '../util.js';
+import { esc, toast } from '../util.js';
+import { act, api } from '../api.js';
 import { card } from '../card.js';
-import { AGE, alertOnly, fitRank, isApplied, state } from '../state.js';
-import { appCard } from './pipeline.js';
+import { AGE, alertOnly, fitRank, isApplied, refreshToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
   <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
@@ -13,6 +13,47 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
+// ---- Today (T36): what to do today, each line with its one next action -----------------------------
+const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕' };
+const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function todayRow(i) {
+  return `<a class="trow" href="${esc(i.action.href)}"><span class="tdot ${esc(i.category)}"></span>
+    <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
+    <span class="tdetail">${esc(i.detail)}</span><span class="btn pri">${esc(i.action.label)}</span></a>`;
+}
+
+function todayHtml() {
+  const T = state.today;
+  if (!T) return '';
+  const sections = T.sections.filter(s => s.items.length);
+  const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : 'nothing waiting'}</span></h2>
+    <a class="btn" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines and follow-up dates for your calendar app">📅 Calendar file</a></div>`;
+  if (!sections.length) {
+    return `<section class="today">${head}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${esc((T.since || '').slice(0, 10) || 'the first import')}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
+  }
+  return `<section class="today">${head}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
+      <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
+        ${s.key === 'new' ? '<button class="btn" id="today-seen" title="You have looked at these: only leads that arrive later are new">Seen — clear the list</button>' : ''}</h3>
+      ${s.items.map(todayRow).join('')}
+      ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
+    </div>`).join('')}</section>`;
+}
+
+function paintToday() {
+  const el = document.getElementById('today');
+  if (el) el.innerHTML = todayHtml();
+}
+
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'today-seen') return;
+  const view = await act(api('POST', '/today/seen', {}));
+  if (!view) return;
+  state.today = view;
+  paintToday();
+  toast('Cleared — leads that arrive from now on are new');
+});
+
 export function renderHome(main) {
   const jobs = state.leads.filter(j => !j.hidden);
   const ageIdx = j => AGE.indexOf(j.freshness);
@@ -23,11 +64,10 @@ export function renderHome(main) {
   const remote = open.filter(j => j.scopes.includes('remote') && j.listing_status === 'open' && fitRank(j) <= 1)
     .sort((a, b) => ageIdx(a) - ageIdx(b));
   const n = f => jobs.filter(f).length;
-  const followUps = state.applications.filter(a => a.follow_up_due || a.possibly_ghosted);
-  const closing = state.leads.filter(j => j.closing_soon).sort((a, b) => a.closes_in_days - b.closes_in_days);
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
+  <div id="today">${todayHtml()}</div>
   <div class="stats">
     <div class="stat" data-go="berlin"><b>${n(j => j.scopes.includes('berlin'))}</b><span>Berlin jobs</span></div>
     <div class="stat" data-go="remote"><b>${n(j => j.scopes.includes('remote'))}</b><span>Remote jobs (DE)</span></div>
@@ -36,12 +76,11 @@ export function renderHome(main) {
     <div class="stat" data-go="saved"><b>${state.leads.filter(j => j.saved).length}</b><span>Saved</span></div>
     <div class="stat" data-go="pipeline"><b>${state.leads.filter(isApplied).length}</b><span>Applied</span></div>
   </div>
-  ${followUps.length ? `<h2>⏰ Follow-ups due <a class="more" href="#/pipeline">Pipeline →</a></h2><div class="row">${followUps.map(a => appCard(a, { compact: true })).join('')}</div>` : ''}
-  ${closing.length ? `<h2 id="closing-soon">⏳ Closing soon <a class="more" href="#/saved">Saved →</a></h2>${row(closing.slice(0, 14))}` : ''}
   <h2>🟢 Fresh this week · strong fit <a class="more" href="#/jobs/all" data-go="fresh">See all →</a></h2>
   ${row(fresh.slice(0, 14))}
   ${alerts.length ? `<h2>📬 New from your alerts <a class="more" href="#/jobs/alerts">See all →</a></h2>${row(alerts.slice(0, 14))}` : ''}
   <h2>🏠 Remote picks · confirmed open <a class="more" href="#/jobs/remote">See all →</a></h2>
   ${row(remote.slice(0, 14))}`;
   document.getElementById('scat').value = state.F.cat;
+  refreshToday().then(paintToday);        // the list is the server's: re-read it whenever Home is shown
 }

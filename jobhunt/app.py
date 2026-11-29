@@ -172,7 +172,7 @@ def create_app(deps: Deps) -> FastAPI:
 
     from .api import (applications as applications_api, cv as cv_api, docs as docs_api, extras as extras_api, leads as leads_api,
                       library as library_api,
-                      settings as settings_api, sync as sync_api)
+                      settings as settings_api, sync as sync_api, today as today_api)
     from concurrent.futures import ThreadPoolExecutor
     from .analysis import AutoAnalyser
     from .cv.runs import RunService
@@ -186,7 +186,7 @@ def create_app(deps: Deps) -> FastAPI:
                                   clock=deps.clock, executor=executor,
                                   enabled=lambda: deps.config is None or deps.config.load().auto_analyse)
     app.state.runs.recover()
-    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api):
+    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

@@ -67,6 +67,9 @@ MIGRATIONS: list[str] = [
     ALTER TABLE cv_runs ADD COLUMN pack_questions TEXT;
     ALTER TABLE cv_runs ADD COLUMN pack_result TEXT;
     """,
+    """
+    CREATE TABLE app_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    """,
 ]
 
 # Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
@@ -220,6 +223,22 @@ class Store:
             return None
         return {"at": row["at"], "pulled": bool(row["pulled"]), "stats": json.loads(row["stats"])}
 
+    def first_import_at(self) -> str | None:
+        with self._tx() as db:
+            row = db.execute("SELECT at FROM imports ORDER BY id LIMIT 1").fetchone()
+        return row["at"] if row else None
+
+    # ---- small app state (a mark, a setting of the data itself) ---------------------------
+    def get_state(self, key: str) -> str | None:
+        with self._tx() as db:
+            row = db.execute("SELECT value FROM app_state WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def set_state(self, key: str, value: str) -> None:
+        with self._tx() as db:
+            db.execute("INSERT INTO app_state(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (key, value))
+
     # ---- postings ------------------------------------------------------------------------
     def put_posting(self, lead_id: int, text: str, source: str, at: str, url: str | None = None,
                     ws_check: dict | None = None, facts: dict | None = None) -> dict[str, Any]:
@@ -289,6 +308,14 @@ class Store:
         if row is None:
             return None
         return {**json.loads(row["data"]), "id": row["id"], "model": row["model"], "created_at": row["created_at"]}
+
+    def doc_kinds(self) -> dict[int, set[str]]:
+        """lead id → the kinds of documents stored for it."""
+        out: dict[int, set[str]] = {}
+        with self._tx() as db:
+            for row in db.execute("SELECT DISTINCT lead_id, kind FROM docs"):
+                out.setdefault(row["lead_id"], set()).add(row["kind"])
+        return out
 
     def update_doc(self, doc_id: int, **changes: Any) -> None:
         """Merge fields into a stored document (an edit of the user)."""

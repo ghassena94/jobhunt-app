@@ -101,6 +101,7 @@ jobhunt-app/
     letters.py  prep.py
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
     library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
+    today.py               today_view(), mark_seen() — the Today list of Home (T36)
     api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
@@ -413,6 +414,7 @@ cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex
 analyses(id PK, lead_id FK, data JSON, model, created_at)
 docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep'|'follow_up'|'form_answers', data JSON, model, created_at)
 imports(id PK, at, pulled INT, stats JSON)
+app_state(key PK, value)                               -- `today_seen_at` (T36)
 ```
 Timestamps are ISO-8601 UTC strings from the injected `clock`. Derived at read time by `leads.view.present(lead, today)` — the lead as every route returns it — and never stored: Freshness, `closes_on` / `closes_in_days` / `closing_soon` (T31), `has_cv`, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
 
@@ -445,6 +447,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` |
+| `GET /today` · `POST /today/seen` | the Today view (T36) · move the "new since" mark to now, returns the view |
 | `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
 ---
@@ -472,7 +475,9 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 
 **Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new"; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
 
-**Home:** hero + pill search, stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Follow-ups due", "Closing soon" (T31), "Fresh this week · strong fit", "New from your alerts", "Remote picks", "Your CVs".
+**Home:** hero + pill search, **Today** (T36), stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Fresh this week · strong fit", "New from your alerts", "Remote picks".
+
+**Today (T36).** `today.today_view(store, today)` / `GET /api/today` → `{date, since, count, sections: [{key, title, items, total}]}`, sections in the order of urgency: `follow_ups` (due → "Draft e-mail"; quiet for more than 21 days → "Update status"), `deadlines` (the `closing_soon` leads, soonest first → "Make CV" without a CV, else "Apply"), `ready` (not applied, not hidden, a CV version + cover letter + form answers → "Review & send"), `new` (first seen after the mark; not hidden, gone, tracker-only or with an application; best fit first; 12 shown, `total` counts all → "Review"). Every item is `{lead_id, company, title, category, detail, action: {label, href}}` — one action, and a job appears only in the first section it belongs to. The mark (`app_state.today_seen_at`, else the first import) moves only on `POST /api/today/seen`: reading the list never empties it. It replaced Home's "Follow-ups due" and "Closing soon" card rows.
 
 **Add job** (top bar of Home and Jobs): dialog with link, company, category, title, location → opens the new lead's Posting tab.
 
