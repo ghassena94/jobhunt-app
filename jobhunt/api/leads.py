@@ -108,6 +108,7 @@ def meta(request: Request):
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day} (T59)
+        "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # T86: said on the Posting tab
     }
 
 

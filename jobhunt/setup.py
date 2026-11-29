@@ -13,6 +13,7 @@ from .profile import CATEGORIES, ProfileError, load_profile
 from .store import Store
 
 SETTINGS = "#/settings"
+PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key"}     # as Settings calls them (T86)
 
 
 def _step(key: str, title: str, done: bool, detail: str, action: dict[str, str] | None) -> dict[str, Any]:
@@ -55,7 +56,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
     if connected and made:
         return {"needed": False, "done": 3, "steps": []}
     ai = _step("ai", "Connect an AI", connected,
-               f"Connected: {provider.get('name')} · {provider.get('model')}" if connected
+               f"Connected: {PROVIDER_NAME.get(provider.get('name'), provider.get('name'))} · {provider.get('model')}" if connected
                else "Use your Claude subscription (no key needed) or paste an Anthropic API key — then press Test connection.",
                {"label": "Connect AI", "href": SETTINGS})
     lead = best_first_lead(store, today)

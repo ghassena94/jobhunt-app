@@ -834,6 +834,15 @@ def run() -> None:
             shoot(chrome, "first-run")
             chrome.click("#setup .btn.pri")
             chrome.wait_for_selector(".settings .rcard")
+            # W-10 (T86): Settings does not send the user to Settings, and "connected" is not claimed before a test
+            detail = chrome.js("document.querySelector('#ai-detail').innerText")
+            check("choose one of the two below" in detail and "open Settings" not in detail, f"Settings without an AI: {detail!r}")
+            chrome.click('.rcard input[value="claude_cli"]')
+            chrome.wait_for("document.querySelector('.rcard.on input[value=\"claude_cli\"]')", "the subscription chosen")
+            badge = chrome.js("document.querySelector('#ai-badge').textContent")
+            check(badge in ("chosen — not tested yet", "not connected"), f"the badge right after choosing the subscription (no test yet): {badge!r}")
+            chrome.js("document.querySelector('#toast').classList.remove('show')")
+            shoot(chrome, "settings-not-tested")
             chrome.resize(430, 900)
             chrome.js("location.hash = '#/home'")
             chrome.wait_for_selector("#setup .setup-steps li")
@@ -947,8 +956,17 @@ def first_session() -> None:
             check(str(server.remote) in chrome.js("document.querySelector('#sync-remote').innerText"), "the Sync dialog does not name the repository")
             shoot(chrome, "session-sync-remote", overlay=True)
             chrome.click('.modal [data-m="ok"]')
+            # W-11 (T86): the one request the app makes by itself is announced where it is caused
+            other = next(l for l in leads if l["company"] == "Litware")
+            server.call("PATCH", f"/api/leads/{other['id']}", {"saved": True})
+            chrome.goto(server.base + f"/?fresh=2#/lead/{other['id']}/posting")
+            chrome.wait_for_selector("#posting-auto")
+            check("one AI request" in chrome.js("document.querySelector('#posting-auto').innerText"), "the Posting tab of a saved job does not announce the fit analysis")
+            shoot(chrome, "session-posting-auto")
+
             chrome.js("location.hash = '#/settings'")
             chrome.wait_for_selector("#set-remote")
+            check(chrome.js("document.querySelector('#ai-badge').textContent") == "connected", "the fake provider of this run is not shown as connected")
             note = chrome.js("document.querySelector('#set-remote').innerText")
             check(str(server.remote) in note and "git remote set-url origin" in note and "Overleaf" in note, f"Settings → CV repo on the remote: {note!r}")
         except ChromeError as exc:

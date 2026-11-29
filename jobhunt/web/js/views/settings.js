@@ -14,12 +14,16 @@ const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-
 function aiCard() {
   const p = state.meta?.provider || {};
   const cli = H?.tools?.claude || {};
+  // T86: "connected" means a request went through. A provider that is only chosen (CLI found, key saved) says so.
+  // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the two cards: nothing to test here.
+  const proven = S.ai_tested || testResult?.ok === true || (p.connected && p.name !== S.provider);
   const keyState = S.has_key
     ? `<span class="chip fit-high">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved on this Mac'}</span>`
     : '<span class="note">No key saved.</span>';
   return `<div class="panel">
-    <div class="tag">AI connection <span class="chip ${p.connected ? 'fit-high' : 'listed'}" style="margin-left:6px">${p.connected ? 'connected' : 'not connected'}</span></div>
-    <p class="note">${esc(p.detail || '')}</p>
+    <div class="tag">AI connection <span class="chip ${p.connected && proven ? 'fit-high' : 'listed'}" id="ai-badge" style="margin-left:6px">${!p.connected ? 'not connected' : proven ? 'connected' : 'chosen — not tested yet'}</span></div>
+    <p class="note" id="ai-detail">${!S.provider && !p.connected ? 'No AI connected yet — choose one of the two below, then press Test connection.'
+      : `${esc(p.detail || '')}${p.connected && !proven ? ' — press <b>Test connection</b> once: it sends one small request and shows whether your login works.' : ''}`}</p>
     <div class="radios">
       <label class="rcard ${S.provider === 'anthropic' ? 'on' : ''}">
         <input type="radio" name="provider" value="anthropic" ${S.provider === 'anthropic' ? 'checked' : ''}>
@@ -41,7 +45,7 @@ function aiCard() {
     <div class="ctlrow">
       <label class="note" for="set-model">Model</label>
       <select class="sel" id="set-model">${S.models.map(m => `<option value="${esc(m)}" ${m === S.model ? 'selected' : ''}>${esc(m)} — ${esc(MODEL_NOTE[m] || '')}</option>`).join('')}</select>
-      <button class="btn" id="set-test" style="margin-left:auto">Test connection</button>
+      <button class="btn ${p.connected && !proven ? 'pri' : ''}" id="set-test" style="margin-left:auto">Test connection</button>
     </div>
     <div id="test-result">${testBox()}</div>
   </div>`;
@@ -205,6 +209,7 @@ document.addEventListener('click', async e => {
     testResult = 'running';
     $('#test-result').innerHTML = testBox();
     testResult = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
+    if (testResult.ok) { await reload().catch(() => {}); return; }      // T86: the badge says "connected" from now on
     const box = $('#test-result');
     if (box) box.innerHTML = testBox();
   }

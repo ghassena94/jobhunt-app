@@ -71,6 +71,8 @@ def test_connection(request: Request):
                         'Return {"ok": true}.', Ping, max_tokens=2000, effort="low")
     except AIError as exc:
         return {"ok": False, "code": exc.code, "message": exc.user_message}
+    if deps.config is not None and provider.name == deps.config.load().provider:      # T86: remembered until the provider or key changes
+        deps.config.update(ai_tested=provider.name)
     return {"ok": True, "provider": provider.name, "model": result.model, "fallback_used": result.fallback_used,
             "message": "Connection works."}
 

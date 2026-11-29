@@ -83,6 +83,7 @@ class Config(BaseModel):
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
     strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
+    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
 
     @field_validator("strict_names", "pull_on_start", "auto_analyse", mode="before")
     @classmethod
@@ -209,6 +210,12 @@ class ConfigStore:
             if key and not KEY_SHAPE.match(key):
                 raise ValueError("that does not look like an Anthropic API key (it starts with sk-ant-)")
             changes["anthropic_api_key"] = key or None
+        # T86: a test proves one provider with one key — choosing another, or another key, is not proved by it
+        if ("provider" in changes or "anthropic_api_key" in changes) and "ai_tested" not in changes:
+            before = self._saved()
+            if (changes.get("provider", before.provider) != before.provider
+                    or changes.get("anthropic_api_key", before.anthropic_api_key) != before.anthropic_api_key):
+                changes["ai_tested"] = None
         try:
             saved = Config.model_validate({**self._saved().model_dump(), **changes})
         except ValidationError as exc:
@@ -257,4 +264,5 @@ class ConfigStore:
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
                 "strict_names": effective.strict_names, "default_language": effective.default_language,
+                "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

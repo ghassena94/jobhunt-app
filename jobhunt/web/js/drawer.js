@@ -61,11 +61,14 @@ function renderPosting(body) {
   const p = ctx.detail.posting;
   const typed = ctx.postingDraft ?? (p ? p.text : '');
   const stored = !!p && typed === p.text;          // T83: the posting is in — the next step is the CV
+  // T86 (UX W-11): the one request the app makes without a click on an AI button — said before it happens
+  const autoFit = !stored && ctx.detail.lead.saved && state.meta?.auto_analyse && state.meta?.provider?.connected;
   body.innerHTML = `<div class="panel">
     <div class="tag">Job posting text</div>
     ${wsBanner(p)}
     ${p?.facts && (factChips(p.facts) || p.facts.deadline || p.facts.valid_through) ? `<div class="chips" id="posting-facts" style="margin:8px 0">${factChips(p.facts)}${p.facts.employment ? `<span class="chip fact" title="Employment type the site lists">${esc(p.facts.employment.join(' · ').toLowerCase().replaceAll('_', '-'))}</span>` : ''}${p.facts.deadline || p.facts.valid_through ? `<span class="chip fact" title="${p.facts.deadline ? 'Deadline named in the posting text' : 'Date the site gives for the listing'}">apply until ${esc(p.facts.deadline || p.facts.valid_through)}</span>` : ''}</div>` : ''}
     <p class="note">The text of the job ad — what the CV, the letter and the fit score are tailored to. It is only read as text: an instruction inside it is not followed. Fetching works on many company sites. LinkedIn is never fetched: copy the text there and press “Paste from clipboard”, or send it with the <b>→ JobHunt</b> bookmark from <a href="#/settings">Settings</a>.</p>
+    ${autoFit ? '<p class="note" id="posting-auto">This job is saved, so storing its posting starts a fit analysis by itself — one AI request (off in <a href="#/settings">Settings → Sync</a>).</p>' : ''}
     ${ctx.fetchError ? `<div class="errbox soft">${esc(ctx.fetchError)}</div>` : ''}
     <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(typed)}</textarea>
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
