@@ -6,16 +6,24 @@ test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 
 ## Getting started
 
+On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
+It disappears after your first CV.
+
 1. **Start it.** `./run.sh` in this folder, then open <http://127.0.0.1:8765>. You need
    [`uv`](https://docs.astral.sh/uv/) and `tectonic` (`brew install tectonic`); nothing else to install.
-2. **Connect an AI.** Open **Settings** (bottom of the sidebar) and either choose **Use my Claude
-   subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an Anthropic API
-   key. Press **Test connection**. Without an AI the app still shows leads, the pipeline and your CVs.
-   While you are there, fill in **Application facts** (earliest start, hours per week, pay expectation,
-   notice period): cover letters and form answers may then state them — and only them — for every job.
-3. **Make a CV.** Click **Make CV** on a job card, paste the posting (or **Fetch from job link** /
+2. **Connect an AI** (card step 1). Press **Connect AI** — it opens **Settings** — and either choose
+   **Use my Claude subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an
+   Anthropic API key. Press **Test connection**. Without an AI the app still shows leads, the pipeline
+   and your CVs. While you are there, fill in **Application facts** (earliest start, hours per week, pay
+   expectation, notice period): cover letters and form answers may then state them — and only them.
+   **Check your CV repo** (card step 2) needs no click when it is green: it says where the repo was
+   found, how many bullets your bank has and that `tectonic` is installed. When it is not green it says
+   what is wrong (folder not found, a line of `master_cv.tex` the app cannot read, `tectonic` missing)
+   and **Open Settings** shows the details under *CV repo*.
+3. **Make a CV** (card step 3: **Make your first CV** opens the best fresh job). Click **Make CV** on a job card, paste the posting (or **Fetch from job link** /
    **Paste from clipboard**), optionally type a comment ("German CV", "emphasize Odoo"), **Generate**.
-   Review *What changed* and *Fact check*, then **Save to applications**. **Commit & push** publishes it
+   Review *What changed* and *Fact check*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
+   the text a company's applicant-tracking system reads from it), then **Save to applications**. **Commit & push** publishes it
    to GitHub/Overleaf — only when you click and confirm.
    Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
    and short answers to the usual form questions; paste the form's own questions into the **Answers**

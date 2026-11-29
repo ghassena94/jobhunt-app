@@ -438,6 +438,11 @@ class Store:
         d["fallback_used"] = bool(d["fallback_used"])
         return d
 
+    def count_versions(self) -> int:
+        """How many CV versions the app has made at all."""
+        with self._tx() as db:
+            return db.execute("SELECT COUNT(*) FROM cv_versions").fetchone()[0]
+
     def next_version_n(self, lead_id: int) -> int:
         with self._tx() as db:
             return db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM cv_versions WHERE lead_id=?", (lead_id,)).fetchone()[0]

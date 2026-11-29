@@ -12,6 +12,7 @@ from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
+from ..setup import first_run
 from ..leads.view import applied_companies, counts, present, shown
 
 router = APIRouter(prefix="/api")
@@ -77,14 +78,16 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
 def meta(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
+    provider, tools = provider_status(deps), tool_checks(deps)
     return {
         "counts": counts(deps.store.list_leads()),
+        "setup": first_run(provider=provider, cv_repo=repo, tectonic=tools["tectonic"], store=deps.store, today=deps.today()),
         "last_import": deps.store.last_import(),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},
-        "provider": provider_status(deps),
+        "provider": provider,
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
-        "tools": tool_checks(deps),
+        "tools": tools,
     }
 
 

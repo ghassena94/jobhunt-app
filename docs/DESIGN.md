@@ -113,6 +113,7 @@ jobhunt-app/
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
     library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
     today.py               today_view(), mark_seen() — the Today list of Home (T36)
+    setup.py               first_run() — the three first-run steps of Home (T49)
     ics.py                 calendar_file() — deadlines and follow-ups as an .ics download (T37)
     api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
@@ -467,7 +468,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | Method & path | Purpose |
 |---|---|
 | `GET /health` | `{ok, version}` |
-| `GET /meta` | counts, provider status (`connected`, name, model), last import, CV repo path/health, tool checks (tectonic, claude) |
+| `GET /meta` | counts, provider status (`connected`, name, model), last import, CV repo path/health, tool checks (tectonic, claude), `setup` (T49: `setup.first_run` → `{needed, done, steps: [{key ai \| cv_repo \| first_cv, title, done, detail, action {label, href} \| null}]}`; `needed` until an AI is connected and one CV version exists — then `steps` is empty and nothing is computed) |
 | `GET /leads` | all non-gone leads (client filters/sorts, as today) with flags, Freshness, scopes, application status, `has_cv` |
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs |
 | `PATCH /leads/{id}` | `{saved?, hidden?, notes?, category?}` |
@@ -517,7 +518,7 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 
 **Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new"; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
 
-**Home:** hero + pill search, **Today** (T36), stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Fresh this week · strong fit", "New from your alerts", "Remote picks".
+**Home:** hero + pill search, the **first-run card** (T49, while `meta.setup.needed`: "Set up JobHunt · 1 of 3 done" — connect an AI → check your CV repo (folder found, the three Profiles parse, tectonic found; says how many bullets the Bank has) → make your first CV (opens the best fresh lead's CV tab); the first undone step has the primary button), **Today** (T36), stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Fresh this week · strong fit", "New from your alerts", "Remote picks".
 
 **Today (T36).** `today.today_view(store, today)` / `GET /api/today` → `{date, since, count, notes: [{key, text, href}], sections: [{key, title, items, total}]}`, sections in the order of urgency: `follow_ups` (due → "Draft e-mail"; quiet for more than 21 days → "Update status"), `deadlines` (the `closing_soon` leads, soonest first → "Make CV" without a CV, else "Apply"), `ready` (not applied, not hidden, a CV version + cover letter + form answers → "Review & send"), `new` (first seen after the mark; not hidden, gone, tracker-only or with an application; best fit first; 12 shown, `total` counts all → "Review"). Last comes `closed` (T45, "Closed or gone"): saved jobs — not hidden, not applied to — whose deadline has passed ("applications closed on …") or that are in no list any more ("no longer in the job lists since …", the day of the `gone` entry of the lead history) → "Look"; they are taken out of `ready` and `new`. Every section has `bulk` (null, or for `closed` `{label: "Remove from Saved", path: "/today/unsave-closed"}`): `today.unsave_closed` unsaves exactly the listed leads — nothing is deleted, a `to-apply` Application and its folder stay. Every item is `{lead_id, company, title, category, detail, action: {label, href}}` — one action, and a job appears only in the first section it belongs to. The mark (`app_state.today_seen_at`, else the first import) moves only on `POST /api/today/seen`: reading the list never empties it. It replaced Home's "Follow-ups due" and "Closing soon" card rows.
 

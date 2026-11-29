@@ -13,6 +13,19 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
+// ---- First run (T49): connect an AI → check the CV repo → make your first CV ---------------------------
+function setupHtml() {
+  const S = state.meta?.setup;
+  if (!S || !S.needed) return '';
+  const next = S.steps.findIndex(s => !s.done);
+  return `<section class="setup" id="setup"><div class="today-head"><h2>Set up JobHunt <span class="count">${S.done} of ${S.steps.length} done</span></h2></div>
+    <ol class="setup-steps">${S.steps.map((s, i) => `<li class="${s.done ? 'done' : i === next ? 'next' : 'todo'}" data-step="${esc(s.key)}">
+      <span class="num">${s.done ? '✓' : i + 1}</span>
+      <span class="what"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></span>
+      ${s.action ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
+    <p class="note">Without an AI the app still shows your leads, the pipeline and your CVs. This card disappears after your first CV.</p></section>`;
+}
+
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------
 const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -78,6 +91,7 @@ export function renderHome(main) {
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
+  ${setupHtml()}
   <div id="today">${todayHtml()}</div>
   <div class="stats">
     <div class="stat" data-go="berlin"><b>${n(j => j.scopes.includes('berlin'))}</b><span>Berlin jobs</span></div>

@@ -2,7 +2,7 @@
 import { $, esc, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
-import { CATEGORY, state } from '../state.js';
+import { CATEGORY, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
@@ -244,6 +244,7 @@ async function poll() {
     if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
     ctx.feedback = '';
     ctx.packResult = run.pack ? run.pack_result : null;
+    if (state.meta?.setup?.needed) refreshMeta();                // the first CV ends the first-run card of Home (T49)
     toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
     return render();
   }
