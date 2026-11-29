@@ -427,6 +427,7 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
 
 # ---- publish (explicit: Commit & push) ----------------------------------------------------------
 
+BANK_FILE, BANK_EDITED = "master_cv.tex", "bank_edited"      # as in `bank` (T104)
 OVERLEAF_REMINDER = "Now in Overleaf: Menu → GitHub → Pull GitHub changes"
 APP_FILES = ("application_cvs/tracker.md", "application_cvs/job_leads_app.md")
 
@@ -443,6 +444,8 @@ def _own_paths(store: Store, cv_repo: Path) -> dict[str, int | None]:
     """The only paths the app may publish → the lead they belong to: tracker.md, job_leads_app.md
     and every Application folder (a stored folder that is not `<category>/<name>` is left out)."""
     paths: dict[str, int | None] = dict.fromkeys(APP_FILES)
+    if store.get_state(BANK_EDITED):                      # T104: a bullet added with "Add to bank" — never an edit by hand
+        paths[BANK_FILE] = None
     for app in store.list_applications():
         if not app["folder"]:
             continue
@@ -471,6 +474,8 @@ def publish_message(lead_id: int | None, files: list[str], *, store: Store, cv_r
         if lead is None:
             raise UnknownLead(lead_id)
         return f"Add CV: {_inline(lead['company'])} – {_inline(lead['title'])}"
+    if not touched and files and all(f == BANK_FILE for f in files):
+        return "Add to bullet bank: 1 file"
     return f"Add CVs: {len(touched)} applications" if touched else "Update application tracker"
 
 
@@ -486,6 +491,8 @@ def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
     if not files and git.unpushed() == 0:
         raise NothingToPublish()
     output = git.commit_push(files, message)
+    if BANK_FILE in files:
+        store.set_state(BANK_EDITED, "")
     now = stamp(clock())
     leads = {lead for path, lead in owners.items() if lead is not None and any(f.startswith(path + "/") for f in files)}
     if lead_id is not None:

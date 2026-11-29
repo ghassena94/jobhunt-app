@@ -1,0 +1,245 @@
+"""T103–T104 over HTTP — the layout of a CV version (per CV and the default of Settings), what a version
+tells about the requests of its comment, and "Add to my bullet bank"."""
+import pytest
+
+from jobhunt.ai.fake import FakeProvider
+from jobhunt.profile import bullet_id, load_profile
+from jobhunt.store import Store
+from tests.test_api_cv import make_cv
+from tests.test_api_leads import lead_of
+from tests.test_git_publish import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
+from tests.test_profile import ACME, BSC
+
+FACT = "Built a data quality pipeline that validates nightly exports."
+
+
+def northwind(client) -> int:
+    return lead_of(client, "Northwind AG")["id"]
+
+
+def scripted(deps, **extras) -> FakeProvider:
+    """The fake's own answer (the base draft) plus the given request fields."""
+    plain = FakeProvider()
+
+    def respond(req):
+        answer = plain._default(req)
+        return {**answer, **extras} if req.task == "cv_draft" else answer
+
+    provider = FakeProvider(respond)
+    deps.provider_factory = lambda: provider
+    return provider
+
+
+# ---- what a version tells ---------------------------------------------------------------------------
+
+def test_a_version_carries_its_layout_its_outcome_and_why_it_is_in_its_language(client):
+    version = make_cv(client, northwind(client))
+    assert version["layout"] == {"link_labels": {}, "section_titles": {}}
+    assert version["outcome"]["not_done"] == [] and version["outcome"]["proposed"] == [] and version["outcome"]["applied"] == []
+    assert version["outcome"]["language"]["language"] == version["language"] == "en"
+    assert version["outcome"]["language"]["text"].startswith("English — ")
+    links = version["layout_view"]["links"]
+    assert [(l["target"], l["label"], l["source"]) for l in links] == [
+        ("linkedin", "linkedin.com/in/alex-example", "cv_file"), ("github", "github.com/alex-example", "cv_file")]
+    assert {"title": "AI Projects", "printed": "AI Projects", "source": "cv_file"} in version["layout_view"]["sections"]
+
+
+def test_a_german_cv_says_why_it_is_german(client):
+    lead_id = northwind(client)
+    german = "Wir suchen eine Werkstudentin oder einen Werkstudenten für unser Team. Du unterstützt uns bei der Arbeit mit Daten und bringst Erfahrung mit Python mit. Wir bieten dir flexible Arbeitszeiten und ein gutes Team."
+    assert client.put(f"/api/leads/{lead_id}/posting", json={"text": german}).status_code == 200
+    version = make_cv(client, lead_id)
+    assert version["language"] == "de"
+    assert version["outcome"]["language"] == {"language": "de", "reason": "posting", "text": "German — the posting is German"}
+
+
+def test_a_version_made_before_the_columns_existed_reads_like_one_without_requests(client, deps):
+    version = make_cv(client, northwind(client))
+    with deps.store._tx() as db:
+        db.execute("UPDATE cv_versions SET layout=NULL, outcome=NULL WHERE id=?", (version["id"],))
+    old = client.get(f"/api/cv-versions/{version['id']}").json()
+    assert old["layout"] == {"link_labels": {}, "section_titles": {}}
+    assert old["outcome"] == {"not_done": [], "proposed": [], "applied": [], "language": None}
+
+
+def test_the_store_migrates_a_database_of_the_version_before(tmp_path):
+    import sqlite3
+    from jobhunt.store import MIGRATIONS
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    for sql in MIGRATIONS[:8]:
+        db.executescript(sql)
+    db.execute("PRAGMA user_version = 8")
+    db.commit()
+    db.close()
+    Store(path)
+    columns = {row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(cv_versions)")}
+    assert {"layout", "outcome"} <= columns
+
+
+# ---- layout of one CV, without an AI request ----------------------------------------------------------
+
+def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
+    provider = scripted(deps)
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="emphasize Odoo")
+    asked = len(provider.requests)
+    r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "LinkedIn"},
+                                                                  "section_titles": {"AI Projects": "Projects"}})
+    assert r.status_code == 200, r.text
+    v2 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+    assert len(provider.requests) == asked                                   # the app did it
+    assert (v2["n"], v2["parent_version_id"], v2["comment"]) == (2, v1["id"], "")
+    tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
+    assert "{LinkedIn}" in tex and "\\begin{rSection}{Projects}" in tex and "{github.com/alex-example}" in tex
+    assert v2["draft"] == v1["draft"] and v2["changes"] == v1["changes"]
+    assert client.get(f"/api/cv-versions/{v2['id']}/pdf").status_code == 200
+    assert {"title": "AI Projects", "printed": "Projects", "source": "this_cv"} in v2["layout_view"]["sections"]
+    assert client.get(f"/api/cv-versions/{v1['id']}").json()["layout"] == {"link_labels": {}, "section_titles": {}}
+
+
+def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comment(client, deps):
+    provider = scripted(deps)
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="emphasize Odoo")
+    v2_id = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"section_titles": {"AI Projects": "Projects"}}).json()["version_id"]
+    v3 = make_cv(client, lead_id, comment="shorter summary", parent_version_id=v2_id)
+    assert v3["layout"]["section_titles"] == {"AI Projects": "Projects"}
+    user = provider.requests[-1].user
+    assert "<comment>\nemphasize Odoo\n</comment>" in user and "<feedback>\n1. shorter summary\n</feedback>" in user
+    v4 = make_cv(client, lead_id, comment="again")                           # "Generate new": the job's layout stays
+    assert "\\begin{rSection}{Projects}" in client.get(f"/api/cv-versions/{v4['id']}/tex").text
+
+
+def test_a_layout_that_is_not_plain_text_or_names_nothing_is_refused(client, deps):
+    v1 = make_cv(client, northwind(client))
+    for body in ({"link_labels": {"linkedin": "\\textbf{x}"}}, {"section_titles": {"Hobbies": "Interests"}},
+                 {"link_labels": {"linkedin": "Senior Engineer"}}, {"other": 1}):
+        r = client.post(f"/api/cv-versions/{v1['id']}/layout", json=body)
+        assert r.status_code == 422, (body, r.text)
+    assert client.post("/api/cv-versions/999/layout", json={}).status_code == 404
+    assert len(client.get(f"/api/leads/{northwind(client)}").json()["versions"]) == 1
+
+
+def test_the_default_layout_is_a_setting_and_is_checked(client):
+    view = client.get("/api/settings/layout").json()
+    assert [l["target"] for l in view["links"]] == ["linkedin", "github"]
+    assert "Skills" in [s["title"] for s in view["sections"]]                # the business CV's title is offered too
+    r = client.put("/api/settings", json={"cv_layout": {"link_labels": {"github": "GitHub"}}})
+    assert r.status_code == 200 and r.json()["cv_layout"] == {"link_labels": {"github": "GitHub"}, "section_titles": {}}
+    assert client.get("/api/settings/layout").json()["links"][1] == {
+        "target": "github", "name": "GitHub", "url": "https://github.com/alex-example", "original": "github.com/alex-example",
+        "label": "GitHub", "source": "default"}
+    for bad in ({"link_labels": {"github": "{x}"}}, {"link_labels": {"github": "Best coder"}},
+                {"section_titles": {"Nope": "Projects"}}, {"link_labels": "x"}):
+        assert client.put("/api/settings", json={"cv_layout": bad}).status_code == 422, bad
+    assert client.get("/api/settings").json()["cv_layout"]["link_labels"] == {"github": "GitHub"}
+
+
+# ---- not done, as data --------------------------------------------------------------------------------
+
+def test_what_was_not_done_is_part_of_the_version(client, deps):
+    scripted(deps, not_done=[{"request": "search the web", "reason": "I can only use your bank.",
+                              "how_to_fix": "Add the project to your bank.", "kind": "bank"}],
+             layout_requests=[{"kind": "link_label", "target": "xing", "label": "Xing"}])
+    version = make_cv(client, northwind(client), comment="search the web, and a Xing link")
+    assert [(n["request"], n["kind"], n["source"]) for n in version["outcome"]["not_done"]] == [
+        ("search the web", "bank", "ai"), ("Link text: “Xing”", "layout", "app")]
+
+
+def test_a_revision_is_told_what_the_version_before_left_undone(client, deps):
+    provider = scripted(deps, not_done=[{"request": "search the web", "reason": "I can only use your bank.",
+                                         "how_to_fix": "Add it.", "kind": "bank"}])
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="search the web")
+    make_cv(client, lead_id, comment="i told you", parent_version_id=v1["id"])
+    assert "<previous_not_done>\n- search the web — I can only use your bank.\n</previous_not_done>" in provider.requests[-1].user
+
+
+# ---- add to my bullet bank ----------------------------------------------------------------------------
+
+def test_the_entries_a_bullet_can_be_added_to(client):
+    entries = client.get("/api/bank/entries").json()["entries"]
+    assert {"id": ACME, "title": "Working Student Engineering Support", "subtitle": "Acme Motors", "section": "work"} in entries
+    assert len(entries) == 7
+
+
+def test_the_preview_shows_the_diff_and_writes_nothing(client, cv_repo):
+    before = (cv_repo / "master_cv.tex").read_text()
+    r = client.post("/api/bank/bullets/preview", json={"entry_id": ACME, "text": FACT + " It is **90%** done & tested."})
+    assert r.status_code == 200, r.text
+    preview = r.json()
+    assert preview["file"] == "master_cv.tex" and preview["entry"] == "Working Student Engineering Support · Acme Motors"
+    assert "+\\item Built a data quality pipeline that validates nightly exports. It is \\textbf{90\\%} done \\& tested." in preview["diff"]
+    assert preview["bullet_id"] == bullet_id(ACME, FACT + " It is **90%** done & tested.")
+    assert (cv_repo / "master_cv.tex").read_text() == before
+
+
+def test_add_to_bank_writes_one_item_into_the_entry_and_nothing_else(client, cv_repo):
+    before = (cv_repo / "master_cv.tex").read_text().splitlines()
+    r = client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT})
+    assert r.status_code == 200, r.text
+    after = (cv_repo / "master_cv.tex").read_text().splitlines()
+    added = [line for line in after if line not in before]
+    assert added == ["\\item " + FACT] and len(after) == len(before) + 1
+    at = after.index("\\item " + FACT)
+    assert after[at + 1] == "% --- alternatives ---"                       # a bullet of the entry, before its alternatives
+    assert after[at - 1].startswith("\\item Worked close to production systems")
+    profile = load_profile(cv_repo, "technical")
+    bullet = profile.bullets[r.json()["bullet_id"]]
+    assert (bullet.entry_id, bullet.text, bullet.alternative, bullet.origin) == (ACME, FACT, False, "bank")
+    assert client.get("/api/settings/health").json()["profiles"][0]["ok"] is True
+
+
+def test_an_entry_without_alternatives_gets_the_bullet_at_its_end(client, cv_repo):
+    assert client.post("/api/bank/bullets", json={"entry_id": "projects-helpdesk-triage-agent", "text": FACT}).status_code == 200
+    lines = (cv_repo / "master_cv.tex").read_text().splitlines()
+    at = lines.index("\\item " + FACT)
+    assert lines[at + 1] == "\\end{rSubsection}" and "automating about" in lines[at - 1]
+
+
+def test_what_cannot_be_added_is_refused_and_the_file_is_untouched(client, cv_repo):
+    before = (cv_repo / "master_cv.tex").read_bytes()
+    existing = load_profile(cv_repo, "technical").entry(ACME).bullets[0].text
+    for body, status in (({"entry_id": "work-nowhere", "text": FACT}, 404), ({"entry_id": ACME, "text": "  "}, 422),
+                         ({"entry_id": ACME, "text": "x" * 301}, 422), ({"entry_id": ACME, "text": "two\nlines"}, 422),
+                         ({"entry_id": ACME, "text": existing}, 409)):
+        for path in ("/api/bank/bullets", "/api/bank/bullets/preview"):
+            r = client.post(path, json=body)
+            assert r.status_code == status, (path, body, r.text)
+    assert (cv_repo / "master_cv.tex").read_bytes() == before
+
+
+def test_latex_typed_into_the_bullet_is_text_not_a_command(client, cv_repo):
+    r = client.post("/api/bank/bullets", json={"entry_id": ACME, "text": "Used \\input{/etc/passwd} and 100% of $x_1$"})
+    assert r.status_code == 200
+    tex = (cv_repo / "master_cv.tex").read_text()
+    assert "\\item Used \\textbackslash{}input\\{/etc/passwd\\} and 100\\% of \\$x\\_1\\$" in tex
+    assert load_profile(cv_repo, "technical").bullets[r.json()["bullet_id"]].text == "Used \\input{/etc/passwd} and 100% of $x_1$"
+
+
+def test_a_proposed_bullet_is_in_the_bank_only_after_the_click(client, deps, cv_repo):
+    text = "Built an end to end pipeline to test data cleaning."
+    scripted(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
+    lead_id = northwind(client)
+    bank = (cv_repo / "master_cv.tex").read_bytes()
+    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
+    [proposed] = v1["outcome"]["proposed"]
+    assert (proposed["text"], proposed["in_bank"], proposed["entry"]) == (text, False, "Example University · B.Sc. Computer Science")
+    assert (cv_repo / "master_cv.tex").read_bytes() == bank                 # a run never writes the bank
+    assert client.post("/api/bank/bullets", json={"entry_id": BSC, "text": text}).status_code == 200
+    assert client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"][0]["in_bank"] is True
+
+
+def test_a_bank_the_app_changed_is_part_of_the_next_commit_and_push(app, cv_repo, remote):
+    """Nothing leaves the Mac without the click — and a bullet added here must reach Overleaf with it."""
+    deps, client = app
+    assert client.get("/api/git/status").json()["files"] == []
+    assert client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT}).status_code == 200
+    status = client.get("/api/git/status").json()
+    assert (status["files"], status["message"]) == (["master_cv.tex"], "Add to bullet bank: 1 file")
+    pushed = client.post("/api/git/commit-push", json={}).json()
+    assert pushed["pushed"] is True and pushed["files"] == ["master_cv.tex"]
+    assert "\\item " + FACT in git(remote, "show", "main:master_cv.tex")
+    (cv_repo / "master_cv.tex").write_text("% my own edit\n" + (cv_repo / "master_cv.tex").read_text())
+    assert client.get("/api/git/status").json()["files"] == []            # an edit by hand is still the user's to commit
