@@ -119,3 +119,77 @@ def keyword_words(keyword: str) -> set[str]:
         parts = forms(token) - {token.casefold()} or {token.casefold()}
         needed |= {norm_word(p) for p in parts}
     return needed
+
+
+# ---- German word forms and compounds (T53) ----------------------------------------------------------------
+# A posting says "Automatisierung", the CV "automatisiert"; the posting "Qualitätssicherung", the CV
+# "Sicherung der Qualität". A reader — and an ATS that stems — takes these as the same; a strict keyword
+# search does not. So there are two answers, never one: "exact" (the word as it stands) and "form".
+# Light on purpose, with no dictionary: one ending is removed, nothing is guessed about prefixes
+# ("getestet" is not "testen") or strong verbs. It only ever makes a keyword count as *found in another
+# form*; the fact-guard does not use it, so a word form never makes a claim allowed.
+
+_FOLD = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+_IER = ("ierungen", "ierung", "ierten", "iertes", "ierter", "iertem", "ierte", "ieren", "iert", "iere")
+_ENDINGS = ("ungen", "ung", "en", "es", "e", "n", "s")
+_LINKS = ("", "s", "es", "n", "en", "e")            # what German puts between the parts of a compound
+MIN_STEM_WORD = 6                                    # a shorter word keeps its ending ("Daten" is not "Date")
+MIN_COMPOUND = 10
+MIN_PART = 5                                         # "java" + "script" is not a German compound
+
+
+def german_stem(word: str) -> str:
+    """A word without its German ending, umlauts folded: Automatisierung / automatisiert / automatisieren →
+    automatis, Analyse / analysieren → analys, Entwicklung / entwickeln → entwickl, Prozesse → prozess."""
+    w = word.casefold().translate(_FOLD)
+    if len(w) < MIN_STEM_WORD or not w.isalpha():
+        return w
+    for ending in _IER:
+        if w.endswith(ending) and len(w) - len(ending) >= 4:
+            return w[:-len(ending)]
+    for ending in _ENDINGS:
+        if w.endswith(ending) and len(w) - len(ending) >= 4 and not (ending == "s" and w.endswith("ss")):
+            w = w[:-len(ending)]
+            break
+    return w[:-2] + "l" if w.endswith("el") and len(w) > 5 else w
+
+
+class WordSet:
+    """The comparable words of a text (`text_words`), ready to be asked for keywords."""
+
+    def __init__(self, words: set[str]):
+        self.words = set(words)
+        self.stems = {german_stem(w) for w in self.words}
+
+    def _has(self, word: str) -> bool:
+        return word in self.words or german_stem(word) in self.stems
+
+    def _from_parts(self, word: str, parts: int = 0) -> bool:
+        """`word` is a chain of words of the text: qualitat-s-sicherung."""
+        if parts and self._has(word):
+            return True
+        for cut in range(MIN_PART, len(word) - MIN_PART + 1):
+            if not self._has(word[:cut]):
+                continue
+            for link in _LINKS:
+                rest = word[cut:]
+                if rest.startswith(link) and len(rest) - len(link) >= MIN_PART and self._from_parts(rest[len(link):], parts + 1):
+                    return True
+        return False
+
+    def match(self, needed: set[str]) -> str | None:
+        """How a keyword (`keyword_words`) is in the text: "exact" — every word as it stands; "form" —
+        every word, at least one of them only as another German form or as the parts of a compound;
+        None — a word is missing."""
+        if not needed:
+            return None
+        if needed <= self.words:
+            return "exact"
+        for word in needed - self.words:
+            folded = word.translate(_FOLD)
+            if german_stem(word) in self.stems:            # a short word is its own stem: "Agent" ~ "Agenten"
+                continue
+            if len(folded) >= MIN_COMPOUND and folded.isalpha() and self._from_parts(folded):
+                continue
+            return None
+        return "form"

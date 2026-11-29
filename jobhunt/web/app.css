@@ -254,6 +254,7 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 .chip.kw.in_cv,.chip.kw.in_bank{background:#9cee6922;color:var(--accent)}
 .chip.kw.in_bank_not_in_cv{background:#6ec8ff1f;color:var(--hyb)}
 .chip.kw.not_in_bank{background:#ffb86b18;color:#ffcf9a}
+.chip.kw.form{outline:1px dashed currentColor;outline-offset:-1px}   /* T53: matched by word form only */
 .chip.fitscore{background:#6ec8ff1f;color:var(--hyb);text-decoration:none}
 @media (max-width:820px){.cols2{grid-template-columns:1fr}.fithead{flex-direction:column}}
 

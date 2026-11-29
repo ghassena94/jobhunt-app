@@ -119,13 +119,13 @@ function keywordsView(v) {
   const labels = { in_cv: 'In this CV', in_bank_not_in_cv: 'In your bank, not in this CV', not_in_bank: 'Not in your bank — never claimed' };
   return `<p class="note">${c.in_cv} of ${c.items.length} posting keywords are in this CV.</p>
     ${keywordChips(c, labels)}
-    <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span></p>
+    <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span>${c.items.some(i => i.form) ? ' · ≈ there in another word form (“automatisiert” for “Automatisierung”): a strict keyword search would not find it — use the posting’s own word if it is true for you' : ''}</p>
     ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
 }
 
 // ATS readability (T40): the PDF read back the way an applicant-tracking system reads it.
 const ATS_RULE = { text: 'No text', characters: 'Characters', content: 'Missing line', order: 'Reading order', contact: 'Contact', ligature: 'Ligatures', keywords: 'Keyword' };
-const ATS_KW = { found: 'in_cv', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
+const ATS_KW = { found: 'in_cv', word_form: 'in_cv form', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
 
 function atsMark(v) {
   const a = v?.ats;
@@ -145,8 +145,8 @@ export function atsView(a, leadId) {
       <b>${esc(ATS_RULE[f.rule] || f.rule)}</b><div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>` : '';
   const shown = a.keywords.filter(k => k.status !== 'not_in_cv');
   const keywords = a.keywords.length
-    ? `<p class="note">${shown.filter(k => k.status === 'found').length} of ${shown.length} posting keywords of this CV are findable as plain text${a.keywords.length > shown.length ? ` (${a.keywords.length - shown.length} more are not in the CV — see Keywords)` : ''}.</p>
-       <div class="chips">${shown.map(k => `<span class="chip kw ${ATS_KW[k.status]}" title="${esc(k.status === 'found' ? 'found in the PDF text' : k.status === 'ligature' ? 'found only behind a ligature sign' : 'in the CV, but not findable in the PDF text')}">${esc(k.keyword)}</span>`).join('')}</div>`
+    ? `<p class="note">${shown.filter(k => k.status === 'found').length} of ${shown.length} posting keywords of this CV are findable as plain text${shown.some(k => k.status === 'word_form') ? ` · ${shown.filter(k => k.status === 'word_form').length} only in another word form (≈)` : ''}${a.keywords.length > shown.length ? ` (${a.keywords.length - shown.length} more are not in the CV — see Keywords)` : ''}.</p>
+       <div class="chips">${shown.map(k => `<span class="chip kw ${ATS_KW[k.status]}" title="${esc(k.status === 'found' ? 'found in the PDF text' : k.status === 'ligature' ? 'found only behind a ligature sign' : k.status === 'word_form' ? 'in the CV in another word form — a system that stems finds it, a strict keyword search does not' : 'in the CV, but not findable in the PDF text')}">${esc(k.keyword)}${k.status === 'word_form' ? ' ≈' : ''}</span>`).join('')}</div>`
     : (leadId ? `<p class="note">After a <a href="#/lead/${leadId}/fit">fit analysis</a> this also checks that the posting’s keywords are findable in the PDF.</p>` : '');
   return `${head}${findings}${keywords}
     <details class="atstext"><summary>What an ATS reads (${a.chars} characters)</summary><pre>${esc(a.text)}</pre></details>`;

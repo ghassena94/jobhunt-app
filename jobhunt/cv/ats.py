@@ -20,7 +20,7 @@ from typing import Any, Iterable, Literal
 from pydantic import BaseModel
 
 from ..richtext import _braced, tex_to_rich
-from ..words import keyword_words, text_words
+from ..words import WordSet, keyword_words, text_words
 
 MIN_TEXT_CHARS = 30                 # fewer letters than this on a CV page: there is no text layer
 MAX_TEXT_CHARS = 20_000             # what the report keeps of the extracted text
@@ -47,7 +47,9 @@ class AtsFinding(BaseModel):
 
 class AtsKeyword(BaseModel):
     keyword: str
-    status: Literal["found", "ligature", "unreadable", "not_in_cv"]
+    # word_form (T53): in the CV only as another German word form or as the parts of a compound, and
+    # readable — a system that stems finds it, a strict keyword search does not
+    status: Literal["found", "ligature", "word_form", "unreadable", "not_in_cv"]
 
 
 class AtsReport(BaseModel):
@@ -291,7 +293,7 @@ def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
     no_ligatures = {ord(c): " " for c in _LIGATURES}             # a strict search does not know that ﬂ is f + l
     strict = text_words(raw.translate(no_ligatures)) | text_words(plain.translate(no_ligatures))
     lenient = text_words(_canonical(raw)) | text_words(_canonical(plain))
-    in_cv = text_words(expected_all)
+    in_cv, readable = WordSet(text_words(expected_all)), WordSet(lenient)
     checked: list[AtsKeyword] = []
     seen: set[str] = set()
     for keyword in keywords:
@@ -300,8 +302,10 @@ def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
         if not needed or keyword.casefold() in seen or len(checked) >= MAX_KEYWORDS:
             continue
         seen.add(keyword.casefold())
-        status = ("not_in_cv" if not needed <= in_cv else "found" if needed <= strict
-                  else "ligature" if needed <= lenient else "unreadable")
+        how = in_cv.match(needed)
+        status = ("not_in_cv" if how is None
+                  else ("word_form" if readable.match(needed) else "unreadable") if how == "form"
+                  else "found" if needed <= strict else "ligature" if needed <= lenient else "unreadable")
         checked.append(AtsKeyword(keyword=keyword, status=status))
         if status == "unreadable":
             findings.append(AtsFinding(rule="keywords", severity="error", excerpt=keyword,

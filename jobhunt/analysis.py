@@ -20,7 +20,7 @@ from .ai import AIError, AIProvider, AIResult, ask
 from .cv.draft import CvDraft
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile, load_profile
-from .words import keyword_words as _keyword_words, norm_word as _norm, text_words as _words
+from .words import WordSet, keyword_words as _keyword_words, norm_word as _norm, text_words as _words
 from .clock import stamp
 
 MAX_ITEMS = 20
@@ -235,22 +235,25 @@ def cv_plain_text(draft: CvDraft, profile: Profile) -> str:
 
 def keyword_coverage(keywords: Iterable[str], cv_text: str, profile: Profile) -> dict:
     """Per keyword: `in_cv` (all its words are in the CV), `in_bank_not_in_cv` (the Bank has them —
-    worth using), `not_in_bank` (never to be claimed). Case, plural -s and word order do not matter."""
-    in_cv, in_bank = _words(cv_text), {_norm(word) for word in profile.vocabulary}
+    worth using), `not_in_bank` (never to be claimed). Case, plural -s and word order do not matter.
+    An item has `form: True` when the keyword is there only in another German word form or as the
+    parts of a compound (T53, `words.WordSet.match`) — a strict keyword search would not find it."""
+    in_cv, in_bank = WordSet(_words(cv_text)), WordSet({_norm(word) for word in profile.vocabulary})
     items = []
     for keyword in _clean(keywords, MAX_KEYWORDS):
         needed = _keyword_words(keyword)
         if not needed:
             continue
-        status = "in_cv" if needed <= in_cv else "in_bank_not_in_cv" if needed <= in_bank else "not_in_bank"
-        items.append({"keyword": keyword, "status": status})
+        how = in_cv.match(needed)
+        status = "in_cv" if how else "in_bank_not_in_cv" if (how := in_bank.match(needed)) else "not_in_bank"
+        items.append({"keyword": keyword, "status": status, **({"form": True} if how == "form" else {})})
     counts = {status: sum(i["status"] == status for i in items) for status in ("in_cv", "in_bank_not_in_cv", "not_in_bank")}
     return {"items": items, **counts}
 
 
 def bank_coverage(keywords: Iterable[str], profile: Profile) -> dict:
     """Before any CV exists: which posting keywords the Bank has at all (`in_bank` / `not_in_bank`)."""
-    items = [{"keyword": i["keyword"], "status": "not_in_bank" if i["status"] == "not_in_bank" else "in_bank"}
+    items = [{**i, "status": "not_in_bank" if i["status"] == "not_in_bank" else "in_bank"}
              for i in keyword_coverage(keywords, "", profile)["items"]]
     return {"items": items, "in_bank": sum(i["status"] == "in_bank" for i in items),
             "not_in_bank": sum(i["status"] == "not_in_bank" for i in items)}
