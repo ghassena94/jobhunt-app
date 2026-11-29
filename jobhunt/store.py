@@ -159,6 +159,7 @@ class Store:
         values["origins"] = json.dumps(values["origins"], ensure_ascii=False)
         values["date_approx"] = int(bool(values["date_approx"]))
         with self._tx() as db:
+            db.execute("BEGIN IMMEDIATE")              # look up and insert as one step: two imports at once made two leads (review 2)
             marks = ",".join("?" * len(keys))
             row = db.execute(f"SELECT MIN(lead_id) FROM lead_keys WHERE key IN ({marks})", keys).fetchone()
             lead_id, created = row[0], False
@@ -501,6 +502,7 @@ class Store:
         if unknown:
             raise ValueError(f"not an application field: {sorted(unknown)}")
         with self._tx() as db:
+            db.execute("BEGIN IMMEDIATE")
             exists = db.execute("SELECT 1 FROM applications WHERE lead_id=?", (lead_id,)).fetchone()
             if not exists:
                 if not fields.get("status"):

@@ -1,6 +1,8 @@
 """Lead import (DESIGN §4.3): lead lists → Store, idempotent, duplicates merged by key."""
 from __future__ import annotations
 
+import functools
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time as dtime, timezone
@@ -15,6 +17,22 @@ from ..clock import stamp
 LIST_FILES = {"app": "job_leads_app.md", "berlin": "job_leads.md", "remote": "job_leads_remote.md",
               "alerts": "job_leads_alerts.md"}
 PRECEDENCE = list(LIST_FILES)
+
+
+# One at a time (review 2): an import reads the lists, decides what is new or gone and rewrites nothing
+# half-way; saving a CV or changing an application reads tracker.md, changes the store and writes the
+# file back through one temporary file. The start-up pull-then-import runs in the background while the
+# user already clicks, so these must not interleave. Re-entrant: adding a job imports, saving exports.
+REPO_LOCK = threading.RLock()
+
+
+def one_at_a_time(fn):
+    """The function runs alone among everything that reads or writes the CV repo's lists and tracker."""
+    @functools.wraps(fn)
+    def alone(*args, **kwargs):
+        with REPO_LOCK:
+            return fn(*args, **kwargs)
+    return alone
 
 
 @dataclass
@@ -106,6 +124,7 @@ def _merge(group: list[LeadRow]) -> dict:
     }
 
 
+@one_at_a_time
 def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = None,
                pulled: bool = False) -> ImportStats:
     """Read every lead list of the CV repo into the store. Safe to run any number of times."""
@@ -156,6 +175,7 @@ def _write_app_list(cv_repo: Path, rows: list[LeadRow]) -> None:
     tmp.replace(path)
 
 
+@one_at_a_time
 def add_manual_lead(cv_repo: Path, store: Store, *, company: str, title: str, category: str, url: str = "",
                     location: str = "", label: str = "", fit: str = "", today: date,
                     now: str | None = None) -> tuple[int, bool]:
@@ -186,6 +206,7 @@ def add_manual_lead(cv_repo: Path, store: Store, *, company: str, title: str, ca
     return lead["id"], not known_before
 
 
+@one_at_a_time
 def export_app_leads(cv_repo: Path, store: Store) -> None:
     """Rewrite job_leads_app.md from the store: every lead that was added in the app."""
     rows = []
@@ -251,6 +272,7 @@ def _real_day(text: str) -> str:
         return ""
 
 
+@one_at_a_time
 def import_tracker(cv_repo: Path, store: Store, now: str) -> dict:
     """Read tracker.md rows into Applications (see the rule above). Returns {"rows", "new_leads"}."""
     path = _tracker_path(cv_repo)
@@ -293,6 +315,7 @@ def import_tracker(cv_repo: Path, store: Store, now: str) -> dict:
     return stats
 
 
+@one_at_a_time
 def export_tracker(cv_repo: Path, store: Store) -> None:
     """Rewrite the table of tracker.md from the Applications. The text above (and below) the table is
     kept, rows keep their order, new Applications are appended, rows the app does not know stay as

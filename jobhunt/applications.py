@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
-from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker
+from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker, one_at_a_time
 from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
 from .store import Store
@@ -227,6 +227,7 @@ def render_job_md(lead: dict, posting: dict | None, version: dict, application: 
 
 # ---- interface ----------------------------------------------------------------------------------
 
+@one_at_a_time
 def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path,
                  clock: Callable[[], datetime]) -> Path:
     """Write the CV version into its Application folder, make sure the lead has an Application
@@ -275,6 +276,7 @@ def record_portal_opened(lead_id: int, *, store: Store, clock: Callable[[], date
         store.add_event(lead_id, stamp(clock()), "portal_opened")
 
 
+@one_at_a_time
 def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: Store, cv_repo: Path,
                       clock: Callable[[], datetime]) -> Path:
     """Write a text file into the lead's Application folder and note it in the timeline."""
@@ -304,6 +306,7 @@ def save_form_answers(lead_id: int, markdown: str, *, store: Store, cv_repo: Pat
     return _write_next_to_cv(lead_id, "form_answers.md", markdown, "answers_saved", store=store, cv_repo=cv_repo, clock=clock)
 
 
+@one_at_a_time
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,
                follow_up_on: str | None = None, notes: str | None = None, confirm_duplicate: bool = False,
                store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> dict[str, Any]:
