@@ -44,7 +44,7 @@ export function renderLetterTab(body, ctx) {
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
       </div>
       ${letter ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
-      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank: a sentence with a number or a tool that is not in <code>master_cv.tex</code> is removed. The letter is plain text for an e-mail or an application form.</p></div>
+      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank: a sentence with a number (also “ten years”), a tool, a title or a degree that is not in <code>master_cv.tex</code> is removed. The letter is plain text for an e-mail or an application form.</p></div>
     </div></div>`;
 }
 

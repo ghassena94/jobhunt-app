@@ -34,7 +34,10 @@ function pdfPane() {
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
       <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
-      <a class="btn" style="margin-left:auto" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener">Open PDF ↗</a></div>
+      <span class="vacts">${ctx.version ? (ctx.version.saved_folder
+        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>`
+        : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf and job.md into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
+      <a class="btn" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
 }
@@ -119,7 +122,9 @@ function keywordsView(v) {
   const labels = { in_cv: 'In this CV', in_bank_not_in_cv: 'In your bank, not in this CV', not_in_bank: 'Not in your bank — never claimed' };
   return `<p class="note">${c.in_cv} of ${c.items.length} posting keywords are in this CV.</p>
     ${keywordChips(c, labels)}
-    <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span>${c.items.some(i => i.form) ? ' · ≈ there in another word form (“automatisiert” for “Automatisierung”): a strict keyword search would not find it — use the posting’s own word if it is true for you' : ''}${c.items.some(i => i.translation) ? ' · “Automatisierung ≈ automation”: there in the other language — fine for a reader; for a German posting a German CV (language DE) carries the posting’s own words' : ''}</p>
+    <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span></p>
+    ${c.items.some(i => i.form) ? '<p class="note legend"><b>≈</b> there in another word form (“automatisiert” for “Automatisierung”): a strict keyword search would not find it — use the posting’s own word if it is true for you.</p>' : ''}
+    ${c.items.some(i => i.translation) ? '<p class="note legend"><b>≈ word</b> there in the other language (“Automatisierung ≈ automation”): fine for a reader, not for a keyword search — for a German posting, a German CV (language DE) carries the posting’s own words.</p>' : ''}
     ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
 }
 
@@ -197,6 +202,14 @@ function saveBox(v) {
       : '<p class="note">Nothing leaves this Mac until you press Commit &amp; push. Afterwards in Overleaf: Menu → GitHub → Pull GitHub changes.</p>'}</div>`;
 }
 
+// T59: where the requests are spent, how many of today's are used
+function budgetLine() {
+  const b = state.meta?.ai_budget;
+  if (!b || !b.limit) return '';
+  return b.left === 0 ? ` · <span class="amber">today’s ${esc(b.limit)} AI requests are used up — <a href="#/settings">Settings → AI budget</a></span>`
+    : ` · ${esc(b.used)} of ${esc(b.limit)} AI requests used today`;
+}
+
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
 function controls() {
@@ -217,7 +230,7 @@ function controls() {
       <button class="btn big" id="cv-pack" ${busy() || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
     </div>
     <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
-    <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}` : ''}</p>
+    <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''}</p>
     ${connected() ? '' : cta}
     <div id="run-box">${runBox()}</div>
     ${packBox()}
@@ -296,9 +309,9 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
+  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish');
   if (!t) return;
-  if (t.id === 'cv-save') {
+  if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
     if (!r) return;
     await reloadDetail();

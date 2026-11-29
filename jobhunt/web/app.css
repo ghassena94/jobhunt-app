@@ -152,6 +152,7 @@ h2 a.more:hover{color:var(--text)}
 .pdfpane .nopdf{flex:1;display:grid;place-items:center;text-align:center;background:var(--panel);border:1px dashed #3a3a3a;border-radius:var(--r);padding:24px;line-height:1.6}
 .vbar{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .vbar .f{background:#1f1f1f}
+.vbar .vacts{margin-left:auto;display:flex;gap:6px;align-items:center}   /* T61: Save above the PDF, beside the PDF link */
 .ok1{font-size:12px;color:var(--accent);margin-left:8px}
 .side2{display:flex;flex-direction:column;gap:12px;min-width:0}
 .panel{background:var(--panel);border:1px solid #2b2b2b;border-radius:var(--r);padding:14px 16px}
