@@ -27,6 +27,7 @@ Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53�
 Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T38   T60←T35   T61←T55   T62 (gate)
 Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57   T67←T17   T68 (gate)
 Iteration 8:   T69←T21,T40,T13   T70←T63   T71←T57,T66   T72←T58,T20   T73←T57,T64   T74 (gate)
+Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79←T57,T63   T80 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -106,6 +107,12 @@ Iteration 8:   T69←T21,T40,T13   T70←T63   T71←T57,T66   T72←T58,T20   T
 | 73 | T73 Put a removed sentence back with one click | T57, T64 | I8 | done (`letters.put_back`; no AI request) |
 | 74 | T74 Smoke, screenshots, statuses, ideas | T69–T73 | I8 | done (1228 tests, smoke, 70 PNGs — two are the letter PDF's page itself; 2 real calls; three faults of the German fact check found in the real run and fixed) |
 
+| 75 | T75 False-positive audit: true sentences of the real bank are never removed | T57, T64 | I9 | todo |
+| 76 | T76 The letter PDF says when a line runs out of the margin (REVIEW I3-11) | T69, T52 | I9 | todo |
+| 77 | T77 A referral nobody stated (REVIEW I3-10) | T57 | I9 | todo |
+| 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | todo |
+| 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | todo |
+| 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | todo |
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
 Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run beside T08–T10.
@@ -744,3 +751,41 @@ retyping). Decisions taken while the owner was asleep are in the commits.
 - **T72:** the shared piece is `render._Printed(language)` + `render.printed_text(profile, draft)`; `analysis.cv_plain_text` is its text. Section titles count as CV text (the ATS check reads them too).
 - **T73:** the anchors are the AI's own neighbouring sentences whether they were kept or not, plus the paragraph before (`after_block`) — so a paragraph that was removed whole returns as a paragraph at its place, and two removed neighbours meet again. `LetterFinding` extends `Finding`; CV findings are unchanged. With unsaved edits in the box the button asks to save them first.
 - **T74:** the real run (2 calls: `cv_draft`, `cover_letter`) found three faults of the German fact check, each fixed with tests in its own commit: a name ran past the end of a sentence ("…-Tools. Praktische Erfahrung" → “Praktische”), "Leitung eines Teams" for the Bank's "led a team" was called a rank and the true bullet was put back **in English**, and "beim Aufbau" was read as a company. The real CV of §11 was made before these fixes.
+
+## Iteration 9 — strict but not paranoid
+
+The fact check grew through three reviews (review 2, review 3, independent review 3). Every rule that was added
+can also remove a **true** sentence, and a letter that loses true sentences is a worse letter. This iteration
+measures that before it adds anything, and then builds the two ideas that need the guard to be trusted: #86 and
+#85. Decisions taken while the owner was away are in the commits.
+
+### T75 — False-positive audit: true sentences of the real bank are never removed
+**Goal:** a number for "how often does the guard remove something true", and zero on the corpus.
+**Build:** `tests/fixtures/real_bank/` — the owner's real Bank in every fact the rules read (dates, degrees, tools, numbers, languages, the shape of the employers' names), copied once by hand with the person and the two companies renamed; no test reads `../cv_auto_edit`. `tests/test_true_facts_corpus.py`: TRUE (≥ 40 sentences per language a good letter or answer says: "fluent in French" / "Französisch auf C1-Niveau", "since November 2025", "two working-student roles", "led a student team", "built AI agents with Claude Code", the thesis on data quality tools …) — none may be an error through the letter's own check (`check_text` with the letter's allowances + `earlier_contact`); FALSE (≥ 20) — each must be an error; KNOWN_MISSES — false and not removed, kept so the numbers are honest. Every rule that fires on a true sentence is fixed, with a test from the other side (the false neighbour stays an error). Precision and recall, before and after, in `VERIFICATION.md` §12.
+**AC:** 0 errors on TRUE; every FALSE an error; the numbers of §12 are asserted by a test.
+**Tests (pure).**
+
+### T76 — The letter PDF says when a line runs out of the margin (REVIEW I3-11)
+**Build:** `letterpdf.compile_letter` reads the compiler's `overfull` lines (T52) for the letter's body (after the rule under the header) and stores them with the PDF (`margin`: a list of findings with the word); the letter tab shows "a line runs out of the margin" beside "1 page ✓".
+**AC:** a 60-letter word in a paragraph → one `margin` finding naming it (fake compiler; real tectonic under the marker); a normal letter → none; the header's own lines are not reported.
+**Tests (pure with the fake compiler; `tectonic` marker; S2 for the route).**
+
+### T77 — A referral nobody stated (REVIEW I3-10)
+**Build:** `letters.earlier_contact` also knows a recommendation: "recommended / referred by …", "… recommended this position to me", "auf Empfehlung von …", "wurde mir von … empfohlen" — a `contact` error unless the user's comment speaks of one. The rest of I3-10 (a name with no context word; verbs) stays a limit.
+**AC:** "Your colleague Anna Weber recommended this position to me" / "Auf Empfehlung von Herrn Müller bewerbe ich mich" → removed; with the comment "Anna Weber recommended me" → kept; "I can recommend …", "Empfehlungen für Prozesse" → no finding.
+**Tests (pure; S1 at the writer).**
+
+### T78 — Reveal in Finder (IDEAS #86)
+**Goal:** one click from "Saved: …" to the folder with the two PDFs.
+**Build:** `POST /api/applications/reveal {path}`: `path` is relative to `application_cvs/` and must resolve (symlinks followed) to an existing file or folder **inside** it — else 404 / 400; the server runs `open -R <absolute path>` as an argument list (no shell) through an injected `reveal` function of `Deps` (tests record the call; nothing is opened). Not macOS → 501 with the path to copy. UI: "Show in Finder" beside "Saved: …" in the CV studio, the letter tab, the answers tab and the CVs view.
+**AC:** a saved application's folder → the recorded call is `["open", "-R", "<abs path>"]`; `../..`, an absolute path, a symlink that leaves the folder, a missing folder, a path in the CV repo outside `application_cvs/` → refused, nothing run; a path with spaces or `;` is one argument.
+**Tests (S2).**
+
+### T79 — LinkedIn profile kit (IDEAS #85)
+**Goal:** the profile says what the best CV says — and nothing else.
+**Build:** `jobhunt/linkedin.py`: `write_profile_kit(profile, language, focus, provider, today)` → `{headline (≤ 220 characters), about (≤ 2 600), roles: [{entry_id, title, company, dates, text}], skills: [...]}`; one AI request (`linkedin_kit`); every sentence of headline, About and role texts goes through `check_text` (the letter's rules; no company or job to allow) — a rejected sentence is removed and reported, a rejected headline falls back to one built from the Bank (the summary's first clause); a role text may only belong to an entry of the Bank (unknown ids dropped), its title, company and dates are the Bank's, never the AI's; `skills` are the Bank's skills list, in the order the AI ranks them, never a new one. Stored per language in the store (`linkedin_kit`); `GET /api/linkedin`, `POST /api/linkedin {language, focus}`. A new view "LinkedIn" in the sidebar: EN / DE, a focus line ("business / consulting"), each block with its character count against LinkedIn's limit and a **Copy** button; findings listed under the block. Counted by the AI budget like every request.
+**AC:** fake provider: a kit with an invented "8 years", "Kubernetes at Siemens" and "fluent in Spanish" loses exactly those sentences; a role for an entry the Bank does not have is dropped; a headline over 220 characters is cut at a word; German kit → German; the view copies the About text (smoke/screenshot).
+**Tests (pure for the checks; S1 with the fake provider; S2 for the routes).**
+
+### T80 — Verification gate
+**Build:** one real end-to-end run with the Claude CLI (≤ 2 calls) on a temp copy of the real CV repo for a **business / consulting** job — CV and letter — recorded in `VERIFICATION.md` §12 with every finding; a false positive found there is fixed with a test. `scripts/smoke.py` and `scripts/screenshot.py` cover T76–T79; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md` (I3-10, I3-11), `DESIGN.md`, `SPEC.md`, `USER_GUIDE.md`, README updated.
