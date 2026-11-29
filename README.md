@@ -37,8 +37,8 @@ It disappears after your first CV.
 3. **Make a CV** (card step 3: **Make your first CV** opens the best fresh job). Click **Make CV** on a job card — a job
    without a posting opens on its **Posting** tab: paste the posting (or **Fetch from job link** /
    **Paste from clipboard**), **Save posting**, **Next: make the CV →** — optionally type a comment ("German CV",
-   "emphasize Odoo"), **Generate**. A job with no posting and only a LinkedIn link asks before it spends a request
-   on a title-only CV.
+   "emphasize Odoo"), **Generate**. Without a posting, Generate first reads it from the job's link (no AI request); when
+   that fails or only a LinkedIn link exists, the app asks before it spends a request on a title-only CV.
    Review *What changed* and *Fact check*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
    the text a company's applicant-tracking system reads from it), then **Save to applications** — a strip above the
    Make CV box then says what is next (cover letter, checklist, Commit & push). **Commit & push…** publishes it

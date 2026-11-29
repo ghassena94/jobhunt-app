@@ -103,6 +103,11 @@ def run() -> None:
             chrome.wait_for_selector("#cv-generate")
             chrome.fill("#cv-comment", "emphasize my Odoo work [fake:invent] [fake:long]")
             chrome.click("#cv-generate")
+            # T82: no posting — the app first tries the job's own link (fetching is off in this run), then asks
+            chrome.wait_for_selector(".modal [data-m='extra']")
+            asked = chrome.js("document.querySelector('.modal').innerText")
+            check("Could not read the posting" in asked and "only the title" in asked, f"the question after a failed fetch: {asked!r}")
+            chrome.click(".modal [data-m='extra']")                    # "Use the title only"
             chrome.wait_for_selector(".stages, iframe.pdf")
             chrome.wait_for_selector("iframe.pdf", timeout=180)
             chrome.wait_for("document.querySelectorAll('.review .chg').length > 5", "the What changed list")

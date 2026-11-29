@@ -3,7 +3,7 @@ import { commentChanged, languageNote } from '../language.js';
 import { $, esc, revealButton, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
-import { CATEGORY, refreshMeta, state } from '../state.js';
+import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
@@ -240,21 +240,41 @@ function budgetLine() {
 const outlook = () => ctx.detail.posting_outlook || { fetchable: true, never: [], hosts: [] };
 function noPostingNote() {
   const o = outlook(), paste = `<a href="#/lead/${ctx.leadId}/posting">Paste the posting</a>`;
-  if (o.fetchable) return `No posting yet — Generate first tries to read it from ${esc(o.hosts[0] || 'the job link')}; if the site blocks that, the CV is tailored from the title only. ${paste} for a better CV.`;
+  if (o.fetchable) return `No posting yet — Generate first reads it from ${esc(o.hosts[0] || 'the job link')}. If the site does not allow that, you are asked before anything is made from the title alone. ${paste} for a better CV.`;
   const why = o.never.length ? `${esc(o.never.join(' and '))} is never read by the app` : 'this job has no link the app can read';
   return `No posting yet, and ${why} — a CV made now is tailored from the job title only. ${paste} first: it takes a minute and decides what the CV says.`;
 }
 
-// Generate / Apply pack on a job with no posting and nothing to fetch: ask before a request is spent.
-async function titleOnlyIsMeant(pack) {
-  if (ctx.detail.posting || outlook().fetchable) return true;
-  const o = outlook();
+// Generate / Apply pack on a job without a posting: first the app reads it from the job's own link when one may be
+// read (no AI request). When that fails, or there is nothing to read, it asks before a request is spent on the title.
+async function postingFirst(pack) {
+  if (ctx.detail.posting) return true;
+  const o = outlook(), leadId = ctx.leadId;
+  let failed = '';
+  if (o.fetchable) {
+    ctx.reading = true;
+    render();
+    let r = null;
+    try { r = await api('POST', `/leads/${leadId}/posting/fetch`, {}); } catch (e) { failed = e.message; }
+    if (ctx.leadId !== leadId) return false;
+    ctx.reading = false;
+    if (r) {
+      await reloadDetail().catch(() => { ctx.detail.posting = r.posting; });
+      document.dispatchEvent(new Event('jobhunt:leads'));
+      if (r.auto_analysis) awaitAnalysis(leadId);
+      toast(`Posting read from the job page — ${r.posting.text.length} characters`);
+      return true;
+    }
+    render();
+  }
+  const why = failed ? esc(failed.replace(/ Open the job page and paste the text here\.$/, ''))
+    : o.never.length ? `${esc(o.never.join(' and '))} is never read by the app.` : 'This job has no link the app can read.';
   const answer = await dialog({
     title: 'No posting for this job yet', ok: 'Paste the posting', cancel: 'Cancel', extra: 'Use the title only',
-    body: `<p>${o.never.length ? `${esc(o.never.join(' and '))} is never read by the app, so` : 'This job has no link the app can read, so'} the AI would see only the title: <b>“${esc(ctx.detail.lead.title)}”</b>.</p>
+    body: `<p>${why} The AI would see only the title: <b>“${esc(ctx.detail.lead.title)}”</b>.</p>
       <p class="note">${pack ? 'An apply pack is up to three AI requests — a CV, a letter and answers that can not speak about what the posting asks for.' : 'That is one AI request for a CV that can not speak about what the posting asks for.'} Copy the text on the job page and paste it on the Posting tab first.</p>`,
   });
-  if (answer === true) location.hash = `#/lead/${ctx.leadId}/posting`;
+  if (answer === true) location.hash = `#/lead/${leadId}/posting`;
   return answer === 'extra';
 }
 
@@ -277,8 +297,8 @@ function controls() {
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
-      <button class="btn pri big" id="cv-generate" ${busy() || !connected() ? 'disabled' : ''}>${busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
-      <button class="btn big" id="cv-pack" ${busy() || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
+      <button class="btn pri big" id="cv-generate" ${busy() || ctx.reading || !connected() ? 'disabled' : ''}>${ctx.reading ? 'Reading the posting…' : busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
+      <button class="btn big" id="cv-pack" ${busy() || ctx.reading || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line')}
     <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
@@ -396,7 +416,7 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
-  if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await titleOnlyIsMeant(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
+  if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
   if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');

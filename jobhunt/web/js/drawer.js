@@ -210,7 +210,7 @@ export function openDrawer(id, tab, backHash) {
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
                        answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
-                       packResult: null });
+                       packResult: null, reading: false });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) { settle(); renderTab(); } })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });

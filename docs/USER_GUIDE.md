@@ -98,8 +98,10 @@ it has no posting, on the **CV** tab once it has one.
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
    gaps and the posting's keywords. For saved jobs this happens by itself once the posting is there.
 3. **CV tab:** type a comment if you want ("emphasize Odoo") and press **Generate**.
-   If the job still has no posting and only a LinkedIn link, the app asks first — *Paste the posting* or
-   *Use the title only* — because a CV made from a job title alone is rarely worth a request.
+   If the job still has no posting, Generate (and Apply pack) first reads it from the job's own link — no AI
+   request. When that is not possible (a LinkedIn link, a site that does not allow it) the app asks before it
+   spends anything: *Paste the posting* or *Use the title only* — a CV made from a job title alone is rarely
+   worth a request.
    About a minute. You get a one-page PDF on the left.
    **Which language?** Under the Auto / EN / DE buttons a line says it before you spend a request:
    *Language: German — the posting is German*. Auto follows the posting; EN or DE overrules it; so does a
