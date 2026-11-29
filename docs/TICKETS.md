@@ -860,3 +860,53 @@ repo was renamed to `ghassena94/jobHunt` on the same day. Decisions are in the c
 - **T86:** the badge is a label only — nothing is blocked while the connection is untested. `meta.auto_analyse` was added for the Posting tab's note.
 - **Not built:** W-14 (Settings in sections), W-15 (the floating Add job), W-16 (a toast on Save), W-18 ("Ready to send" for an unsaved, title-only CV) → IDEAS #105–#108; the remaining ISO dates → #113.
 
+
+---
+
+## Iteration 11 — any user connects their own Overleaf CV
+
+Owner's product decision (2026-11-29): the app moves toward a product where **any** user connects their own Overleaf CV. Step 1, inside the local app. The CV data folder was renamed `../jobHunt` (GitHub `ghassena94/jobHunt`); the owner's setup must keep working with **zero migration**. Tests simulate Overleaf with local bare git repositories — no network. `../jobHunt` is never written by a test or a script.
+
+### T89 — CV workspace: one seam, three sources
+**Build:** `jobhunt/workspace.py` — the **CV workspace** is where the CV repo comes from. `Config.workspace` (`kind`: `overleaf` | `github` | `local`, `url`, `main_tex`); no `workspace` in the config = `local` at `cv_repo` or the default `../jobHunt` (what the owner has — nothing to migrate). `Workspaces.folder()` is what `Deps.cv_repo()` returns: the local path, or `<data dir>/workspace/<slug of the url>` for a clone. `status()`: kind, shown remote, folder, `state` (`not_connected` | `not_cloned` | `needs_import` | `ready`), the `.tex` files found. `JOBHUNT_CV_REPO` still wins over everything.
+**AC:** an empty config resolves to the default folder; `cv_repo` set → that folder, kind `local`; kind `overleaf` → a folder under the data dir, never outside it; the state of a folder with / without a bullet bank; the URL shapes that are accepted (`https://git.overleaf.com/<id>`, an Overleaf project page address is turned into it; a URL with a user name or password in it is refused).
+**Tests (pure + temp dirs).**
+
+### T90 — The Overleaf token: kept in one place, never written elsewhere
+**Build:** `jobhunt/secrets.py` — seam `SecretStore` (`get` / `set` / `delete`), adapters `KeychainSecrets` (macOS `security` CLI; the token goes in over **stdin** (`security -i`), never in an argument list) and `FileSecrets` (`~/.jobhunt/config.json`, 0600). `default_secrets(paths)`: Keychain on macOS when `security` is there and `JOBHUNT_KEYCHAIN` is not `0`, else the file; a Keychain that refuses falls back to the file and says so. `token_hint` masks (`olp_…x9Zk`). Log redaction learns the Overleaf token shape (`olp_…`) and any token the store has handed out.
+**AC:** set → get → delete on both adapters (the Keychain against a fake `security` binary — tests never touch the real Keychain); the token is in no argv; the file is 0600; the public view of the config has a hint, never the token; a log line with the token is masked.
+**Tests (pure; a fake `security` in `tests/fake_bin`).**
+
+### T91 — git with a token at call time
+**Build:** `SubprocessGitRepo` takes `credentials: () -> (user, token) | None`. With credentials every network command runs with `-c credential.helper=` (the Mac's own helpers off — the token is not copied into another store) and an inline helper that reads the token from an environment variable of that one process: it is never in the URL, in `.git/config`, in an argument or in the output (`GitError.output` is masked). `clone(url, dest)`, `check_remote(url)` (`ls-remote`). `explain(GitError)` → a sentence for the user: wrong token / no Git access on the Overleaf plan, project not found, offline, not fast-forward.
+**AC:** a local HTTP git server on 127.0.0.1 that demands Basic auth (`git http-backend`, stdlib server; skipped where git has none): clone, pull, push work with the token and fail with the clear message without or with a wrong one; after a clone the token is nowhere under the workspace folder; argv never holds it. Bare-repo tests for clone / pull / commit / push.
+**Tests (integration with temp repositories; loopback only).**
+
+### T92 — Connect: validate, clone, remember
+**Build:** `Workspaces.connect(kind, url | path, token)` — validate the address, check the remote with the token (nothing is saved when it fails), clone into the data dir (an existing clone of the same URL is pulled, a different one is never overwritten), store the token (T90) and the workspace in the config, set a commit identity in the clone when git has none. Routes `GET /api/workspace`, `POST /api/workspace/connect`, `POST /api/workspace/check`, `DELETE /api/workspace/token`. `Deps.git` gets the workspace's credentials; pull on start and **Commit & push** therefore go straight to Overleaf. Lead import and health follow the new folder at once.
+**AC (S2 + bare repos):** connect to a bare "Overleaf" → cloned, `GET /workspace` says `needs_import` with the `.tex` files; a failing check saves nothing; the answer never contains the token; reconnecting pulls; `local` with the fixture → `ready`; the owner's case (no workspace in the config) is `local`, `ready`, untouched.
+
+### T93 — Read any CV: the text that counts as the truth
+**Build:** `jobhunt/cvimport/source.py` — `read_source(name, bytes)` → `CvSource(kind, text, outline)`: `.tex` (detected class: `resume` in the app's format, `moderncv`, `awesome-cv`, `article`/other — macros resolved heuristically: `\cventry`, `\cvitem`, `\section`, `\item`, `\name`, `\textbf`, `\href`; comments dropped), `.pdf` (pypdf text), `.docx` (the XML of the zip — no new dependency), `.txt`/`.md`. `outline` is a structured guess (sections → entries → bullets) where the class allows one, so an import works **without an AI** for the app's format, moderncv and awesome-cv.
+**AC:** fixtures for the four classes: every bullet, date, employer and skill of the fixture is in `text`; the outline of the moderncv and awesome-cv fixtures has the right entries; a `.docx` and a text PDF are read; a file that is not one of these is refused with a sentence; size limit.
+**Tests (pure, fixtures under `tests/fixtures/import/`).**
+
+### T94 — Propose a bullet bank, and prove nothing was added
+**Build:** `cvimport/propose.py` — `propose(source, provider | None)` → `ImportProposal` (header: name + contact lines; summary; sections with entries (title, dates, organisation, place) and bullets; skill groups). With an AI: task `cv_import`, the source text between tags, "restructure only". Without: the outline. `cvimport/check.py` — `unverified(proposal, source)`: every word and number of every proposed string must stand in the source (case, TeX and punctuation ignored; hyphenation and ligatures of a PDF undone; a small list of structure words the app writes itself — section titles — is exempt). What does not is listed per item with the unknown words. `cvimport/write.py` — `write_bank(folder, proposal)`: `master_cv.tex`, `application_cvs/{technical,hybrid,business}/base_cv.tex`, the lead-list and tracker files when missing, `resume.cls` only when the folder has none; refuses to overwrite an existing `master_cv.tex`; the result must parse with `load_profile` before anything is kept. The user's own `.tex` is never changed.
+**AC:** fake provider that adds "Rust" and "300%" → both items flagged with exactly those words; a verbatim proposal → none; writing with flagged items is refused unless `allow_unverified` (the user's own edits are theirs to state); written files load as a Profile for all three categories; an existing bank is not overwritten.
+**Tests (pure + fake provider).**
+
+### T95 — Import routes
+**Build:** `POST /api/workspace/import/source` (a workspace `.tex` by name, or an uploaded file as the raw body), `POST /api/workspace/import/propose`, `POST /api/workspace/import/write` (the edited proposal; re-checked on the server), `POST /api/workspace/import/publish` (commit & push the written files — a click, like every push).
+**AC (S2):** the whole path on a bare-repo "Overleaf" with a moderncv `main.tex`; a 409 with the flagged items; after the write `GET /workspace` is `ready` and `/settings/health` parses three profiles; publish puts one commit on the remote with exactly the bank files.
+
+### T96 — The renderer works on any workspace
+**Build:** `jobhunt/assets/resume.cls` is the app's bundled class. `TectonicCompiler` searches the workspace first and the bundled assets second — a workspace with its own `resume.cls` (the owner's) is typeset exactly as before; one without is typeset with the bundled class. `write_bank` therefore need not copy the class, but does (Overleaf must compile the files too).
+**AC:** tectonic test: a CV from an imported workspace compiles with no `resume.cls` in the folder; the owner's fixture compiles to the same page count as before; a full CV run + Save + Commit & push on an imported workspace (fake provider, bare repo).
+
+### T97 — The wizard: choose → connect → validate → import
+**Build:** `#/connect` (`views/connect.js`): 1 **Choose** (Overleaf — recommended; GitHub; a folder on this Mac), 2 **Connect** (the Git URL and the token, with where to find both in Overleaf; the token field is a password field, shown masked afterwards), 3 **Check** (what was found: files, bullet bank or not), 4 **Import** (pick the main `.tex` or upload a PDF / .docx → proposal → review: every item editable, flagged words marked → write → push). First run: without a usable CV repo the app opens the wizard, and the setup card's second step is "Connect your CV". Settings → CV repo shows the source and **Change source**.
+**AC:** S2 for `meta.setup`; the wizard itself by `scripts/screenshot.py` (screens `connect-*.png`, read).
+
+### T98 — Verification gate
+**Build:** smoke + screenshots extended; ≤ 2 real Claude CLI calls for the import of a temp copy (VERIFICATION §14); `USER_GUIDE.md` "Connect your Overleaf CV"; README; DESIGN / SPEC as built; IDEAS.

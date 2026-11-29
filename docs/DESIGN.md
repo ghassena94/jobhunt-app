@@ -11,6 +11,7 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | Term | Meaning |
 |---|---|
 | **CV repo** | The existing private git repo `cv_auto_edit/` (synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md`. |
+| **CV workspace** | Where the CV repo comes from (iteration 11): `overleaf` (cloned from `git.overleaf.com` into `<data dir>/workspace/`), `github` (cloned the same way) or `local` (a folder on this Mac — the owner's `../jobHunt`). One seam: `workspace.Workspaces`. |
 | **Bank** | `master_cv.tex` — every true bullet, bullet alternative, summary and skill. The only source of facts. |
 | **Base CV** | `application_cvs/<category>/base_cv.tex` — the default 1-page selection for a Category. Starting point and diff baseline for every tailored CV. |
 | **Category** | `technical` \| `hybrid` \| `business`. Chooses the Base CV and the output folder. |
