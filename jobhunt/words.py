@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Iterable
 
 _TOKEN = re.compile(r"[\w+#./-]+")
 _SPLIT = re.compile(r"[/-]")
@@ -154,12 +155,47 @@ def german_stem(word: str) -> str:
     return w[:-2] + "l" if w.endswith("el") and len(w) > 5 else w
 
 
-class WordSet:
-    """The comparable words of a text (`text_words`), ready to be asked for keywords."""
+def word_runs(text: str) -> list[list[str]]:
+    """The words of a text in order, as runs of words that stand next to each other: a run ends at a line
+    break, at a full stop and at any sign between two words other than a space, a hyphen or a slash.
+    "process-management" and "process / management" are one run; "process. Management", "process, management"
+    and two bullets are two."""
+    runs: list[list[str]] = [[]]
+    end = None
+    for m in _TOKEN.finditer(text.replace("**", " ")):
+        raw = m.group(0)
+        if end is not None and text.replace("**", " ")[end:m.start()].strip(" \t"):
+            runs.append([])
+        parts = [norm_word(p.strip(".")) for p in _SPLIT.split(raw.strip("./-_").casefold()) if p.strip(".").strip("+#")]
+        runs[-1] += parts
+        end = m.end()
+        if raw.endswith("."):                               # the token took the full stop with it
+            runs.append([])
+    return [run for run in runs if run]
 
-    def __init__(self, words: set[str]):
+
+class WordSet:
+    """The comparable words of a text (`text_words`), ready to be asked for keywords. With `texts` (the
+    text the words came from, one string per piece — a CV, or every bullet of the Bank) it also knows which
+    words stand next to each other (`has_phrase`, T65)."""
+
+    def __init__(self, words: set[str], texts: Iterable[str] | None = None):
         self.words = set(words)
         self.stems = {german_stem(w) for w in self.words}
+        self.runs = None if texts is None else [run for text in texts for run in word_runs(text)]
+
+    def has_phrase(self, phrase: str) -> bool:
+        """The words of `phrase` stand in the text next to each other and in that order (other German word
+        forms count). One word: as `match`. Without the text (`texts` not given): every word, anywhere."""
+        wanted = [word for run in word_runs(phrase) for word in run]
+        if len(wanted) < 2 or self.runs is None:
+            return self.match(keyword_words(phrase)) is not None
+        stems = [german_stem(word) for word in wanted]
+        for run in self.runs:
+            for i in range(len(run) - len(wanted) + 1):
+                if all(run[i + k] == wanted[k] or german_stem(run[i + k]) == stems[k] for k in range(len(wanted))):
+                    return True
+        return False
 
     def _has(self, word: str) -> bool:
         return word in self.words or german_stem(word) in self.stems

@@ -297,7 +297,7 @@ def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
     no_ligatures = {ord(c): " " for c in _LIGATURES}             # a strict search does not know that ﬂ is f + l
     strict = text_words(raw.translate(no_ligatures)) | text_words(plain.translate(no_ligatures))
     lenient = text_words(_canonical(raw)) | text_words(_canonical(plain))
-    in_cv, readable = WordSet(text_words(expected_all)), WordSet(lenient)
+    in_cv, readable = WordSet(text_words(expected_all), [expected_all]), WordSet(lenient)
     checked: list[AtsKeyword] = []
     seen: set[str] = set()
     for keyword in keywords:

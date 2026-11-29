@@ -172,11 +172,13 @@ def translations(keyword: str) -> list[str]:
 
 def match(keyword: str, words: WordSet) -> tuple[str | None, str | None]:
     """How `keyword` is in a text: ("exact", None) / ("form", None) as `WordSet.match` says, else
-    ("translation", phrase) with the phrase of the other language that is there, else (None, None)."""
+    ("translation", phrase) with the phrase of the other language that is there, else (None, None). A phrase
+    of two or more words is "there" only where its words stand together (`WordSet.has_phrase`): "process" in one
+    bullet and "management" in another is not "process management"."""
     how = words.match(keyword_words(keyword))
     if how:
         return how, None
     for phrase in translations(keyword):
-        if words.match(keyword_words(phrase)):
+        if words.has_phrase(phrase):               # two words: next to each other, in that order (T65)
             return "translation", phrase
     return None, None

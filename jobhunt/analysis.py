@@ -234,6 +234,16 @@ def cv_plain_text(draft: CvDraft, profile: Profile) -> str:
     return "\n".join(p for p in parts if p)
 
 
+def bank_texts(profile: Profile) -> list[str]:
+    """The Bank piece by piece (a bullet, a summary, a header field, a skill item) — what stands together in it."""
+    texts = [s.text for s in profile.summaries]
+    for entry in profile.entries:
+        texts += [entry.title, entry.right, entry.line2_left, entry.line2_right, *(b.text for b in entry.bullets)]
+    for group in profile.skill_groups:
+        texts += [group.label, *group.items]
+    return [t for t in texts if t]
+
+
 def keyword_coverage(keywords: Iterable[str], cv_text: str, profile: Profile) -> dict:
     """Per keyword: `in_cv` (all its words are in the CV), `in_bank_not_in_cv` (the Bank has them —
     worth using), `not_in_bank` (never to be claimed). Case, plural -s and word order do not matter.
@@ -241,7 +251,8 @@ def keyword_coverage(keywords: Iterable[str], cv_text: str, profile: Profile) ->
     parts of a compound (T53, `words.WordSet.match`) — a strict keyword search would not find it —
     and `translation: "<phrase>"` when it is there only in the other language (T58, `bilingual.match`:
     "Automatisierung" for a CV that says "automation")."""
-    in_cv, in_bank = WordSet(_words(cv_text)), WordSet({_norm(word) for word in profile.vocabulary})
+    in_cv = WordSet(_words(cv_text), [cv_text])
+    in_bank = WordSet({_norm(word) for word in profile.vocabulary}, bank_texts(profile))
     items = []
     for keyword in _clean(keywords, MAX_KEYWORDS):
         needed = _keyword_words(keyword)
