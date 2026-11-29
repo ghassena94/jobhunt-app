@@ -23,6 +23,7 @@ Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T38←T32,T33,T34   T39←T02 (T36 shows it)
 Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38,T31   T45←T36,T39
                T46, T47, T48: debt (behaviour-preserving)   T49←T11,T36
+Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53←T17,T40   T54←T48   T55   T56 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -76,6 +77,13 @@ Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38
 | 47 | T47 `posting` as a package (REVIEW STD-7) | — | I4 | done |
 | 48 | T48 Thin routers and confined paths (REVIEW STD-5, SEC-7, STD-6) | — | I4 | done (the cover-letter upsert stays in its route) |
 | 49 | T49 First-run setup card | T11, T36 | I4 | done |
+| 50 | T50 Second review of T29–T49, fixes test-first | T49 | Iteration 5 | todo |
+| 51 | T51 No AI call after a restart without a click | T41, T32 | Iteration 5 | todo |
+| 52 | T52 Lines that stick out of the margin | T08, T40 | Iteration 5 | todo |
+| 53 | T53 German word forms and compounds in keyword matching | T17, T40 | Iteration 5 | todo |
+| 54 | T54 Letter routes are thin (rest of REVIEW STD-5) | T48 | Iteration 5 | todo |
+| 55 | T55 User guide for the first real session | — | Iteration 5 | todo |
+| 56 | T56 Smoke, screenshots, statuses, ideas | T50–T55 | Iteration 5 | todo |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -521,3 +529,49 @@ state everything else produces.
 - **T47:** five modules (`facts.py` is its own); the five helpers that cross a module lost their underscore.
 - **T48:** STD-5 is not finished: the cover-letter upsert and the form-answers routes of `api/docs.py` still do their own storing (the route's whole job, no second caller); `_profile_health` still lives in `api/settings.py`.
 - **T49:** `needed` does not look at applications imported from `tracker.md`: “first CV” means a CV version made in this app, so the owner's existing tracker does not hide the card. Step 2 is not computed (and the card not shown) once an AI is connected and a CV exists — a broken repo is then Settings' and the banner's job.
+
+---
+
+## Iteration 5 — safe to use for real today
+
+Goal: the owner can sit down today and use the app on real jobs without a surprise: no AI request is ever
+made after a restart unless a click asked for it, a CV whose line runs past the margin is repaired or
+said so, German keywords match the way a reader matches them, the code written in iterations 2–4 has had
+a second pair of eyes, and one page tells the owner what to do in the first session. Chosen from
+`IDEAS.md`: #61 (raised to P1 by the owner: money and consent), #56, #58; REVIEW's request for a second
+review ("the next review should start at `f4a2a50`" — taken wider, from `ac368fa`, because iterations 2
+and 3 were never reviewed either) and the rest of STD-5. Decisions taken while the owner was asleep are in
+the commits.
+
+### T50 — Second review of T29–T49
+**Goal:** everything built after the first review is read once by someone who did not write it.
+**Build:** `.claude/skills/code-review` (Standards + Spec) on `git diff ac368fa...HEAD`, plus a security read (new routes, new JS, the `.ics` file, new prompt blocks, the stored queue, automatic AI work). Findings as a new section of `REVIEW.md` with the same status column; every High and every Medium that is a defect is fixed test-first, one commit per fix.
+**AC:** `REVIEW.md` has the section; each fixed finding names its commit; what stays open says why.
+
+### T51 — No AI call after a restart without a click (IDEAS #61)
+**Goal:** starting the app never spends AI requests the owner did not just ask for.
+**Build:** `PackQueue.resume()` goes on by itself only when the stored queue showed a sign of life at most `RESUME_WITHIN` (10 minutes) ago — the app was restarted, not left. Otherwise the queue is `paused`: nothing is submitted, the interrupted job is queued again, and Today has a line "Resume preparing 3 packs?" with **Resume** (`POST /pack-queue/resume`) and **Don't** (`DELETE /pack-queue`, the existing cancel). The Saved panel shows the same two buttons. A queue stored by an older version (no sign-of-life stamp) is paused. Automatic fit analyses are never kept across a restart; a test pins that a start with a saved, un-analysed job makes no AI request.
+**AC:** restart 5 minutes after the last change → goes on (as T41); restart a day later → `paused`, zero AI requests, Today line with the count; Resume → the packs are made, nothing twice; Don't → `cancelled`, zero AI requests; a clock that went backwards → paused; a start with saved jobs that have a posting and no analysis → zero AI requests.
+**Tests (S2 across app re-creation).**
+
+### T52 — Lines that stick out of the margin (IDEAS #56)
+**Goal:** a CV with a line past the right margin is repaired, or the owner is told which bullet it is.
+**Build:** `cv.compile`: `CompileResult.overfull` — tectonic's `Overfull \hbox (N pt too wide) in paragraph at lines A--B` warnings, read from the whole log (not the kept tail), each once. `cv.overflow`: which of them are lines of the CV's body (the header block is the owner's own class), `loosen(tex)` (one `\emergencystretch` line before `\begin{document}` — TeX may then stretch the spaces of a paragraph instead of letting a word stick out) and `margin_findings` (the bullet behind each line). `generate_cv`: after the page fits, a body line more than 1 pt too wide → compile the loosened tex; it is used when it is still one page and has fewer such lines; what is left is a `margin` warning on the bullet ("sticks 86 pt out of the right margin — shorten the long word"), what was repaired a `margin` finding with action `repaired`. Never fails a run. The fake compiler can report overfull lines.
+**AC:** a bullet with one unbreakable 130-letter word → real tectonic reports it, the stored version has a `margin` warning naming that bullet; a bullet that only needs looser spacing → no overfull line in the stored tex's compile and one `repaired` finding; the fixture's header warning is not reported; a CV without overfull lines is byte-identical to before.
+**Tests (S1 with the fake compiler; `@tectonic` for the two real cases).**
+
+### T53 — German word forms and compounds in keyword matching (IDEAS #58)
+**Goal:** "Automatisierung" is not reported missing from a CV that says "automatisiert".
+**Build:** `words.german_stem` (umlauts folded; -ierung / -ieren / -iert → one stem; -ung, -en, -e, -n, -es, -s; `entwickeln` ~ `Entwicklung`), `words.match_keyword(needed, text)` → `exact` | `form` | None: every word of the keyword is in the text as it stands, or by its stem, or — a compound of at least 10 letters — as parts that are each in the text (`Qualitätssicherung` ~ "Sicherung der Qualität", linking -s- / -n- allowed). Deterministic, no dictionary. `keyword_coverage` items gain `form: true` when the match is by word form only; the ATS keywords gain the status `word_form` (in the CV in another form: a system that stems finds it, a strict one does not). The fact-guard is not touched: a word form never makes a claim allowed. UI: such a chip is dashed and says so.
+**AC:** the pairs above match as `form`; `Java` does not match `JavaScript`, `Entwicklung` does not match `Entwurf`, `Python` stays exact; counts per status unchanged for exact matches; same input → same output.
+**Tests (S10, pure).**
+
+### T54 — Letter routes are thin (rest of REVIEW STD-5)
+**Build:** the upsert of an edited cover letter and its language fallback → `letters.keep_edit`; storing made letters / answers stays one call. Behaviour-preserving.
+**AC:** existing route tests unchanged and green.
+
+### T55 — User guide
+**Build:** `docs/USER_GUIDE.md`: the first real session, step by step, and the two checks only the owner can do (API key, real push). Linked from README.
+
+### T56 — Verification gate
+**Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T51–T53; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md`, `VERIFICATION.md`, README updated.
