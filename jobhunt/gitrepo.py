@@ -1,6 +1,7 @@
 """The real git adapter of the CV repo (the `GitRepo` seam of `applications`).
 
-Argument lists only (no shell), a timeout on every command, explicit paths. It never runs
+Argument lists only (no shell), a timeout on every command, explicit paths that git reads as they
+are written (no wildcards). It never runs
 `add -A`, never forces, and refuses a folder that is not itself a git repository — so it can not
 act on a repository further up the tree.
 """
@@ -32,7 +33,9 @@ class SubprocessGitRepo:
         repo = Path(self._cv_repo())
         if not (repo / ".git").exists():
             raise GitError("repository", f"{repo} is not a git repository")
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}     # never wait for a password prompt
+        # never wait for a password prompt; and a path is a path — an Application folder comes from tracker.md,
+        # and `hybrid/*` as a pathspec would take every changed file under hybrid/ as the app's own (review 2)
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", "GIT_LITERAL_PATHSPECS": "1"}
         try:
             done = self.runner([self.bin, "-c", "core.quotepath=off", *args], cwd=repo, capture_output=True,
                                text=True, timeout=self.timeout, env=env, stdin=subprocess.DEVNULL)
