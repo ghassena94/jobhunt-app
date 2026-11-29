@@ -221,17 +221,10 @@ class AutoAnalyser:
 # ---- keyword coverage ---------------------------------------------------------------------------
 
 def cv_plain_text(draft: CvDraft, profile: Profile) -> str:
-    """Everything a reader (or an ATS) finds in the CV made from this draft."""
-    parts = [draft.summary]
-    for entry_draft in draft.entries:
-        entry = profile.entry(entry_draft.entry_id)
-        if entry is not None:
-            parts += [entry.title, entry.right, entry.line2_left, entry.line2_right]
-        parts += [b.text for b in entry_draft.bullets]
-    for group_draft in draft.skills:
-        group = profile.group(group_draft.group_id)
-        parts += [group.label if group else "", *group_draft.items]
-    return "\n".join(p for p in parts if p)
+    """Everything a reader (or an ATS) finds in the CV made from this draft — as it is printed (T72): a German
+    CV with its German section titles, skill-group labels, dates and language names (`render.printed_text`)."""
+    from .cv.render import printed_text
+    return "\n".join(printed_text(profile, draft))
 
 
 def bank_texts(profile: Profile) -> list[str]:

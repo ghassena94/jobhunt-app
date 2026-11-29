@@ -113,48 +113,97 @@ def document_preamble(preamble: str, language: str, extra: str = "") -> str:
     return preamble[:at] + added + extra + preamble[at:]
 
 
-def render_cv(profile: Profile, draft: CvDraft) -> str:
-    i18n = I18N.get(draft.language, I18N["en"])
-    preamble = document_preamble(profile.preamble, draft.language)
+class _Printed:
+    """What the app itself writes into a CV of one language: section titles, skill-group labels, the words of
+    a date range, the names of languages. `render_cv` prints with it and `printed_text` reads with it, so
+    the Keywords tab and the page can not disagree (T72)."""
 
-    def title(text: str) -> str:
-        return i18n["titles"].get(text, text)
+    def __init__(self, language: str):
+        self.i18n = I18N.get(language, I18N["en"])
+
+    def section(self, kind: str) -> str:
+        return self.i18n["sections"][kind]
+
+    def title(self, text: str) -> str:
+        return self.i18n["titles"].get(text, text)
+
+    def date(self, text: str) -> str:
+        return _dates(text, self.i18n)
+
+    def skill_items(self, group, items: list[str]) -> list[str]:
+        return [_language_item(i, self.i18n.get("languages", {})) for i in items] if group.id == "languages" else list(items)
+
+
+def _drafted(profile: Profile, draft: CvDraft) -> list:
+    """(Entry, bullets) for the entries the draft includes, in its order."""
+    out = []
+    for entry_draft in draft.entries:
+        entry = profile.entry(entry_draft.entry_id)
+        if entry is not None and entry_draft.bullets:
+            out.append((entry, entry_draft.bullets))
+    return out
+
+
+def _sections(drafted: list, printed: _Printed) -> list[tuple[str, list]]:
+    """(printed section title, its entries): education, work, then each project section of the Bank."""
+    out = []
+    for kind in ("education", "work"):
+        chosen = [(e, b) for e, b in drafted if e.section == kind]
+        if chosen:
+            out.append((printed.section(kind), chosen))
+    for section_title in dict.fromkeys(e.section_title for e, _ in drafted if e.section == "projects"):
+        out.append((printed.title(section_title),
+                    [(e, b) for e, b in drafted if e.section == "projects" and e.section_title == section_title]))
+    return out
+
+
+def _skills(profile: Profile, draft: CvDraft, printed: _Printed) -> list[tuple[str, list[str]]]:
+    """(printed label, printed items) of every skill group the draft has."""
+    out = []
+    for group_draft in draft.skills:
+        group = profile.group(group_draft.group_id)
+        if group is not None and group_draft.items:
+            out.append((printed.title(group.label), printed.skill_items(group, group_draft.items)))
+    return out
+
+
+def render_cv(profile: Profile, draft: CvDraft) -> str:
+    printed = _Printed(draft.language)
+    preamble = document_preamble(profile.preamble, draft.language)
 
     def entries_block(entries) -> str:
         out = []
         for entry, bullets in entries:
             header = "".join(f"{{{rich_to_tex(v)}}}" for v in
-                             (entry.title, _dates(entry.right, i18n), entry.line2_left, entry.line2_right))
+                             (entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right))
             items = "".join(f"{item_tex(b.text)}\n" for b in bullets)
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"
 
-    drafted = []                                   # (Entry, bullets) for entries the draft includes
-    for entry_draft in draft.entries:
-        entry = profile.entry(entry_draft.entry_id)
-        if entry is not None and entry_draft.bullets:
-            drafted.append((entry, entry_draft.bullets))
-
-    parts = [preamble, "\n", _section(i18n["sections"]["summary"], rich_to_tex(draft.summary) + "\n")]
-    for kind in ("education", "work"):
-        chosen = [(e, b) for e, b in drafted if e.section == kind]
-        if chosen:
-            parts.append(_section(i18n["sections"][kind], entries_block(chosen)))
-    project_titles = list(dict.fromkeys(e.section_title for e, _ in drafted if e.section == "projects"))
-    for section_title in project_titles:
-        chosen = [(e, b) for e, b in drafted if e.section == "projects" and e.section_title == section_title]
-        parts.append(_section(title(section_title), entries_block(chosen)))
-
-    lines = []
-    for group_draft in draft.skills:
-        group = profile.group(group_draft.group_id)
-        if group is not None and group_draft.items:
-            items = group_draft.items
-            if group.id == "languages":
-                items = [_language_item(i, i18n.get("languages", {})) for i in items]
-            items = ", ".join(tex_escape(i) for i in items)
-            lines.append(f"\\textbf{{{tex_escape(title(group.label))}:}} {items}")
+    parts = [preamble, "\n", _section(printed.section("summary"), rich_to_tex(draft.summary) + "\n")]
+    for title, chosen in _sections(_drafted(profile, draft), printed):
+        parts.append(_section(title, entries_block(chosen)))
+    lines = [f"\\textbf{{{tex_escape(label)}:}} {', '.join(tex_escape(i) for i in items)}"
+             for label, items in _skills(profile, draft, printed)]
     if lines:
-        parts.append(_section(title(profile.skills_title), " \\\\\n".join(lines) + "\n"))
+        parts.append(_section(printed.title(profile.skills_title), " \\\\\n".join(lines) + "\n"))
     parts.append("\\end{document}\n")
     return "".join(parts)
+
+
+def printed_text(profile: Profile, draft: CvDraft) -> list[str]:
+    """Every piece of text `render_cv` puts on the page for this draft, in the page's order and the CV's
+    language (rich text, `**bold**` kept): section titles, entry headers, bullets, skill labels and items.
+    What reads the CV without the PDF — keyword coverage (T72) — reads this."""
+    printed = _Printed(draft.language)
+    out = [printed.section("summary"), draft.summary]
+    for title, chosen in _sections(_drafted(profile, draft), printed):
+        out.append(title)
+        for entry, bullets in chosen:
+            out += [entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right, *(b.text for b in bullets)]
+    skills = _skills(profile, draft, printed)
+    if skills:
+        out.append(printed.title(profile.skills_title))
+        for label, items in skills:
+            out += [label, *items]
+    return [piece for piece in out if piece]
