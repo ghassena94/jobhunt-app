@@ -329,7 +329,7 @@ def test_comment_and_posting_are_delimited_in_the_user_prompt(profile):
     assert "<comment>\nemphasize my Odoo work\n</comment>" in user
     assert "<posting>\nWe need Odoo and Python skills.\n</posting>" in user
     assert "company: Müller & Söhne GmbH" in user and "title: Werkstudent (m/w/d) KI/Agenten" in user
-    assert json.loads(user.split("<base_draft>")[1].split("</base_draft>")[0]) == profile.base_draft.model_dump()
+    assert json.loads(user.split("<base_draft>")[1].split("</base_draft>")[0]) == profile.base_draft.content()
 
 
 def test_missing_posting_is_said_so_in_the_prompt(profile):
@@ -363,7 +363,7 @@ def test_regenerate_sends_the_previous_draft_its_findings_and_the_feedback_chain
                         findings=first.guard.findings)
     _, provider = run(profile, previous=previous, comment="keep it")
     user = provider.requests[0].user
-    assert json.loads(user.split("<previous_draft>")[1].split("</previous_draft>")[0]) == first.draft.model_dump()
+    assert json.loads(user.split("<previous_draft>")[1].split("</previous_draft>")[0]) == first.draft.content()
     assert "<feedback>\n1. shorter summary\n2. lead with the agent work\n</feedback>" in user
     assert "300%" in user.split("<previous_findings>")[1].split("</previous_findings>")[0]
 

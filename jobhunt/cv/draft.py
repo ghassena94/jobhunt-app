@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from ..words import content_words, informativeness, same_point
+from .layout import LayoutRequest
 
 
 class BulletDraft(BaseModel):
@@ -25,12 +26,42 @@ class SkillGroupDraft(BaseModel):
     items: list[str]
 
 
+class ProposedBullet(BaseModel):
+    """A fact the candidate stated in the comment, as a bullet for the Bank (T101). `id` is the AI's own handle
+    ("new-1"): a bullet of the draft that uses the fact carries it as `source_id`."""
+
+    id: str
+    entry_id: str
+    text: str
+
+
+class NotDone(BaseModel):
+    """One request of the comment or feedback that the AI did not carry out (T102)."""
+
+    request: str
+    reason: str
+    how_to_fix: str
+    kind: Literal["bank", "layout", "language", "other"] = "other"
+
+
+# What the AI answers besides the CV's content. `generate_cv` takes these out and acts on them; a stored
+# draft, and a draft shown in a prompt, is the content only.
+REQUEST_FIELDS = ("layout_requests", "proposed_bank_bullets", "not_done")
+
+
 class CvDraft(BaseModel):
     language: Literal["en", "de"]
     summary: str
     entries: list[EntryDraft]
     skills: list[SkillGroupDraft]
     rationale: str
+    layout_requests: list[LayoutRequest] = []           # T99: link texts and section titles — the app applies them
+    proposed_bank_bullets: list[ProposedBullet] = []    # T101: facts of the comment, offered for the Bank
+    not_done: list[NotDone] = []                        # T102: what was asked and not done
+
+    def content(self) -> dict:
+        """The draft as it is stored and shown in a prompt: the CV's content, without the requests."""
+        return self.model_dump(exclude=set(REQUEST_FIELDS))
 
 
 class Finding(BaseModel):

@@ -16,6 +16,7 @@ class BulletChange(BaseModel):
     status: BulletStatus
     before: str | None = None       # base wording (reworded / removed / dropped) or the rejected text (reverted)
     after: str | None = None        # the text in the CV, if the bullet is in it
+    from_comment: bool = False      # states something the candidate said in a comment, not (yet) the Bank (T101)
 
 
 class EntryChanges(BaseModel):
@@ -47,9 +48,12 @@ class ChangeReport(BaseModel):
 
 
 def diff_against_base(profile: Profile, draft: CvDraft, dropped_for_fit: Iterable[str] = (),
-                      reverted: Mapping[str, str] | None = None) -> ChangeReport:
-    """`reverted` maps "summary" / a bullet source_id to the text the fact-guard rejected."""
+                      reverted: Mapping[str, str] | None = None, from_comment: Iterable[str] = ()) -> ChangeReport:
+    """`reverted` maps "summary" / a bullet source_id to the text the fact-guard rejected. `from_comment`:
+    bullets of the Bank whose wording took something from the comment; a bullet the candidate stated in a
+    comment (origin "comment") is marked without being listed."""
     reverted = dict(reverted or {})
+    told = set(from_comment) | {b.id for b in profile.bullets.values() if b.origin == "comment"}
     dropped = list(dropped_for_fit)
     base = profile.base_draft
     base_bullets = {e.entry_id: {b.source_id: b.text for b in e.bullets} for e in base.entries}
@@ -77,7 +81,7 @@ def diff_against_base(profile: Profile, draft: CvDraft, dropped_for_fit: Iterabl
             else:
                 change = BulletChange(source_id=bullet.source_id, status="reworded",
                                       before=in_base[bullet.source_id], after=bullet.text)
-            bullets.append(change)
+            bullets.append(change.model_copy(update={"from_comment": True}) if bullet.source_id in told else change)
         for source_id in dropped_here:
             if source_id not in present:
                 present.add(source_id)

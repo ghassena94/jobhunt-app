@@ -79,12 +79,27 @@ def test_schema_is_strict_at_every_level_and_has_no_length_or_range_keywords():
 
 def test_cv_draft_schema_is_strict_for_all_nested_objects():
     schema = strict_schema(CvDraft)
-    assert schema["required"] == ["language", "summary", "entries", "skills", "rationale"]
+    assert schema["required"] == ["language", "summary", "entries", "skills", "rationale",
+                                  "layout_requests", "proposed_bank_bullets", "not_done"]
     entry = schema["properties"]["entries"]["items"]
     bullet = entry["properties"]["bullets"]["items"]
     assert entry["additionalProperties"] is False and bullet["additionalProperties"] is False
     assert bullet["required"] == ["source_id", "text", "priority"]
     assert schema["properties"]["language"]["enum"] == ["en", "de"]
+
+
+def test_the_requests_of_a_cv_draft_are_structured_data_in_the_schema_every_adapter_sends():
+    """T99–T102: a layout change, a new fact and a refusal are objects with fixed fields — never free LaTeX."""
+    properties = strict_schema(CvDraft)["properties"]
+    layout = properties["layout_requests"]["items"]
+    assert layout["required"] == ["kind", "target", "label"] and layout["additionalProperties"] is False
+    assert layout["properties"]["kind"]["enum"] == ["link_label", "section_title"]
+    proposed = properties["proposed_bank_bullets"]["items"]
+    assert proposed["required"] == ["id", "entry_id", "text"] and proposed["additionalProperties"] is False
+    not_done = properties["not_done"]["items"]
+    assert not_done["required"] == ["request", "reason", "how_to_fix", "kind"] and not_done["additionalProperties"] is False
+    assert not_done["properties"]["kind"]["enum"] == ["bank", "layout", "language", "other"]
+    assert "default" not in str(strict_schema(CvDraft))
 
 
 def test_invalid_output_once_is_retried():
@@ -128,7 +143,8 @@ def test_errors_carry_a_code_and_a_message_safe_to_show():
 def test_fake_default_for_cv_draft_returns_the_base_draft_from_the_prompt():
     fake = FakeProvider()
     draft, result = ask(fake, "cv_draft", SYSTEM, user_prompt(), CvDraft)
-    assert draft.model_dump() == {**BASE_DRAFT, "rationale": "fake"}
+    assert draft.content() == {**BASE_DRAFT, "rationale": "fake"}
+    assert (draft.layout_requests, draft.proposed_bank_bullets, draft.not_done) == ([], [], [])
 
 
 def test_fake_refuse_directive_raises_refused():

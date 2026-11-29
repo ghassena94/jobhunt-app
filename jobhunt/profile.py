@@ -6,6 +6,8 @@ silently skipped line would be a fact missing from every CV.
 """
 from __future__ import annotations
 
+import copy
+import dataclasses
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -46,7 +48,7 @@ class Bullet:
     entry_id: str
     text: str                 # rich text
     alternative: bool         # listed after the "% --- alternatives ---" marker
-    origin: str = "bank"      # "bank" | "base" (a Base CV bullet that is not in the Bank)
+    origin: str = "bank"      # "bank" | "base" (a Base CV bullet that is not in the Bank) | "comment" (T101)
 
 
 @dataclass
@@ -137,6 +139,24 @@ class Profile:
         if pair in entry.declared:
             return entry.declared[pair]
         return False if a in entry.distinct or b in entry.distinct else None
+
+    def with_bullets(self, extra) -> "Profile":
+        """A copy of this Profile with bullets the candidate stated in a comment (T101): `extra` is
+        (entry id, text) pairs. They get the id they would have in the Bank and the origin "comment"; one the
+        Profile already has, or of an entry it does not have, is left out. The Profile itself is not changed."""
+        entries = copy.deepcopy(self.entries)
+        by_id = {e.id: e for e in entries}
+        texts = []
+        for entry_id, text in extra:
+            entry = by_id.get(entry_id)
+            new_id = bullet_id(entry_id, text)
+            if entry is None or any(b.id == new_id for b in entry.bullets):
+                continue
+            entry.bullets.append(Bullet(new_id, entry_id, text, False, origin="comment"))
+            texts.append(text)
+        if not texts:
+            return self
+        return dataclasses.replace(self, entries=entries, vocabulary=self.vocabulary | vocabulary(texts))
 
     def same_point(self, a: str, b: str) -> bool:
         """Do two Bank bullets of one entry make the same point? A marker in master_cv.tex decides;

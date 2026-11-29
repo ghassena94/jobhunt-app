@@ -454,10 +454,15 @@ class _Facts:
 
 
 def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozenset[str] = frozenset(), *,
-          strict_names: bool = False) -> GuardReport:
+          strict_names: bool = False, comment: str = "") -> GuardReport:
     """`strict_names` (a setting, T60): a name the Bank does not have (`new-capitalised`) is an error
-    instead of a warning — the pipeline then repairs the text or puts the owner's wording back."""
+    instead of a warning — the pipeline then repairs the text or puts the owner's wording back.
+    `comment` (T101): what the candidate wrote in the comment and the feedback. An English bullet of the
+    Bank that now says something of it which neither its Bank bullet nor its entry says gets a
+    `comment-fact` warning — the candidate's own statement, kept, and shown as "from your comment"."""
     facts = _Facts(profile)
+    said = content_words(comment) if comment.strip() else set()
+    entry_says: dict[str, set[str]] = {}
     name_severity = "error" if strict_names else "warning"
     keywords = frozenset(k.casefold() for k in posting_keywords)
     english = draft.language == "en"
@@ -543,6 +548,14 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
                     add("experience", "warning", where, word,
                         f"“{word}” is in your bullet bank, but in no bullet of {entry.line2_left or entry.title} — "
                         "the bullet now says you used it there. Please read it.")
+            if english and said and source.origin != "comment":
+                if entry.id not in entry_says:
+                    entry_says[entry.id] = content_words(" ".join([facts.header[entry.id], *(b.text for b in entry.bullets)]))
+                told = sorted((content_words(bullet.text) - content_words(source.text) - entry_says[entry.id]) & said)
+                if len(told) >= 2:
+                    add("comment-fact", "warning", where, ", ".join(told)[:120],
+                        "This bullet now says something from your comment that its bank bullet does not say. It is your "
+                        "own statement, so it is kept in this CV — add it to your bullet bank to keep it for the next one.")
             if english:
                 mine, theirs = content_words(bullet.text), content_words(source.text)
                 if mine and len(mine & theirs) / len(mine) < DRIFT_OVERLAP:
