@@ -11,6 +11,7 @@ import re
 from ..profile import HEADER_ONLY, Profile
 from ..richtext import rich_to_tex, tex_escape
 from .draft import CvDraft
+from .layout import FIXED_TITLES, Layout, apply_links
 
 RULE = "%" + "-" * 70 + "\n"
 
@@ -39,7 +40,14 @@ I18N = {
         "titles": {"AI Projects": "KI-Projekte", "Projects": "Projekte", "Technical Skills": "Technische Kenntnisse",
                    "Skills": "Kenntnisse", "Programming": "Programmierung", "AI / ML": "KI / ML",
                    "AI / Automation": "KI / Automatisierung", "Data / Cloud": "Daten / Cloud", "Data": "Daten",
-                   "Business / Product": "Business / Produkt", "Technical": "Technik", "Languages": "Sprachen"},
+                   "Business / Product": "Business / Produkt", "Technical": "Technik", "Languages": "Sprachen",
+                   # what a section is often renamed to (T99) — a title that is not listed is printed as it was typed
+                   "Professional Summary": "Kurzprofil", "Summary": "Kurzprofil", "Profile": "Profil",
+                   "Education": "Ausbildung", "Work Experience": "Berufserfahrung",
+                   "Professional Experience": "Berufserfahrung", "Experience": "Erfahrung",
+                   "Selected Projects": "Ausgewählte Projekte", "Personal Projects": "Eigene Projekte",
+                   "Research Projects": "Forschungsprojekte", "Data Projects": "Datenprojekte",
+                   "Software Projects": "Softwareprojekte", "Thesis": "Abschlussarbeit", "Research": "Forschung"},
         "dates": {"Mar": "Mär", "March": "März", "May": "Mai", "Oct": "Okt", "October": "Oktober", "Dec": "Dez",
                   "December": "Dezember", "January": "Januar", "February": "Februar", "June": "Juni", "July": "Juli",
                   "Present": "heute", "present": "heute", "Now": "heute", "now": "heute", "Today": "heute",
@@ -116,13 +124,20 @@ def document_preamble(preamble: str, language: str, extra: str = "") -> str:
 class _Printed:
     """What the app itself writes into a CV of one language: section titles, skill-group labels, the words of
     a date range, the names of languages. `render_cv` prints with it and `printed_text` reads with it, so
-    the Keywords tab and the page can not disagree (T72)."""
+    the Keywords tab and the page can not disagree (T72). `layout` (T99): the section titles the user
+    renamed — a rename is of the English title and is translated like any title."""
 
-    def __init__(self, language: str):
+    def __init__(self, language: str, layout: Layout | None = None):
         self.i18n = I18N.get(language, I18N["en"])
+        self.renamed = (layout or Layout()).section_titles
 
     def section(self, kind: str) -> str:
-        return self.i18n["sections"][kind]
+        renamed = self.renamed.get(FIXED_TITLES[kind])
+        return self.title(renamed) if renamed else self.i18n["sections"][kind]
+
+    def section_title(self, text: str) -> str:
+        """The printed title of a project section or of the skills section."""
+        return self.title(self.renamed.get(text, text))
 
     def title(self, text: str) -> str:
         return self.i18n["titles"].get(text, text)
@@ -162,7 +177,7 @@ def _sections(drafted: list, printed: _Printed) -> list[tuple[str, list]]:
         if chosen:
             out.append((printed.section(kind), chosen))
     for section_title in dict.fromkeys(e.section_title for e, _ in drafted if e.section == "projects"):
-        out.append((printed.title(section_title),
+        out.append((printed.section_title(section_title),
                     [(e, b) for e, b in drafted if e.section == "projects" and e.section_title == section_title]))
     return out
 
@@ -177,9 +192,10 @@ def _skills(profile: Profile, draft: CvDraft, printed: _Printed) -> list[tuple[s
     return out
 
 
-def render_cv(profile: Profile, draft: CvDraft) -> str:
-    printed = _Printed(draft.language)
-    preamble = document_preamble(profile.preamble, draft.language)
+def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str:
+    """`layout` (T99): the link texts of the header and the section titles the user changed."""
+    printed = _Printed(draft.language, layout)
+    preamble = apply_links(document_preamble(profile.preamble, draft.language), (layout or Layout()).link_labels)
 
     def entries_block(entries) -> str:
         out = []
@@ -196,16 +212,16 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
     lines = [f"\\textbf{{{tex_escape(label)}:}} {', '.join(tex_escape(i) for i in items)}"
              for label, items in _skills(profile, draft, printed)]
     if lines:
-        parts.append(_section(printed.title(profile.skills_title), " \\\\\n".join(lines) + "\n"))
+        parts.append(_section(printed.section_title(profile.skills_title), " \\\\\n".join(lines) + "\n"))
     parts.append("\\end{document}\n")
     return "".join(parts)
 
 
-def printed_text(profile: Profile, draft: CvDraft) -> list[str]:
+def printed_text(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> list[str]:
     """Every piece of text `render_cv` puts on the page for this draft, in the page's order and the CV's
     language (rich text, `**bold**` kept): section titles, entry headers, bullets, skill labels and items.
     What reads the CV without the PDF — keyword coverage (T72) — reads this."""
-    printed = _Printed(draft.language)
+    printed = _Printed(draft.language, layout)
     out = [printed.section("summary"), draft.summary]
     for title, chosen in _sections(_drafted(profile, draft), printed):
         out.append(title)
@@ -213,7 +229,7 @@ def printed_text(profile: Profile, draft: CvDraft) -> list[str]:
             out += [entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right, *(b.text for b in bullets)]
     skills = _skills(profile, draft, printed)
     if skills:
-        out.append(printed.title(profile.skills_title))
+        out.append(printed.section_title(profile.skills_title))
         for label, items in skills:
             out += [label, *items]
     return [piece for piece in out if piece]
