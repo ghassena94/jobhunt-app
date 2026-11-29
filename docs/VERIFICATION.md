@@ -75,7 +75,9 @@ The adapter is covered offline against recorded response shapes only.
 ## 4. Commit & push, pull into Overleaf — still open (owner)
 
 Needs the owner: one "Commit & push" of a saved CV in the real repo, then Overleaf → Menu → GitHub →
-Pull. Offline it is covered against a bare repository (tests and `scripts/screenshot.py`).
+Pull. Since 2026-11-29 the GitHub repository is `ghassena94/jobHunt` (renamed; the local `origin`
+already points there): the dialog must name `github.com/ghassena94/jobHunt`, and Overleaf may need its GitHub link
+made again before the pull works (§13). Offline it is covered against a bare repository (tests and `scripts/screenshot.py`).
 
 ## 5. Iteration 2: length budget and rationale on the real bank (T29, T30)
 
@@ -521,3 +523,54 @@ Not executed — worth a look in the owner's first session:
 - **Copy in a real browser** (the clipboard is not available to the headless one).
 - **A German business letter by the real AI** — the real German run of §11 was a data role.
 - Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
+
+## 13. Iteration 10: the first real session — the user guide walked literally (T81–T87)
+
+2026-11-29. No real AI call in this iteration (the fake provider throughout; **Test connection** was not pressed:
+it is a real request).
+
+**How.** `docs/USER_GUIDE.md` §1–§10, in order, as somebody who has never seen the app: the real server
+(`./run.sh`) on a temp data dir and home, a temp **copy** of `../cv_auto_edit` (475 leads, 25 bullets; `.git`
+left out, a new repository with a bare remote inside the temp dir, so the push went nowhere), headless Chrome
+through `scripts/_chrome.py`, elements found by the label the guide names. §1–§2 on a server without an AI,
+§3–§10 with the fake provider. 40 screenshots, each one looked at (`data/screens/walkthrough/`, gitignored).
+
+**What it found.** 18 findings — 2 high, 7 medium, 9 low — in `docs/UX_WALKTHROUGH.md`. The two high ones were
+both about being told something false or paying without noticing: the drawer showed stale state after an action
+on another tab ("no posting text" after a posting was saved; "☐ Cover letter written" after the letter was
+written, made a PDF and saved), and Apply pack on a job without a posting spent three requests on its title
+without a question.
+
+**What was changed.** T81–T87, one commit each (+ two follow-ups found by the scripts and by the second walk):
+13 findings fixed, 5 low ones are ideas #105–#108, #113. Every fixed finding is a check of
+`scripts/screenshot.py` → `first_session` (its own server; 9 new PNGs, all read).
+
+**The second walk** (same set-up, after the fixes) — the path of the guide end to end:
+
+| Step | Before | After |
+|---|---|---|
+| Home, first day | "nothing waiting … no lead is new since 2026-11-29" | "your first day — start with these": 8 leads, **Seen — clear the list** |
+| Make CV on a saved job without a posting | CV tab, "No posting yet" | Posting tab; "This job is saved, so storing its posting starts a fit analysis by itself — one AI request" |
+| Apply pack without a posting (LinkedIn + Arbeitsagentur links, fetching off) | 3 requests, title only, no question | 0 requests; "Could not read the posting (tried www.arbeitsagentur.de; LinkedIn does not allow automated reading) … Paste the posting / Use the title only" |
+| After Save posting | nothing | **Next: make the CV →** |
+| CV tab after the posting | "the job title is German (no posting text…)" | "German — the posting is German" |
+| Make CV box after a pack | "1 of 40" (sidebar: 4) | "4 of 40", as the sidebar |
+| After Save to applications | "saved ✓" | "✓ v1 is saved · 4 steps left on the checklist — Cover letter · Next: apply — checklist → · Commit & push…" |
+| Checklist after the letter | "☐ Cover letter written [Write letter]" | "✓ Cover letter written · saved next to the CV" |
+| Checklist → Commit & push | a link to the CV tab | the dialog: 5 files, "pushed to <the repository>" |
+| Sidebar | "Imported 4 min ago · 0 new" | "Sync · just now · 0 new" |
+
+The first second walk found that the fix for the pack was not enough for the job that had been walked: its second
+link (a job board) made it "fetchable", so no question was asked and the three requests were spent again. The page
+now fetches first and asks when that fails (the T82 follow-up commit).
+
+**The repository rename.** `git -C ../cv_auto_edit remote -v` (read only) shows `https://github.com/ghassena94/jobHunt.git`
+for fetch and push — the local copy already points at the new name. The app reads that address and shows it
+(`gitrepo.shown_remote`, no network). Not verified, and not verifiable without the owner: that Overleaf's GitHub
+link follows the rename (§4 stays open and now includes "re-link Overleaf if the pull fails").
+
+**Still open after this iteration:** §3 (API key) and §4 (first real push, Overleaf pull) — unchanged; Test
+connection with the real CLI through the new "chosen — not tested yet" badge (the offline test uses the fake
+`claude`); a real fetch of a job page through `postingFirst` (the harness switches fetching off — the route
+itself is §2).
+

@@ -93,7 +93,7 @@ function stepAction(key, lead) {
   if (key === 'cover_letter') return `<a class="btn" href="#/lead/${lead.id}/letter">Write letter</a>`;
   if (key === 'portal_opened') return url ? `<a class="btn" id="act-portal" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open job page ↗</a>` : '<span class="note">This job has no link.</span>';
   if (key === 'applied') return '<button class="btn" id="act-applied">Mark applied today</button>';
-  return '<span class="note">Set “Follow up on” below.</span>';
+  return '<span class="note">“Mark applied today” sets it a week ahead — or set “Follow up on” below.</span>';
 }
 
 function checklistPanel(d) {

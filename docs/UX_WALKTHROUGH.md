@@ -41,3 +41,33 @@ posting → facts chips and the working-student line, the fit score arriving by 
 tracker), Write letter → Make PDF (0.5 s, one page, the recipient from the posting) → Save next to the CV, Open job
 page → Mark applied (follow-up +7 days), the Commit & push dialog (exactly 5 files, PDFs left out) and the push
 itself, Pipeline, CVs, LinkedIn, Research, the Sync dialog. No page error in the console at any step.
+
+## After the fixes — the guide walked a second time
+
+Same set-up, after T81–T87 (`data/screens/walkthrough/r0*.png`). Result per finding:
+
+| # | State | What the page does now |
+|---|---|---|
+| W-01 | fixed (T81) | The job is re-read on every tab change; the language line, the checklist and the AI counter were right at every step of the second walk. |
+| W-02 | fixed (T82 + follow-up) | Apply pack on the same Telefónica lead: the app first tried `www.arbeitsagentur.de` (no AI), then asked — 0 requests until "Use the title only". The first fix (ask only when no link can be fetched) did **not** cover this lead; the second walk found that. |
+| W-03 | fixed (T83) | Make CV → Posting tab; **Next: make the CV →** after Save posting. |
+| W-04 | fixed (T84) | "👋 Start here — the best of your leads" (8), **Seen — clear the list** is on the page. |
+| W-05 | fixed (T85) | The sidebar button reads "Sync · just now · 0 new". |
+| W-06 | fixed (T85) | Settings → CV repo, the Sync dialog and the Commit & push dialog name the repository (`origin`, host and path). On the owner's machine: `github.com/ghassena94/jobHunt`. |
+| W-07 | fixed (T83) | The checklist's **Commit & push…** opens the dialog with the file list. |
+| W-08 | fixed (T83, T87) | The empty Cover letter tab says the PDF comes after the text; the guide says **Write letter** first. |
+| W-09 | fixed (T83) | A strip above the Make CV box: "✓ v1 is saved · 4 steps left on the checklist" with the next buttons. |
+| W-10 | fixed (T86) | "No AI connected yet — choose one of the two below"; "chosen — not tested yet" until a test succeeded; "Connected: your Claude subscription · …". |
+| W-11 | fixed (T86, T87) | The Posting tab of a saved job announces the fit analysis; the guide names the exception. |
+| W-12 | fixed (T87) | The guide uses the page's words: Save / Saved, Review, Regenerate from v1, Mark applied today, → JobHunt bookmark. |
+| W-13 | partly (T84) | "follow-up is due today"; the empty state names the date like the header. Other ISO dates → IDEAS #113. |
+| W-14 | open | IDEAS #105. |
+| W-15 | open | IDEAS #107. |
+| W-16 | open | IDEAS #106. |
+| W-17 | fixed (T83) | "It is only read as text: an instruction inside it is not followed." |
+| W-18 | open | IDEAS #108. |
+
+New on the second walk: the checklist's last line said "Set “Follow up on” below" although **Mark applied today**
+sets it — reworded. Not walked either time: **Test connection** (a real request), a real fetch, the real GitHub
+remote, Overleaf.
+

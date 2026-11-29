@@ -481,3 +481,25 @@ were removed before, none after, with the same 40 of 42 false ones caught (`VERI
 of that iteration found one more of the same kind (a sentence about the employer) and a `normalise` rule that
 overrode a good choice of the AI in a business CV; both are fixed there. The honest limit is in §12.1: the
 corpus was written by the author of the rules.
+
+# Iteration 10 (T81–T87) — not reviewed yet
+
+No review pass was made on `fb1fdef..HEAD`; the author's tests, the two scripts and one walk through the user
+guide (`docs/UX_WALKTHROUGH.md`) are the only reading. What a reviewer should read first, by risk:
+
+- `jobhunt/gitrepo.py` `shown_remote` — the one new place where a secret could leak (a token inside the remote
+  URL). Tested for `user:token@`, `token@` and scp-style addresses; not tested: a URL with the token in the
+  **path** or the query (GitHub does not use that form), a remote named other than `origin`, `insteadOf` rewrites
+  (git shows the rewritten URL only on use; `remote get-url` shows the configured one).
+- `jobhunt/web/js/drawer.js` `refreshOnTabChange` and `reloadDetail` — ordering of answers. One race was found by
+  `scripts/screenshot.py` and fixed (an older answer overwrote a prep sheet written meanwhile); the rule now is
+  "use the answer only if nothing was touched since it was asked for". Not covered by a test: two tab changes
+  within one round-trip.
+- `jobhunt/web/js/views/cvtab.js` `postingFirst` — it calls the fetch route before the run; a saved job's fetched
+  posting starts the automatic fit analysis (T32) as before. The run service still tries its own fetch when the
+  user chose "Use the title only" (one more blocked request to the job site, no AI).
+- `jobhunt/config.py` — `ai_tested` is cleared on a provider or key change inside `update`; a config file edited
+  by hand can claim it. It is a label, nothing is gated by it.
+- `jobhunt/today.py` — `start` reads `SEEN_KEY` directly: an existing data dir whose owner never pressed "Seen"
+  shows "Start here" once more. Harmless, and "Seen" ends it.
+

@@ -50,3 +50,23 @@ What was built while you slept, how it was checked, and what needs you.
 ## Where everything is
 
 `docs/USER_GUIDE.md` (start here) · `TICKETS.md` (all work + status) · `IDEAS.md` (95 ideas, status) · `REVIEW.md` (3 reviews) · `VERIFICATION.md` (real-run evidence) · `DESIGN.md`, `SPEC.md`.
+
+## After you woke up — iteration 10, "first real session" (29 Nov)
+
+Before your first session the user guide was followed literally as a first-time user, in the real UI on a copy of
+your real CV repo (fake AI, nothing of yours touched, nothing pushed). 18 findings (`docs/UX_WALKTHROUGH.md`), 13
+fixed in T81–T87, 5 small ones kept as ideas. The ones you would have hit:
+
+- The job panel showed old state after you did something on another tab (e.g. "☐ Cover letter written" right after
+  writing it). Fixed.
+- **Apply pack** on a job without a posting spent three AI requests on the job title without asking. Now the app
+  reads the posting itself when it can, and asks when it cannot.
+- On day one **Today** was empty. It now offers "Start here — the best of your leads".
+- **Make CV** opens the Posting tab first; after each step a button names the next one.
+- The app now says **which GitHub repository** it pulls from and pushes to (Settings → CV repo, Sync, Commit &
+  push). Your repo was renamed to `ghassena94/jobHunt`; your local folder already points there. **Overleaf may need
+  its GitHub link made again** — USER_GUIDE §10.
+
+1701 tests, smoke and 83 screenshots green. Still only you can do: Test connection with your real login, the first
+real push, the Overleaf pull (VERIFICATION §3, §4, §13).
+

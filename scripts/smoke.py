@@ -50,6 +50,17 @@ def run() -> None:
         check(meta["provider"]["connected"] and meta["provider"]["name"] == "fake", "the fake provider is not connected")
         check(meta["tools"]["tectonic"]["ok"], "the server does not find tectonic")
         step(f"{len(leads)} leads imported from the lead lists and the tracker")
+        # Iteration 10 (docs/UX_WALKTHROUGH.md): what the first session needs from the API
+        start = next(s for s in server.get("/api/today")["sections"] if s["key"] == "start")
+        check(1 <= len(start["items"]) <= 8 and start["items"][0]["action"]["label"] == "Review", f"Today on the first day offers no leads to start with: {start}")     # T84
+        by_company = {l["company"]: l for l in leads}
+        outlook = server.get(f"/api/leads/{by_company['Contoso Energy']['id']}")["posting_outlook"]
+        check(outlook == {"fetchable": False, "never": ["LinkedIn"], "hosts": []}, f"a job with only a LinkedIn link: {outlook}")                              # T82
+        check(server.get(f"/api/leads/{by_company['Northwind AG']['id']}")["posting_outlook"]["fetchable"], "a job with a job-board link is not worth a fetch")
+        status, health = server.get("/api/import/status"), server.get("/api/settings/health")
+        check(status["git"]["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")                                    # T85
+        check(server.get("/api/settings")["ai_tested"] is False and meta["auto_analyse"] is True, "Settings claims a tested AI on a first start")                # T86
+        step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no remote without git, AI not claimed as tested")
         setup = meta["setup"]                                       # T49: the fake AI is connected, nothing has been made
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [("ai", True), ("cv_repo", True), ("first_cv", False)],
               f"first-run steps before the first CV: {setup}")

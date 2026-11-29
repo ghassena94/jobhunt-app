@@ -113,14 +113,14 @@ Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T
 | 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | done (`reveal.py`, `open -R` as an argument list; not yet clicked on the real Mac) |
 | 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | done (`linkedin.py`, view "LinkedIn"; fake provider only — no real call was left) |
 | 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | done (1669 tests, smoke, 74 PNGs — 4 new, all read; 2 real calls: one true sentence lost and one Bank wording swapped — both fixed) |
-| 81 | T81 The job drawer never shows stale state (UX W-01) | T63, T25 | I10 | done |
+| 81 | T81 The job drawer never shows stale state (UX W-01) | T63, T25 | I10 | done (re-read on tab change; one race found by the screenshot script and fixed) |
 | 82 | T82 No request spent on a job without a posting unasked (UX W-02) | T16, T33 | I10 | done (`fetch_outlook`; fetch first, then a dialog with three answers — the walked case, LinkedIn + a job board, needed the second half) |
 | 83 | T83 One step leads to the next: posting → CV → letter → checklist (UX W-03, W-07, W-08, W-09, W-17) | T10, T25, T69 | I10 | done (`#/lead/<id>/make`; the strip above the Make CV box) |
 | 84 | T84 Today on the first day: "Start here" (UX W-04, W-13) | T36 | I10 | done (section `start`, not counted as "to do") |
 | 85 | T85 "Sync" by name, and which GitHub repository (UX W-05, W-06; the rename to `ghassena94/jobHunt`) | T15, T19 | I10 | done (`gitrepo.shown_remote`; credentials never shown) |
 | 86 | T86 Settings says what is true about the AI connection (UX W-10, W-11) | T11, T49 | I10 | done (`ai_tested` in the config; `meta.auto_analyse`) |
 | 87 | T87 User guide and README after the walkthrough; the repo rename (UX W-08, W-11, W-12) | T55 | I10 | done |
-| 88 | T88 Smoke, screenshots, statuses, ideas | T81–T87 | I10 | open |
+| 88 | T88 Smoke, screenshots, statuses, ideas | T81–T87 | I10 | done (1701 tests, smoke, 83 PNGs — 9 new, all read; no real AI call; the guide walked twice on a copy of the real CV repo → `UX_WALKTHROUGH.md`, `VERIFICATION.md` §13) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -850,3 +850,13 @@ repo was renamed to `ghassena94/jobHunt` on the same day. Decisions are in the c
 
 ### T88 — Verification gate
 **Build:** `scripts/smoke.py` and `scripts/screenshot.py` green; every new or changed PNG read; statuses; `IDEAS.md`; `DESIGN.md` §8; `UX_WALKTHROUGH.md` "fixed by" verified against the app by walking the guide once more.
+
+### Built differently from the ticket text (iteration 10)
+- **T81:** a second commit: the re-read on a tab change raced with what the user did meanwhile (a prep sheet written while the answer was on its way was overwritten). The answer is now used only if nothing was touched since it was asked for.
+- **T82:** two commits. The first asked only when no link could be fetched; walking the guide again showed that the walked job (a LinkedIn link **and** a job board that blocks) still spent three requests. Now the page fetches first (no AI) and asks when that fails. The run service's own fetch attempt was left as it is.
+- **T83:** the strip after Save names letter, checklist and Commit & push together instead of "the first open step" — the checklist's second step is the push, which is not what a user does next. `make` is a pseudo-tab of the address, resolved by the drawer; the tab order was not changed (CV stays first).
+- **T84:** `start` is not counted in `count`, and its condition is "never pressed Seen and nothing new" — an existing data dir whose owner never pressed Seen sees it once.
+- **T85:** the sidebar label is "Sync · 4 min ago · 0 new" (with "imported" it wrapped). The app does not offer to change the remote; it names the command.
+- **T86:** the badge is a label only — nothing is blocked while the connection is untested. `meta.auto_analyse` was added for the Posting tab's note.
+- **Not built:** W-14 (Settings in sections), W-15 (the floating Add job), W-16 (a toast on Save), W-18 ("Ready to send" for an unsaved, title-only CV) → IDEAS #105–#108; the remaining ISO dates → #113.
+
