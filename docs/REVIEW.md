@@ -430,3 +430,46 @@ not the author (IDEAS #64) should read first, by risk:
 - `letters.put_back` — text surgery on a stored document by index; the route validates the index, not that the
   findings still belong to the text (an edit replaces the findings, so a stale index answers 409 or puts back a
   sentence of the same letter).
+
+---
+
+# Independent review 3 (iterations 6–8, `9f2bf3d..e7ffd5d`) — by a reviewer who is not the author
+
+Scope: letters / answers / prep / follow-up fact check, the AI budget, strict names, `language.py`, bilingual
+keywords, the letter PDF and the recruiter file names, Put back, Use this keyword. Method: adversarial fake-provider
+answers in German and English against `guard.check_text` and the four writers (about 150 sentences), hostile text
+through a real tectonic compile of the letter, reading `budget.py` and every caller of the provider factory, the
+file-name and delete paths of `applications.py`. A failing test first (`tests/test_review3_*.py`, the six files named
+below), then the fix, one commit each (`Review3b: …`). This section was written before reading the sections above;
+where it overlaps "Review 3" (the author's own pass, T57) the ids here are `I3-n`.
+
+| id | Sev. | Finding | Status |
+|---|---|---|---|
+| I3-1 | **High** | **A span of time, a share, an honour or a language without a digit or a listed number word passed the fact check.** "I have over a decade of experience", "several / many years", "mehrjährige Berufserfahrung", "langjährige Erfahrung", "anderthalb Jahre", "by a third", "um ein Drittel", "graduated with distinction / top of my class", "mit Auszeichnung", "Stipendiat", "first prize", "fluent in French and Mandarin", "fließend Französisch" all reached a letter, an answer and a follow-up with no finding. | fixed — `guard.unstated_claims` (rules `seniority` / `number` / `term`; passes when the Bank, the comment or — for languages — the skills list states it; spans the Bank's dates give stay, T64). `test_review3_unstated_claims.py` |
+| I3-2 | **High** | **A sign nobody sees hid a word from the guard.** "Kuber­netes" with a soft hyphen (U+00AD) or a zero-width space was two harmless words for the `term` rule; `tex_escape` drops the sign, so the PDF and every screen said "Kubernetes". The same for "se­nior" and "7​5%". Reachable by a posting that tells the model to write so (prompt injection) — and it applied to CV bullets too, since `guard.plain` is shared. | fixed — `guard.visible` (Unicode category Cf removed) inside `plain`; AI text of letters, answers and the prep sheet is stored without such signs. `test_review3_invisible_signs.py` |
+| I3-3 | Medium | **A follow-up could invent an interview, a call, a count or a person.** The day of the application was allowed as loose strings, so its digits passed anywhere: "After 2 interviews …", "I applied 2 weeks ago", "Following our interview on 2.11." (applied on 2 Nov). "As discussed on the phone", "Thank you for the interview", "Nach unserem Gespräch" were no finding in any document; the subject was not checked for names ("… as discussed with Mr. Schmidt"). | fixed — the date is matched as a date and masked (`letters._day_written`), nothing of it is "allowed"; `letters.earlier_contact` (rule `contact`, error) for follow-up, letter and answers unless the user's comment speaks of a call or interview; a subject with a form of address falls back to the plain one. `test_review3_follow_up_contact.py` |
+| I3-4 | Medium | **A closing carried what no sentence may.** "Kind regards,\nDr. Alex Example", "…\nData Engineer at Acme Motors", "…\nformerly at Siemens", a P.S. with an invented referral: kept whenever no single word was an error (warnings of greeting and closing were dropped unseen). | fixed — a closing is one closing line (≤ 45 characters, no finding of any severity) and the candidate's name; anything else → the plain closing and a finding. `test_review3_closing_and_prep.py` |
+| I3-5 | Medium | **The gaps of a prep sheet were not checked.** `how_to_prepare` is where the prompt asks for "related experience to offer instead": "Mention your 8 years of Kubernetes at Siemens as a Senior Engineer" was shown without a mark. | fixed — `PrepGap.unverified` (the topic and the posting's words are no claims), shown in the Prep tab. `why` stays unchecked on purpose (T57: the employer's facts). same test file |
+| I3-6 | Medium | **Save deleted files that were not an older name of the file saved.** `is_upload_name` took every `…_CV_….pdf` for the CV: the letter PDF of a company with "CV" in its name (`…_Cover_Letter_CV_Library.pdf`), and any PDF the user had put into the application folder (`My_CV_old.pdf`, `CV_English.pdf`; for the letter: `Anschreiben_Entwurf.pdf`) were unlinked by the next Save. | fixed — `uploadnames.replaces`: only this candidate's name prefix + the same kind. `test_review3_upload_names.py` |
+| I3-7 | Medium | **Mixed-language letter PDF.** A letter typed by hand was stored as "en" whatever it said, and an edit never changed the stored language: a German text got "29 November 2026", "Application for …" and `…_Cover_Letter_….pdf` beside a German CV. | fixed — `keep_edit`: the text's own language when `detect` is sure, else the letter's, else the one rule's answer for the job. `test_review3_letter_language.py` |
+| I3-8 | Medium | **A comment that mentions a language switched the document's language.** "mention that I am fluent in German", "my thesis was written in English", "I studied in German universities", "not in German please" were read as a request — above the CV's language in the order, so an English CV got a German letter. | fixed — `language.asked_in_comment` reads clause by clause; "in German" alone asks only where nothing it describes follows and the clause is not about a skill; a negated request is none. same test file |
+| I3-9 | Low | `letters.sentences` cut "am 2. November" / "im 3. Semester" in two ("… am 2." + "November …") — harmless until a half was removed, then Put back and the finding showed half a sentence. | fixed with I3-3 |
+| I3-10 | Low | Names where the guard has no context word are not even a warning: "Your colleague Anna Weber recommended this position", "I was referred by Thomas Müller"; a greeting made of posting words ("Dear Mr. Berlin"). Verbs stay the user's ("managed a team of engineers"), and "I have completed my M.Sc." passes while the Bank says it is running. | **open** — limits of a lexical check; strict names does not reach them either. The letter says "check before you send"; a referral pattern list would be the next step. |
+| I3-11 | Low | Letter PDF: a word too long to break runs out of the margin without a warning (the CV has the margin check of T52, the letter has only the read-back); a letter of more than a page after the third layout is saved under the recruiter's name with "2 pages" shown (as specified, D-21). Signs the CV font lacks (Polish, Greek, CJK in a recipient line) are not printed — the read-back reports them. | **open** (reported to the user in all but the first case) |
+| I3-12 | Low | Budget: `give_back` also runs for failures that may have reached a model (`AIUnavailable` covers every non-zero exit of the CLI and every 5xx), so a failing provider is not counted. Each such request still needs a click. | **open**, accepted |
+
+**Looked for and not found.** LaTeX: `\input{…}`, `^^5c`, a lone `\`, `%`, `[`, `*`, `~`, `"`, `{`, glue words ("plus 3pt minus 2pt",
+"height 5pt") as whole lines of letter and recipient, an emoji and `\end{document}` in the job title, 400-letter words,
+200 lines — all compiled with real tectonic, printed as written, no file read. File names: `../../etc/passwd`, an
+empty or CJK-only company, `CON`, 300 letters — ASCII words only, never a separator, never `cv.pdf` (also not as
+`CV.pdf` on a case-insensitive disk), written only inside the application's own folder; two applications never share
+a letter folder (`data/letters/<lead id>/`). Budget: one `AiBudget` behind one lock, counted before the provider is
+called, every caller of the provider (routes, `RunService`, `AutoAnalyser`, the queue, Settings' test) goes through
+the wrapped factory; no path spends without a click that did not exist before T59 (Put back, Use this keyword, the
+letter PDF and the recipient make no AI call). The GET that compiles and the stale index of Put back are as the
+author describes them above.
+
+**Summary.** 12 findings: 2 High, 6 Medium, 4 Low — 9 fixed, 3 Low open. Worst: I3-1 (the commonest cover-letter
+inventions — "mehrjährige Berufserfahrung", "over a decade", "fluent in French" — were not seen at all). Tests:
+1228 → 1327, `scripts/smoke.py` OK. One older test changed: `test_strict_names.py` used "As discussed with Ms. Weber"
+as its example of a name that is only a warning; that sentence is now an invented talk (I3-3), the example is another.
