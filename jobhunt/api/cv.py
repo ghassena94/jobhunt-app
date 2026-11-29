@@ -97,8 +97,9 @@ def put_posting(lead_id: int, body: PostingBody, request: Request):
     text = body.text.strip()
     if not text:
         deps.store.delete_posting(lead_id)
-        return {"posting": None}
-    return {"posting": save_posting(deps.store, lead_id, text, "pasted", deps.clock().isoformat(timespec="seconds"))}
+        return {"posting": None, "auto_analysis": False}
+    posting = save_posting(deps.store, lead_id, text, "pasted", deps.clock().isoformat(timespec="seconds"))
+    return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
 @router.post("/leads/{lead_id}/posting/fetch")
@@ -112,9 +113,9 @@ def fetch_posting_route(lead_id: int, request: Request):
         found = fetch_for_lead(lead, deps.fetch_posting)
     except PostingError as exc:
         raise ApiError(409, "posting_blocked", str(exc)) from None
-    return {"posting": save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
-                                    deps.clock().isoformat(timespec="seconds"), url=found.url,
-                                    meta=getattr(found, "meta", None))}
+    posting = save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
+                           deps.clock().isoformat(timespec="seconds"), url=found.url, meta=getattr(found, "meta", None))
+    return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
 # ---- posting from the browser (T26) ---------------------------------------------------------------
@@ -161,7 +162,7 @@ def posting_inbox(body: InboxBody, request: Request):
         raise ApiError(422, "invalid_request", "url: an http(s) link and some text are needed")
     lead_id = next((found for found in (deps.store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
     if lead_id is None:
-        return {"matched": False, "url": url, "lead": None, "posting": None}
+        return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
     posting = save_posting(deps.store, lead_id, text, "browser", deps.clock().isoformat(timespec="seconds"), url=url)
-    return {"matched": True, "url": url, "posting": posting,
+    return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id),
             "lead": present(deps.store.get_lead(lead_id), deps.clock().astimezone().date())}

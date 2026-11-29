@@ -13,7 +13,7 @@ export const state = {
   meta: null,
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
-       plat: 'all', sort: 'new', hideDone: true, max20: false, hasPay: false },
+       plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, max20: false, hasPay: false },
 };
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));
@@ -28,10 +28,32 @@ export async function loadAll() {
 }
 
 export async function patchLead(id, patch) {
-  const { lead } = await api('PATCH', `/leads/${id}`, patch);
+  const { lead, auto_analysis: queued } = await api('PATCH', `/leads/${id}`, patch);
   const i = state.leads.findIndex(l => l.id === lead.id);
   if (i >= 0) state.leads[i] = lead; else state.leads.push(lead);
+  if (queued) awaitAnalysis(lead.id);
   return lead;
+}
+
+// A fit analysis was queued in the background (saved job + posting): re-read the lead until it is
+// there, then let the cards and the drawer know. Gives up quietly after two minutes.
+const awaiting = new Set();
+export async function awaitAnalysis(id) {
+  if (awaiting.has(id)) return;
+  awaiting.add(id);
+  try {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(resolve => setTimeout(resolve, i ? 2000 : 300));
+      const detail = await api('GET', `/leads/${id}`).catch(() => null);
+      if (!detail) return;
+      if (detail.auto_analysis?.pending) continue;
+      const at = state.leads.findIndex(l => l.id === detail.lead.id);
+      if (at >= 0) state.leads[at] = detail.lead;
+      document.dispatchEvent(new CustomEvent('jobhunt:analysis', { detail }));
+      document.dispatchEvent(new Event('jobhunt:leads'));
+      return;
+    }
+  } finally { awaiting.delete(id); }
 }
 
 // Re-read one lead (after a CV run or a status change) so cards show the new chips.

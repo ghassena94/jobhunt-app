@@ -173,11 +173,17 @@ def create_app(deps: Deps) -> FastAPI:
     from .api import (applications as applications_api, cv as cv_api, docs as docs_api, extras as extras_api, leads as leads_api,
                       library as library_api,
                       settings as settings_api, sync as sync_api)
+    from concurrent.futures import ThreadPoolExecutor
+    from .analysis import AutoAnalyser
     from .cv.runs import RunService
+    executor = deps.executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="jobhunt")     # D-3: all long work
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
-                                clock=deps.clock, executor=deps.executor,
+                                clock=deps.clock, executor=executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url))
+    app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
+                                  clock=deps.clock, executor=executor,
+                                  enabled=lambda: deps.config is None or deps.config.load().auto_analyse)
     app.state.runs.recover()
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api):
         app.include_router(api.router)

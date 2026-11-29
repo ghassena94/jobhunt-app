@@ -68,6 +68,7 @@ class Config(BaseModel):
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
     pull_on_start: bool = True
+    auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
 
     @field_validator("model")
     @classmethod
@@ -79,7 +80,7 @@ class Config(BaseModel):
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
-                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r})")
+                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r})")
 
     __str__ = __repr__
 
@@ -197,4 +198,5 @@ class ConfigStore:
         source = "config" if saved.anthropic_api_key else "env" if key else "none"
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
-                "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start}
+                "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
+                "auto_analyse": effective.auto_analyse}

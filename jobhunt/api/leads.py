@@ -46,6 +46,7 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
+    detail["auto_analysis"] = request.app.state.auto.state(lead_id)
     return detail
 
 
@@ -65,8 +66,9 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
     store = request.app.state.deps.store
     if store.get_lead(lead_id) is None:
         raise not_found("Lead")
-    lead = store.set_lead_flags(lead_id, **patch.model_dump(exclude_none=True))
-    return {"lead": present(lead, today(request))}
+    store.set_lead_flags(lead_id, **patch.model_dump(exclude_none=True))
+    queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
+    return {"lead": present(store.get_lead(lead_id), today(request)), "auto_analysis": queued}
 
 
 @router.get("/meta")

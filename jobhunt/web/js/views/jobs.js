@@ -6,7 +6,9 @@ import { AGE, AGE_ICON, fitRank, isApplied, state } from '../state.js';
 const dateNum = j => (j.posted_date ? Date.parse(j.posted_date) : 0);
 const ageIdx = j => AGE.indexOf(j.freshness);
 
-export function filtered(list, { showDone = false } = {}) {
+const score = j => j.fit_score ?? -1;
+
+export function filtered(list, { showDone = false, sort = state.F.sort } = {}) {
   const F = state.F, q = F.q.toLowerCase();
   const r = list.filter(j =>
     (F.scope === 'all' || j.scopes.includes(F.scope)) &&
@@ -20,9 +22,10 @@ export function filtered(list, { showDone = false } = {}) {
     (!F.hasPay || !!j.posting_facts?.pay) &&
     (showDone || !F.hideDone || (!j.hidden && !isApplied(j))) &&
     (!q || `${j.title} ${j.company} ${j.label} ${j.location}`.toLowerCase().includes(q)));
-  if (F.sort === 'new') r.sort((a, b) => ageIdx(a) - ageIdx(b) || dateNum(b) - dateNum(a) || fitRank(a) - fitRank(b));
-  if (F.sort === 'fit') r.sort((a, b) => fitRank(a) - fitRank(b) || ageIdx(a) - ageIdx(b));
-  if (F.sort === 'co') r.sort((a, b) => a.company.localeCompare(b.company));
+  if (sort === 'score') r.sort((a, b) => score(b) - score(a) || fitRank(a) - fitRank(b) || ageIdx(a) - ageIdx(b));
+  if (sort === 'new') r.sort((a, b) => ageIdx(a) - ageIdx(b) || dateNum(b) - dateNum(a) || fitRank(a) - fitRank(b));
+  if (sort === 'fit') r.sort((a, b) => fitRank(a) - fitRank(b) || ageIdx(a) - ageIdx(b));
+  if (sort === 'co') r.sort((a, b) => a.company.localeCompare(b.company));
   return r;
 }
 
@@ -39,7 +42,8 @@ export function renderJobs(main, { savedOnly = false } = {}) {
   const F = state.F;
   const list = savedOnly ? state.leads.filter(j => j.saved) : state.leads;
   const plats = [...new Set(state.leads.flatMap(j => j.platforms.map(p => p.name)))].sort();
-  const r = filtered(list, { showDone: savedOnly });   // a saved job is always shown under Saved
+  const sort = savedOnly ? F.savedSort : F.sort;       // Saved has its own order: best analysed fit first
+  const r = filtered(list, { showDone: savedOnly, sort });   // a saved job is always shown under Saved
   main.innerHTML = topBar() + `<h2 style="margin-top:6px">${savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs'}</h2>
   <div class="filters">
     ${chipGroup('scope', [['all', 'All'], ['berlin', '📍 Berlin'], ['remote', '🏠 Remote'], ['alerts', '📬 Alerts']], true)}
@@ -51,7 +55,7 @@ export function renderJobs(main, { savedOnly = false } = {}) {
     ${chipGroup('status', [['all', 'Any status'], ['open', 'Open'], ['listed', 'Listed']])}
     ${F.scope !== 'berlin' ? chipGroup('remote', [['all', 'Any remote'], ['fully', '🏠 Fully'], ['remote-first', '🔀 Remote-first']]) : ''}
     <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
-    <select class="sel" id="sort" aria-label="Sort"><option value="new" ${F.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${F.sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="co" ${F.sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
+    <select class="sel" id="sort" aria-label="Sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="score" ${sort === 'score' ? 'selected' : ''}>Best fit score (analysis)</option><option value="co" ${sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
     <div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you hid or already applied to">Hide hidden / applied</button></div>
     <div class="fgroup" title="From the stored posting of a job — jobs without a posting are not shown"><button class="f ${F.max20 ? 'on' : ''}" data-f="max20" data-val="toggle">⏱ ≤ 20 h</button><button class="f ${F.hasPay ? 'on' : ''}" data-f="hasPay" data-val="toggle">💶 has pay</button></div>
     <span class="count">${r.length} of ${list.length} jobs</span>

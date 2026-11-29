@@ -18,8 +18,11 @@ export function renderFitTab(body, ctx) {
   const button = `<button class="btn ${a ? '' : 'pri'}" id="fit-run" ${!posting || !connected || ctx.analysing ? 'disabled' : ''}>${ctx.analysing ? 'Analysing…' : a ? 'Analyse again' : 'Analyse fit'}</button>`;
   const hint = !posting ? `<p class="note amber">The analysis reads the job posting — <a href="#/lead/${lead.id}/posting">paste or fetch it first</a>.</p>`
     : !connected ? '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> first.</p>' : '';
+  const auto = ctx.detail.auto_analysis || {};
+  const autoNote = auto.pending ? '<div class="okbox" id="fit-auto">Analysing this saved job in the background… the score appears here and on the card.</div>'
+    : auto.error ? `<div class="errbox soft" id="fit-auto">The automatic analysis did not work: ${esc(auto.error)}</div>` : '';
   if (!a) {
-    body.innerHTML = `<div class="panel"><div class="tag">Fit analysis</div>
+    body.innerHTML = `<div class="panel"><div class="tag">Fit analysis</div>${autoNote}
       <p class="note">Checks the posting against your bullet bank: is it a working-student role, which must-haves you cover, which you do not, and which keywords an applicant tracking system will look for.</p>
       ${hint}${ctx.fitError ? `<div class="errbox">${esc(ctx.fitError)}</div>` : ''}<div class="acts" style="margin-top:10px">${button}</div></div>`;
     return;

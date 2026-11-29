@@ -14,7 +14,7 @@ from ..errors import ApiError
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start"}
+FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "auto_analyse"}
 
 
 class Ping(BaseModel):

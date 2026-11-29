@@ -4,9 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from ..ai import AIError
-from ..analysis import analyse_fit, bank_coverage, cv_plain_text, keyword_coverage
+from ..analysis import NoPosting, bank_coverage, cv_plain_text, keyword_coverage, run_fit_analysis
 from ..cv.draft import CvDraft
-from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
 from ..profile import ProfileError, load_profile
 
@@ -48,18 +47,13 @@ def analyse(lead_id: int, request: Request):
     lead = deps.store.get_lead(lead_id)
     if lead is None:
         raise not_found("Lead")
-    posting = deps.store.get_posting(lead_id)
-    if posting is None:
-        raise ApiError(409, "no_posting", "Paste or fetch the job posting first — the analysis reads it.")
     try:
-        profile = load_profile(deps.cv_repo(), lead["category"])
-        analysis, result = analyse_fit(
-            LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"], location=lead["location"]),
-            posting["text"], profile, deps.provider_factory())
+        stored = run_fit_analysis(lead_id, store=deps.store, cv_repo=deps.cv_repo(), provider=deps.provider_factory(),
+                                  now=deps.clock().isoformat(timespec="seconds"))
+    except NoPosting:
+        raise ApiError(409, "no_posting", "Paste or fetch the job posting first — the analysis reads it.") from None
     except ProfileError as exc:
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except AIError as exc:
         raise ai_failed(exc) from None
-    stored = deps.store.add_analysis(lead_id, analysis.model_dump(), result.model,
-                                     deps.clock().isoformat(timespec="seconds"))
     return {"analysis": with_bank_coverage(stored, deps, lead["category"])}

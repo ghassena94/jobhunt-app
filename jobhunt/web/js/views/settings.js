@@ -90,7 +90,9 @@ function repoCard() {
 function syncCard() {
   return `<div class="panel"><div class="tag">Sync</div>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-pull" ${S.pull_on_start ? 'checked' : ''}> <span>Pull the CV repo from GitHub when JobHunt starts</span></label>
-    <p class="note">Nothing is ever committed or pushed without a click.</p></div>`;
+    <p class="note">Nothing is ever committed or pushed without a click.</p>
+    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-auto" ${S.auto_analyse ? 'checked' : ''}> <span>Analyse the fit of saved jobs automatically</span></label>
+    <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
 function browserCard() {
@@ -161,4 +163,5 @@ document.addEventListener('change', async e => {
   if (e.target.name === 'provider') await save({ provider: e.target.value }, 'AI connection changed');
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
+  else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });

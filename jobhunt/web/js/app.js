@@ -1,7 +1,7 @@
 // Entry point: hash router, sidebar, delegated events.
 import { $, $$, ago, toast } from './util.js';
 import { act, api } from './api.js';
-import { loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
+import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
@@ -47,6 +47,7 @@ async function inbox(payload) {
     await refreshLead(r.lead.id);
     document.dispatchEvent(new Event('jobhunt:leads'));
     toast(`Posting stored for ${r.lead.company}`);
+    if (r.auto_analysis) awaitAnalysis(r.lead.id);
     location.hash = `#/lead/${r.lead.id}/posting`;
   } else {
     toast('This page is not in your lists yet — add it as a job');
@@ -153,7 +154,7 @@ document.addEventListener('submit', e => {
 
 document.addEventListener('change', e => {
   if (e.target.id === 'plat') { state.F.plat = e.target.value; rerender(); }
-  if (e.target.id === 'sort') { state.F.sort = e.target.value; rerender(); }
+  if (e.target.id === 'sort') { state.F[pageHash.startsWith('#/saved') ? 'savedSort' : 'sort'] = e.target.value; rerender(); }
 });
 
 document.addEventListener('keydown', e => {

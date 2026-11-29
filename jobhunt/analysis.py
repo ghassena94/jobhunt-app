@@ -6,15 +6,20 @@ source of facts for a CV: the keywords it returns only make the fact-guard stric
 """
 from __future__ import annotations
 
+import hashlib
+import logging
 import re
-from typing import Iterable, Literal
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Iterable, Literal
 
 from pydantic import BaseModel
 
-from .ai import AIProvider, AIResult, ask
+from .ai import AIError, AIProvider, AIResult, ask
 from .cv.draft import CvDraft
 from .prompts import LeadInfo, job_block, posting_block, with_bank
-from .profile import Profile
+from .profile import Profile, load_profile
 from .words import forms, tokens
 
 MAX_ITEMS = 20
@@ -99,6 +104,100 @@ def analyse_fit(lead: LeadInfo, posting_text: str, profile: Profile, provider: A
     for name in ("working_student_evidence", "hours_per_week", "summary"):
         update[name] = re.sub(r"\s+", " ", getattr(raw, name)).strip()[:1000]
     return raw.model_copy(update=update), result
+
+
+# ---- an analysis of a stored Posting: by hand (the route) or automatic (T32) ----------------------
+
+log = logging.getLogger("jobhunt.analysis")
+
+
+class NoPosting(Exception):
+    """The lead has no Posting: there is nothing to analyse."""
+
+
+def _posting_mark(text: str) -> str:
+    """Identifies the posting text an analysis was made for."""
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
+def run_fit_analysis(lead_id: int, *, store, cv_repo: Path, provider: AIProvider, now: str) -> dict:
+    """Analyse the lead's stored Posting and keep the result. Returns the stored analysis.
+    Raises LookupError (no such lead), NoPosting, ProfileError, AIError subclasses."""
+    lead = store.get_lead(lead_id)
+    if lead is None:
+        raise LookupError(lead_id)
+    posting = store.get_posting(lead_id)
+    if posting is None:
+        raise NoPosting(lead_id)
+    profile = load_profile(cv_repo, lead["category"])
+    analysis, result = analyse_fit(LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
+                                            location=lead["location"]), posting["text"], profile, provider)
+    return store.add_analysis(lead_id, {**analysis.model_dump(), "posting_mark": _posting_mark(posting["text"])},
+                              result.model, now)
+
+
+class AutoAnalyser:
+    """Fit analysis without a click, for the jobs worth the tokens: saved ones with a Posting.
+
+    `consider(lead_id)` queues one background analysis when the lead is saved, has a Posting and no
+    analysis of that posting text yet; one at a time per lead. Nothing here can fail a request: every
+    problem is kept for `state()` (the lead detail shows it) and logged."""
+
+    def __init__(self, *, store, cv_repo: Callable[[], Path], provider_factory: Callable[[], AIProvider],
+                 clock: Callable[[], datetime], executor: Any, enabled: Callable[[], bool] = lambda: True):
+        self.store, self.cv_repo, self.provider_factory = store, cv_repo, provider_factory
+        self.clock, self.executor, self.enabled = clock, executor, enabled
+        self._lock = threading.Lock()
+        self._pending: set[int] = set()
+        self._errors: dict[int, str] = {}
+
+    def wanted(self, lead_id: int) -> bool:
+        lead = self.store.get_lead(lead_id)
+        posting = self.store.get_posting(lead_id) if lead and lead["saved"] else None
+        if posting is None:
+            return False
+        latest = self.store.latest_analysis(lead_id)
+        if latest is None:
+            return True
+        if "posting_mark" in latest:
+            return latest["posting_mark"] != _posting_mark(posting["text"])
+        return latest["created_at"] < posting["fetched_at"]          # an analysis stored before T32
+
+    def consider(self, lead_id: int) -> bool:
+        """True when an analysis was queued."""
+        try:
+            if not self.enabled() or not self.wanted(lead_id) or not self.provider_factory().check().ok:
+                return False
+        except AIError:                                               # no AI connected: nothing to do
+            return False
+        with self._lock:
+            if lead_id in self._pending:
+                return False
+            self._pending.add(lead_id)
+            self._errors.pop(lead_id, None)
+        self.executor.submit(self._run, lead_id)
+        return True
+
+    def state(self, lead_id: int) -> dict[str, Any]:
+        with self._lock:
+            return {"pending": lead_id in self._pending, "error": self._errors.get(lead_id)}
+
+    def _run(self, lead_id: int) -> None:
+        error = None
+        try:
+            if self.wanted(lead_id):                                  # as things are now, not when it was queued
+                run_fit_analysis(lead_id, store=self.store, cv_repo=self.cv_repo(), provider=self.provider_factory(),
+                                 now=self.clock().isoformat(timespec="seconds"))
+        except AIError as exc:
+            error = exc.user_message
+        except Exception as exc:                                      # a broken Bank, a vanished lead: never loud
+            log.exception("automatic fit analysis of lead %s failed", lead_id)
+            error = f"The automatic fit analysis failed: {exc}"
+        finally:
+            with self._lock:
+                self._pending.discard(lead_id)
+                if error:
+                    self._errors[lead_id] = error
 
 
 # ---- keyword coverage ---------------------------------------------------------------------------

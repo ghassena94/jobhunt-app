@@ -2,7 +2,7 @@
 import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
 import { factChips } from './card.js';
-import { CATEGORY, leadById, refreshApplications, refreshLead, state } from './state.js';
+import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
@@ -174,6 +174,20 @@ export function openDrawer(id, tab, backHash) {
   return true;
 }
 
+// The automatic fit analysis of a saved job (T32): show it as running, take the result when it arrives.
+function analysing(leadId) {
+  if (ctx.leadId === leadId && ctx.detail) ctx.detail.auto_analysis = { pending: true, error: null };
+  awaitAnalysis(leadId);
+}
+
+document.addEventListener('jobhunt:analysis', e => {
+  const d = e.detail;
+  if (!ctx.detail || ctx.leadId !== d.lead.id) return;
+  Object.assign(ctx.detail, { analysis: d.analysis, auto_analysis: d.auto_analysis, lead: d.lead });
+  if (d.analysis && !d.auto_analysis.error) toast(`Fit analysis ready: ${d.analysis.score}/100`);
+  if (ctx.tab === 'fit') renderTab();
+});
+
 export function closeDrawer() {
   stopPolling();
   $('#drawer').hidden = true;
@@ -240,7 +254,7 @@ $('#drawer').addEventListener('click', async e => {
     try { r = await api('POST', `/leads/${leadId}/posting/fetch`, {}); } catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return;
     Object.assign(ctx, { fetching: false, fetchError: error });
-    if (r) { ctx.detail.posting = r.posting; ctx.postingDraft = null; await refreshLead(leadId); toast('Posting fetched'); document.dispatchEvent(new Event('jobhunt:leads')); }
+    if (r) { ctx.detail.posting = r.posting; ctx.postingDraft = null; await refreshLead(leadId); toast(r.auto_analysis ? 'Posting fetched — analysing the fit…' : 'Posting fetched'); document.dispatchEvent(new Event('jobhunt:leads')); if (r.auto_analysis) analysing(leadId); }
     return renderTab();
   }
   if (e.target.id !== 'posting-save') return;
@@ -251,7 +265,8 @@ $('#drawer').addEventListener('click', async e => {
   Object.assign(ctx, { postingDraft: null, fetchError: '' });
   await refreshLead(ctx.leadId);
   document.dispatchEvent(new Event('jobhunt:leads'));
-  toast(r.posting ? 'Posting saved' : 'Posting removed');
+  toast(r.auto_analysis ? 'Posting saved — analysing the fit…' : r.posting ? 'Posting saved' : 'Posting removed');
+  if (r.auto_analysis) analysing(ctx.leadId);
   renderTab();
 });
 

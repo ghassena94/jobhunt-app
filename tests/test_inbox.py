@@ -55,7 +55,7 @@ def test_unknown_page_is_offered_as_a_new_job_and_nothing_is_stored(client, deps
     before = len(client.get("/api/leads").json()["leads"])
     r = hand_over(client, token, "https://careers.unknown.example/jobs/77")
     assert r.status_code == 200 and r.json() == {"matched": False, "url": "https://careers.unknown.example/jobs/77",
-                                                 "lead": None, "posting": None}
+                                                 "lead": None, "posting": None, "auto_analysis": False}
     assert len(client.get("/api/leads").json()["leads"]) == before and fetched == []
 
 
