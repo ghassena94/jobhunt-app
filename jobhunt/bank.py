@@ -300,6 +300,8 @@ def preview_entry(cv_repo: Path, *, section: str, title: str, subtitle: str = ""
     new_section = target is None and not project_sections and section == NEW_SECTION
     if target is None and not new_section:
         raise UnknownEntry(section)
+    if not slug(title):
+        raise InvalidBullet("The title needs letters or digits (a–z, 0–9) — the entry is found by them.")
     entry_id = f"projects-{slug(title + ' ' + link)}"
     if any(e.id == entry_id for e in bank.entries):
         raise AlreadyInBank(entry_id)

@@ -739,7 +739,7 @@ any." / kind `bank`.
 | The bank is written on the click only, and only that | `tests/test_bank_entry.py` (18): the preview's diff has only `+` lines — the `\begin{rSubsection}…`, the items, the `\end{rSubsection}` — and writes nothing; after the click the parsed bank equals the old one plus the entry (`_same_but`: preamble, summary, skills, every other entry and marker compared); `\input{/etc/passwd}` in a title and `\write18{…}` in a bullet read back as the same text and are no commands in the file; eleven invalid inputs leave the file byte-identical; CRLF and a symlinked file are kept. Over HTTP every write needs `X-JobHunt` and an own Origin (`403 csrf`). |
 | The next CV can use it | `test_the_entry_is_written_only_by_the_click_…`: the new entry's id and bullet are in the `cv_draft` system prompt of the next run. `tests/test_project_in_cv.py` (5): "Use in this CV" → v2 with the entry after the other projects, under the renamed title, `guard.ok`, **0 requests** (the provider's request list and the budget counter unchanged), v1 untouched; with a page of 12 lines another bullet is dropped, listed in *What changed*, and the project stays; a second use, a version of another job, a draft that is not written → 409 / 404. |
 | A bullet becomes a project | `test_a_bullet_from_a_comment_is_moved_…` and the v7 test: the draft starts with the user's own bullet (`added == []`), after the write the proposal reads "in your bank", after "Use in this CV" the bullet is no longer under the B.Sc. — which still has a bullet — and the project entry has it. |
-| The schemas are valid for both adapters | `test_the_schema_is_valid_for_anthropic_structured_output_and_for_the_cli` (both models): every object closed with every property required, no `$ref`, none of the keywords structured output rejects (lengths, ranges, `pattern`, `format`, `default`, `title`), only string / integer / array / object; `AnthropicProvider.request_kwargs` and `ClaudeCliProvider.argv` send exactly that schema. The CLI accepted both in the real run. |
+| The schemas are valid for both adapters | `test_the_schema_is_valid_for_anthropic_structured_output_and_for_the_cli` (both models): every object closed with every property required, no `$ref`, none of the keywords structured output rejects (lengths, ranges, `pattern`, `format`, `default`, `title`), only string / integer / array / object; the SDK's own `anthropic.transform_schema` (2.14 — it rewrites what structured output does not accept) leaves both unchanged; `AnthropicProvider.request_kwargs` and `ClaudeCliProvider.argv` send exactly that schema. The CLI accepted both in the real run. |
 | It works with the real typesetter | `scripts/smoke.py` (new last part, also alone: `--projects`), tectonic: run v7 → ideas (1 request) → added words refused → the clean entry previewed and written → the bank parses with 25 bullets → "Use in this CV": **1 page, ATS-readable**, "End-to-End Data Cleaning Pipeline" in the PDF's text, 0 requests → pushed to the bare remote with Commit & push → a suggestion refused without a yes. |
 | The UI says it | `scripts/screenshot.py` (also alone: `--projects`), 9 new PNGs, each read: `projects-not-done` (yellow box with **Projects for this job…**), `projects-ideas` (two cards, "idea — not on your CV", hours, tools, *Shows*, *Why it fits*, "More ideas — 1 AI request"), `projects-added-words` (the five words in orange under the bullet, the yellow box with the tick), `projects-own-words` (green "Every word …"), `projects-diff` (the `rSubsection` in green; the bank still unchanged — checked), `projects-in-cv` (v2, "A project from your bullet bank was put in by the app", green "Added …", no yellow box) with `projects-cv-page` (the PDF page: the entry under PROJECTS), `projects-moved-bullet`, `projects-from-idea` ("This entry comes from a suggestion"; a preview without the tick opens no dialog — checked). |
 | Old data still reads | A database at migration 9 is migrated (two `CREATE TABLE`, nothing altered); `test_the_store_migrates_a_database_of_the_version_before`. The real database is at `user_version` 9 and was **not** opened by the new code. |
@@ -776,3 +776,39 @@ The entry of request 2 was then previewed (`bank.preview_entry`, nothing written
   two lines. It says so ("3 other bullets were dropped …") and *What changed* lists them; a regenerate lets
   the AI choose instead.
 - A project link is printed as text, not as a link (IDEAS #129).
+
+**Independent review of the diff** (a second agent with a fresh context, read-only, experiments with the fake
+provider on temp copies). The bank writes, the checks of ids between job, draft, idea and version, the CSRF rule
+and "Use in this CV" held; the faults were in the word check and in the panel's state. Each fixed finding got a
+test that failed first (17 cases):
+- **The tick was a bare yes.** Ticked for "Kubernetes", then a bullet "led a team of 12 senior engineers" typed:
+  the preview carried `accept_added` and the dialog said "you confirmed". Now the request names the words the
+  user saw (`accepted`); the server refuses when the entry has others, and an edit in the card takes the tick
+  back (`test_the_users_yes_is_for_the_words_they_saw`; in the browser: the screenshot run types after the tick).
+- **Four ways of denying counted as statements** — "I haven't deployed it on Kubernetes yet", "didn’t" with a
+  typographic apostrophe, "I wasn't the team lead", "without Kubernetes or Docker". `commentfacts.stated` now
+  knows `n't`, both apostrophes and `cannot`, and "without / ohne" denies what follows it. (The rule is shared:
+  "New from your comment" of iteration 12 gained the same.)
+- **A role passed as a spelling**: "Architect" for "architecture", "Analyst" for "analysis", "maintainer" for
+  "maintained", "Statistician" for "statistics"; and "production" for "product", "Publication" for "public" as
+  "action nouns". The typo tolerance is 0.9 now, more doer endings are known ("in" was one and matched every
+  "maintain"), and an action noun needs a verb the user wrote in -ed / -ing.
+- **A number lost its unit**: "50 images" allowed "by 50%". Value and per-cent sign are compared together.
+- **The entry of a suggestion pasted into "You said"** became the user's statement ("Built" for the idea's
+  "Build" broke the comparison). The draft keeps what the AI wrote from the suggestion; text made only of the
+  idea's and that entry's words is still the suggestion.
+- **A title without a letter or digit** ("!!!", a title in Japanese script) got the entry id `projects-`, the
+  same for every such title — refused now, with the reason.
+- **Answers of a request arriving after another job was opened** were written into that job's panel; every
+  `await` of the panel now checks the job. **The highlighting** looked for a later word inside the markup of an
+  earlier one (`<<mark>mark</mark>>`) — one pass over the raw text now. A double click on "Move into a new
+  project…" spent two requests. One assertion of a test compared a string with a list of dicts and could not fail.
+
+Left as it is, and listed: `accept_added` without `accepted` (a client that sends no word list) is still a yes
+to whatever the entry has — the app's own page always sends the list. Titles in a non-Latin script cannot be
+project titles (the bank's ids are ASCII slugs, as for every entry the parser reads).
+
+**Numbers.** 1 995 tests (1 905 before; +90: bank entry 21, projects 44, routes 21, in the CV 5, run v7 3; minus
+none changed), about 90 s. Smoke green (4 new steps, also alone: `--projects`). Screenshots green, 110 PNGs
+(9 new).
+

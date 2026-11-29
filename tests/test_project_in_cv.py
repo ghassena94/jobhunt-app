@@ -62,7 +62,7 @@ def test_the_page_still_fits_something_else_is_dropped_and_the_project_stays(pat
     assert count(v1) == 12
     v2 = use(client, written(client, lead_id, said=SAID), v1)
     assert count(v2) == 12 and len(bullets_of(v2, NEW)) == 1
-    assert len(v2["dropped"]) == len(v1["dropped"]) + 1 and v2["dropped"][-1] not in [b for b in v2["draft"]["entries"]]
+    assert len(v2["dropped"]) == len(v1["dropped"]) + 1 and v2["dropped"][-1] not in {b["source_id"] for e in v2["draft"]["entries"] for b in e["bullets"]}
     dropped = [b for e in v2["changes"]["entries"] for b in e["bullets"] if b["status"] == "dropped_for_fit"]
     assert v2["dropped"][-1] in [b["source_id"] for b in dropped]
 

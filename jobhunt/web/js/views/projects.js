@@ -20,7 +20,10 @@ export async function bindProjects(drawerCtx, callbacks) {
   ctx = drawerCtx;
   hooks = callbacks;
   if (!ctx.projects) {
-    ctx.projects = await api('GET', `/leads/${ctx.leadId}/projects`).catch(() => null);
+    const leadId = ctx.leadId;
+    const loaded = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
+    if (ctx.leadId !== leadId) return;                 // another job was opened meanwhile: not its panel
+    ctx.projects = loaded;
     ctx.proj = ctx.proj || { said: '', idea: null, busy: '', accept: {}, target: {}, edits: {} };
   }
 }
@@ -34,9 +37,12 @@ export function openProjects(flash = true) {
 
 // "Move into a new project": a bullet you stated in a comment becomes a project draft (one AI request).
 export async function moveBullet(versionId, bulletId) {
+  if (!ctx.proj || ctx.proj.busy) return;              // one request at a time (a double click is one)
+  const leadId = ctx.leadId;
   ctx.proj.busy = 'draft';
   openProjects();
-  const r = await act(api('POST', `/leads/${ctx.leadId}/projects/drafts`, { version_id: versionId, bullet_id: bulletId }));
+  const r = await act(api('POST', `/leads/${leadId}/projects/drafts`, { version_id: versionId, bullet_id: bulletId }));
+  if (ctx.leadId !== leadId) return;
   ctx.proj.busy = '';
   if (r) ctx.projects.drafts.push(r.draft);
   refreshMeta().catch(() => {});
@@ -45,14 +51,20 @@ export async function moveBullet(versionId, bulletId) {
 
 // ---- pieces -----------------------------------------------------------------------------------------
 
-function marked(text, words) {
-  let html = esc(text);
-  [...words].sort((a, b) => b.length - a.length).forEach(w => {
-    const escaped = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    html = html.replace(new RegExp(`(^|[^\\w>])(${escaped})(?![\\w<])`, 'g'), '$1<mark>$2</mark>');
-  });
-  return html;
+// The added words in <mark>: one pass over the raw text, every piece escaped (a word is never looked for inside
+// markup or an entity that an earlier word put there).
+export function marked(text, words) {
+  const alt = [...words].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  if (!alt) return esc(text);
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alt})(?![\\p{L}\\p{N}_])`, 'gu');
+  let html = '', at = 0;
+  for (const m of text.matchAll(re)) { html += `${esc(text.slice(at, m.index))}<mark>${esc(m[0])}</mark>`; at = m.index + m[0].length; }
+  return html + esc(text.slice(at));
 }
+
+const wordsOf = draft => [...new Set((draft.added || []).flatMap(f => f.words))];
+// The tick is a yes to the words that were on the screen: it holds only while the entry has no other.
+const accepted = draft => { const seen = ctx.proj.accept[draft.id]; return !!seen && wordsOf(draft).every(w => seen.includes(w)); };
 
 function ideaCard(idea) {
   const picked = ctx.proj.idea === idea.id;
@@ -93,7 +105,7 @@ function draftCard(draft) {
     ? '<div class="okbox" data-proj-status>✓ Every word of the professional version is from your text.</div>'
     : `<div class="notdone" data-proj-status><b>⚠ ${draft.source === 'idea' ? 'This entry comes from a suggestion — you have not written that you built it' : `${words.length} word${words.length === 1 ? ' is' : 's are'} not from your text`}</b>
         <div>${draft.source === 'idea' ? 'Nothing here is your own statement yet. Write on the left what you built, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Remove them on the right — or add them to your text on the left if they are true — then “Check again”.`}</div>
-        <label class="pcheck"><input type="checkbox" data-proj-accept="${draft.id}" ${ctx.proj.accept[draft.id] ? 'checked' : ''}> This is true for me — add it as it is</label></div>`;
+        <label class="pcheck"><input type="checkbox" data-proj-accept="${draft.id}" ${accepted(draft) && !typed ? 'checked' : ''}> This is true for me — add it as it is</label></div>`;
   const field = (name, label, value, max) => `<label><span class="note">${label}</span><input class="inp" data-pf="${name}" maxlength="${max}" value="${esc(value)}"></label>
       ${by[name] ? `<div class="wcheck note">${marked(draft.project[name] || '', by[name])}</div>` : ''}`;
   return `<li class="pdraft" data-draft-card="${draft.id}">
@@ -160,15 +172,20 @@ function replaceDraft(draft) {
 async function saveEdits(id) {
   const card = document.querySelector(`[data-draft-card="${id}"]`);
   if (!card) return null;
+  const leadId = ctx.leadId;
   const r = await act(api('PUT', `/projects/drafts/${id}`, fieldsOf(card)));
+  if (ctx.leadId !== leadId) return null;
   if (r) { replaceDraft(r.draft); delete ctx.proj.edits[id]; }
   return r?.draft || null;
 }
 
 async function makeDraft(body) {
+  if (ctx.proj.busy) return;
+  const leadId = ctx.leadId;
   ctx.proj.busy = 'draft';
   hooks.render();
-  const r = await act(api('POST', `/leads/${ctx.leadId}/projects/drafts`, body));
+  const r = await act(api('POST', `/leads/${leadId}/projects/drafts`, body));
+  if (ctx.leadId !== leadId) return;
   ctx.proj.busy = '';
   if (r) { ctx.projects.drafts.push(r.draft); ctx.proj.said = ''; ctx.proj.idea = null; }
   refreshMeta().catch(() => {});
@@ -180,12 +197,20 @@ $('#drawer').addEventListener('input', e => {
   if (!ctx?.proj) return;
   if (e.target.id === 'proj-said') ctx.proj.said = e.target.value;
   const card = e.target.dataset.pf ? e.target.closest('[data-draft-card]') : null;
-  if (card) ctx.proj.edits[card.dataset.draftCard] = fieldsOf(card);
+  if (card) {
+    ctx.proj.edits[card.dataset.draftCard] = fieldsOf(card);
+    ctx.proj.accept[card.dataset.draftCard] = null;            // the yes was for the text before this edit
+    const tick = card.querySelector('[data-proj-accept]');
+    if (tick) tick.checked = false;
+  }
 });
 
 $('#drawer').addEventListener('change', e => {
   if (!ctx?.proj) return;
-  if (e.target.dataset.projAccept) ctx.proj.accept[e.target.dataset.projAccept] = e.target.checked;
+  if (e.target.dataset.projAccept) {
+    const draft = ctx.projects.drafts.find(d => String(d.id) === e.target.dataset.projAccept);
+    ctx.proj.accept[e.target.dataset.projAccept] = e.target.checked && draft ? wordsOf(draft) : null;
+  }
   if (e.target.dataset.projTarget) ctx.proj.target[e.target.dataset.projTarget] = e.target.value;
 });
 
@@ -194,12 +219,15 @@ $('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-pr
 $('#drawer').addEventListener('click', async e => {
   const t = e.target.closest('[data-proj]');
   if (!t || !ctx?.projects) return;
-  const s = ctx.proj, id = Number(t.dataset.id), action = t.dataset.proj;
+  const s = ctx.proj, id = Number(t.dataset.id), action = t.dataset.proj, leadId = ctx.leadId;
+  const same = () => ctx.leadId === leadId;            // after an await: is this still the job the click was for?
   ctx.projectsOpen = true;
   if (action === 'ideas') {
+    if (s.busy) return;
     s.busy = 'ideas';
     hooks.render();
-    const r = await act(api('POST', `/leads/${ctx.leadId}/projects/ideas`, {}));
+    const r = await act(api('POST', `/leads/${leadId}/projects/ideas`, {}));
+    if (!same()) return;
     s.busy = '';
     if (r) { ctx.projects.ideas = r.ideas; toast(r.added ? `${r.added} idea${r.added === 1 ? '' : 's'} — things to build, not CV lines` : 'No new idea this time'); }
     refreshMeta().catch(() => {});
@@ -214,7 +242,7 @@ $('#drawer').addEventListener('click', async e => {
   if (action === 'from-idea') return makeDraft({ said: '', idea_id: s.idea });
   if (action === 'check') { if (await saveEdits(id)) { hooks.render(); toast('Checked again — no AI request'); } return; }
   if (action === 'discard') {
-    if (!await act(api('DELETE', `/projects/drafts/${id}`))) return;
+    if (!await act(api('DELETE', `/projects/drafts/${id}`)) || !same()) return;
     ctx.projects.drafts = ctx.projects.drafts.filter(d => d.id !== id);
     return hooks.render();
   }
@@ -224,9 +252,10 @@ $('#drawer').addEventListener('click', async e => {
     if (!draft) return;
     hooks.render();
     const [kind, ...rest] = choice.split(':');
-    const body = { target: kind === 'bullets' ? 'bullets' : 'entry', accept_added: !!s.accept[id],
+    const body = { target: kind === 'bullets' ? 'bullets' : 'entry', accept_added: accepted(draft), accepted: s.accept[id] || [],
                    ...(kind === 'bullets' ? { entry_id: rest.join(':') } : { section: rest.join(':') }) };
     const preview = await act(api('POST', `/projects/drafts/${id}/preview`, body));
+    if (!same()) return;
     if (!preview) return document.querySelector(`[data-draft-card="${id}"] [data-proj-status]`)?.scrollIntoView({ block: 'center' });
     const ok = await dialog({
       title: 'This is added to master_cv.tex', ok: 'Add to bank', cancel: 'Cancel',
@@ -235,11 +264,13 @@ $('#drawer').addEventListener('click', async e => {
         ${draft.added.length ? '<p class="note amber">You confirmed that the marked words are true for you — they are written as they are.</p>' : ''}
         <p class="note">The file is changed on this Mac only. <b>Commit &amp; push</b> will offer <code>master_cv.tex</code> the next time.</p>`,
     });
-    if (!ok) return;
+    if (!ok || !same()) return;
     const done = await act(api('POST', `/projects/drafts/${id}/write`, body));
-    if (!done) return;
+    if (!done || !same()) return;
     replaceDraft(done.draft);
-    ctx.projects = await api('GET', `/leads/${ctx.leadId}/projects`).catch(() => ctx.projects);
+    const fresh = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
+    if (!same()) return;
+    if (fresh) ctx.projects = fresh;
     toast('Added to your bullet bank — every CV from now on can use it');
     if (ctx.versionId) await hooks.showVersion(ctx.versionId).catch(() => {});
     return hooks.render();
@@ -247,8 +278,11 @@ $('#drawer').addEventListener('click', async e => {
   if (action === 'use') {
     t.disabled = true;
     const r = await act(api('POST', `/projects/drafts/${id}/use`, { version_id: ctx.versionId }));
+    if (!same()) return;
     if (!r) { t.disabled = false; return; }
-    ctx.projects = await api('GET', `/leads/${ctx.leadId}/projects`).catch(() => ctx.projects);
+    const fresh = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
+    if (!same()) return;
+    if (fresh) ctx.projects = fresh;
     await hooks.showVersion(r.version_id, true);
     toast(`CV v${ctx.version.n} is ready — your project is in, no AI request`);
     return hooks.render();

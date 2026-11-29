@@ -327,3 +327,37 @@ def test_a_project_the_app_wrote_is_offered_by_the_next_commit_and_push(app, cv_
     pushed = client.post("/api/git/commit-push", json={}).json()
     assert pushed["pushed"] is True and pushed["files"] == ["master_cv.tex"]
     assert "\\begin{rSubsection}{End-to-end pipeline}" in git(remote, "show", "main:master_cv.tex")
+
+
+# ---- found by the independent review -----------------------------------------------------------------------------
+
+def test_the_users_yes_is_for_the_words_they_saw(client, deps, cv_repo):
+    """The tick was sent as a bare yes: words typed after it were written as "confirmed"."""
+    with_provider(deps)
+    draft = draft_of(client, northwind(client), said=SAID + " [fake:embellish]")
+    seen = [w for f in draft["added"] for w in f["words"]]
+    target = {"target": "entry", "section": "AI Projects", "accept_added": True}
+    edited = client.put(f"/api/projects/drafts/{draft['id']}", json={
+        **draft["project"], "said": draft["said"], "bullets": [draft["project"]["bullets"][0], "Led a team of 12 senior engineers."]}).json()["draft"]
+    assert "engineers" in [w for f in edited["added"] for w in f["words"]]
+    before = bank_bytes(cv_repo)
+    for step in ("preview", "write"):
+        r = client.post(f"/api/projects/drafts/{draft['id']}/{step}", json={**target, "accepted": seen})
+        assert r.status_code == 409 and r.json()["error"]["code"] == "added_words" and "engineers" in r.json()["error"]["message"]
+    assert bank_bytes(cv_repo) == before
+    now = [w for f in edited["added"] for w in f["words"]]
+    assert client.post(f"/api/projects/drafts/{draft['id']}/preview", json={**target, "accepted": now}).status_code == 200
+
+
+def test_the_entry_of_a_suggestion_pasted_into_you_said_is_still_the_suggestion(client, deps, cv_repo):
+    with_provider(deps)
+    lead_id = northwind(client)
+    idea = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"][0]
+    draft = draft_of(client, lead_id, idea_id=idea["id"])
+    pasted = " ".join([draft["project"]["title"], *draft["project"]["bullets"]])
+    edited = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": pasted}).json()["draft"]
+    assert edited["source"] == "idea" and edited["added"]
+    assert client.post(f"/api/projects/drafts/{draft['id']}/write", json={"target": "entry", "section": "AI Projects"}).status_code == 409
+    own = client.put(f"/api/projects/drafts/{draft['id']}", json={
+        **draft["project"], "said": pasted + " I built this in March on the NYC taxi data and published it."}).json()["draft"]
+    assert own["source"] == "said"                                   # something of their own: their statement

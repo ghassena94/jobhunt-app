@@ -60,6 +60,10 @@ def test_the_schema_is_valid_for_anthropic_structured_output_and_for_the_cli(mod
         if node["type"] == "array":
             assert isinstance(node["items"], dict)
     json.dumps(schema)
+    # the SDK's own rewrite of a schema for structured output (it moves what the API does not accept into the
+    # descriptions) finds nothing to change — an independent source for "valid", no request is made
+    from anthropic import transform_schema
+    assert transform_schema(schema) == schema
     req = AIRequest(task="t", system="s", user="u", schema=schema)
     sent = AnthropicProvider("sk-ant-x", "claude-fable-5-2").request_kwargs(req)["output_config"]["format"]
     assert sent == {"type": "json_schema", "schema": schema}
@@ -239,3 +243,34 @@ def test_an_idea_is_not_cut_in_the_middle_of_a_sentence(profile):
     raw["ideas"][0]["what_to_build"] = long * 3
     [idea], _ = suggest_ideas(LEAD, POSTING, profile, FakeProvider({"project_ideas": raw}))
     assert len(idea.what_to_build) <= 1200 and idea.what_to_build.endswith("Power Query.")
+
+
+# ---- found by the independent review (VERIFICATION §16) -----------------------------------------------------
+
+@pytest.mark.parametrize("said, text, expected", [
+    ("I built a scraper in Python. I haven't deployed it on Kubernetes yet.", "Built a scraper in Python and deployed it on Kubernetes.", ["deployed", "Kubernetes"]),
+    ("I built a scraper in Python. I didn’t lead the team.", "Built a scraper in Python and lead the team.", ["lead", "team"]),
+    ("I built a scraper in Python. I wasn't the team lead.", "Team lead who built a scraper in Python.", ["Team", "lead"]),
+    ("I built a scraper in Python without Kubernetes or Docker", "Built a scraper in Python with Kubernetes and Docker.", ["Kubernetes", "Docker"]),
+])
+def test_every_way_of_denying_states_nothing(profile, said, text, expected):
+    assert added_words(text, [said], profile) == expected
+
+
+@pytest.mark.parametrize("said, text, expected", [
+    ("designed the architecture of the pipeline", "Pipeline Architect", ["Architect"]),
+    ("did an analysis of sales data", "Sales Data Analyst", ["Analyst"]),
+    ("maintained the lab repo", "Lab repo maintainer", ["maintainer"]),
+    ("explained the model", "Model explainer", ["explainer"]),
+    ("took a course in statistics", "Statistician", ["Statistician"]),
+    ("built a data product", "Built production data", ["production"]),
+    ("worked on public data", "Publication on data", ["Publication"]),
+])
+def test_a_role_or_another_word_is_not_a_spelling_of_what_the_user_wrote(profile, said, text, expected):
+    assert added_words(text, [said], profile) == expected
+
+
+def test_a_number_keeps_its_unit_and_a_short_token_is_listed_beside_a_longer_one(profile):
+    assert added_words("Improved accuracy by 50%.", ["improved accuracy on 50 images"], profile) == ["50%"]
+    assert added_words("Improved accuracy on 50 images.", ["improved accuracy on 50 images"], profile) == []
+    assert added_words("Built it with HTML and ML.", ["built it"], profile) == ["HTML", "ML"]

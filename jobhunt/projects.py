@@ -35,7 +35,7 @@ MAX_TEXT = 500
 MAX_IDEA_TEXT = 1200            # "what to build" is two or three full sentences
 MAX_SAID = 2000
 MAX_HOURS = 200
-TYPO = 0.85                     # a word this close to a word the candidate wrote is its corrected spelling
+TYPO = 0.9                      # a word this close to a word the candidate wrote is its corrected spelling
 
 
 class NothingStated(ValueError):
@@ -189,11 +189,12 @@ def idea_text(idea: Idea) -> str:
     return " ".join([idea.title, idea.what_to_build, *idea.tools, *idea.shows, idea.why_it_fits])
 
 
-def same_as_idea(said: str, idea: Idea) -> bool:
+def same_as_idea(said: str, idea: Idea, entry: str = "") -> bool:
     """Is `said` just the suggestion again — pasted, with nothing of the candidate's own in it? Then it is not
-    their statement about a project (a suggestion is something to do)."""
+    their statement about a project (a suggestion is something to do). `entry`: the entry the AI wrote from
+    the suggestion alone — pasting that back is the same thing."""
     theirs = _stems(said or "")
-    return bool(theirs) and theirs <= _stems(idea_text(idea))
+    return bool(theirs) and theirs <= _stems(idea_text(idea) + " " + entry)
 
 
 # ---- the candidate's own project ---------------------------------------------------------------------
@@ -238,7 +239,7 @@ _STANDS_FOR = {"ml": "machine learning", "ai": "artificial intelligence", "nlp":
 # The noun of an action: "extension" for "extended", "implementation" for "implemented". Never "-er" / "-or": "managed"
 # does not make a "manager" — that would be a role.
 _ACTION_NOUN = ("isation", "ization", "ation", "ition", "sion", "tion", "ion", "ment")
-_DOER = ("er", "or", "ist", "ant", "ee", "in")       # … "Entwicklerin"
+_DOER = ("er", "or", "ist", "yst", "ian", "ant", "ect", "ee", "erin")       # … "Analyst", "Architect", "Entwicklerin"
 
 
 def _written_out(clauses: Sequence[str]) -> str:
@@ -268,8 +269,18 @@ def _respelled(stem: str, theirs: set[str]) -> bool:
     return any(stem.endswith(_DOER) == other.endswith(_DOER) for other in near)
 
 
-def _same_action(stem: str, theirs: set[str]) -> bool:
-    return any(_action_noun_of(stem, other) or _action_noun_of(other, stem) for other in theirs if other[0] == stem[0])
+def _verbs(clauses: Sequence[str]) -> set[str]:
+    """The stems of what the candidate wrote as something done: words in -ed / -ing."""
+    return {stem for clause in clauses for raw in re.findall(r"[^\W\d_]+", clause)
+            if raw.casefold().endswith(("ed", "ing")) for stem in _stems(raw)}
+
+
+def _same_action(stem: str, raw: str, theirs: set[str], verbs: set[str]) -> bool:
+    """The noun of a verb they wrote ("extension" / "extended") — or the verb of their noun ("Extended" / "an
+    extension"). A noun that merely starts like another word of theirs ("production" / "product") is neither."""
+    if any(_action_noun_of(stem, verb) for verb in verbs if verb[0] == stem[0]):
+        return True
+    return raw.casefold().endswith(("ed", "ing")) and any(_action_noun_of(other, stem) for other in theirs if other[0] == stem[0])
 
 
 def _told(clauses: Sequence[str]) -> set[str]:
@@ -291,17 +302,17 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     if clauses:
         clauses = [*clauses, _written_out(clauses)]
     theirs = _stems(" ".join(clauses))
-    told = _told(clauses)
+    told, verbs = _told(clauses), _verbs(clauses)
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
         if raw.casefold() in _FUNCTION:
             continue
         for stem in _stems(raw):
-            if stem not in theirs and not _respelled(stem, theirs) and not _same_action(stem, theirs) and raw not in out:
+            if stem not in theirs and not _respelled(stem, theirs) and not _same_action(stem, raw, theirs, verbs) and raw not in out:
                 out.append(raw)
-    said_numbers = {value for clause in clauses for _, value, _ in numbers(clause)}
-    for excerpt, value, _ in numbers(text):
-        if value not in said_numbers and excerpt not in out:
+    said_numbers = {(value, percent) for clause in clauses for _, value, percent in numbers(clause)}
+    for excerpt, value, percent in numbers(text):                 # "50%" is not their "50 images"
+        if (value, percent) not in said_numbers and excerpt not in out:
             out.append(excerpt)
     for excerpt, _ in number_words(text):
         if excerpt.casefold() not in told and excerpt not in out:
@@ -310,7 +321,7 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
         low = token.casefold()
         if low in _FUNCTION or low in ("a", "i") or _PURE_NUMBER.match(token) or _stems(token):
             continue                                  # a function word, or looked at above
-        if low.strip(".") not in told and not any(token in found for found in out):
+        if low.strip(".") not in told and token not in out:
             out.append(token)
     return out
 

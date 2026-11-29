@@ -46,7 +46,8 @@ class Proposal(CommentBullet):
 
 
 MIN_STATED = 2          # a fact of the comment has at least this many content words of the comment
-_DENIES = re.compile(r"\b(?:not|never|no|don't|dont|didn't|didnt|do not|did not|nicht|nie|kein\w*)\b", re.IGNORECASE)
+_DENIES = re.compile(r"\b(?:not|never|no|cannot|dont|didnt|wasnt|havent|nicht|nie|kein\w*)\b|n't\b", re.IGNORECASE)
+_WITHOUT = re.compile(r"\b(?:without|ohne)\b.*", re.IGNORECASE | re.DOTALL)     # "… in Python without Docker": the rest is denied
 _KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the "+ keyword" chip: the posting's words (T67)
 
 
@@ -58,7 +59,8 @@ def stated(said: Sequence[str]) -> list[str]:
         for line in (text or "").splitlines():
             if _KEYWORD_LINE.match(line):
                 continue
-            out += [clause for clause in re.split(r"(?<=[.;!?])\s+", line) if clause.strip() and not _DENIES.search(clause)]
+            out += [kept for clause in re.split(r"(?<=[.;!?])\s+", line.replace("’", "'").replace("‘", "'"))
+                    if (kept := _WITHOUT.sub("", clause)).strip() and not _DENIES.search(kept)]
     return out
 
 

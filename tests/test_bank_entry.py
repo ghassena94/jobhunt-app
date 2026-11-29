@@ -125,3 +125,12 @@ def test_several_bullets_go_into_an_entry_the_bank_has_in_one_write(cv_repo):
     assert len(new.bullets) == len(old.bullets) + 2 and [e.id for e in new.entries] == [e.id for e in old.entries]
     with pytest.raises(bank.AlreadyInBank):
         bank.add_bullets(cv_repo, BSC, BULLETS[:1])
+
+
+@pytest.mark.parametrize("title", ["!!!", "日本語プロジェクト", "— —"])
+def test_a_title_without_a_letter_or_digit_the_id_can_carry_is_refused(cv_repo, title):
+    """Found by the review: every such title got the entry id "projects-"."""
+    before = (cv_repo / "master_cv.tex").read_bytes()
+    with pytest.raises(bank.InvalidBullet):
+        bank.add_entry(cv_repo, section="AI Projects", title=title, bullets=BULLETS[:1])
+    assert (cv_repo / "master_cv.tex").read_bytes() == before

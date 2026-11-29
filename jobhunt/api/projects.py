@@ -58,6 +58,7 @@ class TargetBody(BaseModel):
     section: str | None = Field(default=None, max_length=200)       # entry: the project section it goes into
     entry_id: str | None = Field(default=None, max_length=300)      # bullets: the entry they go into
     accept_added: bool = False                                      # the user's yes to what the entry says beyond their text
+    accepted: list[Annotated[str, Field(max_length=400)]] | None = Field(default=None, max_length=400)   # … the words they saw
 
 
 class UseBody(BaseModel):
@@ -87,10 +88,10 @@ def _view(deps, draft: dict) -> dict:
     return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None}
 
 
-def _source(said: str, idea: dict | None) -> str:
+def _source(said: str, idea: dict | None, entry: str = "") -> str:
     """Whose words the entry is checked against: the user's ("said") — or nobody's ("idea"), when they wrote
-    nothing or only pasted the suggestion back."""
-    if idea is not None and (not said.strip() or same_as_idea(said, Idea.model_validate({k: idea[k] for k in Idea.model_fields}))):
+    nothing or only pasted the suggestion (or the entry made from it, `entry`) back."""
+    if idea is not None and (not said.strip() or same_as_idea(said, Idea.model_validate({k: idea[k] for k in Idea.model_fields}), entry)):
         return "idea"
     return "said"
 
@@ -170,6 +171,8 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
     if not project.title or not project.bullets:
         raise ApiError(502, "invalid_output", "The AI returned no usable entry — try again, or say a little more about the project.")
     data = {"said": said, "source": source, "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
+            # what the AI wrote from a suggestion alone: pasted into "You said" it is still the suggestion
+            "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
             "added": check_project(project, said if source == "said" else "", profile)}
     draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
@@ -187,7 +190,7 @@ def edit_draft(draft_id: int, body: EditBody, request: Request):
         raise ApiError(422, "invalid_request", "A project needs a title and at least one bullet (of at most 300 characters).")
     lead = _lead(deps, draft["lead_id"])
     said = body.said.strip()
-    source = _source(said, _idea(deps, lead["id"], draft.get("idea_id")))
+    source = _source(said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
     deps.store.update_project_draft(draft_id, deps.stamp(), said=said, source=source, project=project.model_dump(),
                                     added=check_project(project, said if source == "said" else "", _profile(deps, lead)))
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
@@ -209,8 +212,12 @@ def _named(words: list[str], limit: int = 8) -> str:
 def _planned(deps, draft: dict, body: TargetBody, action_entry, action_bullets) -> bank.EntryAddition:
     if draft.get("written"):
         raise ApiError(409, "already_written", "This project is in your bullet bank already.")
-    if draft.get("added") and not body.accept_added:
-        words = list(dict.fromkeys(w for f in draft["added"] for w in f["words"]))
+    words = list(dict.fromkeys(w for f in draft.get("added") or [] for w in f["words"]))
+    unseen = [w for w in words if w not in body.accepted] if body.accepted is not None else []
+    if words and body.accept_added and unseen:                      # the yes was for other words than the entry has now
+        raise ApiError(409, "added_words", f"The entry changed since you confirmed it: {_named(unseen)} {'is' if len(unseen) == 1 else 'are'} "
+                                           "new. Read it again and confirm once more.")
+    if words and not body.accept_added:
         if draft.get("source") == "idea":
             raise ApiError(409, "added_words", "This entry comes from a suggestion, not from something you wrote. Write what you "
                                                "built — or confirm that every line of it is true for you.")
