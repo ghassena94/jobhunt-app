@@ -19,6 +19,7 @@ T01 ─┬─ T02 ── T03 ───────────────┬─
      │         (T11 also needs T03)
 Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
                T20←T10   T21←T13,T16   T22←T17   T23←T03,T05
+Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -51,6 +52,11 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 26 | T26 Posting from the browser (LinkedIn) | T16 | E3 | done |
 | 27 | T27 Bank variants in Settings | T07 | E3 | done |
 | 28 | T28 Posting facts as chips (hours, pay, start) | T16 | E3 | done |
+| 29 | T29 Length budget per language | T20 | I2 | todo |
+| 30 | T30 Rationale after the fact | T08 | I2 | todo |
+| 31 | T31 Deadline reminder | T28 | I2 | todo |
+| 32 | T32 Auto-analyse saved jobs | T17 | I2 | todo |
+| 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | todo |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -312,3 +318,44 @@ Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run 
 **Goal:** see hours, pay and start date without opening the posting. (IDEAS #10)
 **Build:** keep JSON-LD `employmentType`, `datePosted`, `validThrough`, `baseSalary`, `jobLocationType` when fetching; extract €/h and start date from the text deterministically; chips on the card and filters "≤ 20 h" / "has pay"; a full-time `employmentType` feeds the working-student check.
 **AC:** literal fixture postings give literal chips; nothing is guessed when the text does not say it. **Tests (S10, S2).**
+
+---
+
+## Iteration 2 — applying this week
+
+Chosen from `IDEAS.md` by value for a working student who sends applications this week, per hour of
+work: #29 and #30 make the CV that is sent better (both found in real runs, VERIFICATION §1), #36 keeps a
+saved job from closing unnoticed, #15 puts the fit score where the decision is made, #2 takes the
+remaining typing out of an application. Not chosen now: #7 repost detection (the importer overwrites the
+data it needs — REVIEW STD-8 — and it changes which job to pick, not how fast an application goes out).
+The code review before this iteration is in `REVIEW.md`; its fixes are separate `Fix:` commits.
+
+### T29 — Length budget per language
+**Goal:** the AI decides what a German CV leaves out, instead of Tighten dropping its leftovers. (IDEAS #29)
+**Build:** `cv.pipeline.bullet_budget(profile, language)` — the Base CV's number of bullets for English, 85 % of it (rounded, never below one bullet per education/work entry of the Base CV) for German; a `<length_budget>` block in the user prompt of the draft and of the repair call (the system prompt stays Profile-only and cacheable); rule 6 of the system prompt points at it. Tighten stays the backstop and is unchanged.
+**AC:** for the fixture's technical Base CV the prompt of an English run states its literal bullet count, a German run the literal German budget, an `auto` run both; the system prompt is byte-identical for both languages; a draft over the budget is still fitted by Tighten. One real German run through the Claude CLI: note the number of bullets returned and dropped in `VERIFICATION.md` (before: 3–4 dropped).
+**Tests (S1).**
+
+### T30 — Rationale after the fact
+**Goal:** the "why" the user reads (and that is written into `job.md`) describes the CV that was made. (IDEAS #30, REVIEW STD-3)
+**Build:** when Tighten dropped bullets or the fact-guard reverted something, one small call (`ask`, task `cv_rationale`, low effort) after fitting: the final draft, the dropped and reverted bullets, the first rationale → 2–4 sentences. The answer is one cleaned line (≤ 700 characters). If the call fails or returns nothing, the first rationale stays and a fixed sentence says how many bullets were dropped or reverted after it was written (in the CV's language). `CvResult.model` / `fallback_used` describe the draft call; a fallback in any call sets `fallback_used`.
+**AC:** `[fake:long]` → the stored rationale is the scripted second one and the provider saw the dropped bullets' texts; no drop and no revert → exactly one provider request as before; a failing rationale call does not fail the run and the note names the literal count; the rationale never reaches `cv.tex`.
+**Tests (S1).**
+
+### T31 — Deadline reminder
+**Goal:** a saved job does not close unnoticed. (IDEAS #36)
+**Build:** `posting_facts` also reads an application deadline from the text when it stands next to a deadline word ("Bewerbungsfrist", "Bewerbungsschluss", "bewerben … bis", "apply by", "application deadline", "closing date") — literal, as T28; `leads.view.present` gives every lead `closes_on` (the text deadline, else JSON-LD `validThrough`), `closes_in_days` and `closing_soon` (saved or `to-apply`, not hidden, 0–7 days left); card chip "closes in 3 days" / "closes today" / "closed"; Home row "Closing soon", soonest first; postings stored before get the deadline at start.
+**AC:** literal postings give literal deadlines, nothing is guessed (a date without a deadline word is no deadline); with the injected clock at literal dates: 7 days left is closing soon, 8 is not, yesterday is "closed" and not in the row; an applied job is never closing soon.
+**Tests (S10, S2).**
+
+### T32 — Auto-analyse saved jobs
+**Goal:** every saved job with a posting has a fit score without a click, and Saved is sorted by it. (IDEAS #15)
+**Build:** `analysis.run_fit_analysis` (what the route did inline) and `analysis.AutoAnalyser(store, cv_repo, provider_factory, clock, executor, enabled)`: `consider(lead_id)` queues one background analysis when the lead is saved, has a Posting and no analysis newer than that Posting; one at a time per lead; every failure is quiet (logged, shown as `auto_analysis.error` on the lead detail). Called after a posting is saved, fetched or handed over by the bookmarklet, and when a job is bookmarked. Setting `auto_analyse` (default on, toggle in Settings — it spends tokens / plan limits). Responses of those routes carry `auto_analysis: true` when one was queued; the UI then re-reads the lead until the score is there. Saved view: sort option "Best fit score", the default there.
+**AC:** saving a posting for a saved lead stores one analysis (fake provider) and `GET /leads` shows its `fit_score`; the same posting saved again or a second trigger adds none; an unsaved lead, a lead without posting, the setting off, or no provider → no analysis and no error response; a provider failure leaves the route's answer unchanged.
+**Tests (S2).**
+
+### T33 — Apply pack
+**Goal:** one click produces what an application portal asks for: CV, cover letter and answers to the form's questions. (IDEAS #2)
+**Build:** `pack.write_form_answers(lead, posting, profile, questions, comment, language, provider)` — answers (60–110 words each) to three standard questions (why this company, why you, a relevant project) plus up to five questions the user pastes from the form; every sentence passes the letter's fact check (`guard.check_text`; a failing sentence is removed and reported); availability, hours and pay are never written by the AI unless the comment states them. Stored as doc `form_answers`; `POST /leads/{id}/form-answers`, `POST …/form-answers/save` → `form_answers.md` in the Application folder. `POST /leads/{id}/apply-pack {comment, language, category?, questions?}` starts a CV run marked `pack`: it makes the CV if the lead has none, then the cover letter if there is none, then the form answers (stages `letter`, `answers`); a failing letter or answers step does not fail the run — `pack_result` says what was made, kept or failed. UI: "Apply pack" button beside Generate, an **Answers** tab (questions box, answers with Copy, fact-check box, Save next to the CV).
+**AC:** with the fake provider a pack run on a lead without anything ends `done` with a CV version, a stored cover letter and three answers; a second pack run keeps the CV and the (edited) letter and writes new answers; a scripted answer with an invented number loses that sentence and reports it; a pasted question appears with its answer, a sixth is ignored; `form_answers.md` lands next to `cv.pdf` (409 before a CV is saved); a provider failure in the letter step leaves the CV version stored and `pack_result.letter` an error text.
+**Tests (S1-style at `write_form_answers`, S2, S9).**
