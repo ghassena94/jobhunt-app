@@ -125,7 +125,7 @@ function keywordsView(v) {
 
 // ATS readability (T40): the PDF read back the way an applicant-tracking system reads it.
 const ATS_RULE = { text: 'No text', characters: 'Characters', content: 'Missing line', order: 'Reading order', contact: 'Contact', ligature: 'Ligatures', keywords: 'Keyword' };
-const ATS_KW = { found: 'in_cv', word_form: 'in_cv form', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
+const ATS_KW = { found: 'in_cv', word_form: 'in_cv wform', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
 
 function atsMark(v) {
   const a = v?.ats;

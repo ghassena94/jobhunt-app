@@ -66,7 +66,7 @@ def margin_findings(tex: str, overfull: Iterable[Overfull], where_of: Callable[[
         source = _source_line(lines, wide)
         text = _plain(source)
         longest = max(text.split(), key=len, default="")
-        excerpt = longest[:120] if len(longest) >= LONG_WORD else text[:120]
+        excerpt = (longest[:60] + ("…" if len(longest) > 60 else "")) if len(longest) >= LONG_WORD else text[:120]
         hint = "shorten the long word in it or write it as several words" if len(longest) >= LONG_WORD else "shorten it a little"
         out.append(Finding(rule="margin", severity="warning", where=where_of(source), excerpt=excerpt,
                            message=f"A line of this text sticks {wide.points:.0f} pt out of the right margin of the PDF — {hint}."))

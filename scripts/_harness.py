@@ -117,11 +117,30 @@ class Server:
                 except ProcessLookupError:
                     pass
 
-    def restart(self, hard: bool = True) -> None:
+    def restart(self, hard: bool = True, while_down=None) -> None:
         """Stop the process — `hard`: killed at once, as when the laptop dies — and start it again on
-        the same data dir, home and CV repo."""
+        the same data dir, home and CV repo. `while_down()` runs in between (to age stored state)."""
         self._stop(hard=hard)
+        if while_down is not None:
+            while_down()
         self._start()
+
+    def age_pack_queue(self, hours: float) -> dict:
+        """Server stopped: make the stored shortlist queue look as if its last change was `hours` ago
+        (T51 — the app was closed and opened again later). Returns the stored view."""
+        import json
+        import sqlite3
+        from datetime import datetime, timedelta, timezone
+        db = sqlite3.connect(self.tmp / "data" / "jobhunt.db")
+        try:
+            (value,) = db.execute("SELECT value FROM app_state WHERE key = 'pack_queue'").fetchone()
+            view = json.loads(value)
+            view["touched_at"] = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+            db.execute("UPDATE app_state SET value = ? WHERE key = 'pack_queue'", (json.dumps(view),))
+            db.commit()
+        finally:
+            db.close()
+        return view
 
     def __exit__(self, *exc) -> None:
         self._stop()

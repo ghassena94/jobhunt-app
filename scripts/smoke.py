@@ -348,6 +348,62 @@ def run() -> None:
               "removing a closed job from Saved deleted something")
         step("Today: a saved job whose deadline passed yesterday is under 'Closed or gone'; one click removes it from Saved, nothing is deleted")
 
+        # ---- iteration 5: no AI request after a restart without a click (T51), the margin (T52), German word forms (T53)
+        free = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
+                and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+        check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
+        for l in free:
+            server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": "Werkstudent Data, 20 h/Woche. Python, SQL."})
+            server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
+            server.wait_for("its fit analysis", lambda l=l: not server.get(f"/api/leads/{l['id']}")["auto_analysis"]["pending"])
+        picked = server.get("/api/pack-queue?n=5")["candidates"]
+        check({l["id"] for l in free} <= {c["lead_id"] for c in picked}, f"the two saved jobs are not candidates: {picked}")
+        server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
+        runs_before = {}
+        server.restart(hard=True, while_down=lambda: runs_before.update(server.age_pack_queue(hours=20)))    # closed last night, opened this morning
+        paused = server.get("/api/pack-queue")["queue"]
+        waiting = [i for i in paused["items"] if i["status"] == "queued"]
+        check(paused["status"] == "paused" and len(waiting) >= 1 and paused["resumed_at"] is None, f"an old queue was not paused: {paused}")
+        note = server.get("/api/today")["notes"][0]
+        check(note["text"] == f"Resume preparing {len(waiting)} pack{'s' if len(waiting) != 1 else ''}?" and [a["label"] for a in note["actions"]] == ["Resume", "Don't"],
+              f"Today does not ask about the paused queue: {note}")
+        import time
+        time.sleep(4)                                               # long enough for a pack to start if anything had been submitted
+        still = server.get("/api/pack-queue")["queue"]
+        check([i["status"] for i in still["items"]] == [i["status"] for i in paused["items"]] and still["status"] == "paused",
+              f"a paused queue moved without a click: {still}")
+        check(all(server.get(f"/api/leads/{i['lead_id']}")["docs"]["form_answers"] is None for i in waiting), "a paused job got its documents")
+        status, _, raw = server.request("POST", "/api/pack-queue", {"n": 1})
+        check(status == 409 and b"queue_busy" in raw, f"a new queue was accepted over a paused one ({status})")
+        server.call("POST", "/api/pack-queue/resume", {}, expect=202)
+        final = server.wait_for("the resumed shortlist queue", lambda: (
+            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
+        check(all(i["status"] == "done" for i in final["items"]), f"queue after Resume: {[(i['company'], i['status'], i['error']) for i in final['items']]}")
+        check(all(len(server.get(f"/api/leads/{i['lead_id']}")["versions"]) == 1 for i in final["items"]), "a job resumed by click has two CVs")
+        step(f"consent: a queue found unfinished 20 h later is paused, Today asks “{note['text']}”, nothing moves in 4 s, "
+             f"a second queue is refused; Resume made {len(final['items'])} packs, no CV twice")
+
+        wide = server.make_cv(free[0]["id"], comment="[fake:wide]")
+        margin = [f for f in wide["guard"]["findings"] if f["rule"] == "margin"]
+        check(len(margin) == 1 and margin[0]["action"] == "flagged" and margin[0]["severity"] == "warning" and "pt out of the right margin" in margin[0]["message"],
+              f"a 130-letter word was not reported as a line past the margin: {wide['guard']['findings']}")
+        check(wide["guard"]["ok"] and wide["ats"]["ok"], "the CV with a wide line was not made as usual")
+        plain = server.make_cv(free[1]["id"], comment="")
+        check(not [f for f in plain["guard"]["findings"] if f["rule"] == "margin"], f"an ordinary CV has a margin warning: {plain['guard']['findings']}")
+        step(f"margin: real tectonic reports the 130-letter word — “{margin[0]['message'][:60]}…” on its bullet; an ordinary CV has no such warning")
+
+        server.call("PUT", f"/api/leads/{free[1]['id']}/posting",
+                    {"text": "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes"})
+        server.wait_for("the fit analysis with German keywords", lambda: (
+            lambda d: d["analysis"] and "Agenten" in d["analysis"]["keywords"] and not d["auto_analysis"]["pending"])(server.get(f"/api/leads/{free[1]['id']}")))
+        german = server.make_cv(free[1]["id"], comment="")
+        cover = {i["keyword"]: (i["status"], i.get("form", False)) for i in server.get(f"/api/cv-versions/{german['id']}")["coverage"]["items"]}
+        check(cover.get("Agenten") == ("in_cv", True) and cover.get("Supportworkflows") == ("in_cv", True) and cover.get("Python") == ("in_cv", False)
+              and cover.get("Kubernetes") == ("not_in_bank", False), f"German word forms in keyword coverage: {cover}")
+        ats_kw = {k["keyword"]: k["status"] for k in german["ats"]["keywords"]}
+        check(ats_kw.get("Agenten") == "word_form" and ats_kw.get("Python") == "found", f"German word forms in the ATS check: {ats_kw}")
+        step("keywords: “Agenten” and “Supportworkflows” count as in the CV in another word form (≈), “Python” exactly, “Kubernetes” not at all; the ATS check says word_form")
+
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")

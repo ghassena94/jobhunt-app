@@ -9,7 +9,7 @@ const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${ite
 
 export function keywordChips(coverage, labels) {
   if (!coverage || !coverage.items.length) return '<p class="note">No keywords.</p>';
-  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)} ${i.form ? 'form' : ''}" title="${esc((labels[i.status] || '') + (i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : ''))}">${esc(i.keyword)}${i.form ? ' ≈' : ''}</span>`).join('')}</div>`;
+  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)} ${i.form ? 'wform' : ''}" title="${esc((labels[i.status] || '') + (i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : ''))}">${esc(i.keyword)}${i.form ? ' ≈' : ''}</span>`).join('')}</div>`;
 }
 
 export function renderFitTab(body, ctx) {

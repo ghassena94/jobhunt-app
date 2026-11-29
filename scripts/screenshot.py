@@ -402,6 +402,79 @@ def run() -> None:
             check(abs(side_top) < 1, f"the sidebar scrolled away with the page (top {side_top} at scroll {scrolled})")
             shoot(chrome, "home-closing")
 
+            # ---- iteration 5 -------------------------------------------------------------------------------
+            # T51: the app was closed while a shortlist was being prepared and is opened the next day —
+            # nothing is sent to the AI; Today and the Saved panel ask.
+            free = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
+                    and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+            check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
+            texts = ("Werkstudent Data, 20 h/Woche. Python, SQL.",
+                     "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes")
+            for l, text in zip(free, texts):
+                server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": text})
+                server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
+                server.wait_for("its fit analysis", lambda l=l: (lambda d: d["analysis"] and not d["auto_analysis"]["pending"])(server.get(f"/api/leads/{l['id']}")))
+            picked = server.get("/api/pack-queue?n=5")["candidates"]
+            server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
+            server.restart(hard=True, while_down=lambda: server.age_pack_queue(hours=20))
+            waiting = sum(i["status"] == "queued" for i in server.get("/api/pack-queue")["queue"]["items"])
+            check(server.get("/api/pack-queue")["queue"]["status"] == "paused" and waiting >= 1, "the old queue was not paused")
+            chrome.js("location.hash = '#/home'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector(".today .tnote.ask")
+            ask = chrome.js("document.querySelector('.today .tnote.ask').innerText")
+            check(f"Resume preparing {waiting} pack" in ask and "Nothing is sent to the AI until you say so" in ask, f"Today does not ask: {ask!r}")
+            buttons = chrome.js("[...document.querySelectorAll('.today .tnote.ask [data-note-act]')].map(b => b.textContent)")
+            check(buttons == ["Resume", "Don't"], f"the two answers of the paused queue: {buttons}")
+            chrome.js("document.querySelector('.today').scrollIntoView()")
+            shoot(chrome, "home-paused")
+            chrome.js("location.hash = '#/saved'")
+            chrome.wait_for_selector("#shortlist-resume")
+            title = chrome.js("document.querySelector('.shortlist .tag').innerText")
+            check(title.lower().startswith("paused — resume preparing"), f"the Saved panel does not say paused: {title!r}")
+            chrome.js("window.scrollTo(0, 0)")
+            shoot(chrome, "shortlist-paused")
+            time.sleep(2.0)
+            check(server.get("/api/pack-queue")["queue"]["status"] == "paused", "the paused queue moved without a click")
+            chrome.click("#shortlist-resume")
+            chrome.wait_for("!document.querySelector('#shortlist-resume') && !document.querySelector('#shortlist-cancel') && document.querySelectorAll('.qrow.done').length >= 1",
+                            "the packs made after Resume", timeout=240)
+            check(server.get("/api/pack-queue")["queue"]["status"] == "done", "the resumed queue did not finish")
+
+            # T52: a line that sticks out of the right margin is said so, with its bullet
+            wide = server.make_cv(free[0]["id"], comment="[fake:wide]")
+            check(any(f["rule"] == "margin" and f["action"] == "flagged" for f in wide["guard"]["findings"]), "no margin warning for a 130-letter word")
+            chrome.js(f"location.hash = '#/lead/{free[0]['id']}/cv'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector('.atsmark.bad[data-sub="guard"]', timeout=60)
+            mark = chrome.js("document.querySelector('.atsmark.bad[data-sub=\"guard\"]').textContent")
+            check(mark == "⚠ 1 line too wide", f"the mark beside '1 page': {mark!r}")
+            time.sleep(2.0)                                          # the PDF viewer paints
+            shoot(chrome, "cv-margin")
+            chrome.click('.atsmark.bad[data-sub="guard"]')
+            chrome.wait_for_selector(".findings li")
+            said = chrome.js("document.querySelector('.findings').innerText")
+            check("margin" in said and "pt out of the right margin" in said, f"Fact check does not name the wide line: {said[:200]!r}")
+            check(chrome.js("(() => { const li = [...document.querySelectorAll('.findings li')].pop(); return li.scrollWidth <= li.clientWidth + 1; })()"),
+                  "the long word runs out of its finding box")                 # found by reading the PNG
+            chrome.js("document.querySelector('.subtabs').scrollIntoView()")
+            shoot(chrome, "cv-margin-factcheck")
+
+            # T53: a keyword that is in the CV in another German word form is shown as such
+            server.make_cv(free[1]["id"], comment="")
+            chrome.js(f"location.hash = '#/lead/{free[1]['id']}/cv'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector('[data-sub="keywords"]', timeout=60)
+            chrome.click('[data-sub="keywords"]')
+            chrome.wait_for_selector(".review .chip.kw.wform")
+            forms = chrome.js("[...document.querySelectorAll('.review .chip.kw.wform')].map(c => c.textContent)")
+            check(forms == ["Agenten ≈", "Supportworkflows ≈"], f"keywords matched by word form: {forms}")
+            check("another word form" in chrome.js("document.querySelector('.review .legend').innerText"), "the legend does not explain ≈")
+            widths = chrome.js("[...document.querySelectorAll('.review .chip.kw')].map(c => Math.round(c.getBoundingClientRect().width))")
+            check(max(widths) < 220, f"a keyword chip is stretched: {widths}")       # found by reading the PNG: the class name hit the form grid
+            chrome.js("document.querySelector('.subtabs').scrollIntoView()")
+            shoot(chrome, "cv-keywords-form")
+
             chrome.js("location.hash = '#/cvs'")
             chrome.wait_for("document.querySelectorAll('.cv iframe').length >= 6", "the CV preview cards")
             titles = chrome.js("[...document.querySelectorAll('.cv .b b')].map(b => b.textContent)")

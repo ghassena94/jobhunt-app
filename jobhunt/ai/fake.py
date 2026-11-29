@@ -9,6 +9,7 @@ from typing import Any, Callable
 from . import AIRefused, AIRequest, AIResult, ProviderStatus
 
 INVENTED = "Increased revenue by 300% using Rust at Globex"
+WIDE_WORD = "x" * 130
 
 
 def _between(text: str, tag: str) -> str | None:
@@ -45,7 +46,8 @@ class FakeProvider:
 
     - `cv_draft`: the JSON between <base_draft> and </base_draft> of the user prompt, unchanged.
       Directives inside <comment>: `[fake:invent]` adds a false bullet, `[fake:long]` adds every
-      Bank alternative (forces Tighten), `[fake:refuse]` raises AIRefused; the word
+      Bank alternative (forces Tighten), `[fake:wide]` puts a 130-letter word into the first work
+      bullet (a line past the margin, T52), `[fake:refuse]` raises AIRefused; the word
       "German" / "deutsch" (or <language>de</language>) sets the draft's language to "de".
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
     - `cv_rationale`: a fixed sentence.
@@ -121,6 +123,10 @@ class FakeProvider:
                 free = unused.get(entry["entry_id"], [])
                 source = free.pop(0)["id"] if free else "invented#000000"
                 entry["bullets"].append({"source_id": source, "text": INVENTED, "priority": 2})
+        if "[fake:wide]" in comment:              # one word no line can hold: sticks out of the right margin (T52)
+            entry = next((e for e in draft["entries"] if e["entry_id"].startswith("work-") and e["bullets"]), None)
+            if entry is not None:
+                entry["bullets"][0]["text"] = entry["bullets"][0]["text"].rstrip(".") + " " + WIDE_WORD + "."
         if "[fake:long]" in comment:
             for entry in draft["entries"]:
                 for bullet in unused.get(entry["entry_id"], []):
@@ -216,7 +222,8 @@ class FakeProvider:
     @staticmethod
     def _fit_analysis(req: AIRequest) -> dict:
         """A plausible analysis without a model: keywords are the Bank's skills and well-known
-        technology names found in the posting; the score is the share the Bank has."""
+        technology names found in the posting — plus what a line "Stichworte: …" / "Keywords: …" of the
+        posting lists (T53: German word forms); the score is the share the Bank has."""
         from ..cv.guard import KNOWN_TECH
         from ..posting import working_student_check
         from ..words import tokens
@@ -229,12 +236,14 @@ class FakeProvider:
         known = {t.casefold() for s in matched for t in tokens(s)}
         gaps = list(dict.fromkeys(t for t in tokens(posting) if t.casefold() in KNOWN_TECH and t.casefold() not in known
                                   and not any(t.casefold() == s.casefold() for s in skills)))
+        named = re.search(r"^(?:Stichworte|Keywords):\s*(.+)$", posting, re.MULTILINE)      # the posting's own list, as written
+        extra = [k.strip() for k in named.group(1).split(",") if k.strip()] if named else []
         check = working_student_check(posting)
         total = len(matched) + len(gaps)
         return {"working_student": "yes" if check.ok and "student" in posting.casefold() else "no" if not check.ok else "unclear",
                 "working_student_evidence": posting[:80], "hours_per_week": (check.hours or "").replace(" h/week", ""),
                 "languages_required": [], "must_have": matched + gaps, "nice_to_have": [],
-                "keywords": matched + gaps, "matched": matched, "gaps": gaps,
+                "keywords": matched + gaps + [k for k in extra if k not in matched + gaps], "matched": matched, "gaps": gaps,
                 "score": round(100 * len(matched) / total) if total else 50,
                 "category_suggestion": "technical", "red_flags": list(check.reasons),
                 "summary": f"Fake analysis: your bank has {len(matched)} of the {total} keywords found in the posting."}

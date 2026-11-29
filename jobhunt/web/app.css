@@ -192,7 +192,7 @@ button.btn,button.f{cursor:pointer}
 .gone{color:#8a8a8a;text-decoration:line-through}
 ins{background:#9cee6930;color:#d6ffc0;text-decoration:none;border-radius:3px}
 del{background:#ff7b7b26;color:#ffb3b3;border-radius:3px}
-.findings li{padding:8px 10px;border-radius:8px;background:#1c1c1c;border-left:3px solid #ffb86b}
+.findings li{padding:8px 10px;border-radius:8px;background:#1c1c1c;border-left:3px solid #ffb86b;overflow-wrap:anywhere}
 .findings li.error{border-left-color:#ff7b7b}
 .rationale{font-size:13px;line-height:1.55}
 .timeline li{font-size:13px}
@@ -254,7 +254,7 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 .chip.kw.in_cv,.chip.kw.in_bank{background:#9cee6922;color:var(--accent)}
 .chip.kw.in_bank_not_in_cv{background:#6ec8ff1f;color:var(--hyb)}
 .chip.kw.not_in_bank{background:#ffb86b18;color:#ffcf9a}
-.chip.kw.form{outline:1px dashed currentColor;outline-offset:-1px}   /* T53: matched by word form only */
+.chip.kw.wform{outline:1px dashed currentColor;outline-offset:-1px}   /* T53: matched by word form only */
 .chip.fitscore{background:#6ec8ff1f;color:var(--hyb);text-decoration:none}
 @media (max-width:820px){.cols2{grid-template-columns:1fr}.fithead{flex-direction:column}}
 
