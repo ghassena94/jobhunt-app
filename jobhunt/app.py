@@ -22,8 +22,11 @@ from .errors import ApiError
 log = logging.getLogger("jobhunt")
 
 WEB_DIR = Path(__file__).parent / "web"
+# frame-ancestors / X-Frame-Options: no other site may show the app in a frame and have the user click
+# "Make CV" or "Commit & push" there without seeing it (review 2); the app frames its own PDFs. default-src covers neither
+# frame-ancestors nor form-action.
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-       "object-src 'none'; base-uri 'none'")
+       "object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 HTTP_CODES = {400: "bad_request", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
               409: "conflict", 422: "invalid_request"}
@@ -124,6 +127,8 @@ def create_app(deps: Deps) -> FastAPI:
                 response = envelope(500, "internal", "Something went wrong — see the server log")
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.exception_handler(ApiError)

@@ -48,7 +48,7 @@ def test_localhost_host_header_is_accepted(client):
 
 def test_every_response_carries_the_csp_header(client):
     expected = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                "object-src 'none'; base-uri 'none'")
+                "object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")
     for r in (
         client.get("/api/health"),
         client.get("/"),
