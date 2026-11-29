@@ -211,6 +211,10 @@ Security 3 (worst: SEC-8, a restart spends AI requests), Spec 3 (worst: SPEC-10,
 dealt with), Standards 5 (worst: STD-16, tests that pinned the unwanted behaviour). Every High and Medium is
 fixed test-first; the four open Lows say why.
 
+Numbering note: two fix commits were made before this table was written and carry other numbers in their
+subjects — `Fix: text handed over from the browser …` says SEC-8 and is **SEC-9** here; `Review: the fit-label
+order …` says STD-16, STD-17 and is **STD-17, STD-18** here. The table is the reference; code comments use its numbers.
+
 ## Found while building T51–T54
 
 | What | Found by | Fix |

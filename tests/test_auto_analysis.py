@@ -153,7 +153,7 @@ def test_analysis_runs_in_the_background_one_at_a_time_per_job(paths, clock):
     assert client.get(f"/api/leads/{lead_id}").json()["auto_analysis"] == {"pending": False, "error": None}
 
 
-# ---- REVIEW SEC-8: the bookmarklet's token can not be used to spend AI requests in a loop --------------
+# ---- REVIEW SEC-9: the bookmarklet's token can not be used to spend AI requests in a loop --------------
 
 def test_text_handed_over_from_the_browser_is_analysed_at_most_once_in_ten_minutes_per_job(app, clock):
     """The token is readable by the page the bookmarklet runs on (SEC-5); a page that kept it can open

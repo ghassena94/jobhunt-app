@@ -179,7 +179,7 @@ class AutoAnalyser:
 
     def consider(self, lead_id: int, *, min_gap: timedelta | None = None) -> bool:
         """True when an analysis was queued. `min_gap`: for a trigger that is not a click in the app
-        (text handed over from the browser, REVIEW SEC-8) — no automatic analysis while the lead's
+        (text handed over from the browser, REVIEW SEC-9) — no automatic analysis while the lead's
         last one is younger than this, so nothing outside the app can spend requests in a loop."""
         try:
             if (not self.enabled() or not self.wanted(lead_id) or (min_gap is not None and self._recent(lead_id, min_gap))
