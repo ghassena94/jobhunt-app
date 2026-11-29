@@ -81,3 +81,14 @@ def test_no_fabrication_of_these_kinds_reaches_the_finished_cv(profile):
         assert word not in result.tex
     assert entry_of(result.draft, ACME).bullets[0].text == AGENTS
     assert result.draft.summary == profile.base_summary
+
+
+# ---- open: a new proper noun is still only a warning (DESIGN §3.7 `new-capitalised`) ----------------
+
+@pytest.mark.xfail(strict=True, reason="Review 2, G-5 (open, needs the owner's decision): a company or product name that is in "
+                   "no bank text is a `new-capitalised` warning in English and nothing at all in German, so "
+                   "“for Globex and Siemens” stays in the CV. Making it an error reverts every bullet with a new "
+                   "capitalised word — in German that is every new noun.")
+def test_an_employer_the_bank_does_not_name_does_not_stay_in_the_cv(profile, draft):
+    where = reword(draft, ACME, 0, "Built AI agents with **Claude Code** for Globex and Siemens, reducing manual effort by **50%**.")
+    assert errors(check(draft, profile), where) != []
