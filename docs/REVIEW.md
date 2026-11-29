@@ -227,3 +227,97 @@ STD-15, SPEC-5 (→ IDEAS #37), SPEC-7, SPEC-9, SPEC-11, SPEC-12, SEC-10. STD-5 
 named above deserve a reader who did not write them — the sub-agent review should be run again when the
 usage limit allows (IDEAS #64).
 
+---
+
+# Independent review 2
+
+Date: 2026-11-29. Reviewer: a second reviewer who did not write the code and read this file only after
+writing the findings below (to avoid anchoring). Scope: the whole app at `2278922`, with the owner's four
+questions: security of a local app, can a fabricated fact reach a saved CV, data integrity, consent.
+Method: every finding was reproduced first — with the fake provider, a real git repository with a local
+bare remote, real tectonic, real threads, a listener on the loopback interface — then written as a failing
+test (`tests/test_review2_*.py`, 69 tests), then fixed, one commit per fix (`Review2: …`). 828 tests before,
+896 passed + 1 strict xfail after; `scripts/smoke.py` passes.
+
+| Area | High | Medium | Low |
+|---|---|---|---|
+| CV pipeline (facts) | 3 | 1 | 2 |
+| Security | 0 | 3 | 2 |
+| Data integrity | 0 | 4 | 0 |
+| Consent | 0 | 0 | 0 |
+
+**Worst:** R2-1 — a number written as a word passed the fact-guard without any finding. "…reducing manual
+effort by ninety percent over five years for a dozen teams" was stored as a CV version with a green fact check,
+although the source bullet says 50% and nothing else; so did "ten years of experience" in the summary (the
+`seniority` rule only knew digits).
+
+## CV pipeline — can a fabricated fact reach a saved CV?
+
+Yes, in four ways before this review. Each was a draft the fake provider returned; `guard.ok` was true and
+the text was in the stored tex and PDF.
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R2-1 | **High** | **Numbers written as words are not numbers to the guard.** `_NUMBER` matches digits only: "ninety percent", "twenty hours a week", "five years", "a dozen teams", "doubling throughput", "hundreds of users", "tenfold", "¾", German "zwanzig Mitarbeiter", "fünfundzwanzig", "verdoppelt" — no finding. Also `_90%`: the look-behind treated `_` as a letter, so the number was skipped. | fixed — `guard.number_words` / `stated_values`: a word with a value passes when the source states that value (digits or words: "fifty percent" for 50%, "in half" for 50%), a quantity word when the source has one of its kind; the summary is checked against the whole Bank (`Review2: a number written as a word …`) |
+| R2-2 | **High** | **A technology in lower case is not a technology.** `tech_shaped` asked for a capital letter on `KNOWN_TECH` names, so "on kubernetes and terraform" passed unless a fit analysis happened to list them as keywords. An existing test pinned this ("plain lower-case words"). | fixed — only names that are also ordinary words (rust, spring, react, flink … `_ALSO_A_WORD`) still need their capital; the old test now expects the error (`Review2: a well-known technology …`) |
+| R2-3 | **High** | **Titles of rank and credentials pass.** The `seniority` list had senior / expert / lead / degrees; "As head of engineering", "engineering manager", "director", "co-founder", "certified solutions architect", "Teamleiter", "Leitung", "zertifizierter Entwickler" had no finding. | fixed — nouns only ("led", "managed" stay the user's verbs); a title the entry header states still passes (`Review2: titles of rank …`) |
+| R2-4 | Medium | **What is in the PDF is not what the guard read.** (a) A non-breaking space — which models write between a number and "%" — printed as "ă" ("50ă%"), "×" as "Œ", "²" as "š", "·" as "ů": the CV's T1 font has other signs in those places (the same trap as ß, SEC-1). "→", "≥", "≤", "•", "−", a non-breaking hyphen were not printed at all ("≥ 5 teams" → "5 teams"), and on Overleaf (pdfLaTeX) several of them stop the compile. (b) A bullet starting with "[" was read as the optional argument of `\item`: "[Claude Code] Built …" lost its bullet sign and brackets. Confirmed with tectonic. | fixed — `richtext._ESCAPES` writes each sign so that it prints under tectonic and pdfLaTeX; `render.item_tex` (two commits: `Review2: signs the CV font …`, `Review2: a bullet that starts with "[" …`) |
+| R2-5 | Low | **A new company or product name is only a warning** (`new-capitalised`), in English; in German there is no check at all — "für Globex und Siemens" stays in the CV. SPEC story 15 says "employer". A word that is anywhere in the Bank passes everywhere the `attribution` rule does not apply ("for Google": "Google Apps Script" is a skill). | **open** — DESIGN §3.7 chose a warning; an error would revert every bullet with a new capitalised word, in German every new noun. Needs the owner's decision (a list of known employers? an error in English only?). Pinned as a strict xfail in `test_review2_guard_titles.py` |
+| R2-6 | Low | **Summary numbers are checked against the whole Bank, and a "%" may be dropped**: "2025 production deployments" (a year of a header) and "50 dealerships" (from "50%") pass. Documented in DESIGN §3.7. `check_text` (letters, answers) has neither the seniority rule nor the new number-word rule. | accepted — documented trade-off; the change report shows the sentence |
+
+Can a saved CV exceed one page? Not found: `generate_cv` returns only when the compiler counts one page
+(`CannotFitOnePage` otherwise), the margin repair is used only when the page count is unchanged, a version is
+stored only from that result, and `save_version` copies that PDF. The count is tectonic's — Overleaf's
+pdfLaTeX can break lines differently (out of scope, SPEC §7).
+
+## Security
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R2-7 | Medium | **Clickjacking.** No response forbade framing (`default-src` does not cover `frame-ancestors`). A site the user visits could show `http://127.0.0.1:8765/#/lead/5/cv` in an invisible frame and place its own button over "Make CV" (AI spend), "Save to applications" or the two clicks of "Commit & push" — the CSRF rule does not help, the request comes from the app's own page. | fixed — `frame-ancestors 'self'` (the app frames its own PDFs), `X-Frame-Options: SAMEORIGIN`, `form-action 'self'`, `Referrer-Policy: no-referrer` on every response, refusals included (`Review2: no other site may frame the app …`) |
+| R2-8 | Medium | **SSRF through DNS rebinding** (SEC-4, accepted there). Reproduced: a name whose first answer is public and whose second is 127.0.0.1 made the fetcher GET a listener on the loopback interface and store its page as the posting. Lead links come from e-mail alerts, so the name is an outsider's. | fixed — `fetch.VettedBackend`: the name is looked up when the connection is made, every answer must be public, the socket goes to that address; TLS unchanged (checked once by hand against a public https site). DESIGN §7 no longer lists the limit (`Review2: the posting fetcher connects …`) |
+| R2-9 | Medium | **Git wildcards from tracker.md.** The first review ruled out pathspec *magic*; wildcards were missed. A row whose folder is `hybrid/*` passes `_confined`, and `git status -- application_cvs/hybrid/*` then lists every changed file under `hybrid/` — an unfinished edit of `base_cv.tex`, a scratch file — which "Commit & push" commits and pushes. Reproduced with a real repository and bare remote. | fixed — `GIT_LITERAL_PATHSPECS=1` for every git command of the adapter (`Review2: git reads the app's paths literally …`) |
+| R2-10 | Low | **A key in a traceback is logged.** The log-record factory masked `record.getMessage()` only; `log.exception("CV run crashed")` under an exception whose text holds the key printed it (the run service and the middleware both log tracebacks). | fixed — the traceback is written out, masked and kept as `exc_text`; stack info too (`Review2: an API key in the traceback …`) |
+| R2-11 | Low | **Bookmarklet token** (SEC-5 / SEC-9): unchanged — a page the bookmarklet is used on can keep the token and later open `#/inbox/…` links that replace the stored posting of a lead it knows the link of, without a question. | accepted as before; a confirmation before a hand-over *replaces* an existing posting would close it (not built) |
+
+Checked and sound: Host and CSRF on every route including the static mount; `Origin: null` is refused; no
+CORS header; no GET spends AI or writes to the CV repo; redirects, `file:`, user-info, IPv4-mapped IPv6,
+decimal hosts and mixed answers are refused by the fetcher; folder names from company / role
+(`folder_slug`) cannot leave their directory and `_confined` refuses links; reports and CV documents are
+addressed by listed names only; `claude`, `tectonic` and `git` get argument lists, the untrusted prompt goes
+over stdin, tectonic runs without shell-escape in a throwaway directory; `config.json` and `inbox_token` are
+0600 in a 0700 directory; `public_view()` never holds the key; the page escapes every dynamic string and CSP
+forbids inline script.
+
+## Data integrity
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R2-12 | Medium | **One impossible date stops the import.** `2026-02-30` in a list (a typo, a slip of the alerts routine) matches the date pattern; `upsert_lead` then raises in `date.fromisoformat`, and `import_all` ends at that row: every job after it, the gone marks and tracker.md are not read ("Lead import failed: day is out of range for month"). | fixed — `parse_date` returns no date for it (`Review2: a date that is no day of the calendar …`) |
+| R2-13 | Medium | **Import is not idempotent for a job without a key.** Company and title without a letter or digit ("???" / "—") and no link give no dedupe key: every import (every start) created a new lead and marked the previous one gone — the saved flag, notes and CVs stayed on a lead that is no longer shown; `POST /api/leads` twice added it twice. Violates SPEC story 6. | fixed — `lead_keys` is never empty (`raw:<hash>`) (`Review2: every job has a dedupe key …`) |
+| R2-14 | Medium | **Two imports at once duplicate leads; two application changes at once lose a tracker write.** The start-up pull-then-import runs in the background while the user presses Sync or adds a job. `upsert_lead` looked up and inserted in two autocommit steps (8 threads × 100 leads: 127 rows), and `export_tracker` wrote through one fixed temporary file (`FileNotFoundError` on the second `replace`, a 500). | fixed — `BEGIN IMMEDIATE` in `upsert_lead` / `upsert_application`; `importer.one_at_a_time` around everything that reads or writes the lists and tracker.md (`Review2: imports and application changes run one at a time …`) |
+| R2-15 | Medium | **A tracker row with another application's folder makes Save overwrite that application.** The folder is read from tracker.md; a row copied for a second job with the folder left as it was made the second job's `cv.tex`, `cv.pdf` and `job.md` replace the first one's (and the letter / answers files likewise). | fixed — `save_version` gives the job a folder of its own when another application uses the stored one; the letter and answers are refused until then (`Review2: a tracker row that names another application's folder …`) |
+
+Checked and sound: CV runs — `create_run` is one `BEGIN IMMEDIATE` step, so a double click is one run; the
+shortlist queue and a manual run on one lead end in `RunConflict`, not two versions; tracker.md round-trip
+(pipes, line breaks, two applications with the same company and role, hand edits winning over the stored
+row) — no loss found.
+
+## Consent
+
+No finding. Every AI call starts from a write route behind the CSRF rule, or from the two documented
+automatic paths that have a switch and a limit (T32 `auto_analyse` for a job the user just saved or gave a
+posting; T51 a queue interrupted less than 10 minutes ago). Starting the app only reads the CV repo; it
+writes there on Save, on a status change, on "Add job" and on the letter / answers saves; git commits and
+pushes only in `POST /git/commit-push`. `pull_on_start` (default on) runs `git pull --ff-only` at every
+start — a documented setting, not a commit or push; worth a line in the first-run card. Before R2-7 was fixed,
+"an explicit click" could have been a click the user did not see.
+
+## Summary
+
+15 findings: 3 High, 8 Medium, 4 Low. Fixed: 12 (all High and Medium), each test-first in its own commit.
+Open: R2-5 (a new company name is only a warning — a design decision). Accepted: R2-6, R2-11.
+Not reviewed line by line: `letters.py`, `prep.py`, `cv/ats.py`, `cv/changes.py`, the JS views beyond their
+HTML sinks, `scripts/screenshot.py` (not run after these changes — the CSP change touches every page; run it
+before the next release).
+
