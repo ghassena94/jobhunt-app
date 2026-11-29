@@ -18,6 +18,7 @@ from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker
 from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
 from .store import Store
+from .clock import local_day, stamp
 
 MAX_SLUG = 40
 NOTES_HEADING = "## Notes / interview log"
@@ -118,8 +119,6 @@ def folder_slug(text: str) -> str:
     return out or (words[0][:MAX_SLUG] if words else "x")
 
 
-def _today(clock: Callable[[], datetime]) -> date:
-    return clock().astimezone().date()
 
 
 def _confined(cv_repo: Path, relative: str) -> Path:
@@ -225,7 +224,7 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     cv_repo = Path(cv_repo)
     if not (cv_repo / "application_cvs").is_dir():
         raise FileNotFoundError(f"CV repo not found at {cv_repo}")
-    now, today = clock().isoformat(timespec="seconds"), _today(clock)
+    now, today = stamp(clock()), local_day(clock())
     import_tracker(cv_repo, store, now)                       # hand edits of tracker.md first
     lead = store.get_lead(version["lead_id"])
     application = store.get_application(lead["id"])
@@ -265,7 +264,7 @@ def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: 
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
     path = folder / name
     path.write_text(clean + "\n", encoding="utf-8")
-    store.add_event(lead_id, clock().isoformat(timespec="seconds"), event, f"{application['folder']}/{name}")
+    store.add_event(lead_id, stamp(clock()), event, f"{application['folder']}/{name}")
     return path
 
 
@@ -298,7 +297,7 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)
     cv_repo = Path(cv_repo)
-    now, today = clock().isoformat(timespec="seconds"), _today(clock)
+    now, today = stamp(clock()), local_day(clock())
     has_repo = (cv_repo / "application_cvs").is_dir()
     if has_repo:
         import_tracker(cv_repo, store, now)
@@ -406,7 +405,7 @@ def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
     if not files and git.unpushed() == 0:
         raise NothingToPublish()
     output = git.commit_push(files, message)
-    now = clock().isoformat(timespec="seconds")
+    now = stamp(clock())
     leads = {lead for path, lead in owners.items() if lead is not None and any(f.startswith(path + "/") for f in files)}
     if lead_id is not None:
         leads.add(lead_id)
@@ -421,8 +420,8 @@ GHOSTED_AFTER_DAYS = 21
 OPEN_STATUSES = ("applied", "interview")
 
 
-def _local_day(stamp: str) -> date:
-    return datetime.fromisoformat(stamp).astimezone().date()
+def _local_day(text: str) -> date:
+    return local_day(datetime.fromisoformat(text))
 
 
 def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:

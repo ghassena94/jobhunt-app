@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
+from .clock import local_day, stamp, utc_now
 from .config import Paths, install_log_redaction
 from .errors import ApiError
 
@@ -26,10 +27,6 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 HTTP_CODES = {400: "bad_request", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
               409: "conflict", 422: "invalid_request"}
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 @dataclass
@@ -46,6 +43,14 @@ class Deps:
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     import_on_start: bool = True
+
+    def stamp(self) -> str:
+        """Now, as it is stored (`clock.stamp`)."""
+        return stamp(self.clock())
+
+    def today(self) -> date:
+        """The user's calendar day (`clock.local_day`)."""
+        return local_day(self.clock())
 
     def cv_repo(self) -> Path:
         """The CV repo in use: JOBHUNT_CV_REPO if given, else the Settings path, else the default."""
@@ -96,7 +101,7 @@ def envelope(status: int, code: str, message: str) -> JSONResponse:
 def pull_cv_repo(deps: Deps) -> dict[str, Any]:
     """`git pull --ff-only` in the CV repo. Never raises: {"ok", "output", "at"}."""
     from .gitrepo import GitError
-    at = deps.clock().isoformat(timespec="seconds")
+    at = deps.stamp()
     try:
         return {"ok": True, "output": deps.git.pull_ff(), "at": at}
     except GitError as exc:
@@ -114,8 +119,7 @@ def import_leads(deps: Deps, pulled: bool = False) -> str | None:
         return f"CV repo not found at {cv_repo}"
     try:
         now = deps.clock()
-        import_all(cv_repo, deps.store, now.astimezone().date(),
-                   now=now.isoformat(timespec="seconds"), pulled=pulled)
+        import_all(cv_repo, deps.store, local_day(now), now=stamp(now), pulled=pulled)
     except Exception as exc:  # the app must still start so the user can fix the path in Settings
         log.exception("lead import failed")
         return f"Lead import failed: {exc}"

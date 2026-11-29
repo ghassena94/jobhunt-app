@@ -9,7 +9,7 @@ router = APIRouter(prefix="/api")
 
 
 def _view(deps) -> dict:
-    return today_view(deps.store, deps.clock().astimezone().date())
+    return today_view(deps.store, deps.today())
 
 
 @router.get("/today")
@@ -21,7 +21,7 @@ def get_today(request: Request):
 def seen(request: Request):
     """The user has looked at the new leads: from now on only later ones are new."""
     deps = request.app.state.deps
-    mark_seen(deps.store, deps.clock().isoformat(timespec="seconds"))
+    mark_seen(deps.store, deps.stamp())
     return _view(deps)
 
 
@@ -29,5 +29,5 @@ def seen(request: Request):
 def unsave(request: Request):
     """Remove the saved jobs that have closed or left the lists from Saved (T45). Nothing is deleted."""
     deps = request.app.state.deps
-    removed = unsave_closed(deps.store, deps.clock().astimezone().date())
+    removed = unsave_closed(deps.store, deps.today())
     return {**_view(deps), "removed": removed}

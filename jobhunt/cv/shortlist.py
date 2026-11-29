@@ -17,6 +17,7 @@ from typing import Any, Callable
 from ..leads.view import CLOSING_SOON_DAYS, closing
 from ..store import Store
 from .runs import RunConflict, RunService, UnknownLead
+from ..clock import local_day, stamp
 
 log = logging.getLogger("jobhunt.shortlist")
 MAX_JOBS = 10
@@ -71,7 +72,7 @@ class PackQueue:
         self._resumed: str | None = None            # when a restart picked the queue up again (T41)
 
     def _now(self) -> str:
-        return self.clock().isoformat(timespec="seconds")
+        return stamp(self.clock())
 
     # ---- interface -----------------------------------------------------------------------
     def candidates(self, n: int = DEFAULT_JOBS) -> list[dict[str, Any]]:
@@ -81,7 +82,7 @@ class PackQueue:
         whatever the score); then the fit score of the analysis (highest first), jobs without a
         score after them by the list's fit label."""
         kinds = self.store.doc_kinds()
-        today = self.clock().astimezone().date()
+        today = local_day(self.clock())
         with self._lock:
             waiting = {i["lead_id"] for i in self._items if i["status"] in ("queued", "running")}
         found = [lead for lead in self.store.list_leads()

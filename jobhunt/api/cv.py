@@ -158,7 +158,7 @@ def put_posting(lead_id: int, body: PostingBody, request: Request):
     if not text:
         deps.store.delete_posting(lead_id)
         return {"posting": None, "auto_analysis": False}
-    posting = save_posting(deps.store, lead_id, text, "pasted", deps.clock().isoformat(timespec="seconds"))
+    posting = save_posting(deps.store, lead_id, text, "pasted", deps.stamp())
     return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
@@ -174,7 +174,7 @@ def fetch_posting_route(lead_id: int, request: Request):
     except PostingError as exc:
         raise ApiError(409, "posting_blocked", str(exc)) from None
     posting = save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
-                           deps.clock().isoformat(timespec="seconds"), url=found.url, meta=getattr(found, "meta", None))
+                           deps.stamp(), url=found.url, meta=getattr(found, "meta", None))
     return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
@@ -223,6 +223,6 @@ def posting_inbox(body: InboxBody, request: Request):
     lead_id = next((found for found in (deps.store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
     if lead_id is None:
         return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
-    posting = save_posting(deps.store, lead_id, text, "browser", deps.clock().isoformat(timespec="seconds"), url=url)
+    posting = save_posting(deps.store, lead_id, text, "browser", deps.stamp(), url=url)
     return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id),
-            "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.clock().astimezone().date())}
+            "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today())}

@@ -26,7 +26,7 @@ class LeadPatch(BaseModel):
 
 
 def today(request: Request):
-    return request.app.state.deps.clock().astimezone().date()
+    return request.app.state.deps.today()
 
 
 @router.get("/leads")
@@ -59,7 +59,7 @@ def portal_opened(lead_id: int, request: Request):
     if deps.store.get_lead(lead_id) is None:
         raise not_found("Lead")
     if not any(e["kind"] == "portal_opened" for e in deps.store.list_events(lead_id)):
-        deps.store.add_event(lead_id, deps.clock().isoformat(timespec="seconds"), "portal_opened")
+        deps.store.add_event(lead_id, deps.stamp(), "portal_opened")
     return {"checklist": apply_checklist(lead_id, deps.store), "events": deps.store.list_events(lead_id)}
 
 

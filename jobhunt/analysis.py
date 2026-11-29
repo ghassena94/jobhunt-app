@@ -21,6 +21,7 @@ from .cv.draft import CvDraft
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile, load_profile
 from .words import keyword_words as _keyword_words, norm_word as _norm, text_words as _words
+from .clock import stamp
 
 MAX_ITEMS = 20
 MAX_KEYWORDS = 30
@@ -187,7 +188,7 @@ class AutoAnalyser:
         try:
             if self.wanted(lead_id):                                  # as things are now, not when it was queued
                 run_fit_analysis(lead_id, store=self.store, cv_repo=self.cv_repo(), provider=self.provider_factory(),
-                                 now=self.clock().isoformat(timespec="seconds"))
+                                 now=stamp(self.clock()))
         except AIError as exc:
             error = exc.user_message
         except Exception as exc:                                      # a broken Bank, a vanished lead: never loud

@@ -14,6 +14,7 @@ from ..errors import ApiError
 from ..leads.importer import LIST_FILES, add_manual_lead
 from ..leads.markdown import alerts_updated
 from ..leads.view import shown
+from ..clock import local_day, stamp
 
 router = APIRouter(prefix="/api")
 
@@ -74,9 +75,8 @@ def add_lead(body: NewLead, request: Request):
         raise ApiError(409, "cv_repo_missing", f"CV repo not found at {repo} — check Settings")
     now = deps.clock()
     try:
-        lead_id, created = add_manual_lead(repo, deps.store, today=now.astimezone().date(),
-                                           now=now.isoformat(timespec="seconds"), **body.model_dump())
+        lead_id, created = add_manual_lead(repo, deps.store, today=local_day(now), now=stamp(now), **body.model_dump())
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    lead = shown(deps.store, deps.store.get_lead(lead_id), now.astimezone().date())
+    lead = shown(deps.store, deps.store.get_lead(lead_id), local_day(now))
     return JSONResponse({"lead": lead, "created": created}, status_code=201 if created else 200)

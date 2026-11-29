@@ -83,6 +83,7 @@ jobhunt-app/
     __main__.py            env → Deps → uvicorn (host 127.0.0.1)
     app.py                 create_app, Deps, error handlers, security middleware
     config.py              Paths, ConfigStore
+    clock.py               Clock, utc_now(), stamp(at), local_day(at) — the stored stamp and the user's day, written once
     store.py               Store (SQLite, migrations, all queries)
     richtext.py            tex_to_rich, rich_to_tex, tex_escape
     profile.py             parse_cv_tex, load_profile
@@ -452,7 +453,7 @@ imports(id PK, at, pulled INT, stats JSON)
 app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
 ```
-Timestamps are ISO-8601 UTC strings from the injected `clock`. Derived at read time by `leads.view.present(lead, today)` — the lead as every route returns it — and never stored: Freshness, `closes_on` / `closes_in_days` / `closing_soon` (T31), `has_cv`, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
+Timestamps are ISO-8601 UTC strings from the injected `clock` (`clock.stamp`; the user's calendar day is `clock.local_day`; routers use `Deps.stamp()` / `Deps.today()`). Derived at read time by `leads.view.present(lead, today)` — the lead as every route returns it — and never stored: Freshness, `closes_on` / `closes_in_days` / `closing_soon` (T31), `has_cv`, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
 
 ---
 

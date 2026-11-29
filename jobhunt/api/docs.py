@@ -53,8 +53,6 @@ def _facts(deps) -> dict:
     return deps.config.load().application_facts if deps.config is not None else {}
 
 
-def _now(deps) -> str:
-    return deps.clock().isoformat(timespec="seconds")
 
 
 @router.post("/leads/{lead_id}/cover-letter")
@@ -71,7 +69,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
-                                               result.model, _now(deps))}
+                                               result.model, deps.stamp())}
 
 
 @router.put("/leads/{lead_id}/cover-letter")
@@ -91,7 +89,7 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
         findings = []
     changes = {"text": text, "findings": findings, "saved_path": None, "edited": True}
     if doc is None:
-        deps.store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, _now(deps))
+        deps.store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, deps.stamp())
     else:
         deps.store.update_doc(doc["id"], **changes)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
@@ -141,7 +139,7 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
-                                               result.model, _now(deps))}
+                                               result.model, deps.stamp())}
 
 
 @router.post("/leads/{lead_id}/form-answers/save")
@@ -184,7 +182,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
                                        body.language, deps.provider_factory())
     except AIError as exc:
         raise ai_failed(exc) from None
-    return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, _now(deps))}
+    return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}
 
 
 def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:
@@ -207,5 +205,5 @@ def make_prep(lead_id: int, request: Request):
                                        deps.provider_factory())
     except AIError as exc:
         raise ai_failed(exc) from None
-    stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, _now(deps))
+    stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())
     return {"interview_prep": with_bullets(stored, profile)}

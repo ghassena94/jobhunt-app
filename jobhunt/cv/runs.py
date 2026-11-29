@@ -21,6 +21,7 @@ from .draft import CvDraft, Finding
 from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
+from ..clock import stamp
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -70,7 +71,7 @@ class RunService:
         self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
 
     def _now(self) -> str:
-        return self.clock().isoformat(timespec="seconds")
+        return stamp(self.clock())
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,

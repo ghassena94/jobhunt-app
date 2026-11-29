@@ -18,6 +18,7 @@ from pathlib import Path
 from .cv.compile import CompileError, Compiler
 from .leads.importer import CATEGORIES
 from .store import Store
+from .clock import stamp
 
 MAX_REPORT_BYTES = 2_000_000
 BASE_DOCUMENTS = (
@@ -53,7 +54,7 @@ class CvDoc:
 
 
 def _iso(mtime: float) -> str:
-    return datetime.fromtimestamp(mtime, timezone.utc).isoformat(timespec="seconds")
+    return stamp(datetime.fromtimestamp(mtime, timezone.utc))
 
 
 def _heading(path: Path) -> str:

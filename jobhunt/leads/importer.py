@@ -9,6 +9,7 @@ from pathlib import Path
 from ..store import Store
 from .markdown import (TRACKER_HEADER, LeadRow, alerts_updated, clean_url, lead_keys, parse_lead_list,
                        parse_tracker_line, render_app_list, split_tracker, tracker_cell, tracker_key, tracker_line)
+from ..clock import stamp
 
 # Precedence order: scalar fields of a merged lead come from the first list that has the job.
 LIST_FILES = {"app": "job_leads_app.md", "berlin": "job_leads.md", "remote": "job_leads_remote.md",
@@ -109,7 +110,7 @@ def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = No
                pulled: bool = False) -> ImportStats:
     """Read every lead list of the CV repo into the store. Safe to run any number of times."""
     started = time.monotonic()
-    now = now or datetime.combine(today, dtime(), tzinfo=timezone.utc).isoformat(timespec="seconds")
+    now = now or stamp(datetime.combine(today, dtime(), tzinfo=timezone.utc))
     stats = ImportStats(lists={name: ListStats() for name in PRECEDENCE if name != "app"})
     rows: list[LeadRow] = []
     for name in PRECEDENCE:

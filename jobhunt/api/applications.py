@@ -27,10 +27,6 @@ class ApplicationBody(BaseModel):
     confirm_duplicate: bool = False        # "yes, apply at this company a second time" (T43)
 
 
-def _today(deps):
-    return deps.clock().astimezone().date()
-
-
 @router.post("/cv-versions/{version_id}/save")
 def save(version_id: int, request: Request):
     deps = request.app.state.deps
@@ -62,14 +58,14 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
                             status_code=409)
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), _today(deps)),
+    return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today()),
             "events": deps.store.list_events(lead_id)}
 
 
 @router.get("/applications")
 def list_applications(request: Request):
     deps = request.app.state.deps
-    return {"applications": pipeline_view(deps.store, _today(deps))}
+    return {"applications": pipeline_view(deps.store, deps.today())}
 
 
 @router.get("/calendar.ics")
@@ -78,7 +74,7 @@ def calendar(request: Request):
     from fastapi.responses import Response
     from ..ics import calendar_file
     deps = request.app.state.deps
-    text = calendar_file(deps.store, _today(deps), deps.clock(), f"http://127.0.0.1:{deps.paths.port}")
+    text = calendar_file(deps.store, deps.today(), deps.clock(), f"http://127.0.0.1:{deps.paths.port}")
     return Response(text.encode("utf-8"), media_type="text/calendar; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="jobhunt.ics"'})
 
