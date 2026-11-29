@@ -13,13 +13,12 @@ from typing import Any
 
 from .applications import pipeline_view
 from .cv.shortlist import finished_note
-from .leads.view import applied_companies, present
+from .leads.view import FIT_RANK, applied_companies, present
 from .store import Store
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
 READY_DOCS = {"cover_letter", "form_answers"}
-_FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}
 TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("new", "New since your last visit"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}      # the one section-wide action
@@ -90,13 +89,13 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
     for app in pipeline_view(store, today):
         if not (app["follow_up_due"] or app["possibly_ghosted"]):
             continue
-        applied = f"applied on {app['applied_on']}" if app["applied_on"] else ""
+        sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
         if app["follow_up_due"]:
             detail, label = f"follow-up was due on {app['follow_up_on']}", "Draft e-mail"
         else:
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         sections["follow_ups"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
-                                            " · ".join(p for p in (applied, detail) if p), label, "activity"))
+                                            " · ".join(p for p in (sent, detail) if p), label, "activity"))
         listed.add(app["lead_id"])
 
     def line(lead: dict, detail: str, label: str, tab: str) -> dict:
@@ -122,7 +121,7 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
            and l["id"] not in listed and not l["hidden"]
            and not l["gone"] and l["application_status"] is None and l["scopes"]]
-    new.sort(key=lambda l: (_FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
+    new.sort(key=lambda l: (FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
                             l["id"]))
     total_new = len(new)
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")

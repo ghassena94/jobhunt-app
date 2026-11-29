@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any, Iterable
 
 FRESHNESS = ("this week", "1–2 weeks", "2–4 weeks", "older", "unknown")
+FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}      # the lists' fit label, best first; unknown → 5
 
 
 def freshness(posted_date: str | None, today: date) -> str:

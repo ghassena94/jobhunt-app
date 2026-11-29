@@ -14,7 +14,7 @@ import threading
 from datetime import datetime
 from typing import Any, Callable
 
-from ..leads.view import CLOSING_SOON_DAYS, closing
+from ..leads.view import CLOSING_SOON_DAYS, FIT_RANK, closing
 from ..store import Store
 from .runs import RunConflict, RunService, UnknownLead
 from ..clock import local_day, stamp
@@ -23,7 +23,6 @@ log = logging.getLogger("jobhunt.shortlist")
 MAX_JOBS = 10
 DEFAULT_JOBS = 5
 COMPLETE = {"cover_letter", "form_answers"}
-_FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}
 STATE_KEY = "pack_queue"
 _IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None}
 
@@ -97,7 +96,7 @@ class PackQueue:
         found = [lead for lead in found if days[lead["id"]] is None or days[lead["id"]] >= 0]
         urgent = lambda l: days[l["id"]] is not None and days[l["id"]] <= CLOSING_SOON_DAYS
         found.sort(key=lambda l: (not urgent(l), days[l["id"]] if urgent(l) else 0,
-                                  l["fit_score"] is None, -(l["fit_score"] or 0), _FIT_RANK.get(l["fit"], 5), l["id"]))
+                                  l["fit_score"] is None, -(l["fit_score"] or 0), FIT_RANK.get(l["fit"], 5), l["id"]))
         return [{"lead_id": l["id"], "company": l["company"], "title": l["title"], "category": l["category"],
                  "fit_score": l["fit_score"], "has_cv": l["cv_versions"] > 0, "closes_in_days": days[l["id"]]}
                 for l in found[:n]]
