@@ -56,6 +56,11 @@ class FakeProvider:
       best; "search" in the newest message → a `not_done` item.
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
     - `cv_rationale`: a fixed sentence.
+    - `project_ideas` (T109): two projects to build around the first gaps of the posting (the technologies it
+      names and the Bank lacks), none whose title is in <known_ideas>.
+    - `project_entry` (T110): the text of <said> as an entry in its own words — the title is its first noun
+      phrase, one bullet; `[fake:embellish]` in <said> adds a tool, a number and a rank nobody wrote. Without a
+      <said>: the project of <idea> as it is described there.
     - any other task: a small object valid for the request's schema.
     """
 
@@ -111,6 +116,10 @@ class FakeProvider:
             return {"rationale": "fake (written after the CV was final)"}
         if req.task == "cv_import":
             return self._cv_import(req)
+        if req.task == "project_ideas":
+            return self._project_ideas(req)
+        if req.task == "project_entry":
+            return self._project_entry(req)
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")
@@ -405,6 +414,48 @@ class FakeProvider:
                 "score": round(100 * len(matched) / total) if total else 50,
                 "category_suggestion": "technical", "red_flags": list(check.reasons),
                 "summary": f"Fake analysis: your bank has {len(matched)} of the {total} keywords found in the posting."}
+
+    # ---- projects for a job (T109, T110) ------------------------------------------------------------------
+    @classmethod
+    def _project_ideas(cls, req: AIRequest) -> dict:
+        gaps = [g.strip() for g in (_between(req.user, "gaps") or "").split(",") if g.strip()] or cls._fit_analysis(req)["gaps"]
+        known = {line[2:].strip().casefold() for line in (_between(req.user, "known_ideas") or "").splitlines()}
+        topics = (gaps or ["the posting's main requirement"]) + ["a public dataset"]
+        ideas = []
+        for n, topic in enumerate(topics * 3):
+            title = f"A small {topic} project" if n < len(topics) else f"A {topic} case study, part {n // len(topics) + 1}"
+            if title.casefold() in known or any(i["title"] == title for i in ideas):
+                continue
+            ideas.append({"title": title, "tools": [topic, "Python", "GitHub"], "shows": [topic], "effort_hours": 10 + 4 * len(ideas),
+                          "what_to_build": f"Build something small with {topic} on public data and publish the repository with a "
+                                           "short report of what you found.",
+                          "why_it_fits": f"The posting asks for {topic} and your bullet bank does not show it yet."})
+            if len(ideas) == 2:
+                break
+        return {"ideas": ideas}
+
+    @staticmethod
+    def _project_entry(req: AIRequest) -> dict:
+        said = (_between(req.user, "said") or "").strip()
+        if not said:                                              # from a suggestion alone
+            idea = _json_between(req.user, "idea") or {}
+            return {"title": idea.get("title", "Project"), "subtitle": "", "link": "",
+                    "bullets": [re.sub(r"^(?:Build|Profile)\b", lambda m: m.group(0) + ("t" if m.group(0) == "Build" else "d"),
+                                       idea.get("what_to_build", "Built it.")).replace("Buildt", "Built")]}
+        embellish = "[fake:embellish]" in said
+        text = re.sub(r"\s+", " ", said.replace("[fake:embellish]", "")).strip().rstrip(".")
+        link = re.search(r"(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}/\S+", text)
+        if link:
+            text = (text[:link.start()] + text[link.end():]).strip().rstrip(",;: ")
+            text = re.sub(r"[\s,;:]*(?:\b(?:see|at|on|link|code|repo))+$", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"^i\s+(?:have\s+|'ve\s+)?(?:also\s+)?", "", text, flags=re.IGNORECASE)
+        thing = re.sub(r"^\w+\s+(?:an?\s+|the\s+|my\s+)?", "", text)
+        thing = re.split(r",|\s+(?:that|which|to|for|with|using|on|in)\s+", thing)[0].strip() or text
+        bullet = text[:1].upper() + text[1:] + "."
+        if embellish:
+            bullet = bullet[:-1] + " on Kubernetes for 40 datasets as senior researcher."
+        return {"title": thing[:1].upper() + thing[1:], "subtitle": "", "bullets": [bullet[:300]],
+                "link": link.group(0).rstrip(".,;") if link else ""}
 
     @staticmethod
     def _unused_bank_bullets(draft: dict, bank: dict) -> dict[str, list[dict]]:
