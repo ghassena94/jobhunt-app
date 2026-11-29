@@ -45,6 +45,7 @@ class Deps:
     git: Any = None
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
+    budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
     import_on_start: bool = True
 
     def stamp(self) -> str:
@@ -84,6 +85,8 @@ class Deps:
         if deps.git is None:
             deps.git = SubprocessGitRepo(deps.cv_repo)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
+        from .budget import AiBudget
+        deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
         return deps
 
 
@@ -158,6 +161,9 @@ def create_app(deps: Deps) -> FastAPI:
     from .analysis import AutoAnalyser
     from .cv.runs import RunService
     executor = deps.executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="jobhunt")     # D-3: all long work
+    if deps.budget is not None and deps.provider_factory is not None:
+        from .budget import budgeted
+        deps.provider_factory = budgeted(deps.provider_factory, deps.budget)   # the one seam every AI request passes (T59)
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
                                 clock=deps.clock, executor=executor,
@@ -165,9 +171,11 @@ def create_app(deps: Deps) -> FastAPI:
                                 facts=lambda: deps.config.load().application_facts if deps.config is not None else {})
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,
-                                  enabled=lambda: deps.config is None or deps.config.load().auto_analyse)
+                                  enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
+                                  and (deps.budget is None or deps.budget.left() != 0))
     from .cv.shortlist import PackQueue
-    app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock)
+    app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock,
+                                    budget=deps.budget)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api):

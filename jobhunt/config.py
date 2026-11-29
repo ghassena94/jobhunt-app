@@ -59,6 +59,9 @@ class Paths:
 FACT_NAMES = ("earliest_start", "hours_per_week", "pay", "notice")
 MAX_FACT_CHARS = 120
 
+DEFAULT_AI_BUDGET = 40          # a first CV with its pack is 3–5 requests: about ten jobs a day
+MAX_AI_BUDGET = 500
+
 MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
 
@@ -75,6 +78,14 @@ class Config(BaseModel):
     pull_on_start: bool = True
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
+    ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
+
+    @field_validator("ai_daily_budget", mode="before")
+    @classmethod
+    def _budget_in_range(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_AI_BUDGET:
+            raise ValueError(f"a whole number from 0 (no limit) to {MAX_AI_BUDGET}")
+        return value
 
     @field_validator("application_facts", mode="before")
     @classmethod
@@ -102,7 +113,7 @@ class Config(BaseModel):
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
-                f"application_facts={self.application_facts!r})")
+                f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r})")
 
     __str__ = __repr__
 
@@ -232,5 +243,5 @@ class ConfigStore:
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
-                "auto_analyse": effective.auto_analyse,
+                "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

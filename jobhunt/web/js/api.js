@@ -1,6 +1,8 @@
 // The one fetch wrapper: same-origin JSON, the CSRF header, and the error envelope as an exception.
 import { toast } from './util.js';
 
+const AI_PATH = /\/(cv-runs|apply-pack|cover-letter|form-answers|follow-up|interview-prep|analysis|pack-queue|settings\/test|posting|leads\/\d+)$/;
+
 export class ApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
@@ -18,6 +20,8 @@ export async function api(method, path, body) {
     throw new ApiError(0, 'offline', 'JobHunt is not running');
   }
   const data = await res.json().catch(() => ({}));
+  // a write that may have spent an AI request: the sidebar's "12 / 40 today" is asked for again (T59)
+  if (method !== 'GET' && AI_PATH.test(path)) document.dispatchEvent(new Event('jobhunt:ai'));
   if (!res.ok) {
     const err = data.error || { code: 'error', message: `Request failed (${res.status})` };
     throw new ApiError(res.status, err.code, err.message);

@@ -95,6 +95,12 @@ function renderSidebar() {
     : imp ? `Imported ${ago(imp.at)} · ${imp.stats.new} new` : 'Not imported yet';
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
   $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
+  const b = state.meta?.ai_budget, ai = $('#n-ai');
+  if (ai) {
+    ai.textContent = !b || (!b.used && !b.limit) ? '' : b.limit ? `${b.used} / ${b.limit} today` : `${b.used} today`;
+    ai.title = b?.limit ? `AI requests used today: ${b.used} of ${b.limit} — the limit is in Settings` : 'AI requests used today (no daily limit)';
+    ai.classList.toggle('full', b?.left === 0);
+  }
   const tec = state.meta?.tools?.tectonic;
   $('#banner').hidden = !tec || tec.ok;
   $('#banner').textContent = tec && !tec.ok ? 'tectonic is not installed — CVs cannot be compiled. Install it with: brew install tectonic' : '';
@@ -164,6 +170,11 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('hashchange', route);
 document.addEventListener('jobhunt:meta', renderSidebar);
+let aiTimer = null;
+document.addEventListener('jobhunt:ai', () => {                    // shortly after: a run in the background has started by then
+  clearTimeout(aiTimer);
+  aiTimer = setTimeout(() => refreshMeta().catch(() => {}), 1500);
+});
 document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d.scrollTop; renderPage(pageHash); renderSidebar(); d.scrollTop = y; });
 
 (async function start() {

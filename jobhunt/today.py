@@ -78,7 +78,16 @@ def unsave_closed(store: Store, today: date) -> int:
     return len(closed)
 
 
-def today_view(store: Store, today: date) -> dict[str, Any]:
+def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
+    """One line when today's AI budget is used up (T59) — every AI button would answer with the same message."""
+    if not budget or budget.get("left") != 0:
+        return None
+    return {"key": "ai_budget", "href": "#/settings",
+            "text": f"Today's AI budget is used up ({budget['used']} of {budget['limit']} requests) — nothing more is "
+                    "sent to the AI today. Raise the limit in Settings if you want to go on."}
+
+
+def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None) -> dict[str, Any]:
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
     by_id = {lead["id"]: lead for lead in leads}
@@ -130,6 +139,6 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key)} for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
-    notes = [note for note in (paused_note(store), finished_note(store, since)) if note]
+    notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out, "count": sum(len(s["items"]) for s in out),
             "notes": notes}

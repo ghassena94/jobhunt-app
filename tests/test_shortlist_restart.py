@@ -13,7 +13,7 @@ from tests.test_shortlist import A, B, C, build, docs, queue, statuses
 SOON = datetime(2026, 11, 28, 12, 5, 0, tzinfo=timezone.utc)           # five minutes after the queue's last change
 LATER = datetime(2026, 11, 29, 7, 30, 0, tzinfo=timezone.utc)          # the next morning
 IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None,
-        "touched_at": None, "stopped_at": None}
+        "touched_at": None, "stopped_at": None, "paused_for": None}
 
 
 class Crash(BaseException):

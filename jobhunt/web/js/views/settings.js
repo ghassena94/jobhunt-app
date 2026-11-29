@@ -95,6 +95,16 @@ function syncCard() {
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
+// T59: the daily limit of AI requests, and how many of them today has used.
+function budgetCard() {
+  const u = S.ai_usage || { used: 0, limit: S.ai_daily_budget, left: null };
+  const full = u.left === 0;
+  return `<div class="panel" id="budget"><div class="tag">AI budget</div>
+    <label class="ctlrow">At most <input class="inp num" type="number" id="set-budget" min="0" max="500" step="1" value="${esc(S.ai_daily_budget)}" aria-label="AI requests per day"> AI requests per day <button class="btn" id="save-budget">Save</button></label>
+    <p class="note ${full ? 'amber' : ''}"><b>${esc(u.used)}${u.limit ? ` of ${esc(u.limit)}` : ''}</b> used today${full ? ' — the limit is reached: nothing more is sent to the AI today, and a shortlist that is being prepared pauses. Raise the number to go on.' : '.'}</p>
+    <p class="note">Every request counts: a CV is 1–3, an apply pack up to 5, a fit analysis, a letter, the answers, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>`;
+}
+
 const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
                      ['pay', 'Pay expectation', 'e.g. 15 €/h'], ['notice', 'Notice period', 'e.g. none / 4 weeks']];
 
@@ -121,7 +131,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
 }
 
 async function reload() {
@@ -160,6 +170,10 @@ document.addEventListener('click', async e => {
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
     await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');
+  } else if (id === 'save-budget') {
+    const n = Number($('#set-budget').value);
+    if (!Number.isInteger(n) || n < 0 || n > 500) return toast('A whole number from 0 (no limit) to 500');
+    await save({ ai_daily_budget: n }, n ? `At most ${n} AI requests per day` : 'No daily limit for AI requests');
   } else if (id === 'bookmarklet') {
     e.preventDefault();
     toast('Drag this button to your bookmarks bar — clicking it here does nothing');

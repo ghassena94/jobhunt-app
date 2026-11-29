@@ -14,7 +14,7 @@ from ..errors import ApiError
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "auto_analyse", "application_facts"}
+FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "auto_analyse", "application_facts", "ai_daily_budget"}
 
 
 class Ping(BaseModel):
@@ -22,7 +22,8 @@ class Ping(BaseModel):
 
 
 def _view(deps) -> dict[str, Any]:
-    return {**deps.config.public_view(), "models": list(MODELS), "cv_repo_pinned": deps.paths.cv_repo_pinned}
+    return {**deps.config.public_view(), "models": list(MODELS), "cv_repo_pinned": deps.paths.cv_repo_pinned,
+            "ai_usage": deps.budget.usage() if deps.budget is not None else None}
 
 
 @router.get("/settings")

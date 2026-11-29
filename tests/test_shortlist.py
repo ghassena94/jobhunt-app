@@ -60,7 +60,7 @@ def test_candidates_are_the_saved_jobs_not_applied_to_best_fit_score_first(app):
     client, _, ids = app
     view = queue(client)
     assert view["queue"] == {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None,
-                             "touched_at": None, "stopped_at": None}
+                             "touched_at": None, "stopped_at": None, "paused_for": None}
     assert [(c["lead_id"], c["company"], c["fit_score"]) for c in view["candidates"]] == [
         (ids[A], A, 80), (ids[B], B, 60), (ids[C], C, None)]
     assert [c["company"] for c in queue(client, n=2)["candidates"]] == [A, B]

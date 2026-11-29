@@ -47,10 +47,12 @@ function html() {
   const done = q.items.filter(i => i.status === 'done').length;
   const waiting = q.items.filter(i => i.status === 'queued').length;
   const title = running ? `Preparing your shortlist — ${done} of ${q.items.length} ready`
+    : paused && q.paused_for === 'budget' ? `Paused — today’s AI budget is used up · ${waiting} pack${waiting === 1 ? '' : 's'} waiting`
     : paused ? `Paused — resume preparing ${waiting} pack${waiting === 1 ? '' : 's'}?`
     : q.status === 'cancelled' ? `Stopped — ${done} of ${q.items.length} ready` : `Shortlist prepared — ${done} of ${q.items.length} ready`;
   return `<div class="panel shortlist"><div class="shead"><div><div class="tag">${esc(title)}</div>
       <p class="note">${q.resumed_at ? `Picked up again after JobHunt was restarted (${esc(String(q.resumed_at).slice(0, 16).replace('T', ' '))} UTC) — nothing was made twice. ` : ''}${running ? 'You can keep working: the packs are made in the background, one job at a time.'
+        : paused && q.paused_for === 'budget' ? 'Nothing failed: what was made is kept and the rest waits. Resume tomorrow — or raise the daily limit in <a href="#/settings">Settings → AI budget</a> and press Resume.'
         : paused ? `JobHunt was closed while this shortlist was being prepared${q.stopped_at ? ` (last activity ${esc(String(q.stopped_at).slice(0, 16).replace('T', ' '))} UTC)` : ''}. Nothing is sent to the AI until you say so — up to three AI requests per job.`
         : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
       ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>'

@@ -83,6 +83,7 @@ export function setToday(view) {
 
 export async function refreshMeta() {
   state.meta = await api('GET', '/meta');
+  document.dispatchEvent(new Event('jobhunt:meta'));              // the sidebar: counts, AI dot, today's AI requests (T59)
   return state.meta;
 }
 

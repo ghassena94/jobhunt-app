@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..cv.ats import version_report
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..analysis import HAND_OVER_GAP
-from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, NotPaused, QueueBusy
+from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
 from ..leads.view import shown
@@ -107,6 +107,8 @@ def resume_queue(request: Request):
         return JSONResponse({"queue": request.app.state.shortlist.go_on()}, status_code=202)
     except NotPaused:
         raise ApiError(409, "not_paused", "There is no paused shortlist to go on with.") from None
+    except NoBudget as exc:
+        raise ApiError(409, "budget_reached", str(exc)) from None
 
 
 @router.delete("/pack-queue")

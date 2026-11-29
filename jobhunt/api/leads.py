@@ -88,6 +88,7 @@ def meta(request: Request):
         "provider": provider,
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
         "tools": tools,
+        "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day} (T59)
     }
 
 

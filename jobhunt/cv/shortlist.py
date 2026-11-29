@@ -31,7 +31,8 @@ STATE_KEY = "pack_queue"
 RESUME_WITHIN = timedelta(minutes=10)           # a restart; anything longer is "I was away" and needs a click
 _IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None,
          "touched_at": None,                    # the last change of the queue — its last sign of life
-         "stopped_at": None}                    # paused: the last sign of life before the app was closed
+         "stopped_at": None,                    # paused: the last sign of life before the app was closed
+         "paused_for": None}                    # paused: "restart" (T51) | "budget" (T59: today's AI requests are used up)
 
 
 def stored_view(store: Store) -> dict[str, Any]:
@@ -65,17 +66,26 @@ def paused_note(store: Store) -> dict[str, Any] | None:
     waiting = sum(i.get("status") == "queued" for i in view["items"] if isinstance(i, dict))
     if view["status"] != "paused" or not waiting:
         return None
+    actions = [{"label": "Resume", "method": "POST", "path": "/pack-queue/resume"},
+               {"label": "Don't", "method": "DELETE", "path": "/pack-queue"}]
+    if view["paused_for"] == "budget":
+        return {"key": "shortlist_paused", "href": "#/saved", "actions": actions,
+                "text": f"{waiting} pack{'s are' if waiting != 1 else ' is'} waiting — today's AI budget is used up",
+                "detail": "Your shortlist paused instead of failing: what was made is kept. Resume tomorrow, or raise the "
+                          "daily budget in Settings and press Resume."}
     since = f" (last activity {str(view['stopped_at'])[:16].replace('T', ' ')} UTC)" if view["stopped_at"] else ""
     return {"key": "shortlist_paused", "text": f"Resume preparing {waiting} pack{'s' if waiting != 1 else ''}?",
             "detail": f"JobHunt was closed while your shortlist was being prepared{since}. Nothing is sent to the AI "
                       "until you say so — up to three AI requests per job.",
-            "href": "#/saved",
-            "actions": [{"label": "Resume", "method": "POST", "path": "/pack-queue/resume"},
-                        {"label": "Don't", "method": "DELETE", "path": "/pack-queue"}]}
+            "href": "#/saved", "actions": actions}
 
 
 class QueueBusy(Exception):
     """A shortlist queue is still running, or paused and waiting for an answer."""
+
+
+class NoBudget(Exception):
+    """Today's AI requests are used up (T59); the message is the budget's own."""
 
 
 class NotPaused(Exception):
@@ -91,8 +101,10 @@ class _Skip(Exception):
 
 
 class PackQueue:
-    def __init__(self, *, store: Store, runs: RunService, executor: Any, clock: Callable[[], datetime]):
+    def __init__(self, *, store: Store, runs: RunService, executor: Any, clock: Callable[[], datetime], budget: Any = None):
         self.store, self.runs, self.executor, self.clock = store, runs, executor, clock
+        self.budget = budget                        # budget.AiBudget or None: the queue pauses when it is used up (T59)
+        self._paused_for: str | None = None
         self._lock = threading.Lock()
         self._items: list[dict[str, Any]] = []
         self._status = "idle"                       # idle | running | paused | done | cancelled
@@ -139,7 +151,7 @@ class PackQueue:
                 raise NothingToPrepare()
             self._items = [{**c, "status": "queued", "run_id": None, "result": None, "error": None} for c in chosen]
             self._status, self._started, self._finished, self._resumed = "running", self._now(), None, None
-            self._stopped = None
+            self._stopped = self._paused_for = None
             self._save()
         self.executor.submit(self._step)
         return self.view()
@@ -167,6 +179,7 @@ class PackQueue:
             self._items = [dict(i) for i in saved["items"] if isinstance(i, dict) and "lead_id" in i and "status" in i]
             self._status, self._started, self._finished = saved["status"], saved["started_at"], saved["finished_at"]
             self._resumed, self._touched, self._stopped = saved["resumed_at"], saved["touched_at"], saved["stopped_at"]
+            self._paused_for = saved["paused_for"] if self._status == "paused" else None
             if self._status not in ("running", "paused"):
                 return False
             for item in self._items:
@@ -181,6 +194,7 @@ class PackQueue:
                 return False
             if not self._fresh(self._touched):
                 self._status, self._stopped = "paused", self._touched or self._started
+                self._paused_for = "restart"
                 self._save()
                 return False
             self._resumed = self._now()
@@ -196,11 +210,15 @@ class PackQueue:
         return timedelta(0) <= gap <= RESUME_WITHIN
 
     def go_on(self) -> dict[str, Any]:
-        """The user's "Resume" for a paused queue. Raises NotPaused."""
+        """The user's "Resume" for a paused queue. Raises NotPaused; NoBudget when today's AI requests
+        are used up — the queue stays paused and nothing is sent."""
         with self._lock:
             if self._status != "paused":
                 raise NotPaused()
-            self._status, self._resumed = "running", self._now()
+            stopped = self.budget.reached() if self.budget is not None else None
+            if stopped is not None:
+                raise NoBudget(stopped.user_message)
+            self._status, self._resumed, self._paused_for = "running", self._now(), None
             self._save()
         self.executor.submit(self._step)
         return self.view()
@@ -212,7 +230,7 @@ class PackQueue:
     def _view(self) -> dict[str, Any]:
         return {"status": self._status, "items": [dict(i) for i in self._items], "started_at": self._started,
                 "finished_at": self._finished, "resumed_at": self._resumed, "touched_at": self._touched,
-                "stopped_at": self._stopped}
+                "stopped_at": self._stopped, "paused_for": self._paused_for}
 
     def _save(self) -> None:
         """Called with the lock held, after every change."""
@@ -234,11 +252,28 @@ class PackQueue:
             return "You have hidden this job — nothing was written."
         return None
 
+    def _pause_for_budget(self) -> None:
+        """Called with the lock held."""
+        self._status, self._paused_for, self._stopped = "paused", "budget", self._now()
+        self._save()
+
+    def _ran_out(self, outcome: dict[str, Any]) -> bool:
+        """Did this job stop — wholly or in one of its documents — because the budget was used up?"""
+        if self.budget is None or self._status != "running":
+            return False
+        if outcome.pop("code", None) == "budget_reached":
+            return True
+        result = outcome.get("result") or {}            # a document step reports its failure as text only
+        return self.budget.left() == 0 and "failed" in (result.get("letter"), result.get("answers"))
+
     def _step(self) -> None:
         """Run the next queued job, then hand the one after it to the executor."""
         with self._lock:
             item = next((i for i in self._items if i["status"] == "queued"), None)
-            if item is None:
+            if item is None or self._status != "running":
+                return
+            if self.budget is not None and self.budget.left() == 0:      # no request left today: wait, do not fail (T59)
+                self._pause_for_budget()
                 return
             item["status"] = "running"
             self._save()
@@ -249,7 +284,8 @@ class PackQueue:
                 raise _Skip(unwanted)
             run = self.runs.get(self.runs.run_now(item["lead_id"], pack=True))
             outcome = {"status": "done" if run["status"] == "done" else "failed", "run_id": run["id"],
-                       "result": run["pack_result"], "error": run["error"]["message"] if run["error"] else None}
+                       "result": run["pack_result"], "error": run["error"]["message"] if run["error"] else None,
+                       "code": run["error"]["code"] if run["error"] else None}
         except _Skip as skip:
             outcome = {"status": "skipped", "error": str(skip)}
         except RunConflict:
@@ -260,6 +296,11 @@ class PackQueue:
             log.exception("shortlist pack for lead %s crashed", item["lead_id"])
             outcome = {"status": "failed", "error": f"Something went wrong — see the server log ({type(exc).__name__})."}
         with self._lock:
+            if self._ran_out(outcome):                  # the budget ended inside this pack: it waits with the rest,
+                item.update(status="queued", run_id=None, result=None, error=None)      # a pack run makes what is missing
+                self._pause_for_budget()
+                return
+            outcome.pop("code", None)
             item.update(outcome)
             more = any(i["status"] == "queued" for i in self._items)
             if not more and self._status == "running":

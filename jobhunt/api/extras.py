@@ -14,7 +14,8 @@ router = APIRouter(prefix="/api")
 
 def ai_failed(exc: AIError) -> ApiError:
     """A provider problem of a synchronous call, as the error envelope."""
-    return ApiError(409 if exc.code == "no_provider" else 502, exc.code, exc.user_message)
+    status = {"no_provider": 409, "budget_reached": 429}.get(exc.code, 502)      # 429: the app's own daily limit (T59)
+    return ApiError(status, exc.code, exc.user_message)
 
 
 def with_bank_coverage(analysis: dict | None, deps, category: str) -> dict | None:

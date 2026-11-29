@@ -13,7 +13,7 @@ const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking
                 ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
 const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
 const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
-const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings' };
+const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings', budget_reached: 'settings' };
 const STATUS_LABEL = { kept: 'kept', reworded: 'reworded', added: 'swapped in', removed: 'removed',
                        dropped_for_fit: 'dropped to fit', reverted: 'reverted by fact check' };
 let timer = null;
@@ -250,7 +250,7 @@ async function poll() {
     if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
     ctx.feedback = '';
     ctx.packResult = run.pack ? run.pack_result : null;
-    if (state.meta?.setup?.needed) refreshMeta();                // the first CV ends the first-run card of Home (T49)
+    refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home (T49); the AI counter (T59)
     toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
     return render();
   }

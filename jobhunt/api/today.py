@@ -9,7 +9,7 @@ router = APIRouter(prefix="/api")
 
 
 def _view(deps) -> dict:
-    return today_view(deps.store, deps.today())
+    return today_view(deps.store, deps.today(), budget=deps.budget.usage() if deps.budget is not None else None)
 
 
 @router.get("/today")
