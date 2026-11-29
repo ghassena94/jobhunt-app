@@ -15,7 +15,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from ..profile import CATEGORIES, ProfileError, load_profile
+from ..profile import CATEGORIES, HEADER_ONLY, ProfileError, load_profile
 from ..words import slug
 from ..richtext import rich_to_tex, tex_escape
 from .model import ImportProposal
@@ -101,7 +101,8 @@ def document(proposal: ImportProposal, title: str) -> str:
         blocks = []
         for entry in merged[heading]:
             head = "".join(f"{{{rich_to_tex(v)}}}" for v in (entry.title, entry.dates, entry.subtitle, entry.place))
-            blocks.append(f"\\begin{{rSubsection}}{head}\n" + "".join(_item(b) + "\n" for b in entry.bullets) + "\\end{rSubsection}\n")
+            body = "".join(_item(b) + "\n" for b in entry.bullets) or HEADER_ONLY + "\n"
+            blocks.append(f"\\begin{{rSubsection}}{head}\n{body}\\end{{rSubsection}}\n")
         parts.append(section(heading, "\n" + "\n".join(blocks) + "\n"))
     lines = [f"\\textbf{{{tex_escape(g.label)}:}} {', '.join(tex_escape(i) for i in g.items)}" for g in proposal.skills if g.items]
     if lines:

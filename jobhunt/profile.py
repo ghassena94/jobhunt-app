@@ -29,6 +29,11 @@ _MARKER = re.compile(r"^%\s*(variant-of|not-a-variant)\s*(?::\s*(.*))?$", re.IGN
 _SKILL_LINE = re.compile(r"^\\textbf\{(.+?):\}\s*(.*)$", re.DOTALL)
 
 
+# The body of an entry without bullets (iteration 11 — a degree with nothing under it): LaTeX refuses a list
+# without an \item, with any resume.cls; this line switches that one error off inside the entry.
+HEADER_ONLY = r"\expandafter\let\csname @noitemerr\endcsname\relax"
+
+
 class ProfileError(Exception):
     def __init__(self, file: str, line: int, reason: str):
         super().__init__(f"{file}:{line}: {reason}")
@@ -304,6 +309,8 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
         in_alt_summaries = False
         if line.startswith(r"\end{document}"):
             break
+        if line == HEADER_ONLY:
+            continue
         if line.startswith(r"\begin{rSection}"):
             m = _BEGIN_SECTION.match(line)
             if section is not None or not m:

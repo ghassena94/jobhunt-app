@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from ..profile import Profile
+from ..profile import HEADER_ONLY, Profile
 from ..richtext import rich_to_tex, tex_escape
 from .draft import CvDraft
 
@@ -135,12 +135,22 @@ class _Printed:
 
 
 def _drafted(profile: Profile, draft: CvDraft) -> list:
-    """(Entry, bullets) for the entries the draft includes, in its order."""
+    """(Entry, bullets) for the entries the draft includes, in its order. An entry of the Base CV that has no
+    bullet anywhere (a degree with nothing under it — iteration 11) is a header only: there is nothing to choose,
+    so it is printed whatever the draft says, at its place in the Bank's order."""
     out = []
     for entry_draft in draft.entries:
         entry = profile.entry(entry_draft.entry_id)
         if entry is not None and entry_draft.bullets:
             out.append((entry, entry_draft.bullets))
+    order = {e.id: i for i, e in enumerate(profile.entries)}
+    for base_entry in profile.base_draft.entries:
+        entry = profile.entry(base_entry.entry_id)
+        if entry is None or entry.bullets or any(e.id == entry.id for e, _ in out):
+            continue
+        later = next((i for i, (e, _) in enumerate(out) if e.section == entry.section and e.section_title == entry.section_title
+                      and order[e.id] > order[entry.id]), None)
+        out.insert(len(out) if later is None else later, (entry, []))
     return out
 
 
@@ -176,7 +186,7 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
         for entry, bullets in entries:
             header = "".join(f"{{{rich_to_tex(v)}}}" for v in
                              (entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right))
-            items = "".join(f"{item_tex(b.text)}\n" for b in bullets)
+            items = "".join(f"{item_tex(b.text)}\n" for b in bullets) or HEADER_ONLY + "\n"
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"
 

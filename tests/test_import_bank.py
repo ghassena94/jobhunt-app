@@ -193,3 +193,46 @@ def test_three_base_cvs_and_the_bank_hold_the_same_content():
     files = bank_files(propose(source_of("awesome/resume.tex"), None)[0])
     bodies = {text.split("\\begin{document}")[1] for text in files.values()}
     assert len(files) == 4 and len(bodies) == 1
+
+
+# ---- an entry without bullets (a degree with nothing under it) ----------------------------------------
+
+def test_an_entry_without_bullets_is_kept_and_printed(tmp_path):
+    """LaTeX refuses a list without an \\item; the renderer skipped an entry whose bullets were all dropped. A
+    header-only entry of the Base CV is neither an error nor droppable: there is nothing to choose."""
+    from jobhunt.cv.render import printed_text, render_cv
+    from jobhunt.profile import HEADER_ONLY
+    proposal, _ = propose(source_of("moderncv.tex"), None)
+    write_bank(tmp_path, proposal)
+    assert (tmp_path / "master_cv.tex").read_text().count(HEADER_ONLY) == 1
+    profile = load_profile(tmp_path, "hybrid")
+    maths = next(e for e in profile.entries if e.title == "B.Sc. Mathematics")
+    assert maths.bullets == []
+    draft = profile.base_draft.model_copy(deep=True)
+    draft.entries = [e for e in draft.entries if e.entry_id != maths.id]          # an AI that left it out
+    tex = render_cv(profile, draft)
+    assert "{University of Stuttgart}{Stuttgart}\n" + HEADER_ONLY in tex
+    assert tex.index("M.Sc. Data Science") < tex.index("B.Sc. Mathematics") < tex.index("Senior Data Engineer")   # the Bank's order
+    assert "B.Sc. Mathematics" in printed_text(profile, draft)
+    from jobhunt.profile import parse_cv_tex
+    assert [e.title for e in parse_cv_tex(tex).entries] == [e.title for e in profile.entries]     # what was rendered is read back
+
+
+def test_an_entry_whose_bullets_were_all_dropped_is_still_left_out(cv_repo):
+    """The owner's case is unchanged: every entry of the bank has bullets, and one the draft empties is not printed."""
+    from jobhunt.cv.render import render_cv
+    profile = load_profile(cv_repo, "technical")
+    draft = profile.base_draft.model_copy(deep=True)
+    dropped = draft.entries[-1]
+    title = profile.entry(dropped.entry_id).title
+    dropped.bullets = []
+    assert title in render_cv(profile, profile.base_draft) and title not in render_cv(profile, draft)
+
+
+@pytest.mark.tectonic
+def test_imported_bank_compiles_with_the_bundled_class_and_no_bullets_under_a_degree(tmp_path):
+    import shutil
+    from jobhunt.cv.compile import TectonicCompiler
+    write_bank(tmp_path, propose(source_of("moderncv.tex"), None)[0])
+    result = TectonicCompiler(shutil.which("tectonic"), tmp_path / "build").compile((tmp_path / "master_cv.tex").read_text(), tmp_path)
+    assert result.ok and result.pages == 1, result.log
