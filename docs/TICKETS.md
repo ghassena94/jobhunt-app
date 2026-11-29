@@ -115,7 +115,7 @@ Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T
 | 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | done (1669 tests, smoke, 74 PNGs — 4 new, all read; 2 real calls: one true sentence lost and one Bank wording swapped — both fixed) |
 | 81 | T81 The job drawer never shows stale state (UX W-01) | T63, T25 | I10 | done |
 | 82 | T82 No request spent on a job without a posting unasked (UX W-02) | T16, T33 | I10 | done (`fetch_outlook`; the dialog has three answers) |
-| 83 | T83 One step leads to the next: posting → CV → letter → checklist (UX W-03, W-07, W-08, W-09, W-17) | T10, T25, T69 | I10 | open |
+| 83 | T83 One step leads to the next: posting → CV → letter → checklist (UX W-03, W-07, W-08, W-09, W-17) | T10, T25, T69 | I10 | done (`#/lead/<id>/make`; the strip above the Make CV box) |
 | 84 | T84 Today on the first day: "Start here" (UX W-04, W-13) | T36 | I10 | open |
 | 85 | T85 "Sync" by name, and which GitHub repository (UX W-05, W-06; the rename to `ghassena94/jobHunt`) | T15, T19 | I10 | open |
 | 86 | T86 Settings says what is true about the AI connection (UX W-10, W-11) | T11, T49 | I10 | open |

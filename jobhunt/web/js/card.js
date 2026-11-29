@@ -62,7 +62,7 @@ export function card(j) {
       <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
       <div class="plats">${plats}</div>
       <div class="acts">
-        <a class="btn pri" href="#/lead/${j.id}/cv">Make CV</a>
+        <a class="btn pri" href="#/lead/${j.id}/make" title="Opens the job: its posting first, then the CV">Make CV</a>
         ${applied ? `<a class="btn done" href="#/lead/${j.id}/activity" title="Open the application">✓ ${esc(j.application_status)}</a>`
                   : `<button class="btn" data-applied="${j.id}" title="Sets status applied with today's date">Mark applied</button>`}
         <button class="btn icon" data-hide="${j.id}" title="${j.hidden ? 'Show this job again' : 'Hide this job'}">${j.hidden ? 'Unhide' : 'Hide'}</button>

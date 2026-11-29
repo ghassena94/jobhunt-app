@@ -59,7 +59,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
                else "Use your Claude subscription (no key needed) or paste an Anthropic API key — then press Test connection.",
                {"label": "Connect AI", "href": SETTINGS})
     lead = best_first_lead(store, today)
-    href = f"#/lead/{lead['id']}/cv" if lead else "#/jobs/all"
+    href = f"#/lead/{lead['id']}/make" if lead else "#/jobs/all"       # T83: the posting first, then the CV
     how = "paste its posting, press Generate — about a minute."
     detail = ("You have made a CV." if made
               else f"After step 1: pick a job, {how}" if not connected or lead is None

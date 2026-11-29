@@ -216,6 +216,18 @@ function saveBox(v) {
       : '<p class="note">Nothing leaves this Mac until you press Commit &amp; push. Afterwards in Overleaf: Menu → GitHub → Pull GitHub changes.</p>'}</div>`;
 }
 
+// T83: the shown version is saved — say what comes next where the eye is, not at the end of the column
+function nextStrip() {
+  const v = ctx.version, d = ctx.detail;
+  if (!v?.saved_folder) return '';
+  const steps = Object.fromEntries((d.checklist?.steps || []).map(s => [s.key, s.done]));
+  const open = (d.checklist?.steps || []).filter(s => !s.done).length;
+  const letter = `<a class="btn ${steps.cover_letter ? '' : 'pri'}" href="#/lead/${ctx.leadId}/letter">${steps.cover_letter ? 'Cover letter' : 'Next: cover letter →'}</a>`;
+  const list = `<a class="btn ${steps.cover_letter && open ? 'pri' : ''}" href="#/lead/${ctx.leadId}/activity">${steps.applied ? 'Checklist' : steps.cover_letter ? 'Next: apply — checklist →' : 'Apply checklist'}</a>`;
+  const push = steps.pushed ? '' : '<button class="btn" data-publish title="Commits the saved files and pushes them to GitHub — after you confirm">Commit &amp; push…</button>';
+  return `<div class="okbox nextstrip" id="cv-next"><span>✓ v${v.n} is saved${open ? ` · ${open} step${open === 1 ? '' : 's'} left on the checklist` : ' · checklist complete'}</span><span class="acts">${letter}${list}${push}</span></div>`;
+}
+
 // T59: where the requests are spent, how many of today's are used
 function budgetLine() {
   const b = state.meta?.ai_budget;
@@ -281,7 +293,7 @@ function render() {
   const body = $('#dbody');
   if (!body || !ctx) return;
   const y = $('#drawer').scrollTop;
-  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${controls()}${reviewPane()}</div></div>`;
+  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${nextStrip()}${controls()}${reviewPane()}</div></div>`;
   $('#drawer').scrollTop = y;
 }
 
@@ -349,7 +361,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish]');
   if (!t) return;
   if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
@@ -360,7 +372,7 @@ $('#drawer').addEventListener('click', async e => {
       : r.letter?.saved_pdf ? `CV and cover letter saved to application_cvs/${r.folder}` : `Saved to application_cvs/${r.folder}`);
     return render();
   }
-  if (t.id === 'cv-publish') {
+  if (t.id === 'cv-publish' || t.dataset.publish !== undefined) {
     const done = await publishDialog(ctx.leadId);
     if (!done) return;
     ctx.published = done;

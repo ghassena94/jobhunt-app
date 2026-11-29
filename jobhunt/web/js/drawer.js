@@ -2,6 +2,7 @@
 import { languageNote } from './language.js';
 import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
+import { publishDialog } from './publish.js';
 import { act, api } from './api.js';
 import { factChips } from './card.js';
 import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
@@ -59,18 +60,20 @@ export function wsBanner(p) {
 function renderPosting(body) {
   const p = ctx.detail.posting;
   const typed = ctx.postingDraft ?? (p ? p.text : '');
+  const stored = !!p && typed === p.text;          // T83: the posting is in — the next step is the CV
   body.innerHTML = `<div class="panel">
     <div class="tag">Job posting text</div>
     ${wsBanner(p)}
     ${p?.facts && (factChips(p.facts) || p.facts.deadline || p.facts.valid_through) ? `<div class="chips" id="posting-facts" style="margin:8px 0">${factChips(p.facts)}${p.facts.employment ? `<span class="chip fact" title="Employment type the site lists">${esc(p.facts.employment.join(' · ').toLowerCase().replaceAll('_', '-'))}</span>` : ''}${p.facts.deadline || p.facts.valid_through ? `<span class="chip fact" title="${p.facts.deadline ? 'Deadline named in the posting text' : 'Date the site gives for the listing'}">apply until ${esc(p.facts.deadline || p.facts.valid_through)}</span>` : ''}</div>` : ''}
-    <p class="note">The text of the job ad. It is used to tailor the CV and is treated as untrusted data. Fetching works on many company sites. LinkedIn is never fetched: copy the text there and use “Paste from clipboard”, or send it with the bookmarklet from <a href="#/settings">Settings</a>.</p>
+    <p class="note">The text of the job ad — what the CV, the letter and the fit score are tailored to. It is only read as text: an instruction inside it is not followed. Fetching works on many company sites. LinkedIn is never fetched: copy the text there and press “Paste from clipboard”, or send it with the <b>→ JobHunt</b> bookmark from <a href="#/settings">Settings</a>.</p>
     ${ctx.fetchError ? `<div class="errbox soft">${esc(ctx.fetchError)}</div>` : ''}
     <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(typed)}</textarea>
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn pri" id="posting-save">Save posting</button>
+      <button class="btn ${stored ? '' : 'pri'}" id="posting-save">Save posting</button>
       <button class="btn" id="posting-fetch" ${ctx.fetching ? 'disabled' : ''}>${ctx.fetching ? 'Fetching…' : 'Fetch from job link'}</button>
       <button class="btn" id="posting-paste" title="Copy the posting on the job page, then press this">Paste from clipboard</button>
       <span class="note">${p ? `${esc(p.source)}${p.url ? ` from ${esc(hostOf(p.url))}` : ''} · ${esc((p.fetched_at || '').slice(0, 10))} · ${p.text.length} characters` : 'No posting saved yet.'}</span>
+      ${stored ? `<a class="btn pri" id="posting-next" href="#/lead/${ctx.leadId}/cv" style="margin-left:auto">${ctx.detail.versions.length ? 'To the CV →' : 'Next: make the CV →'}</a>` : ''}
     </div></div>`;
 }
 
@@ -83,7 +86,7 @@ const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers
 function stepAction(key, lead) {
   const url = safeUrl(lead.url);
   if (key === 'cv_saved') return `<a class="btn" href="#/lead/${lead.id}/cv">Make / save CV</a>`;
-  if (key === 'pushed') return `<a class="btn" href="#/lead/${lead.id}/cv">Commit &amp; push</a>`;
+  if (key === 'pushed') return '<button class="btn" id="act-publish" title="Shows the files first — nothing is pushed before you confirm">Commit &amp; push…</button>';
   if (key === 'cover_letter') return `<a class="btn" href="#/lead/${lead.id}/letter">Write letter</a>`;
   if (key === 'portal_opened') return url ? `<a class="btn" id="act-portal" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open job page ↗</a>` : '<span class="note">This job has no link.</span>';
   if (key === 'applied') return '<button class="btn" id="act-applied">Mark applied today</button>';
@@ -174,13 +177,24 @@ export function openDrawer(id, tab, backHash) {
   const lead = leadById(id);
   const drawer = $('#drawer'), back = $('#drawer-back');
   if (!lead) { closeDrawer(); return false; }
-  const active = TABS.some(([t]) => t === tab) ? tab : 'cv';
   const sameLead = ctx.leadId === lead.id && ctx.detail && !drawer.hidden;
+  // T83: "Make CV" (#/lead/<id>/make) starts where the work starts — the Posting tab while the job has neither a
+  // posting nor a CV, else the CV tab. The address then names the real tab.
+  const make = tab === 'make';
+  const firstStep = d => (!d.posting && !d.versions.length ? 'posting' : 'cv');
+  const settle = () => {
+    if (!make || ctx.leadId !== lead.id || !ctx.detail) return;
+    ctx.tab = firstStep(ctx.detail);
+    history.replaceState(null, '', `#/lead/${lead.id}/${ctx.tab}`);
+    drawer.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.getAttribute('href').endsWith('/' + ctx.tab)));
+  };
+  const active = make ? (sameLead ? firstStep(ctx.detail) : 'cv') : TABS.some(([t]) => t === tab) ? tab : 'cv';
   ctx.tab = active;
   drawer.hidden = false;
   back.hidden = false;
   back.dataset.back = backHash;
   if (sameLead) {                      // only the tab changed: keep what the user typed
+    settle();
     drawer.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.getAttribute('href').endsWith('/' + active)));
     renderTab();
     refreshOnTabChange();
@@ -195,7 +209,7 @@ export function openDrawer(id, tab, backHash) {
                        answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
                        packResult: null });
   drawer.innerHTML = header(lead, active, backHash);
-  reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
+  reloadDetail().then(() => { if (ctx.leadId === lead.id) { settle(); renderTab(); } })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   return true;
 }
@@ -235,6 +249,14 @@ $('#drawer').addEventListener('click', async e => {
       if (ctx.tab === 'activity') renderTab();
     }).catch(() => {});
     return;
+  }
+  if (e.target.id === 'act-publish') {                // T83: the dialog itself, not a detour over the CV tab
+    const leadId = ctx.leadId;
+    const done = await publishDialog(leadId);
+    if (!done || ctx.leadId !== leadId) return;
+    ctx.published = done;
+    await reloadDetail();
+    return renderTab();
   }
   if (e.target.id === 'followup-write') {
     const leadId = ctx.leadId;

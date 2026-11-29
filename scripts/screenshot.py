@@ -97,6 +97,9 @@ def run() -> None:
 
             # Make CV like a user: card → drawer → comment → Generate → stages → PDF
             chrome.click(".grid .card a.btn.pri")
+            # T83: a job with neither posting nor CV opens on its Posting tab; this run goes on without one, as before
+            chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-text')", "Make CV → the Posting tab of a job without a posting")
+            chrome.click('.tabs a[href$="/cv"]')
             chrome.wait_for_selector("#cv-generate")
             chrome.fill("#cv-comment", "emphasize my Odoo work [fake:invent] [fake:long]")
             chrome.click("#cv-generate")
@@ -857,7 +860,13 @@ def first_session() -> None:
         try:
             leads = server.get("/api/leads")["leads"]
             job = next(l for l in leads if l["company"] == "Contoso Energy")          # a German title, only a LinkedIn link
-            chrome.goto(server.base + f"/#/lead/{job['id']}/cv")
+            # W-03 (T83): "Make CV" starts where the work starts — the posting
+            chrome.goto(server.base + "/#/jobs/all")
+            chrome.wait_for_selector(f'.card[data-lead="{job["id"]}"] a.btn.pri')
+            chrome.click(f'.card[data-lead="{job["id"]}"] a.btn.pri')
+            chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-text')", "Make CV → the Posting tab")
+            check(not chrome.js("!!document.querySelector('#posting-next')"), "'Next: make the CV' is offered before a posting is stored")
+            chrome.click('.tabs a[href$="/cv"]')
             chrome.wait_for_selector("#cv-lang-line")
             line = chrome.js("document.querySelector('#cv-lang-line').innerText")
             check("job title is German" in line, f"before a posting the language line should speak of the title: {line!r}")
@@ -879,7 +888,10 @@ def first_session() -> None:
             chrome.fill("#posting-text", GERMAN_POSTING)
             chrome.click("#posting-save")
             chrome.wait_for_selector("#ws-banner")
-            chrome.click('.tabs a[href$="/cv"]')
+            chrome.wait_for("document.querySelector('#posting-next')?.textContent === 'Next: make the CV →'", "the next step after Save posting")
+            check("pri" not in chrome.js("document.querySelector('#posting-save').className"), "Save posting is still the primary button after saving")
+            shoot(chrome, "session-posting-next")
+            chrome.click("#posting-next")
             chrome.wait_for("document.querySelector('#cv-lang-line')?.innerText.includes('the posting is German')",
                             "the CV tab's language line after the posting was saved (it said 'no posting text')")
             chrome.click("#cv-generate")
@@ -889,14 +901,29 @@ def first_session() -> None:
                             "the AI counter of the Make CV box after a run (it lagged behind the sidebar)")
             chrome.click(".vacts [data-save]")
             chrome.wait_for_selector("#cv-applied")
-            chrome.click('.tabs a[href$="/letter"]')
+            # W-09 (T83): saved — what comes next is said above the Make CV box, not only at the end of the column
+            strip = chrome.js("document.querySelector('#cv-next').innerText")
+            check("is saved" in strip and "Next: cover letter →" in strip and "Commit & push…" in strip, f"the strip after Save to applications: {strip!r}")
+            chrome.js("document.querySelector('#drawer').scrollTop = 0")
+            time.sleep(1.5)
+            shoot(chrome, "session-saved-next")
+            chrome.click('#cv-next a[href$="/letter"]')
             chrome.wait_for_selector("#letter-write")
+            later = chrome.js("document.querySelector('#letter-pdf-later')?.innerText || ''")                     # W-08
+            check("Make PDF" in later and "after the text" in later, f"the empty letter tab does not say when the PDF comes: {later!r}")
             chrome.click("#letter-write")
             chrome.wait_for("document.querySelector('#letter-text')?.value.length > 80", "the letter", timeout=60)
             chrome.click('.tabs a[href$="/activity"]')
             chrome.wait_for("[...document.querySelectorAll('#checklist li.done .what')].some(e => e.textContent.includes('Cover letter written'))",
                             "the checklist's 'Cover letter written' after the letter was written on the other tab")
             shoot(chrome, "session-checklist")
+            # W-07 (T83): the checklist's Commit & push shows the files itself
+            chrome.click("#act-publish")
+            chrome.wait_for_selector(".modal .files li")
+            check(chrome.js("location.hash").endswith("/activity"), "Commit & push on the checklist left the Activity tab")
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for("[...document.querySelectorAll('#checklist li.done .what')].some(e => e.textContent.includes('Published'))",
+                            "the checklist's 'Published' after the push")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
 

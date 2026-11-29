@@ -66,7 +66,8 @@ export function renderLetterTab(body, ctx) {
         <span class="note">${saved ? `Saved: <code>application_cvs/${esc(letter.saved_pdf || letter.saved_path)}</code> ${revealButton(letter.saved_pdf || letter.saved_path)}`
           : app?.folder ? 'Not in the application folder yet.' : `<a href="#/lead/${lead.id}/cv">Save a CV to applications</a> first — the letter goes into the same folder.`}</span>
       </div>
-    </div>${letter ? pdfPanel(ctx, letter, dirty) : ''}</div>
+    </div>${letter ? pdfPanel(ctx, letter, dirty) : `<div class="panel" id="letter-pdf-later"><div class="tag">PDF for the upload</div>
+      <p class="note">Comes after the text: once a letter is written (“Write letter” on the right) or typed and saved, this box sets it as a one-page PDF in your CV’s design — Recipient, <b>Make PDF</b>, <b>Download both</b>.</p></div>`}</div>
     <div class="side2">
       <div class="panel">
         <div class="tag">Write letter</div>
