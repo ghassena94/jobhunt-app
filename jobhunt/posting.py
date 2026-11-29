@@ -570,6 +570,32 @@ def _start(text: str) -> str | None:
     return "now" if now else None
 
 
+_DEADLINE_KEY = (r"(?:bewerbungsfrist|bewerbungsschluss|bewerbungsende|bew[ei]rb\w*(?:\s+(?:dich|sie\s+sich|euch|bitte))*\s+bis"
+                 r"|apply\s+(?:by|until|before)|application\s+deadline|applications?\s+close[sd]?|closing\s+date)")
+_DEADLINE = re.compile(
+    _DEADLINE_KEY + r"[^\d\n.!?]{0,25}?"
+    rf"(?:(?P<iso>20\d\d-\d\d-\d\d)|(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
+    rf"|(?P<d2>\d{{1,2}})\.?\s+(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
+    rf"|(?P<mon3>{_MONTH})\s+(?P<d3>\d{{1,2}}),?\s+(?P<y3>20\d\d))", re.IGNORECASE)
+
+
+def _deadline(text: str) -> str | None:
+    """The day applications close, when the text names it right after a deadline word
+    ("Bewerbungsfrist: 15.12.2026", "apply by December 4, 2026"). A date anywhere else is no deadline."""
+    for m in _DEADLINE.finditer(text):
+        try:
+            if m.group("iso"):
+                return date.fromisoformat(m.group("iso")).isoformat()
+            if m.group("d"):
+                return date(int(m.group("y")), int(m.group("m")), int(m.group("d"))).isoformat()
+            if m.group("d2"):
+                return date(int(m.group("y2")), _MONTHS[m.group("mon").rstrip(".").casefold()], int(m.group("d2"))).isoformat()
+            return date(int(m.group("y3")), _MONTHS[m.group("mon3").rstrip(".").casefold()], int(m.group("d3"))).isoformat()
+        except ValueError:                                        # 31.02.: not a day
+            continue
+    return None
+
+
 def posting_facts(text: str, meta: dict | None = None) -> dict[str, Any]:
     """Hours, pay, start and the site's structured fields — each one only if the posting states it.
     Always the same keys; a missing fact is None."""
@@ -585,6 +611,7 @@ def posting_facts(text: str, meta: dict | None = None) -> dict[str, Any]:
         "posted": meta.get("posted"),
         "valid_through": meta.get("valid_through"),
         "remote": meta.get("remote"),
+        "deadline": _deadline(text),
     }
 
 
@@ -600,4 +627,7 @@ def backfill_facts(store) -> int:
     rows = store.postings_without_facts()
     for lead_id, text in rows:
         store.set_posting_facts(lead_id, posting_facts(text))
-    return len(rows)
+    late = store.postings_without_fact("deadline")                # facts stored before T31: what they have stays
+    for lead_id, text, facts in late:
+        store.set_posting_facts(lead_id, {**facts, "deadline": _deadline(text)})
+    return len(rows) + len(late)

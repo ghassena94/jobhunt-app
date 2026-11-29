@@ -9,7 +9,7 @@ from tests.test_api_leads import lead_of
 from tests.test_posting import BODY, Web, json_ld, page
 
 NOTHING = {"hours": None, "max_hours": None, "pay": None, "start": None, "employment": None, "posted": None,
-           "valid_through": None, "remote": None}
+           "valid_through": None, "remote": None, "deadline": None}
 
 
 def facts(text, meta=None) -> dict:
@@ -89,7 +89,7 @@ def test_fetch_keeps_the_structured_fields_of_the_job_posting():
                             "remote": True, "pay": "14–16.50 €/h"}
     assert posting_facts(posting.text, posting.meta) == {
         "hours": "16–20 h/week", "max_hours": 20, "pay": "14–16.50 €/h", "start": None, "employment": ["PART_TIME", "INTERN"],
-        "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True}
+        "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None}
 
 
 @pytest.mark.parametrize("salary, pay", [
@@ -141,7 +141,7 @@ def test_fetched_posting_puts_its_facts_on_the_lead(paths, clock):
     assert lead["posting_facts"] is None
     posting = client.post(f"/api/leads/{lead['id']}/posting/fetch", json={}).json()["posting"]
     expected = {"hours": "16–20 h/week", "max_hours": 20, "pay": "14–16.50 €/h", "start": "now",
-                "employment": ["PART_TIME", "INTERN"], "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True}
+                "employment": ["PART_TIME", "INTERN"], "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None}
     assert posting["facts"] == expected
     assert lead_of(client, "Müller & Söhne GmbH")["posting_facts"] == expected
 
@@ -174,3 +174,100 @@ def test_postings_stored_before_this_version_get_their_facts_on_start(paths, clo
     again = make_client(make_deps(paths, clock))
     assert lead_of(again, "Northwind AG")["posting_facts"]["pay"] == "15 €/h"
     assert lead_of(again, "Northwind AG")["posting_facts"]["max_hours"] == 18
+
+
+# ---- T31: deadline reminder -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, day", [
+    ("Bewerbungsfrist: 15.12.2026", "2026-12-15"),
+    ("Bewerbungsschluss ist der 5. Dezember 2026.", "2026-12-05"),
+    ("Bitte bewirb dich bis zum 03.12.2026 über unser Portal.", "2026-12-03"),
+    ("Bewerben Sie sich bis 1. Januar 2027", "2027-01-01"),
+    ("Please apply by December 4, 2026.", "2026-12-04"),
+    ("Application deadline: 2026-12-10", "2026-12-10"),
+    ("Applications close on 12 December 2026", "2026-12-12"),
+    ("Closing date: 7 Dec 2026", "2026-12-07"),
+])
+def test_application_deadline_is_read_next_to_a_deadline_word(text, day):
+    assert facts(text) == {"deadline": day}
+
+
+@pytest.mark.parametrize("text", [
+    "Start: 15.12.2026", "Founded on 1 January 2019.", "Our next release is on 2026-12-10.",
+    "Bewerbungsfrist: so bald wie möglich", "Bewerbungsfrist: 31.02.2027", "Apply by sending us your CV. We were founded 01.03.2015.",
+    "We respect every deadline. The office moved on 5 December 2026.",
+])
+def test_a_date_without_a_deadline_word_right_before_it_is_no_deadline(text):
+    assert "deadline" not in facts(text)
+
+
+def closing(client, company) -> tuple:
+    lead = lead_of(client, company)
+    return lead["closes_on"], lead["closes_in_days"], lead["closing_soon"]
+
+
+def with_posting(client, company, text, saved=True) -> int:
+    lead = lead_of(client, company)
+    if saved:
+        client.patch(f"/api/leads/{lead['id']}", json={"saved": True})
+    client.put(f"/api/leads/{lead['id']}/posting", json={"text": text})
+    return lead["id"]
+
+
+def test_saved_job_with_a_deadline_within_a_week_is_closing_soon(client, clock):
+    from datetime import datetime, timezone
+    with_posting(client, "Northwind AG", "Working student. Application deadline: 2026-12-05")
+    assert closing(client, "Northwind AG") == ("2026-12-05", 7, True)                      # today is 2026-11-28
+    clock.now = datetime(2026, 11, 27, 12, tzinfo=timezone.utc)
+    assert closing(client, "Northwind AG") == ("2026-12-05", 8, False)
+    clock.now = datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
+    assert closing(client, "Northwind AG") == ("2026-12-05", 0, True)
+    clock.now = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
+    assert closing(client, "Northwind AG") == ("2026-12-05", -1, False)                    # closed: not in the row
+
+
+def test_job_that_is_not_saved_hidden_or_already_applied_is_never_closing_soon(client):
+    lead_id = with_posting(client, "Northwind AG", "Bewerbungsfrist: 01.12.2026", saved=False)
+    assert closing(client, "Northwind AG") == ("2026-12-01", 3, False)
+    client.patch(f"/api/leads/{lead_id}", json={"saved": True, "hidden": True})
+    assert closing(client, "Northwind AG")[2] is False
+    client.patch(f"/api/leads/{lead_id}", json={"hidden": False})
+    assert closing(client, "Northwind AG")[2] is True
+    client.put(f"/api/leads/{lead_id}/application", json={"status": "applied"})
+    assert closing(client, "Northwind AG")[2] is False
+
+
+def test_job_waiting_in_to_apply_counts_like_a_saved_one(client):
+    lead_id = with_posting(client, "Northwind AG", "Bewerbungsfrist: 01.12.2026", saved=False)
+    client.put(f"/api/leads/{lead_id}/application", json={"status": "to-apply"})
+    assert closing(client, "Northwind AG") == ("2026-12-01", 3, True)
+
+
+def test_deadline_in_the_text_wins_over_the_sites_valid_through_and_no_date_means_no_reminder(paths, clock):
+    web = Web({"https://mueller-soehne.example/jobs/ki-agenten": page(
+        head=json_ld({**JOB, "description": f"<p>{BODY} Bewerbungsfrist: 02.12.2026</p>"}), body="<main>x</main>")})
+    client = make_client(make_deps(paths, clock, fetch_posting=web.fetch))
+    lead = lead_of(client, "Müller & Söhne GmbH")
+    assert (lead["closes_on"], lead["closes_in_days"], lead["closing_soon"]) == (None, None, False)
+    client.post(f"/api/leads/{lead['id']}/posting/fetch", json={})
+    assert lead_of(client, "Müller & Söhne GmbH")["closes_on"] == "2026-12-02"              # validThrough says 2026-12-31
+
+
+def test_valid_through_is_the_deadline_when_the_text_names_none(paths, clock):
+    web = Web({"https://mueller-soehne.example/jobs/ki-agenten": page(head=json_ld({**JOB, "description": f"<p>{BODY}</p>"}),
+                                                                       body="<main>x</main>")})
+    client = make_client(make_deps(paths, clock, fetch_posting=web.fetch))
+    lead = lead_of(client, "Müller & Söhne GmbH")
+    client.post(f"/api/leads/{lead['id']}/posting/fetch", json={})
+    assert closing(client, "Müller & Söhne GmbH") == ("2026-12-31", 33, False)
+
+
+def test_postings_stored_before_this_version_get_their_deadline_on_start(paths, clock):
+    client = make_client(make_deps(paths, clock))
+    lead = lead_of(client, "Northwind AG")
+    Store(paths.db_path).put_posting(lead["id"], "Werkstudent. Bewerbungsfrist: 04.12.2026", "pasted", "2026-11-01T10:00:00+00:00",
+                                     facts={"hours": None, "pay": "15 €/h", "valid_through": None})     # facts as T28 stored them
+    assert lead_of(client, "Northwind AG")["closes_on"] is None
+    again = make_client(make_deps(paths, clock))
+    assert lead_of(again, "Northwind AG")["closes_on"] == "2026-12-04"
+    assert lead_of(again, "Northwind AG")["posting_facts"]["pay"] == "15 €/h"               # what was stored stays

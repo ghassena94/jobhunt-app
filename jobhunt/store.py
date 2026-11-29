@@ -230,6 +230,12 @@ class Store:
         with self._tx() as db:
             return [(r["lead_id"], r["text"]) for r in db.execute("SELECT lead_id, text FROM postings WHERE facts IS NULL")]
 
+    def postings_without_fact(self, name: str) -> list[tuple[int, str, dict]]:
+        """Postings whose stored facts do not have that key yet: (lead id, text, facts)."""
+        with self._tx() as db:
+            rows = db.execute("SELECT lead_id, text, facts FROM postings WHERE facts IS NOT NULL").fetchall()
+        return [(r["lead_id"], r["text"], facts) for r in rows if name not in (facts := json.loads(r["facts"]))]
+
     def set_posting_facts(self, lead_id: int, facts: dict) -> None:
         with self._tx() as db:
             db.execute("UPDATE postings SET facts=? WHERE lead_id=?", (json.dumps(facts, ensure_ascii=False), lead_id))

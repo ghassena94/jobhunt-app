@@ -13,6 +13,16 @@ export function factChips(f) {
           f.start ? `<span class="chip fact" title="Start stated in the posting">▶ ${f.start === 'now' ? 'start now' : 'start ' + esc(f.start)}</span>` : ''].join('');
 }
 
+// When applications close (the posting's deadline, else the site's date): shown from two weeks before.
+export function deadlineChip(j) {
+  const d = j.closes_in_days;
+  if (d == null || d > 14) return '';
+  const title = `Applications close on ${esc(j.closes_on)} — from the stored posting`;
+  if (d < 0) return `<span class="chip closed" title="${title}">closed ${esc(j.closes_on)}</span>`;
+  const text = d === 0 ? 'closes today' : d === 1 ? 'closes tomorrow' : `closes in ${d} days`;
+  return `<span class="chip ${d <= 7 ? 'due' : 'fact'}" title="${title}">⏳ ${text}</span>`;
+}
+
 export function card(j) {
   const url = safeUrl(j.url);
   const title = url
@@ -40,6 +50,7 @@ export function card(j) {
         ${j.scopes.includes('alerts') ? '<span class="chip">📬 alert</span>' : ''}${where}
         ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}
         ${factChips(j.posting_facts)}
+        ${deadlineChip(j)}
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}

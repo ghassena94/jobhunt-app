@@ -341,3 +341,4 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 
 /* posting facts (T28) */
 .chip.fact{background:#6bb6ff1a;color:#a9d4ff}
+.chip.closed{background:#2a2a2a;color:#8d8d8d;text-decoration:line-through}

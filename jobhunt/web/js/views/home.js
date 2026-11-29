@@ -24,6 +24,7 @@ export function renderHome(main) {
     .sort((a, b) => ageIdx(a) - ageIdx(b));
   const n = f => jobs.filter(f).length;
   const followUps = state.applications.filter(a => a.follow_up_due || a.possibly_ghosted);
+  const closing = state.leads.filter(j => j.closing_soon).sort((a, b) => a.closes_in_days - b.closes_in_days);
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
@@ -36,6 +37,7 @@ export function renderHome(main) {
     <div class="stat" data-go="pipeline"><b>${state.leads.filter(isApplied).length}</b><span>Applied</span></div>
   </div>
   ${followUps.length ? `<h2>⏰ Follow-ups due <a class="more" href="#/pipeline">Pipeline →</a></h2><div class="row">${followUps.map(a => appCard(a, { compact: true })).join('')}</div>` : ''}
+  ${closing.length ? `<h2 id="closing-soon">⏳ Closing soon <a class="more" href="#/saved">Saved →</a></h2>${row(closing.slice(0, 14))}` : ''}
   <h2>🟢 Fresh this week · strong fit <a class="more" href="#/jobs/all" data-go="fresh">See all →</a></h2>
   ${row(fresh.slice(0, 14))}
   ${alerts.length ? `<h2>📬 New from your alerts <a class="more" href="#/jobs/alerts">See all →</a></h2>${row(alerts.slice(0, 14))}` : ''}
