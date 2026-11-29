@@ -97,3 +97,25 @@ def slug(text: str) -> str:
     """ASCII, lower-case, words joined by '-': the id form of a title or label."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+
+
+# ---- keyword matching (keyword coverage, the ATS check) -----------------------------------------------
+
+def norm_word(word: str) -> str:
+    """A word as keywords are compared: case and a plural -s do not matter."""
+    word = word.casefold()
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def text_words(text: str) -> set[str]:
+    """Every comparable word of a text, compounds also by their parts (`CI/CD-Pipelines` → ci, cd, pipeline)."""
+    return {norm_word(form) for token in tokens(text) for form in forms(token)}
+
+
+def keyword_words(keyword: str) -> set[str]:
+    """The words a keyword needs: `CI/CD` needs ci and cd, `Node.js` needs node.js."""
+    needed: set[str] = set()
+    for token in tokens(keyword):
+        parts = forms(token) - {token.casefold()} or {token.casefold()}
+        needed |= {norm_word(p) for p in parts}
+    return needed

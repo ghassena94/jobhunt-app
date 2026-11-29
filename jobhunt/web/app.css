@@ -408,3 +408,13 @@ h2 a.btn.more:hover{border-color:var(--accent)}
 .twho{overflow:hidden}
 .twho span{min-width:0}
 @media (max-width:820px){.twho{align-items:stretch}.twho b{overflow:hidden;text-overflow:ellipsis}}
+
+/* ATS readability (T40) */
+button.atsmark{background:none;border:0;cursor:pointer;font:inherit;font-size:12px;padding:0}
+button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
+.chip.ats{white-space:normal}.chip.ats.ok{background:#9cee6922;color:var(--accent)}.chip.ats.bad{background:#ff7b7b1c}
+.atsline{display:block;margin-top:6px;min-height:22px}
+.errbox.ats{margin-bottom:10px}.errbox.ats div{margin-top:4px;font-size:13px}
+.atstext{margin-top:12px;font-size:13px}.atstext summary{cursor:pointer;color:var(--muted)}
+.atstext pre{white-space:pre-wrap;font-size:11.5px;line-height:1.45;background:#1c1c1c;border-radius:8px;padding:10px;max-height:340px;overflow:auto;margin:8px 0 0}
+.review .findings+.note,.review .okbox+.findings,.review .errbox+.findings{margin-top:10px}

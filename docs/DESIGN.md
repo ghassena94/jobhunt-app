@@ -37,7 +37,8 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **Change report** | Diff of a CV version against the Base CV (kept / reworded / swapped in / removed / dropped to fit / reverted). |
 | **Tighten** | Dropping the lowest-priority bullet and recompiling until the CV is 1 page. |
 | **Fit analysis** | AI reading of a Posting: working-student check, requirements, keywords, matched/missing, score. |
-| **Keyword coverage** | Deterministic match of posting keywords against a CV version and the Bank (ATS check). |
+| **Keyword coverage** | Deterministic match of posting keywords against a CV version and the Bank (are the words *in* the CV?). |
+| **ATS check** | The compiled PDF read back the way an applicant-tracking system reads it — text layer, umlauts / ß / quotes, reading order, keywords findable — compared with its own `cv.tex` (T40). Produces the **ATS report**. |
 | **Provider** | Where AI calls go: `anthropic` (API key), `claude_cli` (the user's Claude subscription through the local Claude Code CLI), `fake` (tests). |
 | **Saved** | A bookmark flag on a lead (not an Application). |
 | **Application facts** | What every form asks and only the user knows: earliest start, hours per week, pay expectation, notice period. Typed once in Settings; the only source of such statements besides the Comment (T34). |
@@ -94,7 +95,8 @@ jobhunt-app/
     cv/draft.py            CvDraft models, normalise()
     cv/guard.py            check()
     cv/render.py           render_cv()
-    cv/compile.py          Compiler port, TectonicCompiler, FakeCompiler
+    cv/compile.py          Compiler port, TectonicCompiler, FakeCompiler, text_pdf()
+    cv/ats.py              ats_check(), read_back(), extract_text() — the PDF as a machine reads it (T40)
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
     cv/runs.py             RunService (executor + persistence)
@@ -273,6 +275,29 @@ class Compiler(Protocol):
 ```
 `TectonicCompiler(bin, build_root)`: writes `cv.tex` into a fresh dir under `data/build/`, runs `[bin, "-Z", f"search-path={search_path}", "--outdir", dir, "cv.tex"]` (arg list, no shell, timeout 120 s, shell-escape stays off), counts pages with `pypdf`, deletes the dir. `FakeCompiler(lines_per_page=18, fail_with=None)`: no subprocess; one `\item` counts as one line and `lines_per_page` items fit on a page, so Tighten is testable with exact numbers; returns a blank but valid PDF with that many pages; `fail_with` makes it answer like a TeX error (`ok=False`).
 
+### 3.9a `cv.ats` — the PDF as a machine reads it (T40)
+```python
+def ats_check(pdf: bytes, tex: str, keywords=()) -> AtsReport     # never raises for a bad PDF
+def read_back(text: str, tex: str, keywords=()) -> AtsReport      # the same check on text that is already extracted
+def extract_text(pdf: bytes) -> str                               # pypdf, page after page; ValueError for bytes that are no PDF
+def expected_text(tex: str) -> Expected                           # name, e-mail, and the lines of the page in order
+def version_report(version, data_dir, keywords=()) -> dict | None # the stored report, or the check now for a version stored before T40
+# AtsReport: ok, chars, lines_total, lines_found, findings[{rule, severity, message, excerpt}], keywords[{keyword, status}], text
+```
+Pure and deterministic; the expectation is the `cv.tex` itself (titles, the four header fields of each entry, summary, bullets, skill lines — through `tex_to_rich`), so the check works for a tailored CV, a Base CV and the Bank alike and knows nothing of the AI. Both sides are compared in a *squashed* form: NFKC (ligature signs are their letters), the quotes TeX builds from two characters and all typographic quotes as one sign, every dash and all white space removed (a word broken at a line end is still the word), lower case — but ß stays ß, so that "SS" does not match it.
+
+| Rule | Checks | Severity |
+|---|---|---|
+| `text` | There is a text layer (≥ 30 letters); the PDF can be opened at all. Alone in the report when it fails. | error |
+| `characters` | No replacement / private-use / control sign, no accent standing beside its letter (`a¨`) — unless the tex has that sign; and for a line that is not found: its words with an umlaut, ß, another non-ASCII letter or a quote are named when they are what is missing. | error |
+| `content` | Every expected line is found in the text as one piece. | error |
+| `order` | Titles, summary, bullets and skill lines come out in the order of the page (a line found only *before* its predecessor is out of place; header fields and lines shorter than 12 letters are not ordered — left and right columns of a header may come out either way). The name is within the first five lines (warning). | error / warning |
+| `contact` | The e-mail address of the preamble (`mailto:`) is in the text. | error |
+| `ligature` | Words stored with an ﬁ / ﬂ / ﬀ sign (tectonic's Type 1 fonts map the ligature glyph to U+FB0x). Most extractors normalise them; a strict keyword search may not. | warning |
+| `keywords` | Per posting keyword (`words.keyword_words`, the matching of Keyword coverage): `not_in_cv` (the tex does not have it — not this check's business), `found` (in the raw text, also across a line-end hyphen), `ligature` (only after NFKC), `unreadable` (in the tex, not findable in the PDF text). | error for `unreadable` |
+
+`ok` = no error. `generate_cv` runs it on the final PDF (after Tighten) → `CvResult.ats`; `RunService` stores it with the version and logs a warning when it is not ok. **It never fails a run** (D-8 is unchanged): a font or class problem is the same for every CV, so failing would block the app, and the user may still want the PDF — but the CV tab shows it in red. `library.cv_ats(name, …)` gives the report of a listed document (`GET /cvs/{name}/ats`). `cv.compile.text_pdf(pages)` writes a minimal PDF with a real text layer (Helvetica, Windows-1252); `FakeCompiler` prints the lines of the tex into its PDF with it and `FakeCompiler(garble=fn)` changes every printed line the way a broken font would. Found on the real CVs (VERIFICATION §7): everything reads back; the only finding is `ligature` (“workﬂows”, “eﬀort”).
+
 ### 3.10 `cv.pipeline` — the deep module
 ```python
 def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compiler: Compiler,
@@ -280,7 +305,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
 # CvRequest: lead: LeadInfo(company, title, label, location, url), posting_text | None, category, comment,
 #            language ("auto"|"en"|"de"), previous: Previous(draft, feedback chain, findings) | None, keywords
 # CvResult:  draft, tex, pdf (bytes), pages (==1), guard: GuardReport, changes: ChangeReport,
-#            dropped_for_fit: list[str], model, fallback_used
+#            dropped_for_fit: list[str], model, fallback_used, ats: AtsReport (T40)
 # Raises:    AIError subclasses, CompileError(log_tail), CannotFitOnePage
 ```
 One call does: prompt → `ask` → `normalise` → `check` → (one AI repair round if errors) → deterministic revert of anything still failing → `render_cv` → compile → Tighten loop → `diff_against_base`. **A returned `CvResult` always has `guard.ok == True` and `pages == 1`.** Details in §4.1. The system prompt depends on the Profile only (`system_prompt(profile)`), so it is byte-identical for every job. Untrusted text (lead fields, posting, comment, feedback) cannot open or close a delimiter of any prompt of the app: such tags are replaced by `[tag]` (`prompts.untrusted`; `prompts.TAGS` is the one list of delimiters, shared by the CV, analysis, letter, follow-up, prep and apply-pack prompts). A failing repair call (any `AIError`) does not fail the run — the deterministic revert still applies; only errors of the draft call propagate. `cv.changes.ChangeReport` = `summary` (kept/reworded/reverted), `entries[].bullets[]` (kept/reworded/added/removed/dropped_for_fit/reverted with before/after; for `reverted`, `before` is the text the guard rejected) and `skills[]`.
@@ -419,6 +444,7 @@ cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, 
         pack INT, pack_questions JSON NULL, pack_result JSON NULL)        -- apply-pack runs (T33)
 cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex TEXT, pdf_path,
             guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved_folder NULL, created_at,
+            ats JSON NULL (T40; NULL = stored before the check, computed when read),
             UNIQUE(lead_id, n))
 analyses(id PK, lead_id FK, data JSON, model, created_at)
 docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep'|'follow_up'|'form_answers', data JSON, model, created_at)
@@ -445,7 +471,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `PUT /leads/{id}/posting` | `{text}` (paste) · `POST /leads/{id}/posting/fetch` (`409 posting_blocked` → paste) |
 | `POST /leads/{id}/cv-runs` | start a run → `202 {run_id}` · `409 run_conflict` |
 | `GET /cv-runs/{id}` | status / stage / error / `version_id` |
-| `GET /cv-versions/{id}` | draft, guard, changes, dropped, model, coverage, saved_folder · `…/pdf` (inline) · `…/tex` |
+| `GET /cv-versions/{id}` | draft, guard, changes, dropped, model, coverage, `ats` (the ATS report, T40), saved_folder · `…/pdf` (inline) · `…/tex` |
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder}` |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
@@ -457,7 +483,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /pack-queue?n=` · `POST /pack-queue {n}` · `DELETE /pack-queue` | **Shortlist packs (T38)**, `cv.shortlist.PackQueue`: `{queue: {status idle\|running\|done\|cancelled, items[{lead_id, company, title, fit_score, status queued\|running\|done\|failed\|skipped\|cancelled, run_id, result, error}], started_at, finished_at}, candidates[]}` · start packs for the top `n` (1–10, default 5) candidates → `202`; `409 queue_busy` while one runs, `409 nothing_to_prepare` · cancel: queued jobs become `cancelled`, the running one finishes. Candidates: saved, not hidden, not applied to, not complete (CV + letter + answers), not queued; best analysis score first, then the list's fit label. Each job is an ordinary apply-pack run made with `RunService.run_now` (the caller's thread); a job submits the next one when it has finished, so the queue never uses more than one of the two workers. In memory only: a restart forgets the queue, not what it made |
-| `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` |
+| `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` · `GET /cvs/{name}/ats` → `{name, ats}`: that PDF read back (T40) |
 | `GET /calendar.ics` | `ics.calendar_file(store, today, now, base_url)` (T37): an iCalendar file (attachment `jobhunt.ics`) with one all-day event per deadline of a job that is saved or `to-apply` (not hidden, not applied to, not passed; alarm 09:00 the day before) and one per follow-up date of an open application. UIDs `jobhunt-deadline-<lead>` / `jobhunt-followup-<lead>` are stable, so a newer file updates the events. CRLF, 75-octet folding, TEXT escaping; nothing is sent anywhere |
 | `GET /today` · `POST /today/seen` | the Today view (T36) · move the "new since" mark to now, returns the view |
 | `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
@@ -496,7 +522,7 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 **Jobs:** same filters as today (scope, category, age, fit, status, remote, platform, sort) plus "hide applied/hidden". Card actions: **Make CV** (primary), **Mark applied**, Save (bookmark), Hide. Card shows a "CV v2" chip when versions exist and the Application status chip.
 
 **Lead drawer** (slides in from the right, ~920 px, deep-linkable `#/lead/<id>/<tab>`): header (company, title, chips, links) and tabs:
-1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `Auto | EN | DE` (Auto: English unless the comment asks for German; Regenerate keeps the version's language), category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**; the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
+1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `Auto | EN | DE` (Auto: English unless the comment asks for German; Regenerate keeps the version's language), category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**, **ATS** (T40: "ATS-readable ✓" beside "1 page ✓", or a red box with the findings; the keywords findable in the PDF; "What an ATS reads" — the extracted text); the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
 2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter**. 5. **Answers** (T33) — the answers with Copy / Copy all / Save next to the CV; a box for the questions of the form (one per line) and one for facts only the user knows (start, hours, pay); fact check. The CV tab has **Apply pack** beside Generate and shows what the pack run made. 6. **Prep**. 7. **Activity** — status, dates, next step, follow-up, notes, event timeline.
 
 **Pipeline:** kanban with the six Status columns; cards drag between columns (and a status select for keyboard use); follow-up date chip turns amber when due; "possibly ghosted" hint after 21 days.

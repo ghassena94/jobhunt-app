@@ -137,3 +137,12 @@ def read_report(reports_dir: Path, name: str) -> dict:
     with (Path(reports_dir) / listed["name"]).open("rb") as fh:
         text = fh.read(MAX_REPORT_BYTES).decode("utf-8", errors="replace")
     return {"name": listed["name"], "title": listed["title"], "markdown": text}
+
+
+def cv_ats(name: str, *, cv_repo: Path, store: Store, data_dir: Path, compiler: Compiler) -> dict:
+    """The ATS readability report (T40) of a listed document: its PDF (`cv_pdf`) read back and compared
+    with its tex. Raises UnknownDocument, CompileError."""
+    from .cv.ats import ats_check
+    pdf = cv_pdf(name, cv_repo=cv_repo, store=store, data_dir=data_dir, compiler=compiler)
+    doc = next(d for d in list_cvs(Path(cv_repo), store) if d.name == name)
+    return ats_check(pdf.read_bytes(), doc.tex.read_text(encoding="utf-8")).model_dump()

@@ -177,7 +177,10 @@ class RunService:
                     draft=result.draft.model_dump(), tex=result.tex, pdf_path=str(relative),
                     guard=result.guard.model_dump(), changes=result.changes.model_dump(),
                     dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
-                    now=self._now())
+                    now=self._now(), ats=result.ats.model_dump() if result.ats else None)
+                if result.ats is not None and not result.ats.ok:      # the CV is kept: the user decides, but must see it
+                    log.warning("CV v%s of lead %s is not ATS-readable: %s", n, lead["id"],
+                                "; ".join(f"{f.rule}: {f.excerpt or f.message}" for f in result.ats.findings[:5]))
                 model = result.model
             if run["pack"]:
                 pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(

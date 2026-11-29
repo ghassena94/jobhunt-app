@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..cv.ats import version_report
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, QueueBusy
 from ..errors import ApiError, not_found
@@ -123,9 +124,12 @@ def _version(request: Request, version_id: int) -> dict:
 @router.get("/cv-versions/{version_id}")
 def get_version(version_id: int, request: Request):
     version = _version(request, version_id)
+    deps = request.app.state.deps
+    keywords = (deps.store.latest_analysis(version["lead_id"]) or {}).get("keywords", [])
+    version["ats"] = version_report(version, deps.paths.data_dir, keywords)
     for internal in ("tex", "pdf_path"):
         version.pop(internal)
-    version["coverage"] = version_coverage(version, request.app.state.deps)
+    version["coverage"] = version_coverage(version, deps)
     return version
 
 

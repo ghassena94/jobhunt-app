@@ -32,7 +32,7 @@ function pdfPane() {
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
-      <span class="ok1">1 page ✓</span>${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
+      <span class="ok1">1 page ✓</span>${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <a class="btn" style="margin-left:auto" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener">Open PDF ↗</a></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
@@ -116,12 +116,43 @@ function keywordsView(v) {
     ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
 }
 
+// ATS readability (T40): the PDF read back the way an applicant-tracking system reads it.
+const ATS_RULE = { text: 'No text', characters: 'Characters', content: 'Missing line', order: 'Reading order', contact: 'Contact', ligature: 'Ligatures', keywords: 'Keyword' };
+const ATS_KW = { found: 'in_cv', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
+
+function atsMark(v) {
+  const a = v?.ats;
+  if (!a) return '';
+  const errors = a.findings.filter(f => f.severity === 'error').length;
+  return a.ok ? '<button class="ok1 atsmark" data-sub="ats" title="A machine reads this PDF as the page shows it — see the ATS tab">ATS-readable ✓</button>'
+    : `<button class="ok1 atsmark bad" data-sub="ats" title="An applicant-tracking system may misread this PDF — see the ATS tab">⚠ ATS: ${errors} problem${errors === 1 ? '' : 's'}</button>`;
+}
+
+export function atsView(a, leadId) {
+  if (!a) return '<p class="note">This PDF could not be read back — generate the CV again.</p>';
+  const errors = a.findings.filter(f => f.severity === 'error');
+  const head = a.ok
+    ? `<div class="okbox">✓ A machine reads this PDF as the page shows it: ${a.lines_found} of ${a.lines_total} lines found in the PDF’s text, umlauts and quotes intact, sections in order.</div>`
+    : `<div class="errbox ats"><b>An applicant-tracking system may misread this PDF</b><div>${errors.length} problem${errors.length === 1 ? '' : 's'} · ${a.lines_found} of ${a.lines_total} lines readable. Many companies parse a CV before a person sees it — fix this before you send the PDF.</div></div>`;
+  const findings = a.findings.length ? `<ul class="findings">${a.findings.map(f => `<li class="${esc(f.severity)}">
+      <b>${esc(ATS_RULE[f.rule] || f.rule)}</b><div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>` : '';
+  const shown = a.keywords.filter(k => k.status !== 'not_in_cv');
+  const keywords = a.keywords.length
+    ? `<p class="note">${shown.filter(k => k.status === 'found').length} of ${shown.length} posting keywords of this CV are findable as plain text${a.keywords.length > shown.length ? ` (${a.keywords.length - shown.length} more are not in the CV — see Keywords)` : ''}.</p>
+       <div class="chips">${shown.map(k => `<span class="chip kw ${ATS_KW[k.status]}" title="${esc(k.status === 'found' ? 'found in the PDF text' : k.status === 'ligature' ? 'found only behind a ligature sign' : 'in the CV, but not findable in the PDF text')}">${esc(k.keyword)}</span>`).join('')}</div>`
+    : (leadId ? `<p class="note">After a <a href="#/lead/${leadId}/fit">fit analysis</a> this also checks that the posting’s keywords are findable in the PDF.</p>` : '');
+  return `${head}${findings}${keywords}
+    <details class="atstext"><summary>What an ATS reads (${a.chars} characters)</summary><pre>${esc(a.text)}</pre></details>`;
+}
+
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
-  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords']];
+  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
+                ['ats', !v.ats ? 'ATS' : v.ats.ok ? 'ATS ✓' : `ATS (${v.ats.findings.filter(f => f.severity === 'error').length})`]];
   const body = ctx.sub === 'guard' ? guardView(v)
     : ctx.sub === 'keywords' ? keywordsView(v)
+    : ctx.sub === 'ats' ? atsView(v.ats, ctx.leadId)
     : changesView(v);
   return `<div class="panel">
       <div class="tag">v${v.n} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>

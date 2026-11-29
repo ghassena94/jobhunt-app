@@ -5,6 +5,24 @@ import { api } from '../api.js';
 
 const KIND = { general: 'General', bank: 'Bullet bank', base: 'Base CV', tailored: 'Tailored' };
 let docs = null, error = '';
+const ats = {};                       // document name → its ATS report (T40), asked once the list is there
+
+function atsChip(a) {
+  if (a === undefined) return '<span class="note">Reading the PDF back…</span>';
+  if (a === null) return '';
+  const errors = a.findings.filter(f => f.severity === 'error');
+  return a.ok ? `<span class="chip ats ok" title="A machine reads this PDF as the page shows it">ATS-readable ✓ · ${a.lines_found}/${a.lines_total} lines</span>`
+    : `<span class="chip ats bad" title="${esc(errors.map(f => `${f.message} ${f.excerpt}`).join(' · '))}">⚠ ATS: ${errors.length} problem${errors.length === 1 ? '' : 's'} — ${esc(errors[0]?.excerpt || errors[0]?.message || '')}</span>`;
+}
+
+async function checkAll(main) {      // one after another: each may compile a document first
+  for (const c of docs || []) {
+    if (c.name in ats) continue;
+    try { ats[c.name] = (await api('GET', `/cvs/${encodeURIComponent(c.name)}/ats`)).ats; } catch { ats[c.name] = null; }
+    const slot = main.querySelector(`[data-ats="${CSS.escape(c.name)}"]`);
+    if (slot) slot.innerHTML = atsChip(ats[c.name]);
+  }
+}
 
 function card(c) {
   const pdf = esc(c.pdf_url);
@@ -13,6 +31,7 @@ function card(c) {
     <div class="b"><span class="tag">${esc(KIND[c.kind] || c.kind)}${c.category && c.kind === 'tailored' ? ` · ${esc(c.category)}` : ''}</span>
       <b>${esc(c.title)}</b><span class="note">${esc(c.kind === 'tailored' ? `Saved ${String(c.updated_at).slice(0, 10)}` : c.description)}</span>
       <span class="note"><code>${esc(c.path)}</code></span>
+      <span class="atsline" data-ats="${esc(c.name)}">${atsChip(ats[c.name])}</span>
       <div class="acts"><a class="btn pri" href="${pdf}" target="_blank" rel="noopener">Open PDF ↗</a>${c.lead_id ? `<a class="btn" href="#/lead/${c.lead_id}/cv">Open job</a>` : ''}</div></div></div>`;
 }
 
@@ -31,5 +50,5 @@ function paint(main) {
 export function renderCvs(main) {
   paint(main);
   api('GET', '/cvs').then(r => { docs = r.cvs; error = ''; }, e => { error = e.message; })
-    .then(() => { if (location.hash.startsWith('#/cvs')) paint(main); });
+    .then(() => { if (location.hash.startsWith('#/cvs')) { paint(main); checkAll(main); } });
 }

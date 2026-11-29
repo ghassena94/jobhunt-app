@@ -20,7 +20,7 @@ from .ai import AIError, AIProvider, AIResult, ask
 from .cv.draft import CvDraft
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile, load_profile
-from .words import forms, tokens
+from .words import keyword_words as _keyword_words, norm_word as _norm, text_words as _words
 
 MAX_ITEMS = 20
 MAX_KEYWORDS = 30
@@ -201,24 +201,6 @@ class AutoAnalyser:
 
 
 # ---- keyword coverage ---------------------------------------------------------------------------
-
-def _norm(word: str) -> str:
-    word = word.casefold()
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
-
-
-def _words(text: str) -> set[str]:
-    return {_norm(form) for token in tokens(text) for form in forms(token)}
-
-
-def _keyword_words(keyword: str) -> set[str]:
-    """The words a keyword needs: `CI/CD` needs ci and cd, `Node.js` needs node.js."""
-    needed: set[str] = set()
-    for token in tokens(keyword):
-        parts = forms(token) - {token.casefold()} or {token.casefold()}
-        needed |= {_norm(p) for p in parts}
-    return needed
-
 
 def cv_plain_text(draft: CvDraft, profile: Profile) -> str:
     """Everything a reader (or an ATS) finds in the CV made from this draft."""

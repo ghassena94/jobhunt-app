@@ -8,7 +8,7 @@ import subprocess
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 import pypdf
 
@@ -75,13 +75,49 @@ def blank_pdf(pages: int) -> bytes:
     return out.getvalue()
 
 
+def text_pdf(pages: list[list[str]]) -> bytes:
+    """A minimal PDF with a real text layer: one list of lines per page, Helvetica, Windows-1252 (so
+    umlauts, ß, typographic quotes and dashes survive; any other sign becomes `?`). For the fake
+    compiler and for tests of what reads PDFs — not a typesetter."""
+    objects: list[bytes] = [b"", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    kids = []
+    for lines in pages or [[]]:
+        parts = [b"BT /F1 9 Tf 11 TL 40 800 Td"]
+        for line in lines:
+            raw = line.encode("cp1252", errors="replace")
+            raw = raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+            parts.append(b"(" + raw + b") Tj T*")
+        parts.append(b"ET")
+        stream = b"\n".join(parts)
+        page_no = len(objects) + 1
+        kids.append(page_no)
+        objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> "
+                       b"/Contents %d 0 R >>" % (page_no + 1))
+        objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
+
+
 @dataclass
 class FakeCompiler:
-    """No subprocess. One bullet is one line; `lines_per_page` bullets fit on a page."""
+    """No subprocess. One bullet is one line; `lines_per_page` bullets fit on a page. The PDF carries
+    the text the tex says is on the page (so that what reads PDFs — the ATS check, T40 — has
+    something to read); `garble` changes every printed line the way a broken font would."""
 
     lines_per_page: int = 18
     fail_with: str | None = None
     calls: list[str] = field(default_factory=list)
+    garble: Callable[[str], str] | None = None
 
     def compile(self, tex: str, search_path: Path) -> CompileResult:
         self.calls.append(tex)
@@ -89,4 +125,17 @@ class FakeCompiler:
             return CompileResult(None, 0, False, self.fail_with)
         lines = sum(1 for line in tex.splitlines() if line.startswith("\\item"))
         pages = max(1, math.ceil(lines / self.lines_per_page))
-        return CompileResult(blank_pdf(pages), pages, True, "")
+        printed = _printed_lines(tex)
+        if not printed:
+            return CompileResult(blank_pdf(pages), pages, True, "")
+        if self.garble is not None:
+            printed = [self.garble(line) for line in printed]
+        return CompileResult(text_pdf([printed] + [[] for _ in range(pages - 1)]), pages, True, "")
+
+
+def _printed_lines(tex: str) -> list[str]:
+    """What a typesetter would print for this cv.tex, line by line: name, e-mail, then the body."""
+    from .ats import expected_text
+    expected = expected_text(tex)
+    head = [line for line in (expected.name, " ".join(expected.emails)) if line]
+    return head + [text for _, text in expected.lines] if expected.lines else []

@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
 from ..prompts import LeadInfo, dump, job_block, posting_block, untrusted, with_bank
+from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding, normalise, source_text
@@ -64,6 +65,7 @@ class CvResult:
     dropped_for_fit: list[str] = field(default_factory=list)
     model: str = ""
     fallback_used: bool = False
+    ats: AtsReport | None = None          # the final PDF read back the way an ATS reads it (T40); never fails a run
 
 
 # ---- prompts ------------------------------------------------------------------------------------
@@ -435,5 +437,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         fallback_used = fallback_used or fell_back
 
     changes = diff_against_base(profile, draft, dropped, reverted)
-    return CvResult(draft=draft, tex=tex, pdf=compiled.pdf or b"", pages=compiled.pages, guard=guard,
-                    changes=changes, dropped_for_fit=dropped, model=ai_result.model, fallback_used=fallback_used)
+    pdf = compiled.pdf or b""
+    return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, guard=guard,
+                    changes=changes, dropped_for_fit=dropped, model=ai_result.model, fallback_used=fallback_used,
+                    ats=ats_check(pdf, tex, req.keywords))
