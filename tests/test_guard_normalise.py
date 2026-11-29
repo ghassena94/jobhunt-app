@@ -100,7 +100,10 @@ def test_lower_case_posting_keyword_missing_from_the_bank_is_a_term_error(profil
 def test_tech_term_that_is_in_the_bank_is_clean(profile, draft):
     reword(draft, ACME, 1, "Developed **features and plugins** in Python and SQL for internal and operational "
                            "processes, contributing directly to product functionality.")
-    assert check(draft, profile, posting_keywords={"python", "sql"}).findings == []
+    report = check(draft, profile, posting_keywords={"python", "sql"})
+    assert rules(report, severity="error") == [] and report.ok is True
+    # since T35: Python is in another Acme bullet; SQL is only a skill word, so it is a warning to read
+    assert [(f.rule, f.severity, f.excerpt) for f in report.findings] == [("experience", "warning", "SQL")]
 
 
 @pytest.mark.parametrize("term", ["GraphQL", "C++", "K8s", "KPI", "Next.js", "CI/CD"])

@@ -245,7 +245,8 @@ Pure and deterministic. Rules:
 | `number` | Every numeric token (digits, `%`, decimals, years, ranges) in a bullet must occur in **its source bullet**; in the summary, in any Bank summary, bullet or entry header. `50 %` equals `50%`; a `%` may be dropped but not added. | error |
 | `term` | Every *tech-shaped* token (contains a digit or `+#.`, is ALLCAPS ≥2, is camelCase/MixedCase, is a capitalised name from the built-in `KNOWN_TECH` list such as Kubernetes/Rust, or equals a `posting_keywords` entry) must be in `profile.vocabulary`. Tokens are split on `/` and `-` first (`CI/CD`, `AI-driven`). Catches keyword stuffing from the posting. | error |
 | `attribution` | A bullet must not name an organisation/product/tool that appears only in a *different* entry's header or bullets (an employer named inside another employer's entry). Names that are also in a summary or the skills, or in the bullet's own source, are free. | error |
-| `seniority` | Summary/bullets must not add `senior`, `expert`, `lead`, `x years`, or degree names, unless the same words are in the source bullet / its entry header (bullets) or in a Bank summary / any entry header (summary). | error |
+| `seniority` | Summary/bullets must not add `senior`, `expert`, `lead`, `x years`, or degree names, unless the same words stand as whole words (T35: “lead” is not in “leading”) in the source bullet / its entry header (bullets) or in a Bank summary / any entry header (summary). | error |
+| `experience` | (T35) A word the Bank has, claimed where the Bank does not have it. In a CV: a technology-shaped term in a bullet that neither its source bullet nor any bullet or header of its own entry names (a skills-list word that becomes work at that employer). In free text (`check_text`): a sentence with usage wording (“used”, “experience with”, “in Projekten eingesetzt” …) around a term that is only in the skills list, or only in a bullet of a degree while the sentence has no word of studying, or with work wording (“at work”, “als Werkstudent”, an employer's name) around either — unless the sentence denies it (“not”, “nicht”, “kein”) or the user's own comment / facts name the term. Never removes or reverts: the user reads it. | warning |
 | `drift` | (English only) content-word overlap between bullet and source < 0.3 → "heavily reworded, please read". | warning |
 | `length` | Bullet > 200 chars or summary > 550 chars. | warning |
 | `new-capitalised` | (English only) capitalised mid-sentence word not in vocabulary. | warning |
@@ -322,6 +323,8 @@ def write_cover_letter(lead, posting_text, profile, comment, language, provider)
     # CoverLetter(language, text, findings). `guard.check_text` (number + term against the whole Bank; company, job
     # title and the user's name allowed) runs per sentence: a failing sentence is removed (finding `removed`), a
     # failing greeting/closing is replaced by a plain one. No AI repair round.
+    # `check_text` also returns `experience` warnings (T35): such a sentence stays, its finding is `flagged`.
+    # `guard.errors_and_warnings(found)` splits the two for every caller.
 def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
 def save_cover_letter(lead_id, text, *, store, cv_repo, clock) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication
 def write_form_answers(lead, posting_text, profile, questions, comment, language, provider) -> (FormAnswers, AIResult)

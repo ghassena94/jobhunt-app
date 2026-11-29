@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
-from .cv.guard import check_text
+from .cv.guard import check_text, errors_and_warnings
 from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 
@@ -135,21 +135,22 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     for n, paragraph in enumerate([p for p in raw.paragraphs if p.strip()][:MAX_PARAGRAPHS], start=1):
         kept = []
         for sentence in sentences(one_line(paragraph)[:MAX_PARAGRAPH_CHARS]):
-            found = check_text(sentence, profile, f"paragraph {n}", language=lang, allowed=allowed)
-            if found:
-                removed(found, f"The sentence was removed: “{sentence}”")
+            errors, warnings = errors_and_warnings(check_text(sentence, profile, f"paragraph {n}", language=lang, allowed=allowed))
+            if errors:
+                removed(errors, f"The sentence was removed: “{sentence}”")
             else:
                 kept.append(sentence)
+                findings.extend(warnings)                 # `experience`: kept, for the user to read (T35)
         if kept:
             paragraphs.append(" ".join(kept))
 
     greeting = one_line(raw.greeting)
-    found = check_text(greeting, profile, "greeting", language=lang, allowed=allowed)
+    found, _ = errors_and_warnings(check_text(greeting, profile, "greeting", language=lang, allowed=allowed))
     if found or not greeting:
         removed(found, "A plain greeting is used.")
         greeting = GREETING[lang]
     closing = "\n".join(line for line in (one_line(l) for l in raw.closing.splitlines()) if line)
-    found = check_text(closing, profile, "closing", language=lang, allowed=allowed)
+    found, _ = errors_and_warnings(check_text(closing, profile, "closing", language=lang, allowed=allowed))
     if found or not closing:
         removed(found, "A plain closing is used.")
         closing = "\n".join(part for part in (CLOSING[lang], name) if part)
@@ -239,7 +240,7 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     allowed = (*allowed_names(profile, lead), *_date_forms(applied_on))
     findings: list[Finding] = []
     subject = one_line(raw.subject)[:200]
-    found = check_text(subject, profile, "subject", language=lang, allowed=allowed)
+    found, _ = errors_and_warnings(check_text(subject, profile, "subject", language=lang, allowed=allowed))
     if found or not subject:
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]

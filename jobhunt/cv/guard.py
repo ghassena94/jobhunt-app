@@ -14,7 +14,7 @@ from ..profile import Profile
 from ..words import forms, tokens
 from .draft import CvDraft, Finding
 
-__all__ = ["check", "check_text", "Finding", "GuardReport"]
+__all__ = ["check", "check_text", "errors_and_warnings", "Finding", "GuardReport"]
 
 MAX_BULLET_LEN = 200
 MAX_SUMMARY_LEN = 550
@@ -73,6 +73,34 @@ its our your his her who whom which what when where while during each every all 
 such own same both few many much very just only too out off down again further once here there why how
 und der die das mit für von auf bei aus ein eine einer eines den dem des ist war sind wird wurden als
 """.split())
+
+
+# ---- experience claims (T35) ----------------------------------------------------------------------
+# A word of the coursework line or the skills list is in the Bank, so the `term` rule lets it pass —
+# also in "eingesetzt in Projekten" (found in a real run, VERIFICATION §5). Where the Bank has a term:
+# "work" (a bullet or header of a job or project), "study" (only a bullet of a degree), "listed" (only
+# the skills list). A sentence is flagged when it claims more than that; it is never removed.
+_USED = re.compile(
+    r"\b(?:used?|using|utili[sz]\w+|built|build|building|worked with|working with|experienced?\s+(?:with|in)|hands-on|"
+    r"deployed|implemented|developed|trained|projects?|eingesetzt|einsetzen|verwendet|genutzt|nutze|gearbeitet|"
+    r"entwickelt|umgesetzt|erfahrung(?:en)?\s+(?:mit|in)|projekt(?:e|en)?|praktisch\w*|praxis)\b", re.IGNORECASE)
+_AT_WORK = re.compile(
+    r"\b(?:at work|on the job|in production|professional(?:ly)?|in my (?:job|role|position)s?|as a working student|"
+    r"working[- ]student (?:job|role|position)s?|employers?|beruflich\w*|im job|in der praxis|"
+    r"als werkstudent(?:in)?|werkstudententätigkeit\w*|berufserfahrung|produktiv\w*|im unternehmen|bei der arbeit)\b",
+    re.IGNORECASE)
+_STUDYING = re.compile(
+    r"\b(?:course\w*|universit\w+|stud(?:y|ies|ied|ying)|degree|bachelor\w*|master\w*|thesis|semester\w*|lectures?|"
+    r"academic\w*|studium|studiums|\w+studium|kurs\w*|vorlesung\w*|uni|hochschul\w*|abschlussarbeit|seminar\w*|"
+    r"module?n?)\b", re.IGNORECASE)
+_DENIED = re.compile(r"\b(?:not|never|no|without|nicht|nie|kein\w*|ohne)\b|n't\b", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+_WORKLIKE = ("work", "projects")
+
+
+def _stands_alone(phrase: str, reference: str) -> bool:
+    """Is `phrase` in `reference` as words of its own ("lead" is not in "leading")?"""
+    return re.search(r"(?<!\w)" + re.escape(phrase.casefold()) + r"(?!\w)", reference) is not None
 
 
 def plain(text: str) -> str:
@@ -165,6 +193,43 @@ class _Facts:
                 low = word.casefold()
                 if len(low) >= 3 and low not in _GENERIC_ORG_WORDS:
                     self.names.setdefault(low, set()).add(entry.id)
+        # where the Bank has a word (T35): in a job or project, only in a degree's bullets, only in the skills list
+        def all_forms(texts) -> set[str]:
+            return {form for text in texts for w, _ in words(text) for form in forms(w)}
+
+        self.entry_words = {e.id: all_forms([headers[e.id], *(b.text for b in e.bullets)]) for e in profile.entries}
+        self.work_words = set().union(*(self.entry_words[e.id] for e in profile.entries if e.section in _WORKLIKE), set())
+        self.study_words = all_forms(b.text for e in profile.entries if e.section == "education" for b in e.bullets)
+        self.skill_words = all_forms(item for g in profile.skill_groups if g.id != "languages" for item in g.items)
+        self.employers = [e.line2_left.casefold() for e in profile.entries if e.section == "work" and e.line2_left
+                          and not any(o.section == "education" and o.title == e.line2_left for o in profile.entries)]
+
+    def evidence(self, word: str) -> str | None:
+        low = word.casefold()
+        return ("work" if low in self.work_words else "study" if low in self.study_words
+                else "listed" if low in self.skill_words else None)
+
+    def experience_claims(self, text: str, skip: set[str] = frozenset()) -> list[tuple[str, str]]:
+        """(term, message) for every course or skill word that `text` turns into project or work experience."""
+        out = []
+        for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):
+            if _DENIED.search(sentence):
+                continue
+            at_work = bool(_AT_WORK.search(sentence)) or any(_stands_alone(name, sentence.casefold()) for name in self.employers)
+            used, studying = at_work or bool(_USED.search(sentence)), bool(_STUDYING.search(sentence))
+            if not used:
+                continue
+            for word, first in words(sentence):
+                low = word.casefold()
+                if low in skip or not (tech_shaped(word, frozenset()) or (word[0].isupper() and not first)):
+                    continue
+                evidence = self.evidence(word)
+                if evidence == "listed" or (evidence == "study" and (at_work or not studying)):
+                    has = "only in your skills list" if evidence == "listed" else "only in a bullet of your studies"
+                    claims = "work experience" if at_work else "something you used in projects"
+                    out.append((word, f"“{word}” is {has}, but this sentence presents it as {claims}: “{sentence.strip()}” "
+                                      "— the sentence is kept; read it before you send it."))
+        return out
 
 
 def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozenset[str] = frozenset()) -> GuardReport:
@@ -196,7 +261,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
         clean = plain(text)
         for pattern in _SENIORITY:
             for m in pattern.finditer(clean):
-                if m.group(0).casefold() not in reference:
+                if not _stands_alone(m.group(0), reference):
                     add("seniority", "error", where, m.group(0),
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
 
@@ -238,6 +303,14 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
                         f"“{word}” belongs to another entry of your CV, not to {entry.line2_left or entry.title}.")
                     flagged.add(low)
             check_seniority(bullet.text, where, (source.text + " " + facts.header[entry.id]).casefold())
+            for word, _ in words(bullet.text):                   # a skill word that becomes work at this entry (T35)
+                low = word.casefold()
+                low = _DE_EQUIVALENT.get(low, low) if draft.language == "de" else low
+                if (tech_shaped(word, frozenset()) and low not in flagged and low not in source_words
+                        and low in facts.vocab and not forms(low) & facts.entry_words[entry.id]):
+                    add("experience", "warning", where, word,
+                        f"“{word}” is in your bullet bank, but in no bullet of {entry.line2_left or entry.title} — "
+                        "the bullet now says you used it there. Please read it.")
             if english:
                 mine, theirs = content_words(bullet.text), content_words(source.text)
                 if mine and len(mine & theirs) / len(mine) < DRIFT_OVERLAP:
@@ -254,6 +327,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                allowed: tuple[str, ...] = ()) -> list[Finding]:
     """The `number` and `term` rules for free text that has no source bullet (a cover letter):
     a number must be somewhere in the Bank, a technology-shaped word must be in its vocabulary.
+    Plus `experience` (a warning, T35): a sentence that turns a word the Bank has only in the skills
+    list or in a coursework bullet into something used in projects or at work.
     `allowed` are texts whose words and numbers are fine too (company, job title, the user's name).
     Coarser than `check`: a Bank number passes whatever it is attached to."""
     facts = _Facts(profile)
@@ -274,4 +349,13 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
         if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
                 and not in_vocabulary(word, facts.vocab, language)):
             add("term", word, f"“{word}” is not in your bullet bank.")
+    for word, message in facts.experience_claims(text, extra_words):
+        if ("experience", word.casefold()) not in seen:
+            seen.add(("experience", word.casefold()))
+            findings.append(Finding(rule="experience", severity="warning", where=where, excerpt=word, message=message))
     return findings
+
+
+def errors_and_warnings(found: list[Finding]) -> tuple[list[Finding], list[Finding]]:
+    """What `check_text` found, split: errors cost the sentence, warnings only ask the user to read it."""
+    return [f for f in found if f.severity == "error"], [f for f in found if f.severity != "error"]

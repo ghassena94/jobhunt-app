@@ -12,7 +12,9 @@ const words = text => (text.trim().match(/\S+/g) || []).length;
 function findingsBox(doc) {
   const f = doc.findings || [];
   if (!f.length) return '<div class="okbox">✓ Every number and tool in these answers is in your bullet bank or your comment.</div>';
-  return `<div class="okbox warn">The fact check removed ${f.length} unsupported claim${f.length > 1 ? 's' : ''} — read the answers once, a sentence may be missing.</div>
+  const removed = f.filter(x => x.action === 'removed').length, toRead = f.length - removed;
+  return `<div class="okbox warn">${[removed ? `The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — a sentence may be missing.` : '',
+      toRead ? `${toRead} sentence${toRead > 1 ? 's present' : ' presents'} a course or skill word as experience — read ${toRead > 1 ? 'them' : 'it'} before you paste.` : ''].filter(Boolean).join(' ')}</div>
     <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
       <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
 }
