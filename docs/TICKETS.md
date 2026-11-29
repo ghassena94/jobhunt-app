@@ -24,6 +24,7 @@ Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T
 Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38,T31   T45←T36,T39
                T46, T47, T48: debt (behaviour-preserving)   T49←T11,T36
 Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53←T17,T40   T54←T48   T55   T56 (gate)
+Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T38   T60←T35   T61←T55   T62 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -84,6 +85,12 @@ Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53�
 | 54 | T54 Letter routes are thin (rest of REVIEW STD-5) | T48 | I5 | done |
 | 55 | T55 User guide for the first real session | — | I5 | done |
 | 56 | T56 Smoke, screenshots, statuses, ideas | T50–T55 | I5 | done (828 tests, smoke, 55 PNGs) |
+| 57 | T57 Third review: letters, prep, ATS check, change report, JS views | — | I6 | todo |
+| 58 | T58 German keyword, English CV (a fixed DE↔EN table) | T53, T40 | I6 | todo |
+| 59 | T59 A daily budget for AI requests | T51, T38 | I6 | todo |
+| 60 | T60 "Strict: new company names are errors" (a setting); German warns like English | T35 | I6 | todo |
+| 61 | T61 First-session polish from the screenshots | T55 | I6 | todo |
+| 62 | T62 Smoke, screenshots, statuses, ideas | T57–T61 | I6 | todo |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -583,3 +590,38 @@ the commits.
 - **T53:** `WordSet(words).match(needed)` instead of a function `match_keyword`; -ierung / -ieren / -iert lose the whole ending (so `Analyse` ~ `analysieren`); a short keyword matches a longer form of itself (`Agent` ~ `Agenten`); compound parts need 5 letters. Not done, and now known from the real bank (VERIFICATION §8): a German keyword against an **English** CV or bank (`Automatisierung` vs "automation") — that is translation, not stemming (IDEAS #65).
 - **T56:** no real Claude CLI call was made (two were allowed): the features of this iteration have no AI in them, the real-data checks ran on a temp copy of the CV repo with tectonic only, and the session had just hit a usage limit.
 
+## Iteration 6 — nothing invented outside the CV, and a limit on spending
+
+Independent review 2 named what it had not read line by line; the owner's real postings are German and the
+Bank is English; a long evening of regenerates has no limit. Chosen from `IDEAS.md`: #65 (with #18), #66;
+REVIEW R2-5 (the open xfail) becomes the owner's switch instead of a decision taken for him. Decisions
+taken while the owner was asleep are in the commits.
+
+### T57 — Third review: the modules nobody read line by line
+**Goal:** `letters.py`, `prep.py`, `cv/ats.py`, `cv/changes.py` and the JS views are read with the questions of review 2: can an invented fact reach a letter, an answer or the prep sheet; is there a sink for outside text; does anything spend AI or write without a click.
+**Build:** every finding reproduced as a failing test (`tests/test_review3_*.py`), fixed, one commit per fix (`Review3: …`); a section "Review 3" in `REVIEW.md` with the same columns.
+**AC:** the section exists; every fixed finding names its commit; what stays open says why.
+
+### T58 — German keyword, English CV (IDEAS #65, #18)
+**Goal:** "Automatisierung" in a German posting is not reported missing from a CV that says "automation".
+**Build:** `jobhunt/bilingual.py`: a small fixed table of DE↔EN pairs of the owner's domain (Automatisierung ↔ automation, Datenanalyse ↔ data analysis / data analytics, Prozessmanagement ↔ process management, Wirtschaftsinformatik ↔ information systems, KI ↔ AI, Schnittstelle ↔ API / interface, …) and `translations(keyword)` → the other-language phrases, by word form (T53's stem), deterministic. `WordSet.match` stays as it is; `words.match_keyword(needed_keyword, wordset)` → `exact` | `form` | `translation` | None tries the keyword, then its translations. `keyword_coverage` items gain `translation: "<the phrase found>"`; the ATS keywords gain the status `translation` (in the CV in the other language, and readable: a recruiter finds it, a keyword search for the German word does not). The fact-guard does not import the table (a test pins that): a translation never makes a claim allowed. UI: such a chip says "≈ in English: automation".
+**AC:** the pairs above match as `translation` in both directions; a keyword that is there as it stands stays `exact`; a word that is not in the table stays missing; counts per status unchanged for existing matches; same input → same output; `guard` has no reference to `bilingual`.
+**Tests (S10, pure).**
+
+### T59 — A daily budget for AI requests (IDEAS #66)
+**Goal:** a long evening can not use up the plan without the owner noticing.
+**Build:** Settings `ai_daily_budget` (default 40, 0 = no limit, at most 500). `jobhunt/budget.py`: `AiBudget` counts every request that reaches a provider (`complete_json`; the retry of an invalid answer is a request) per local calendar day in the store (`app_state`), and `BudgetedProvider` wraps what `provider_factory()` returns — the one seam every AI call of the app goes through. At the limit: `AIBudgetReached` (`code: budget_reached`, "You have used 40 of 40 AI requests today — raise the limit in Settings or go on tomorrow") before the provider is called. The connection test of Settings counts too. `GET /api/meta` and Today carry `{used, limit, left}`; Settings shows the counter beside the field, the sidebar "12 / 40 today", Today a line when the budget is reached. The shortlist queue checks before each job (a pack needs up to three requests) and **pauses** (`paused`, reason `budget`) instead of failing the rest; a job that hits the limit mid-pack is queued again; Resume goes on when there is budget (the next day, or after raising the limit), else answers `409 budget_reached`. Automatic fit analysis does nothing when the budget is used up.
+**AC:** request 41 of a day with limit 40 raises before the provider is called; the next local day starts at 0; limit 0 never stops; a queue of 3 with budget for 1 job → 1 done, 2 still `queued`, status `paused` with the reason, zero failed; Resume with no budget → 409 and nothing sent; after raising the limit Resume finishes them; a CV run at the limit fails with `budget_reached` and its message; counter visible in `meta`.
+**Tests (S2 / S6 with the fake provider).**
+
+### T60 — "Strict: treat new company names as errors" (REVIEW R2-5)
+**Goal:** the owner chooses what a name the Bank does not have costs; German is no longer unchecked.
+**Build:** Settings `strict_names` (default off). `guard.check(…, strict_names=False)`: the `new-capitalised` rule gets a German path — German capitalises every noun, so there a word counts only when it is a name by its context (after "für / bei / von / mit … [und]" as an organisation, or with a company suffix GmbH / AG / SE / KG) and is not a word of the Bank, the posting keywords or the source bullet. Off: a warning in both languages. On: an error in both — the bullet is repaired or goes back to the owner's wording like any other error. The xfail of review 2 becomes real tests of the switch: off → warning (en and de), on → error (en and de). `CvRequest.strict_names`, read from Settings by the run service.
+**AC:** "for Globex and Siemens": off → `new-capitalised` warning, CV keeps it; on → error, the stored CV does not contain "Globex"; German "für Globex und Siemens" likewise; a German bullet of ordinary new nouns ("Automatisierung der Abläufe") has no finding in either mode; no xfail left.
+**Tests (S7 pure; S1 for the pipeline; S2 for the setting).**
+
+### T61 — First-session polish
+**Build:** read every screenshot in the order of `docs/USER_GUIDE.md` as someone who has never seen the app; fix what stops or misleads. Listed under "Built differently" below.
+
+### T62 — Verification gate
+**Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T58–T60; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md`, `USER_GUIDE.md`, `VERIFICATION.md`, README updated.
