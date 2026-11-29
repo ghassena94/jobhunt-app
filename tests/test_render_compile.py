@@ -9,7 +9,7 @@ from jobhunt.cv.compile import CompileError, FakeCompiler, TectonicCompiler
 from jobhunt.cv.draft import BulletDraft
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile, parse_cv_tex
-from tests.conftest import TECTONIC
+from tests.conftest import FIXTURE_REPO, TECTONIC
 from tests.test_profile import ACME, HABIT, INITECH, TRIAGE
 from tests.test_richtext import HOSTILE
 
@@ -256,3 +256,39 @@ def test_tex_error_returns_not_ok_with_a_log_tail(cv_repo, tmp_path, tectonic):
     assert result.ok is False and result.pdf is None and result.pages == 0
     assert "thiscommanddoesnotexist" in result.log or "Undefined control sequence" in result.log
     assert list((tmp_path / "build").iterdir()) == []
+
+
+# ---- T96: the class comes from the workspace, else from the app --------------------------------------------
+
+@pytest.mark.tectonic
+def test_a_workspace_without_a_class_is_typeset_with_the_bundled_one(tmp_path):
+    import shutil as sh
+    from jobhunt.cv.compile import BUNDLED, TectonicCompiler
+    from jobhunt.cv.render import render_cv
+    from jobhunt.profile import load_profile
+    repo = tmp_path / "repo"
+    sh.copytree(FIXTURE_REPO, repo)
+    profile = load_profile(repo, "technical")
+    tex = render_cv(profile, profile.base_draft)
+    compiler = TectonicCompiler(sh.which("tectonic"), tmp_path / "build")
+    with_own = compiler.compile(tex, repo)
+    (repo / "resume.cls").unlink()
+    assert (BUNDLED / "resume.cls").is_file()
+    with_bundled = compiler.compile(tex, repo)
+    assert with_own.ok and with_bundled.ok, with_bundled.log
+    assert with_own.pages == with_bundled.pages == 1
+    assert TectonicCompiler(sh.which("tectonic"), tmp_path / "build", fallback=None).compile(tex, repo).ok is False
+
+
+@pytest.mark.tectonic
+def test_the_workspaces_own_class_wins_over_the_bundled_one(tmp_path):
+    import io
+    import shutil as sh
+    import pypdf
+    from jobhunt.cv.compile import TectonicCompiler
+    (tmp_path / "resume.cls").write_text("\\NeedsTeXFormat{LaTeX2e}\\ProvidesClass{resume}\\LoadClass{article}\n"
+                                         "\\AtBeginDocument{WORKSPACE CLASS IN USE}\n")
+    result = TectonicCompiler(sh.which("tectonic"), tmp_path / "build").compile(
+        "\\documentclass{resume}\\begin{document} body \\end{document}\n", tmp_path)
+    assert result.ok, result.log
+    assert "WORKSPACE CLASS IN USE" in pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text()

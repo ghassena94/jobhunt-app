@@ -65,11 +65,17 @@ class Compiler(Protocol):
     def compile(self, tex: str, search_path: Path) -> CompileResult: ...
 
 
-class TectonicCompiler:
-    """Runs tectonic in a throwaway directory: argument list, no shell, no shell-escape, timeout."""
+BUNDLED = Path(__file__).resolve().parent.parent / "assets"       # the app's own resume.cls (T96)
 
-    def __init__(self, bin: str, build_root: Path, timeout: float = 120):
-        self.bin, self.build_root, self.timeout = bin, Path(build_root), timeout
+
+class TectonicCompiler:
+    """Runs tectonic in a throwaway directory: argument list, no shell, no shell-escape, timeout.
+
+    Files are looked for in the CV workspace first and in `fallback` — the app's bundled class — second: a
+    workspace with its own `resume.cls` is typeset with it, one without (a CV that was imported) with the app's."""
+
+    def __init__(self, bin: str, build_root: Path, timeout: float = 120, fallback: Path | None = BUNDLED):
+        self.bin, self.build_root, self.timeout, self.fallback = bin, Path(build_root), timeout, fallback
 
     def compile(self, tex: str, search_path: Path) -> CompileResult:
         self.build_root.mkdir(parents=True, exist_ok=True)
@@ -78,8 +84,9 @@ class TectonicCompiler:
         try:
             (work / "cv.tex").write_text(tex, encoding="utf-8")
             try:
+                paths = [Path(search_path).resolve()] + ([Path(self.fallback).resolve()] if self.fallback else [])
                 proc = subprocess.run(
-                    [self.bin, "-Z", f"search-path={Path(search_path).resolve()}", "--outdir", str(work), "cv.tex"],
+                    [self.bin, *(arg for path in paths for arg in ("-Z", f"search-path={path}")), "--outdir", str(work), "cv.tex"],
                     cwd=work, capture_output=True, text=True, timeout=self.timeout, stdin=subprocess.DEVNULL)
             except FileNotFoundError:
                 raise CompileError("tectonic not found — install it (brew install tectonic) or set "
