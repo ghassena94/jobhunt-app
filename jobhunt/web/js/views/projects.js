@@ -67,7 +67,7 @@ function ideaCard(idea) {
 }
 
 function targetOptions(draft) {
-  const t = ctx.projects.targets, chosen = ctx.proj.target[draft.id] || (draft.from_bullet ? `entry:${t.sections[0]?.title}` : `entry:${t.sections[0]?.title}`);
+  const t = ctx.projects.targets, chosen = ctx.proj.target[draft.id] || `entry:${t.sections[0]?.title}`;
   const sections = t.sections.map(s => `<option value="entry:${esc(s.title)}" ${chosen === `entry:${s.title}` ? 'selected' : ''}>New entry in “${esc(s.printed)}”${s.new ? ' (a new section of your bank)' : s.printed !== s.title ? ` (“${esc(s.title)}” in your bank)` : ''}</option>`).join('');
   const entries = t.entries.filter(e => e.section !== 'projects').map(e => `<option value="bullets:${esc(e.id)}" ${chosen === `bullets:${e.id}` ? 'selected' : ''}>As bullets under ${esc(SECTION[e.section] || e.section)} — ${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''}</option>`).join('');
   return `<select class="sel" data-proj-target="${draft.id}" aria-label="Where it goes" style="max-width:100%">${sections}${entries}</select>`;

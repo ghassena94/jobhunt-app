@@ -704,3 +704,75 @@ the Siemens session 3, schema 1; a parametrised case counts more than once; 2 ch
 Screenshots green, 101 PNGs (8 new). One screenshot run in three stopped at `/api/cvs/general/pdf answered
 500` (the general CV compiled on demand — a path this iteration does not touch); the next run passed. Not
 reproduced, not explained: worth a look if it shows again.
+
+## 16. Iteration 13: projects for this job (T108–T115)
+
+2026-11-29. Rules of the iteration: the owner's Anthropic API key is not spent; at most three real requests,
+through the Claude CLI, on a temp copy; `../jobHunt`, `data/jobhunt.db` and `~/.jobhunt` are read at most (the
+database opened `immutable`, for the comment of run 7 and the posting of lead 3); nothing is pushed.
+
+**A rule that changed while this was built.** The brief said "never invent CV facts" and "words the AI added
+block saving". During the build the owner wrote: *"I would delete the constraint: never invent CV facts."* It
+was applied where this iteration works — the Projects panel: the check still finds every added word, the UI
+still marks it, but the consequence is a question to the user (`accept_added`, the tick "This is true for
+me"), not a refusal; an entry can be written from a suggestion alone, marked as one, with the same tick. It
+was **not** applied to CV runs, cover letters and answers: there the fact-guard is the app's design since v1
+(SPEC D-8, D-31, D-35, about 400 tests) and one sentence is not a mandate to take it out. SPEC D-40 records
+both; the open decision is listed at the end.
+
+**Where it came from.** `data/jobhunt.db`, lead 3, CV version 7. The comment: "please change the section name
+from AI-projects to projects, and add an end to end pipeline to test the data cleaning on machine learning
+models. and search for some data quality projects that could fit here and add them." Stored outcome:
+`proposed` — "Built an **end-to-end pipeline** to test the data cleaning on machine learning models." under
+the B.Sc. entry, `used: true`; `not_done` — "Search for data quality projects that fit and add them" / "I can
+only use projects you actually did; the bank has no further data quality projects, and I must not invent
+any." / kind `bank`.
+
+**What was verified, and how.**
+
+| Claim | How it was checked |
+|---|---|
+| Run v7 now leads somewhere | `tests/test_real_run_v7.py` (3), the comment as typed, the fake provider, over HTTP: section "Projects", the pipeline a bullet of the B.Sc. (as in the real run), one `not_done` with `projects: true` whose way is "Projects for this job"; `about_projects` is true for the real request text ("Search for data quality projects that fit and add them") and false for "worked as project manager". |
+| Ideas are ideas | Same test and `tests/test_api_projects.py`: two ideas for one request, built on the posting's gaps (dbt, Airflow); their titles and texts are in **no** CV tex, **no** `cv_draft` system or user prompt of a later run, and `master_cv.tex` is byte-identical; reading the panel again costs nothing; "More ideas" is exactly one more request, is told the earlier titles and returns others; at the daily limit nothing is sent (`429 budget_reached`). |
+| The reformulation adds nothing — and what is added is found | `tests/test_projects.py` (27): the pipeline text → an entry whose every word is the user's; an answer with "Award-Winning", "Kubernetes", "40", "senior researcher", "improving accuracy by 12%" and a foreign link → each word found in its field; "Docker" (in the bank's skills) is not the user's statement about this project; "AI" for "ML" and "C#" for "C++" are found; "three" is a number; "I did not lead the team" does not allow "Led the team". |
+| The user decides, knowingly (D-40) | `test_words_the_ai_added_are_listed_and_need_the_users_confirmation`: preview and write → `409 added_words` naming "Kubernetes", file byte-identical; then each of the three ways — the words removed (200), the words stated in the user's text (`added == []`), `accept_added` (200, the diff shows them). `test_a_suggestion_alone_…`: nothing typed, and the suggestion pasted back, both give `source: "idea"`, `409` for preview and write, the file untouched; with `accept_added` it is written and the draft records `confirmed_added: true`. |
+| The bank is written on the click only, and only that | `tests/test_bank_entry.py` (18): the preview's diff has only `+` lines — the `\begin{rSubsection}…`, the items, the `\end{rSubsection}` — and writes nothing; after the click the parsed bank equals the old one plus the entry (`_same_but`: preamble, summary, skills, every other entry and marker compared); `\input{/etc/passwd}` in a title and `\write18{…}` in a bullet read back as the same text and are no commands in the file; eleven invalid inputs leave the file byte-identical; CRLF and a symlinked file are kept. Over HTTP every write needs `X-JobHunt` and an own Origin (`403 csrf`). |
+| The next CV can use it | `test_the_entry_is_written_only_by_the_click_…`: the new entry's id and bullet are in the `cv_draft` system prompt of the next run. `tests/test_project_in_cv.py` (5): "Use in this CV" → v2 with the entry after the other projects, under the renamed title, `guard.ok`, **0 requests** (the provider's request list and the budget counter unchanged), v1 untouched; with a page of 12 lines another bullet is dropped, listed in *What changed*, and the project stays; a second use, a version of another job, a draft that is not written → 409 / 404. |
+| A bullet becomes a project | `test_a_bullet_from_a_comment_is_moved_…` and the v7 test: the draft starts with the user's own bullet (`added == []`), after the write the proposal reads "in your bank", after "Use in this CV" the bullet is no longer under the B.Sc. — which still has a bullet — and the project entry has it. |
+| The schemas are valid for both adapters | `test_the_schema_is_valid_for_anthropic_structured_output_and_for_the_cli` (both models): every object closed with every property required, no `$ref`, none of the keywords structured output rejects (lengths, ranges, `pattern`, `format`, `default`, `title`), only string / integer / array / object; `AnthropicProvider.request_kwargs` and `ClaudeCliProvider.argv` send exactly that schema. The CLI accepted both in the real run. |
+| It works with the real typesetter | `scripts/smoke.py` (new last part, also alone: `--projects`), tectonic: run v7 → ideas (1 request) → added words refused → the clean entry previewed and written → the bank parses with 25 bullets → "Use in this CV": **1 page, ATS-readable**, "End-to-End Data Cleaning Pipeline" in the PDF's text, 0 requests → pushed to the bare remote with Commit & push → a suggestion refused without a yes. |
+| The UI says it | `scripts/screenshot.py` (also alone: `--projects`), 9 new PNGs, each read: `projects-not-done` (yellow box with **Projects for this job…**), `projects-ideas` (two cards, "idea — not on your CV", hours, tools, *Shows*, *Why it fits*, "More ideas — 1 AI request"), `projects-added-words` (the five words in orange under the bullet, the yellow box with the tick), `projects-own-words` (green "Every word …"), `projects-diff` (the `rSubsection` in green; the bank still unchanged — checked), `projects-in-cv` (v2, "A project from your bullet bank was put in by the app", green "Added …", no yellow box) with `projects-cv-page` (the PDF page: the entry under PROJECTS), `projects-moved-bullet`, `projects-from-idea` ("This entry comes from a suggestion"; a preview without the tick opens no dialog — checked). |
+| Old data still reads | A database at migration 9 is migrated (two `CREATE TABLE`, nothing altered); `test_the_store_migrates_a_database_of_the_version_before`. The real database is at `user_version` 9 and was **not** opened by the new code. |
+
+**The three real requests** (Claude CLI 2.1.332, `claude-fable-5-2`, the owner's subscription; a wrapper refuses a
+fourth; a copy of `../jobHunt` without `.git` in the session's scratch folder; the posting of lead 3 read from
+the database).
+
+| # | Task | What came back | What the app made of it |
+|---|---|---|---|
+| 1 | `project_ideas` | Three ideas for the real posting (equipment data at Siemens, Excel / SAP): "Equipment Register Cleansing in Excel" (20 h), "Equipment KPI Dashboard on Maintenance Data" (24 h), "SAP-Style Equipment Master Data Rule Check" (30 h) — each on public data, each with the posting's own requirements under *Shows* ("Durchführung von Datenbereinigungen", "idealerweise auch mit SAP") and an honest *Why it fits* ("would not replace hands-on SAP use"). None written as done. | Kept — **but cut**: "what to build" ran to 510–612 characters and was cut at 500 in the middle of a sentence; one requirement of 81 characters lost its last letter. Fixed: 1 200 characters and a cut only at a sentence end, 200 for a requirement (`test_an_idea_is_not_cut_in_the_middle_of_a_sentence`). |
+| 2 | `project_entry` (the pipeline text, with idea 1 as background) | Title "Data Cleaning Impact Pipeline for ML", type line "Data Cleaning / Machine Learning", one bullet: "Built an end-to-end pipeline with **Python** and **scikit-learn**, extending **REIN**, that tests the impact of data cleaning on downstream ML models." Nothing of the idea (Excel, equipment) in it. | The check marked **"Machine"** as added — the user wrote "ML". A false alarm: an abbreviation written out says nothing new. Fixed (`_STANDS_FOR`, both directions; "Deep Learning" for "ML" is still found). Now `added == []`. |
+| 3 | `project_entry` (the owner's sentence of run 4, typos and all: "exteneded the rein bechmark … manegement tool …") | Title "REIN Data Cleaning Benchmark Extension", "Data Quality / Data Management", one bullet with every typo corrected and nothing added. | The check marked **"Extension"** — the user wrote "exteneded". Fixed: the noun of an action the user wrote is the same statement (`_action_noun_of`); while fixing it, a hole of the borrowed typo rule showed — "Manager" passed for "managed" because the bank has the word "Manager" — closed (`_respelled`: never a doer for a non-doer; no longer through the bank's vocabulary). Now `added == []`. |
+
+The entry of request 2 was then previewed (`bank.preview_entry`, nothing written) against the copy of the real
+`master_cv.tex`: four `+` lines after the second "AI Projects" entry, the copy byte-identical afterwards.
+
+**Not verified — the owner's to do.**
+- **The Anthropic API adapter with the two new schemas.** No request went through the API key. The schemas are
+  the simplest the app sends (strings, one integer, arrays of strings) and are tested for what structured
+  output accepts; the CLI accepted them.
+- **The first new entry in the real `master_cv.tex`.** Tested on the fixture and previewed on a copy of the
+  real file. The diff in the dialog is the check; `git -C ../jobHunt diff master_cv.tex` shows the same after.
+- **The real database's migration** (two new tables) happens when the owner starts the app the next time.
+- **A German text.** "You said" in German gives German bullets; the bank is English (IDEAS #128).
+
+**Known limits.**
+- The check compares words, not meaning: "tests the impact" for "tests … impact" passes, and so would a
+  sentence that rearranges the user's words into another claim ("REIN extends the pipeline"). The user reads
+  the professional version beside their text — that is what the two sides are for.
+- Word forms beyond the two cases of the real run (an adjective from a noun, German compounds) are marked as
+  added. The user removes the mark by writing the word or ticking the box (IDEAS #135).
+- "Use in this CV" drops other bullets when the page is full — in the screenshot run three for one entry of
+  two lines. It says so ("3 other bullets were dropped …") and *What changed* lists them; a regenerate lets
+  the AI choose instead.
+- A project link is printed as text, not as a link (IDEAS #129).

@@ -195,6 +195,7 @@ def test_the_suggestion_pasted_as_ones_own_text_is_recognised():
 
 @pytest.mark.parametrize("text, about", [
     ("search for some data quality projects that could fit here and add them", True),
+    ("Search for data quality projects that fit and add them", True),          # the real `not_done` request of run v7
     ("feel free to search and put the best suitable project for the position", True),
     ("Projekte zur Datenqualität suchen und hinzufügen", True),
     ("add a project about data cleaning", True),
