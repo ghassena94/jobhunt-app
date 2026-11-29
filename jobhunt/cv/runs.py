@@ -18,7 +18,9 @@ from ..profile import ProfileError, load_profile
 from ..store import Store
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding
-from .pipeline import CannotFitOnePage, CvRequest, LeadInfo, Previous, generate_cv
+from ..pack import make_documents
+from ..prompts import LeadInfo
+from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -71,8 +73,10 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None) -> int:
-        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
+              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None) -> int:
+        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict.
+        `pack` (T33): an apply-pack run — the CV if the lead has none, then the cover letter if there
+        is none, then answers to the form's `questions`."""
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         if parent_version_id is not None:
@@ -80,7 +84,8 @@ class RunService:
             if parent is None or parent["lead_id"] != lead_id:
                 raise UnknownVersion(parent_version_id)
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
-                                       parent_version_id=parent_version_id, now=self._now())
+                                       parent_version_id=parent_version_id, now=self._now(), pack=pack,
+                                       questions=questions)
         if run_id is None:
             raise RunConflict(lead_id)
         self.executor.submit(self._execute, run_id)
@@ -94,6 +99,7 @@ class RunService:
         return {"id": run["id"], "lead_id": run["lead_id"], "status": run["status"], "stage": run["stage"],
                 "error": error, "version_id": run["version_id"], "parent_version_id": run["parent_version_id"],
                 "comment": run["comment"], "provider": run["provider"], "model": run["model"],
+                "pack": run["pack"], "pack_result": run["pack_result"],
                 "created_at": run["created_at"], "finished_at": run["finished_at"]}
 
     def recover(self) -> int:
@@ -132,27 +138,39 @@ class RunService:
             profile = load_profile(self.cv_repo(), category)
             provider = self.provider_factory()
             store.update_run(run_id, provider=provider.name, model=getattr(provider, "model", None))
-            comment, previous = self._previous(run)
-            request = CvRequest(
-                lead=LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
-                              location=lead["location"], url=lead["url"]),
-                posting_text=posting["text"] if posting else None, category=category, comment=comment,
-                language=run["language"], previous=previous,
-                keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []))
-            result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
-                                 on_stage=lambda stage: store.update_run(run_id, stage=stage))
-            n = store.next_version_n(lead["id"])
-            relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
-            target = self.data_dir / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(result.pdf)
-            store.add_version(
-                lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
-                draft=result.draft.model_dump(), tex=result.tex, pdf_path=str(relative),
-                guard=result.guard.model_dump(), changes=result.changes.model_dump(),
-                dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
-                now=self._now())
-            store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=result.model)
+            info = LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
+                            location=lead["location"], url=lead["url"])
+            posting_text = posting["text"] if posting else None
+            model = getattr(provider, "model", None)
+            pack_result = None
+            keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
+            if not keep_cv:
+                comment, previous = self._previous(run)
+                request = CvRequest(
+                    lead=info, posting_text=posting_text, category=category, comment=comment,
+                    language=run["language"], previous=previous,
+                    keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []))
+                result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
+                                     on_stage=lambda stage: store.update_run(run_id, stage=stage))
+                n = store.next_version_n(lead["id"])
+                relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
+                target = self.data_dir / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(result.pdf)
+                store.add_version(
+                    lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
+                    draft=result.draft.model_dump(), tex=result.tex, pdf_path=str(relative),
+                    guard=result.guard.model_dump(), changes=result.changes.model_dump(),
+                    dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
+                    now=self._now())
+                model = result.model
+            if run["pack"]:
+                pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
+                    lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
+                    language=run["language"], questions=run["pack_questions"] or [],
+                    on_stage=lambda stage: store.update_run(run_id, stage=stage))}
+                store.update_run(run_id, pack_result=pack_result)
+            store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)
         except AIError as exc:
             self._fail(run_id, exc.code, exc.user_message)
         except CompileError as exc:

@@ -1,16 +1,17 @@
 """Routes of the documents around an application: cover letter (T21) and interview prep (T22)."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
-from ..applications import NoApplication, PathNotAllowed, save_cover_letter
+from ..applications import NoApplication, PathNotAllowed, save_cover_letter, save_form_answers
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
-from ..letters import check_letter, write_cover_letter, write_follow_up
+from ..letters import check_letter, letter_doc, write_cover_letter, write_follow_up
+from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
 from ..prep import interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
@@ -63,8 +64,8 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
                                             body.comment.strip(), body.language, deps.provider_factory())
     except AIError as exc:
         raise ai_failed(exc) from None
-    data = {**letter.model_dump(), "comment": body.comment.strip(), "saved_path": None, "edited": False}
-    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", data, result.model, _now(deps))}
+    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
+                                               result.model, _now(deps))}
 
 
 @router.put("/leads/{lead_id}/cover-letter")
@@ -108,6 +109,52 @@ def save_letter(lead_id: int, request: Request):
     relative = f"{deps.store.get_application(lead_id)['folder']}/{path.name}"
     deps.store.update_doc(doc["id"], saved_path=relative)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter"), "path": str(path)}
+
+
+Question = Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
+
+
+class AnswersBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    questions: list[Question] = Field(default_factory=list, max_length=20)     # from the form; the first five count
+    comment: str = Field(default="", max_length=2000)
+    language: Literal["auto", "en", "de"] = "auto"
+
+
+@router.post("/leads/{lead_id}/form-answers")
+def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
+    """Answer the standard questions and the ones pasted from the form. The stored answers are replaced."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    profile = _profile(deps, lead)
+    posting = deps.store.get_posting(lead_id)
+    try:
+        answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
+                                             body.comment.strip(), body.language, deps.provider_factory())
+    except AIError as exc:
+        raise ai_failed(exc) from None
+    return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
+                                               result.model, _now(deps))}
+
+
+@router.post("/leads/{lead_id}/form-answers/save")
+def save_answers(lead_id: int, request: Request):
+    """Write form_answers.md next to the saved CV."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    doc = deps.store.latest_doc(lead_id, "form_answers")
+    if doc is None:
+        raise ApiError(409, "no_form_answers", "There are no form answers yet — write them first.")
+    try:
+        path = save_form_answers(lead_id, answers_markdown(lead, doc["answers"]), store=deps.store, cv_repo=deps.cv_repo(),
+                                 clock=deps.clock)
+    except NoApplication:
+        raise ApiError(409, "no_application", "Save a CV to applications first — the answers are stored in the "
+                       "same folder, next to cv.pdf.") from None
+    except PathNotAllowed:
+        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
+    deps.store.update_doc(doc["id"], saved_path=f"{deps.store.get_application(lead_id)['folder']}/{path.name}")
+    return {"form_answers": deps.store.latest_doc(lead_id, "form_answers"), "path": str(path)}
 
 
 class FollowUpBody(BaseModel):

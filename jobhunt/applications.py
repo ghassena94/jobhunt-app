@@ -233,9 +233,9 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     return folder
 
 
-def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:
-    """Write the letter as `cover_letter.md` next to the saved CV. Nothing is committed.
-    Raises UnknownLead, NoApplication (save a CV first), PathNotAllowed."""
+def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: Store, cv_repo: Path,
+                      clock: Callable[[], datetime]) -> Path:
+    """Write a text file into the lead's Application folder and note it in the timeline."""
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)
     application = store.get_application(lead_id)
@@ -244,10 +244,22 @@ def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, c
         raise NoApplication(lead_id)
     clean = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch >= " " or ch == "\n")
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-    path = folder / "cover_letter.md"
+    path = folder / name
     path.write_text(clean + "\n", encoding="utf-8")
-    store.add_event(lead_id, clock().isoformat(timespec="seconds"), "letter_saved", f"{application['folder']}/cover_letter.md")
+    store.add_event(lead_id, clock().isoformat(timespec="seconds"), event, f"{application['folder']}/{name}")
     return path
+
+
+def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:
+    """Write the letter as `cover_letter.md` next to the saved CV. Nothing is committed.
+    Raises UnknownLead, NoApplication (save a CV first), PathNotAllowed."""
+    return _write_next_to_cv(lead_id, "cover_letter.md", text, "letter_saved", store=store, cv_repo=cv_repo, clock=clock)
+
+
+def save_form_answers(lead_id: int, markdown: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:
+    """Write the answers to the form's questions as `form_answers.md` next to the saved CV (T33).
+    Nothing is committed. Raises UnknownLead, NoApplication, PathNotAllowed."""
+    return _write_next_to_cv(lead_id, "form_answers.md", markdown, "answers_saved", store=store, cv_repo=cv_repo, clock=clock)
 
 
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,

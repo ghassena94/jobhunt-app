@@ -342,3 +342,8 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 /* posting facts (T28) */
 .chip.fact{background:#6bb6ff1a;color:#a9d4ff}
 .chip.closed{background:#2a2a2a;color:#8d8d8d;text-decoration:line-through}
+.qas{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}
+.qa{border-top:1px solid #2b2b2b;padding-top:12px}.qa:first-child{border-top:0;padding-top:0}
+.qa .q{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.qa .q .n{color:var(--muted);font-size:12px}
+.qa .a{margin:8px 0;line-height:1.6;font-size:13.5px;white-space:pre-wrap}
+.plain.pack{margin:8px 0 0}.plain.pack li.bad{color:#ffcf9a}

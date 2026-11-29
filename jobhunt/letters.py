@@ -91,12 +91,12 @@ def sentences(paragraph: str) -> list[str]:
     return out
 
 
-def _allowed(profile: Profile, lead: LeadInfo) -> tuple[str, ...]:
+def allowed_names(profile: Profile, lead: LeadInfo) -> tuple[str, ...]:
     name = candidate_name(profile)
     return (lead.company, lead.title, name, name.upper())
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -114,11 +114,11 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     ])
     raw, result = ask(provider, "cover_letter", system_prompt(profile), user, LetterDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    text, findings = _checked_text(raw, lang, profile, _allowed(profile, lead), name)
+    text, findings = checked_text(raw, lang, profile, allowed_names(profile, lead), name)
     return CoverLetter(language=lang, text=text, findings=findings), result
 
 
-def _checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,
+def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,
                   findings: list[Finding] | None = None) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one."""
@@ -130,7 +130,7 @@ def _checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], na
     paragraphs: list[str] = []
     for n, paragraph in enumerate([p for p in raw.paragraphs if p.strip()][:MAX_PARAGRAPHS], start=1):
         kept = []
-        for sentence in sentences(_one_line(paragraph)[:MAX_PARAGRAPH_CHARS]):
+        for sentence in sentences(one_line(paragraph)[:MAX_PARAGRAPH_CHARS]):
             found = check_text(sentence, profile, f"paragraph {n}", language=lang, allowed=allowed)
             if found:
                 removed(found, f"The sentence was removed: “{sentence}”")
@@ -139,12 +139,12 @@ def _checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], na
         if kept:
             paragraphs.append(" ".join(kept))
 
-    greeting = _one_line(raw.greeting)
+    greeting = one_line(raw.greeting)
     found = check_text(greeting, profile, "greeting", language=lang, allowed=allowed)
     if found or not greeting:
         removed(found, "A plain greeting is used.")
         greeting = GREETING[lang]
-    closing = "\n".join(line for line in (_one_line(l) for l in raw.closing.splitlines()) if line)
+    closing = "\n".join(line for line in (one_line(l) for l in raw.closing.splitlines()) if line)
     found = check_text(closing, profile, "closing", language=lang, allowed=allowed)
     if found or not closing:
         removed(found, "A plain closing is used.")
@@ -152,9 +152,14 @@ def _checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], na
     return "\n\n".join([greeting, *paragraphs, closing]), findings
 
 
+def letter_doc(letter: CoverLetter, comment: str) -> dict:
+    """A freshly written letter as it is stored (doc `cover_letter`): not edited, not saved yet."""
+    return {**letter.model_dump(), "comment": comment, "saved_path": None, "edited": False}
+
+
 def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "en") -> list[Finding]:
     """The same rules on a text the user edited. Nothing is removed: it is the user's letter."""
-    return check_text(text, profile, "letter", language=language, allowed=_allowed(profile, lead))
+    return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead))
 
 
 # ---- follow-up e-mail (T25) ----------------------------------------------------------------------
@@ -227,13 +232,13 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     raw, result = ask(provider, "follow_up", with_bank(FOLLOW_UP_SYSTEM, profile),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
-    allowed = (*_allowed(profile, lead), *_date_forms(applied_on))
+    allowed = (*allowed_names(profile, lead), *_date_forms(applied_on))
     findings: list[Finding] = []
-    subject = _one_line(raw.subject)[:200]
+    subject = one_line(raw.subject)[:200]
     found = check_text(subject, profile, "subject", language=lang, allowed=allowed)
     if found or not subject:
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]
-        subject = SUBJECT[lang].format(title=_one_line(lead.title))
-    text, findings = _checked_text(raw, lang, profile, allowed, name, findings)
+        subject = SUBJECT[lang].format(title=one_line(lead.title))
+    text, findings = checked_text(raw, lang, profile, allowed, name, findings)
     return FollowUp(language=lang, subject=subject, text=text, findings=findings), result

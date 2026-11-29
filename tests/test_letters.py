@@ -168,7 +168,7 @@ def test_letter_is_written_into_the_application_folder(client, deps, mueller):
 
 def test_generate_edit_and_save_a_cover_letter_over_http(client, deps, paths, clock, mueller):
     lead_id = mueller["id"]
-    assert client.get(f"/api/leads/{lead_id}").json()["docs"] == {"cover_letter": None, "interview_prep": None, "follow_up": None}
+    assert client.get(f"/api/leads/{lead_id}").json()["docs"] == {"cover_letter": None, "interview_prep": None, "follow_up": None, "form_answers": None}
     r = client.post(f"/api/leads/{lead_id}/cover-letter", json={"comment": "[fake:invent]", "language": "en"})
     assert r.status_code == 200, r.text
     made = r.json()["cover_letter"]

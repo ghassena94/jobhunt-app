@@ -24,7 +24,9 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **Freshness** | Age bucket computed from the posting date at read time: `this week` / `1–2 weeks` / `2–4 weeks` / `older` / `unknown`. |
 | **Application** | The candidate's pursuit of a lead: status, dates, next step, follow-up date, folder. One per lead. |
 | **Status** | `to-apply` · `applied` · `interview` · `offer` · `rejected` · `ghosted` (same as `tracker.md`). |
-| **Application folder** | `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex` (+ `cv.pdf`, `cover_letter.md`). |
+| **Application folder** | `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex` (+ `cv.pdf`, `cover_letter.md`, `form_answers.md`). |
+| **Apply pack** | One run that leaves a lead with a CV version, a cover letter and form answers — making only what is missing (T33). |
+| **Form answers** | Short, fact-checked answers to the questions of an application form: three standard ones plus those the user pastes. |
 | **Comment** | Optional free-text instruction given with "Make CV" ("emphasize my Odoo work"). |
 | **Feedback** | A Comment given when regenerating from an existing CV version. |
 | **CV draft** | The structured content the AI returns: language, summary, chosen/reworded bullets per entry (each pointing at a Bank bullet), skills order. Never LaTeX. |
@@ -97,6 +99,7 @@ jobhunt-app/
     posting.py             fetch_posting(), working_student_check()
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
+    pack.py                write_form_answers(), make_documents() — the apply pack (T33)
     library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
     api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
     web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
@@ -321,6 +324,19 @@ def write_cover_letter(lead, posting_text, profile, comment, language, provider)
     # failing greeting/closing is replaced by a plain one. No AI repair round.
 def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
 def save_cover_letter(lead_id, text, *, store, cv_repo, clock) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication
+def write_form_answers(lead, posting_text, profile, questions, comment, language, provider) -> (FormAnswers, AIResult)
+    # pack.py (T33). FormAnswers(language, answers[{question, answer, custom}], findings). Three standard questions
+    # (why this company, why you, a relevant project — asked in English, shown in the answers' language) plus up to
+    # five the user pastes from the form (`clean_questions`: one line, ≤ 300 characters, no repeats). The AI returns
+    # one answer per question in order; missing ones are "", extra ones ignored. Every sentence passes
+    # `guard.check_text` (allowed: company, job title, the user's name and the user's comment — NOT the questions, so a
+    # technology the form asks about cannot be claimed); a failing sentence is removed (finding `removed`).
+    # Availability, hours and pay are never the AI's to state: only what the comment gives.
+def make_documents(lead, info, posting_text, profile, provider, *, store, now, comment, language, questions, on_stage) -> dict
+    # the part of a pack run after the CV: cover letter if the lead has none (an existing one may hold the user's
+    # edits), then form answers (always new). Never raises for an AI failure:
+    # {"letter": made|kept|failed, "answers": made|failed, "errors": {step: message}}
+def save_form_answers(lead_id, markdown, *, store, cv_repo, clock) -> Path   # applications.py: form_answers.md next to cv.pdf
 def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResult)
     # PrepSheet(questions[{question, why, bullet_ids, talking_points}], questions_to_ask[], gaps[{topic, how_to_prepare}]);
     # bullet ids that are not in the Profile are dropped. `prep.with_bullets(sheet, profile)` adds each bullet's text
@@ -385,12 +401,13 @@ postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_che
 applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row)
 events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV saved, pushed, notes
 cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, provider, model,
-        status, stage, error_code, error_message, created_at, finished_at)
+        status, stage, error_code, error_message, created_at, finished_at,
+        pack INT, pack_questions JSON NULL, pack_result JSON NULL)        -- apply-pack runs (T33)
 cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex TEXT, pdf_path,
             guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved_folder NULL, created_at,
             UNIQUE(lead_id, n))
 analyses(id PK, lead_id FK, data JSON, model, created_at)
-docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep', data JSON, model, created_at)
+docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep'|'follow_up'|'form_answers', data JSON, model, created_at)
 imports(id PK, at, pulled INT, stats JSON)
 ```
 Timestamps are ISO-8601 UTC strings from the injected `clock`. Derived at read time, never stored: Freshness, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
@@ -421,6 +438,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
+| `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
+| `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` |
 | `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
@@ -457,7 +476,7 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 
 **Lead drawer** (slides in from the right, ~920 px, deep-linkable `#/lead/<id>/<tab>`): header (company, title, chips, links) and tabs:
 1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `Auto | EN | DE` (Auto: English unless the comment asks for German; Regenerate keeps the version's language), category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**; the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
-2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter**. 5. **Prep**. 6. **Activity** — status, dates, next step, follow-up, notes, event timeline.
+2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter**. 5. **Answers** (T33) — the answers with Copy / Copy all / Save next to the CV; a box for the questions of the form (one per line) and one for facts only the user knows (start, hours, pay); fact check. The CV tab has **Apply pack** beside Generate and shows what the pack run made. 6. **Prep**. 7. **Activity** — status, dates, next step, follow-up, notes, event timeline.
 
 **Pipeline:** kanban with the six Status columns; cards drag between columns (and a status select for keyboard use); follow-up date chip turns amber when due; "possibly ghosted" hint after 21 days.
 

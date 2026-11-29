@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import secrets
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request
@@ -14,6 +14,7 @@ from ..errors import ApiError, not_found
 from .extras import version_coverage
 from ..leads.markdown import page_keys
 from ..leads.view import present
+from ..pack import MAX_QUESTION_CHARS
 from ..posting import PostingError, fetch_for_lead, save_posting
 
 router = APIRouter(prefix="/api")
@@ -30,6 +31,14 @@ class RunBody(BaseModel):
     parent_version_id: int | None = None
 
 
+class PackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    comment: str = Field(default="", max_length=4000)
+    language: Literal["auto", "en", "de"] = "auto"
+    category: Literal["technical", "hybrid", "business"] | None = None
+    questions: list[Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]] = Field(default_factory=list, max_length=20)
+
+
 class PostingBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(max_length=MAX_POSTING)
@@ -44,6 +53,20 @@ def start_run(lead_id: int, body: RunBody, request: Request):
         raise not_found("Lead") from None
     except UnknownVersion:
         raise not_found("CV version") from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
+    return JSONResponse({"run_id": run_id}, status_code=202)
+
+
+@router.post("/leads/{lead_id}/apply-pack", status_code=202)
+def start_pack(lead_id: int, body: PackBody, request: Request):
+    """Apply pack (T33): one run that makes the CV (if the job has none), the cover letter (if it has
+    none) and answers to the form's questions. Polled like any CV run."""
+    try:
+        run_id = request.app.state.runs.start(lead_id, body.comment, body.language, body.category, pack=True,
+                                              questions=body.questions)
+    except UnknownLead:
+        raise not_found("Lead") from None
     except RunConflict:
         raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
     return JSONResponse({"run_id": run_id}, status_code=202)

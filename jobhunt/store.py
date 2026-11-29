@@ -62,6 +62,11 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE postings ADD COLUMN facts TEXT;
     """,
+    """
+    ALTER TABLE cv_runs ADD COLUMN pack INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE cv_runs ADD COLUMN pack_questions TEXT;
+    ALTER TABLE cv_runs ADD COLUMN pack_result TEXT;
+    """,
 ]
 
 # Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
@@ -77,7 +82,7 @@ LEAD_SELECT = """
 """
 
 
-DOC_KINDS = ("cover_letter", "interview_prep", "follow_up")
+DOC_KINDS = ("cover_letter", "interview_prep", "follow_up", "form_answers")
 
 
 class Store:
@@ -294,11 +299,13 @@ class Store:
                            (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), doc_id))
 
     # ---- CV runs -------------------------------------------------------------------------
-    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")
+    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model", "pack_result")
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
-                   parent_version_id: int | None, now: str) -> int | None:
-        """A queued run for the lead, or None when the lead already has a queued/running one."""
+                   parent_version_id: int | None, now: str, pack: bool = False,
+                   questions: list[str] | None = None) -> int | None:
+        """A queued run for the lead, or None when the lead already has a queued/running one.
+        `pack`: an apply-pack run (T33) with the `questions` of the form."""
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM cv_runs WHERE lead_id=? AND status IN ('queued','running')",
@@ -306,14 +313,17 @@ class Store:
                 return None
             cur = db.execute(
                 "INSERT INTO cv_runs(lead_id, parent_version_id, comment, language, category, status, stage, "
-                "created_at) VALUES (?,?,?,?,?,'queued','queued',?)",
-                (lead_id, parent_version_id, comment, language, category, now))
+                "created_at, pack, pack_questions) VALUES (?,?,?,?,?,'queued','queued',?,?,?)",
+                (lead_id, parent_version_id, comment, language, category, now, int(pack),
+                 json.dumps(questions or [], ensure_ascii=False) if pack else None))
             return cur.lastrowid
 
     def update_run(self, run_id: int, **changes: Any) -> None:
         unknown = set(changes) - set(self.RUN_FIELDS)
         if unknown:
             raise ValueError(f"not a run field: {sorted(unknown)}")
+        if isinstance(changes.get("pack_result"), dict):
+            changes["pack_result"] = json.dumps(changes["pack_result"], ensure_ascii=False)
         with self._tx() as db:
             sets = ",".join(f"{c}=?" for c in changes)
             db.execute(f"UPDATE cv_runs SET {sets} WHERE id=?", [*changes.values(), run_id])
@@ -322,7 +332,13 @@ class Store:
         with self._tx() as db:
             row = db.execute("SELECT r.*, (SELECT id FROM cv_versions v WHERE v.run_id = r.id) AS version_id "
                              "FROM cv_runs r WHERE r.id=?", (run_id,)).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        run = dict(row)
+        run["pack"] = bool(run["pack"])
+        for key in ("pack_questions", "pack_result"):
+            run[key] = json.loads(run[key]) if run[key] else None
+        return run
 
     def active_run(self, lead_id: int) -> dict[str, Any] | None:
         with self._tx() as db:

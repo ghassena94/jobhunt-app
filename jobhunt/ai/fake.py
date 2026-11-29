@@ -96,6 +96,8 @@ class FakeProvider:
             return self._interview_prep(req)
         if req.task == "follow_up":
             return self._follow_up(req)
+        if req.task == "form_answers":
+            return self._form_answers(req)
         if req.task == "cv_rationale":
             return {"rationale": "fake (written after the CV was final)"}
         if req.task != "cv_draft":
@@ -148,6 +150,19 @@ class FakeProvider:
                 "paragraphs": [f"I am applying for the {title} position at {company}.", " ".join(done),
                                "I would like to bring this experience to your team. I am happy to tell you more in an interview."],
                 "closing": f"Kind regards,\n{name}"}
+
+    @staticmethod
+    def _form_answers(req: AIRequest) -> dict:
+        """One answer per question in <questions>: a bullet of the Bank's work entries, in turn.
+        `[fake:invent]` in the comment adds a false sentence to the first answer."""
+        bank = _json_between(req.system, "bank") or {"entries": []}
+        asked = [line for line in (_between(req.user, "questions") or "").splitlines() if line.strip()]
+        bullets = [f"At {e['organisation']}: {b['text'].replace('**', '')}" for e in bank.get("entries", [])
+                   if e.get("section") == "work" for b in e.get("bullets", [])[:2]] or ["I work carefully."]
+        answers = [bullets[i % len(bullets)] for i in range(len(asked))]
+        if answers and "[fake:invent]" in (_between(req.user, "comment") or ""):
+            answers[0] += f" {INVENTED}."
+        return {"language": "de" if (_between(req.user, "language") or "auto") == "de" else "en", "answers": answers}
 
     @staticmethod
     def _follow_up(req: AIRequest) -> dict:

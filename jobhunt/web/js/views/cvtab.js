@@ -6,9 +6,12 @@ import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
 import { keywordChips } from './fittab.js';
+import { formQuestions } from './answerstab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
                 ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
+const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
+const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
 const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings' };
 const STATUS_LABEL = { kept: 'kept', reworded: 'reworded', added: 'swapped in', removed: 'removed',
                        dropped_for_fit: 'dropped to fit', reverted: 'reverted by fact check' };
@@ -45,9 +48,24 @@ function runBox() {
       <div class="acts">${toSettings ? '<a class="btn pri" href="#/settings">Open Settings</a>' : ''}<button class="btn ${toSettings ? '' : 'pri'}" id="cv-retry">Retry</button></div></div>`;
   }
   if (run.status === 'done') return '';
-  const at = STAGES.findIndex(([s]) => s === run.stage);
-  return `<ol class="stages">${STAGES.map(([s, label], i) =>
+  const stages = run.pack ? [...STAGES, ...PACK_STAGES] : STAGES;
+  const at = stages.findIndex(([s]) => s === run.stage);
+  return `<ol class="stages">${stages.map(([s, label], i) =>
     `<li class="${i < at ? 'past' : i === at ? 'now' : ''}">${label}</li>`).join('')}</ol>`;
+}
+
+// What the last apply-pack run made (T33): one line per document, with the way to it.
+function packBox() {
+  const p = ctx.packResult;
+  if (!p) return '';
+  const line = (label, status, tab, error) => `<li class="${status === 'failed' ? 'bad' : 'ok'}"><b>${label}</b> ${esc(PACK_WORD[status] || status)}${error ? ` — ${esc(error)}` : ''} <a href="#/lead/${ctx.leadId}/${tab}">${status === 'failed' ? 'Try there' : 'Open'} →</a></li>`;
+  const failed = Object.keys(p.errors || {}).length;
+  return `<div class="okbox ${failed ? 'warn' : ''}" id="pack-result"><b>Apply pack ${failed ? 'is partly ready' : 'is ready'}</b>
+    <ul class="plain pack">
+      <li class="ok"><b>CV</b> ${p.cv === 'kept' ? 'kept — the job already had one' : 'made'} — read it on the left, then “Save to applications”.</li>
+      ${line('Cover letter', p.letter, 'letter', p.errors?.letter)}
+      ${line('Form answers', p.answers, 'answers', p.errors?.answers)}
+    </ul></div>`;
 }
 
 function changesView(v) {
@@ -158,10 +176,13 @@ function controls() {
       <div class="fgroup" title="Language of the CV. Auto: English, unless your comment asks for German. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || !connected() ? 'disabled' : ''}>${busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
+      <button class="btn big" id="cv-pack" ${busy() || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
     </div>
+    <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
     <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}` : ''}</p>
     ${connected() ? '' : cta}
     <div id="run-box">${runBox()}</div>
+    ${packBox()}
   </div>`;
 }
 
@@ -188,9 +209,10 @@ async function poll() {
   if (run.status === 'done') {
     stopPolling();
     await reloadDetail();
-    await selectVersion(run.version_id);
+    if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
     ctx.feedback = '';
-    toast(`CV v${ctx.version.n} is ready`);
+    ctx.packResult = run.pack ? run.pack_result : null;
+    toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
     return render();
   }
   if (run.status === 'failed') { stopPolling(); return render(); }
@@ -199,18 +221,20 @@ async function poll() {
   if (box) box.innerHTML = runBox();
 }
 
-function watch(runId) {
-  ctx.run = { id: runId, status: 'queued', stage: 'queued', lead_id: ctx.leadId };
+function watch(runId, pack = false) {
+  ctx.run = { id: runId, status: 'queued', stage: 'queued', lead_id: ctx.leadId, pack };
   stopPolling();
   timer = setInterval(poll, 1000);
   render();
   poll();
 }
 
-async function startRun(body) {
+async function startRun(body, path = 'cv-runs') {
   ctx.lastBody = body;
-  const r = await act(api('POST', `/leads/${ctx.leadId}/cv-runs`, body));
-  if (r) watch(r.run_id);
+  ctx.lastPath = path;
+  ctx.packResult = null;
+  const r = await act(api('POST', `/leads/${ctx.leadId}/${path}`, body));
+  if (r) watch(r.run_id, path === 'apply-pack');
 }
 
 export async function renderCvTab(body, drawerCtx) {
@@ -233,7 +257,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
+  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,#cv-applied,#cv-publish');
   if (!t) return;
   if (t.id === 'cv-save') {
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
@@ -261,7 +285,8 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category });
+  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
     // a German CV stays German unless the feedback (or the toggle) says otherwise

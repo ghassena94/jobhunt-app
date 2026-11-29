@@ -56,7 +56,7 @@ Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 | 30 | T30 Rationale after the fact | T08 | I2 | done |
 | 31 | T31 Deadline reminder | T28 | I2 | done |
 | 32 | T32 Auto-analyse saved jobs | T17 | I2 | done |
-| 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | todo |
+| 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | done |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -357,5 +357,5 @@ The code review before this iteration is in `REVIEW.md`; its fixes are separate 
 ### T33 — Apply pack
 **Goal:** one click produces what an application portal asks for: CV, cover letter and answers to the form's questions. (IDEAS #2)
 **Build:** `pack.write_form_answers(lead, posting, profile, questions, comment, language, provider)` — answers (60–110 words each) to three standard questions (why this company, why you, a relevant project) plus up to five questions the user pastes from the form; every sentence passes the letter's fact check (`guard.check_text`; a failing sentence is removed and reported); availability, hours and pay are never written by the AI unless the comment states them. Stored as doc `form_answers`; `POST /leads/{id}/form-answers`, `POST …/form-answers/save` → `form_answers.md` in the Application folder. `POST /leads/{id}/apply-pack {comment, language, category?, questions?}` starts a CV run marked `pack`: it makes the CV if the lead has none, then the cover letter if there is none, then the form answers (stages `letter`, `answers`); a failing letter or answers step does not fail the run — `pack_result` says what was made, kept or failed. UI: "Apply pack" button beside Generate, an **Answers** tab (questions box, answers with Copy, fact-check box, Save next to the CV).
-**AC:** with the fake provider a pack run on a lead without anything ends `done` with a CV version, a stored cover letter and three answers; a second pack run keeps the CV and the (edited) letter and writes new answers; a scripted answer with an invented number loses that sentence and reports it; a pasted question appears with its answer, a sixth is ignored; `form_answers.md` lands next to `cv.pdf` (409 before a CV is saved); a provider failure in the letter step leaves the CV version stored and `pack_result.letter` an error text.
+**AC:** with the fake provider a pack run on a lead without anything ends `done` with a CV version, a stored cover letter and three answers; a second pack run keeps the CV and the (edited) letter and writes new answers; a scripted answer with an invented number loses that sentence and reports it; a pasted question appears with its answer, a sixth is ignored; `form_answers.md` lands next to `cv.pdf` (409 before a CV is saved); a provider failure in the letter step leaves the CV version stored, `pack_result.letter == "failed"` and the message in `pack_result.errors.letter`.
 **Tests (S1-style at `write_form_answers`, S2, S9).**
