@@ -15,11 +15,15 @@ from .draft import CvDraft
 RULE = "%" + "-" * 70 + "\n"
 
 # ATS (T40): tectonic stores an fi / fl / ff ligature as ONE sign (U+FB0x) in the PDF's text, so a strict keyword
-# search does not find "workflows" in "workﬂows". Under XeTeX (tectonic) a zero kern after every f keeps the
-# letters apart; pdfLaTeX (Overleaf's default) does not know the primitive and skips the line.
-NO_LIGATURES = ("\\ifdefined\\XeTeXinterchartoks\\XeTeXinterchartokenstate=1 \\newXeTeXintercharclass\\jobhuntf "
-                "\\XeTeXcharclass`\\f=\\jobhuntf \\XeTeXinterchartoks\\jobhuntf 0={\\kern0pt }"
-                "\\XeTeXinterchartoks\\jobhuntf\\jobhuntf={\\kern0pt }\\fi\n")
+# search does not find "workflows" in "workﬂows". Under XeTeX (tectonic) an unbreakable zero-width space between
+# f and a following f, i or l keeps the letters apart; pdfLaTeX (Overleaf's default) does not know the primitive
+# and skips the line. Glue, not a kern: after an explicit kern TeX gives up hyphenating the word before it, and
+# a long German word then sticks out of the margin (seen in a real run, VERIFICATION §7).
+NO_LIGATURES = ("\\ifdefined\\XeTeXinterchartoks\\XeTeXinterchartokenstate=1 "
+                "\\newXeTeXintercharclass\\jobhuntf \\newXeTeXintercharclass\\jobhuntl "
+                "\\XeTeXcharclass`\\f=\\jobhuntf \\XeTeXcharclass`\\i=\\jobhuntl \\XeTeXcharclass`\\l=\\jobhuntl "
+                "\\XeTeXinterchartoks\\jobhuntf\\jobhuntf={\\nobreak\\hskip0pt\\relax}"
+                "\\XeTeXinterchartoks\\jobhuntf\\jobhuntl={\\nobreak\\hskip0pt\\relax}\\fi\n")
 _BEGIN = "\\begin{document}"
 
 # What the app translates itself. Entry titles, employers, places and project types stay in the

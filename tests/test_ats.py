@@ -327,3 +327,24 @@ def test_a_tailored_cv_has_workflows_and_effort_as_plain_letters_in_the_real_pdf
     assert report.findings == []                                  # the Base CV itself has a ligature warning
     assert "workflows" in report.text and "effort" in report.text
     assert [k.status for k in report.keywords] == ["found", "found"]
+
+
+@pytest.mark.tectonic
+def test_switching_ligatures_off_does_not_push_a_line_over_the_margin(cv_repo, tmp_path):
+    """Found by reading the PDF of a real German run: with a kern after every f, TeX could no longer
+    hyphenate "Produktfunktionalität" and two lines stuck out of the right margin."""
+    import re
+    from jobhunt.cv.render import NO_LIGATURES, render_cv
+    from jobhunt.profile import load_profile
+    profile = load_profile(cv_repo, "technical")
+    draft = profile.base_draft.model_copy(deep=True, update={"language": "de"})
+    work = next(e for e in draft.entries if e.entry_id.startswith("work-"))
+    work.bullets[0].text = ("Entwicklung von Features und Plugins für interne und operative Prozesse mit direktem Beitrag zur "
+                            "Produktfunktionalität und zur Softwarequalifizierung der Auftragsabwicklungsoberfläche.")
+    work.bullets[1].text = "KI-Agenten entwickelt, die wiederkehrende Support-Workflows effizient automatisieren; manueller Aufwand um 50 % reduziert."
+    tex = render_cv(profile, draft)
+    compiler = TectonicCompiler(TECTONIC, tmp_path / "build")
+    overfull = lambda source: sorted(re.findall(r"Overfull \\hbox \(([\d.]+)pt too wide\)", compiler.compile(source, cv_repo).log))
+    assert overfull(tex) == overfull(tex.replace(NO_LIGATURES, ""))
+    report = ats_check(compiler.compile(tex, cv_repo).pdf, tex, keywords=["Workflows", "effizient"])
+    assert [f for f in report.findings if f.rule == "ligature"] == [] and [k.status for k in report.keywords] == ["found", "found"]
