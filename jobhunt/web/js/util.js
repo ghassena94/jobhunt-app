@@ -8,6 +8,11 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ENT[c]);
 // Only http(s) links may become an href; anything else (javascript:, data:) is dropped.
 export const safeUrl = u => (/^https?:\/\//i.test(String(u ?? '')) ? String(u) : '');
 
+// T78 — "Show in Finder" for a saved application: `path` is relative to application_cvs/ (a folder or a file in
+// it). The click is handled in app.js; the server checks the path and runs `open -R`.
+export const revealButton = path => (path
+  ? `<button class="btn small" data-reveal="${esc(path)}" title="Opens Finder with the file selected — for the portal’s upload dialog. Nothing is sent anywhere.">Show in Finder</button>` : '');
+
 export function toast(text) {
   const el = $('#toast');
   el.textContent = text;

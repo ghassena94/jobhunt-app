@@ -1,7 +1,7 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
+import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -63,7 +63,7 @@ export function renderLetterTab(body, ctx) {
         <button class="btn ${dirty || (!letter && text.trim()) ? 'pri' : ''}" id="letter-keep" ${dirty || (!letter && text.trim()) ? '' : 'disabled'}>Save edits</button>
         <button class="btn" id="letter-copy" ${text.trim() ? '' : 'disabled'}>Copy</button>
         <button class="btn ${letter && app?.folder && !saved ? 'pri' : ''}" id="letter-save" ${text.trim() && app?.folder ? '' : 'disabled'} title="Writes cover_letter.md, cover_letter.tex and the PDF under its upload name into the application folder. Nothing is committed.">Save next to the CV</button>
-        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(letter.saved_pdf || letter.saved_path)}</code>`
+        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(letter.saved_pdf || letter.saved_path)}</code> ${revealButton(letter.saved_pdf || letter.saved_path)}`
           : app?.folder ? 'Not in the application folder yet.' : `<a href="#/lead/${lead.id}/cv">Save a CV to applications</a> first — the letter goes into the same folder.`}</span>
       </div>
     </div>${letter ? pdfPanel(ctx, letter, dirty) : ''}</div>

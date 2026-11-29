@@ -1,6 +1,6 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
 import { commentChanged, languageNote } from '../language.js';
-import { $, esc, toast } from '../util.js';
+import { $, esc, revealButton, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshMeta, state } from '../state.js';
@@ -205,7 +205,7 @@ function saveBox(v) {
   }
   const applied = app && app.status !== 'to-apply';
   return `<div class="panel"><div class="tag">Saved</div>
-    <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code></div>
+    <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code> ${revealButton(v.saved_folder)}</div>
     <p class="note">For the upload: <a href="/api/leads/${ctx.leadId}/upload/cv.pdf?version_id=${v.id}" download><code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code></a>${ctx.detail.docs?.cover_letter ? ` · the letter’s PDF is on the <a href="#/lead/${ctx.leadId}/letter">Cover letter</a> tab` : ` · a <a href="#/lead/${ctx.leadId}/letter">cover letter</a> gets a PDF in the same design`}</p>
     <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
     <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}

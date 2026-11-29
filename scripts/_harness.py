@@ -83,7 +83,8 @@ class Server:
                 self.run_git(self.cv_repo, *args)
         env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
-                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1")
+                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1",
+                   JOBHUNT_NO_REVEAL="1")
         if self.provider:
             env.update(JOBHUNT_PROVIDER=self.provider)
         if self.budget is not None:

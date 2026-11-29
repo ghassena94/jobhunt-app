@@ -137,3 +137,30 @@ def commit_push(body: PublishBody, request: Request):
         raise _git_failed(exc) from None
     return {"pushed": True, "files": result.files, "message": result.message, "output": result.output,
             "reminder": OVERLEAF_REMINDER, "detail": ""}
+
+
+class RevealBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=400)       # relative to application_cvs/: <category>/<folder>[/<file>]
+
+
+@router.post("/applications/reveal")
+def reveal_in_finder(body: RevealBody, request: Request):
+    """Show a saved application in Finder (T78): only an Application folder of the CV repo or a file in it;
+    the server runs `open -R <path>` as an argument list. Nothing is written, nothing is sent anywhere."""
+    from ..reveal import RevealUnsupported, target
+    deps = request.app.state.deps
+    try:
+        path = target(deps.cv_repo(), body.path)
+    except PathNotAllowed:
+        raise ApiError(400, "path_not_allowed", "That is not a folder of a saved application — nothing was opened") from None
+    except FileNotFoundError:
+        raise not_found("Saved application") from None
+    shown = f"application_cvs/{path.relative_to(deps.cv_repo() / 'application_cvs').as_posix()}"
+    try:
+        deps.reveal(path)
+    except RevealUnsupported:
+        raise ApiError(501, "not_supported", f"“Show in Finder” needs macOS — the files are in {shown}") from None
+    except Exception:                                     # `open` missing, failed or timed out: say where the files are
+        raise ApiError(500, "reveal_failed", f"Finder could not be opened — the files are in {shown}") from None
+    return {"revealed": shown, "dry_run": bool(getattr(deps.reveal, "dry_run", False))}

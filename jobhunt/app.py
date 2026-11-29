@@ -46,6 +46,7 @@ class Deps:
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
+    reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
     import_on_start: bool = True
 
     def stamp(self) -> str:
@@ -85,7 +86,7 @@ class Deps:
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
                   executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
-                  fetch_posting: Any = None) -> "Deps":
+                  fetch_posting: Any = None, reveal: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
         read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
         from .ai import provider_factory
@@ -102,6 +103,8 @@ class Deps:
         if deps.git is None:
             deps.git = SubprocessGitRepo(deps.cv_repo)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
+        from .reveal import FinderReveal, RecordingReveal
+        deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
         return deps

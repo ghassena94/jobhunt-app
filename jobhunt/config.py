@@ -29,6 +29,7 @@ class Paths:
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
     cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
     no_fetch: bool = False                  # JOBHUNT_NO_FETCH=1: never request a job link (tests, smoke, offline)
+    no_reveal: bool = False                 # JOBHUNT_NO_REVEAL=1: "Show in Finder" opens nothing (smoke, screenshots)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], app_root: Path) -> "Paths":
@@ -48,6 +49,7 @@ class Paths:
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
             cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
             no_fetch=env.get("JOBHUNT_NO_FETCH", "") not in ("", "0"),
+            no_reveal=env.get("JOBHUNT_NO_REVEAL", "") not in ("", "0"),
         )
 
     @property

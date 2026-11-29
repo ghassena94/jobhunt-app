@@ -2,7 +2,7 @@
 // five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
 // copy into the form. Every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
+import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -30,7 +30,7 @@ function answersPane(doc, ctx) {
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
         <button class="btn" id="answers-copy-all">Copy all</button>
         <button class="btn ${app?.folder && !saved ? 'pri' : ''}" id="answers-save" ${app?.folder ? '' : 'disabled'}>Save next to the CV</button>
-        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(doc.saved_path)}</code>`
+        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(doc.saved_path)}</code> ${revealButton(doc.saved_path)}`
           : app?.folder ? 'Not in the application folder yet.' : `<a href="#/lead/${lead.id}/cv">Save a CV to applications</a> first — the answers go into the same folder.`}</span>
       </div></div>`;
 }

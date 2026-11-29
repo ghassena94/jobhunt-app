@@ -465,3 +465,4 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .dim{opacity:.6}
 /* ---- T73: put a removed sentence back ---- */
 .btn.sm{padding:3px 9px;font-size:11.5px;margin-top:6px}
+.btn.small{padding:2px 8px;font-size:11px;margin-left:6px;vertical-align:baseline;white-space:nowrap}

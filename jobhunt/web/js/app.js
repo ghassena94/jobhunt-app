@@ -118,8 +118,13 @@ function go(target) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],#burger,#drawer-back');
+  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],[data-reveal],#burger,#drawer-back');
   if (!t) return;
+  if (t.dataset.reveal) {                                         // T78: a saved application in Finder
+    const r = await act(api('POST', '/applications/reveal', { path: t.dataset.reveal }));
+    if (r) toast(r.dry_run ? `Would show ${r.revealed}` : `Shown in Finder: ${r.revealed.split('/').pop()}`);
+    return;
+  }
   if (t.dataset.applied) {
     const r = await putApplication(t.dataset.applied, { status: 'applied' });
     if (!r) return;

@@ -1,6 +1,6 @@
 // CVs — the general CV, the bullet bank, the three base CVs and every tailored CV as PDF previews.
 // Base documents are compiled by the app on first view and cached until their .tex changes.
-import { esc } from '../util.js';
+import { esc, revealButton } from '../util.js';
 import { api } from '../api.js';
 
 const KIND = { general: 'General', bank: 'Bullet bank', base: 'Base CV', tailored: 'Tailored' };
@@ -34,7 +34,7 @@ function card(c) {
       <b>${esc(c.title)}</b><span class="note">${esc(c.kind === 'tailored' ? `Saved ${String(c.updated_at).slice(0, 10)}` : c.description)}</span>
       <span class="note"><code>${esc(c.path)}</code></span>
       <span class="atsline" data-ats="${esc(c.name)}">${atsChip(ats[c.name])}</span>
-      <div class="acts"><a class="btn pri" href="${pdf}" target="_blank" rel="noopener">Open PDF ↗</a>${c.lead_id ? `<a class="btn" href="#/lead/${c.lead_id}/cv">Open job</a>` : ''}</div></div></div>`;
+      <div class="acts"><a class="btn pri" href="${pdf}" target="_blank" rel="noopener">Open PDF ↗</a>${c.lead_id ? `<a class="btn" href="#/lead/${c.lead_id}/cv">Open job</a>` : ''}${c.kind === 'tailored' ? revealButton(String(c.path).replace(/^application_cvs\//, '').replace(/\/[^/]+$/, '')) : ''}</div></div></div>`;
 }
 
 function paint(main) {
