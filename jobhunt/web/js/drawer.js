@@ -1,5 +1,6 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
 import { $, esc, safeUrl, toast } from './util.js';
+import { putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { factChips } from './card.js';
 import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
@@ -129,7 +130,7 @@ function renderActivity(body) {
 }
 
 async function saveApplication(changes, message) {
-  const r = await act(api('PUT', `/leads/${ctx.leadId}/application`, changes));
+  const r = await putApplication(ctx.leadId, changes);
   if (!r) return;
   await reloadDetail();
   toast(message);

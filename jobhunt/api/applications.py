@@ -4,9 +4,10 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import (OVERLEAF_REMINDER, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
+from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError
 from ..errors import ApiError, not_found
@@ -23,6 +24,7 @@ class ApplicationBody(BaseModel):
     follow_up_on: str | None = Field(default=None, pattern=DATE)
     next_step: str | None = Field(default=None, max_length=300)
     notes: str | None = Field(default=None, max_length=20000)
+    confirm_duplicate: bool = False        # "yes, apply at this company a second time" (T43)
 
 
 def _today(deps):
@@ -51,10 +53,13 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
     deps = request.app.state.deps
     try:
         application = set_status(lead_id, body.status, applied_on=body.applied_on, follow_up_on=body.follow_up_on,
-                                 next_step=body.next_step, notes=body.notes, store=deps.store,
-                                 cv_repo=deps.cv_repo(), clock=deps.clock)
+                                 next_step=body.next_step, notes=body.notes, confirm_duplicate=body.confirm_duplicate,
+                                 store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
     except UnknownLead:
         raise not_found("Lead") from None
+    except AlreadyApplied as exc:              # the UI asks once and repeats the request with confirm_duplicate
+        return JSONResponse({"error": {"code": "already_applied", "message": exc.message}, "also_applied": exc.other},
+                            status_code=409)
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), _today(deps)),

@@ -16,6 +16,7 @@ from typing import Any, Callable, Protocol
 
 from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker
 from .leads.markdown import strip_gender
+from .leads.view import applied_companies, company_key
 from .store import Store
 
 MAX_SLUG = 40
@@ -33,6 +34,24 @@ class UnknownVersion(LookupError):
 
 class UnknownLead(LookupError):
     pass
+
+
+class AlreadyApplied(Exception):
+    """Another job of the same company already has a sent application (T43). `other`: {lead_id, title,
+    status, applied_on}; `company`: the name as that application has it."""
+
+    def __init__(self, other: dict[str, Any], company: str):
+        super().__init__(company)
+        self.other, self.company = other, company
+
+    @property
+    def message(self) -> str:
+        when = f", {self.other['applied_on']}" if self.other.get("applied_on") else ""
+        return (f"You already applied at {self.company}: {self.other['title']} ({self.other['status']}{when}). "
+                "Apply for this job as well?")
+
+
+SENT = ("applied", "interview", "offer")        # an application that went out and has not ended
 
 
 class NoApplication(Exception):
@@ -263,11 +282,14 @@ def save_form_answers(lead_id: int, markdown: str, *, store: Store, cv_repo: Pat
 
 
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,
-               follow_up_on: str | None = None, notes: str | None = None, store: Store, cv_repo: Path,
-               clock: Callable[[], datetime]) -> dict[str, Any]:
+               follow_up_on: str | None = None, notes: str | None = None, confirm_duplicate: bool = False,
+               store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> dict[str, Any]:
     """Change the lead's Application (creating it needs a status) and rewrite tracker.md.
     Becoming `applied` sets applied_on = today and follow_up_on = today + 7 days unless given.
-    `status=None` keeps the status. Raises UnknownLead, ValueError."""
+    `status=None` keeps the status. Raises UnknownLead, ValueError — and AlreadyApplied (T43) when
+    the job becomes a sent application (applied / interview / offer) while another job of the same
+    company already has an application beyond `to-apply`, unless `confirm_duplicate`. Nothing is
+    changed then."""
     if status is not None and status not in STATUSES:
         raise ValueError(f"unknown status '{status}' — one of {', '.join(STATUSES)}")
     for value in (applied_on, follow_up_on):
@@ -283,6 +305,12 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     before = store.get_application(lead_id)
     if before is None and status is None:
         raise ValueError("a new application needs a status")
+    if status in SENT and (before is None or before["status"] == "to-apply") and not confirm_duplicate:
+        applications = store.list_applications()
+        company = store.get_lead(lead_id)["company"]
+        others = [a for a in applied_companies(applications).get(company_key(company), []) if a["lead_id"] != lead_id]
+        if others:
+            raise AlreadyApplied(others[0], next(a["company"] for a in applications if a["lead_id"] == others[0]["lead_id"]))
     fields: dict[str, Any] = {}
     if status is not None:
         fields["status"] = status

@@ -1,6 +1,7 @@
 // Pipeline — the applications as a kanban board with the six statuses of tracker.md.
 // A card moves by drag and drop or with its status select (keyboard); both call the same API.
 import { $, esc, toast } from '../util.js';
+import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshApplications, refreshLead, refreshMeta, state } from '../state.js';
 import { deadlineChip } from '../card.js';
@@ -47,8 +48,8 @@ export function renderPipeline(main) {
 }
 
 async function change(leadId, body, message) {
-  const r = await act(api('PUT', `/leads/${leadId}/application`, body));
-  if (!r) return;
+  const r = await putApplication(leadId, body);
+  if (!r) { document.dispatchEvent(new Event('jobhunt:leads')); return; }     // not changed: the card goes back
   await Promise.all([refreshApplications(), refreshLead(Number(leadId)), refreshMeta()]);
   toast(message);
   document.dispatchEvent(new Event('jobhunt:leads'));

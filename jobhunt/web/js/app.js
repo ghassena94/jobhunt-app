@@ -1,5 +1,6 @@
 // Entry point: hash router, sidebar, delegated events.
 import { $, $$, ago, toast } from './util.js';
+import { putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
@@ -114,7 +115,7 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],#burger,#drawer-back');
   if (!t) return;
   if (t.dataset.applied) {
-    const r = await act(api('PUT', `/leads/${t.dataset.applied}/application`, { status: 'applied' }));
+    const r = await putApplication(t.dataset.applied, { status: 'applied' });
     if (!r) return;
     await refreshLead(Number(t.dataset.applied));
     await Promise.all([refreshMeta(), refreshApplications()]);

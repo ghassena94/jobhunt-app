@@ -1,5 +1,6 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
 import { $, esc, toast } from '../util.js';
+import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
@@ -306,7 +307,7 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.id === 'cv-applied') {
-    const r = await act(api('PUT', `/leads/${ctx.leadId}/application`, { status: 'applied' }));
+    const r = await putApplication(ctx.leadId, { status: 'applied' });
     if (!r) return;
     await reloadDetail();
     toast(`Marked applied — follow up on ${r.application.follow_up_on}`);
