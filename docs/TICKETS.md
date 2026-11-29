@@ -423,3 +423,78 @@ importer and the lead a route returns, so it is last; T36 is built before it and
 - **T37:** the module is `jobhunt/ics.py` (`calendar` is a stdlib module); `pipeline_view` puts all `to-apply` applications first.
 - **T38:** `cancel()` answers `cancelled` at once; a job that is running then still finishes and shows its own result.
 - **T39:** `reposted` is also recorded when two lists date the same job 7 or more days apart (posted again on another platform) — the fixture's Adatum SE is one. The lead's `posted_date` keeps following list precedence (IDEAS #51).
+
+---
+
+## Iteration 4 — reliability and trust before the first real week
+
+Goal: the owner starts using the app for real tomorrow. Nothing new to learn; what is there must be
+trustworthy: the PDF that is sent can be read by a machine, a night's work survives a restart, the lists do
+not lie about age or urgency, a double application needs a second click, and a first start explains itself.
+Chosen from `IDEAS.md`: #55 (P1 — a CV that reads as garbage in an ATS is the costliest silent failure
+left), #46, #51–#54 (each closes a hole a ticket of iteration 3 named itself), then the review debt that the
+next change would otherwise pay for (`REVIEW.md`: STD-10, STD-7, STD-5, SEC-7, STD-6), and the first-run card.
+Decisions taken while the owner was AFK are in the commits.
+
+Order: T40 first (largest, and it changes what a CV version stores). T44 needs nothing of T41 but both
+touch `cv/shortlist.py`, so T41 comes first. The debt tickets (T46–T48) are behaviour-preserving and come
+after the features, so that a regression is the refactoring's and not a feature's. T49 last: it reads the
+state everything else produces.
+
+### T40 — ATS readability check
+**Goal:** every CV PDF the app makes is read back the way an applicant-tracking system reads it, and the result is shown next to the PDF. (IDEAS #55)
+**Build:** `cv.ats.ats_check(pdf, tex, keywords=()) -> AtsReport` — pure: the text layer is extracted with `pypdf` (already a dependency), the expectation is the `cv.tex` itself (section titles, entry headers, bullets, summary, skill lines through `tex_to_rich`). Rules: `text` (there is a text layer), `characters` (no replacement / private-use sign, no accent standing beside its letter; every expected word with an umlaut, ß or a quote is found), `content` (every expected line is found; line-break hyphenation and ligature signs do not count as a difference), `order` (name on top; section titles and lines come out in the order of the page), `contact` (the e-mail address is plain text), `ligature` (warning: words stored with an ﬁ/ﬂ/ﬀ sign), `keywords` (each posting keyword the CV contains is findable in the PDF text: `found` | `ligature` | `unreadable`; one the CV does not contain is `not_in_cv`). `ok` = no error. `generate_cv` runs it on the final PDF (`CvResult.ats`); the version stores it (`cv_versions.ats`); a version stored before gets it when read. It never fails a run — a font problem would otherwise block every CV — but it is logged and shown. `GET /cvs/{name}/ats` for the documents of the CVs view. `FakeCompiler` writes the CV's text into its PDF (`garble=` simulates a broken font). UI: CV tab "ATS-readable ✓" beside "1 page ✓", sub-tab **ATS** (findings, keywords, "what an ATS reads"); CVs view: a chip per document.
+**AC:** literal PDFs: a clean one is `ok`; one whose umlauts come out as `a¨` names the literal word under `characters`; one with ß as `SS`; one without text; one whose sections come out in another order; a keyword that is in the tex but not in the PDF text is `unreadable`. S1: a run with a garbling compiler still ends with a version, `ats.ok` is false and the finding names the word. `@tectonic`: the three fixture Base CVs, the Bank and a German CV with `ä ö ü ß „quotes“ "straight" –` read back clean, with the literal words in the extracted text — this test fails loudly when a font or class change garbles the text.
+**Tests (pure at `ats_check`, S1, S2, S4 with tectonic).**
+
+### T41 — Shortlist queue survives a restart
+**Goal:** closing the laptop does not lose the night's queue. (IDEAS #46)
+**Build:** `PackQueue` keeps its state in the store (`app_state.pack_queue`, written on every change) and `resume()` at start: a queue that was `running` continues — the job that was being written is queued again (a pack run makes only what is missing), jobs already `done` / `failed` / `skipped` stay; a `cancelled` or finished queue is only shown. The view carries `resumed_at`. Today says once what a queue made since the "Seen" mark ("Your shortlist finished: 3 packs ready, 1 failed").
+**AC:** S2 across app re-creation: with a held executor, 3 jobs queued, the first done → a new app on the same data dir shows the same queue with `resumed_at`, finishes jobs 2 and 3 in order and makes no second CV for job 1; a cancelled queue is not resumed; a finished one is still shown; a stored queue naming a lead that no longer exists is `skipped`.
+**Tests (S2 with `HeldExecutor`).**
+
+### T42 — Freshness from the newest posting date
+**Goal:** a job that was posted again counts as fresh. (IDEAS #51)
+**Build:** `leads.view.present`: `newest_posted` = the latest of the lead's `posted_date` and every date `lead_history` knows (`reposted`); Freshness, the "newest first" sort and Today's order use it; `posted_date` stays what the first list says and `first_posted` is shown beside it.
+**AC:** the fixture's Adatum SE (Berlin list 2026-11-01, remote list 2026-11-22; today 2026-11-28) is `this week` with `newest_posted: "2026-11-22"`, `first_posted: "2026-11-01"`; a lead without history is unchanged; a lead without any date stays `unknown`.
+**Tests (S3, S2).**
+
+### T43 — Ask before applying twice
+**Goal:** a second application to one company needs a second, informed click. (IDEAS #52)
+**Build:** `applications.set_status(..., confirm_duplicate=False)`: moving a job to `applied` while another job of the same company (`company_key`) already has an application beyond `to-apply` raises `AlreadyApplied(other)` unless confirmed; route → `409 already_applied` with `also_applied` in the body; the UI asks once, naming the other application, and repeats the request with `confirm_duplicate: true`.
+**AC:** literal: with an application `applied` at "Wingtip Consulting GmbH", marking another Wingtip job applied is 409 and changes nothing (no event, no tracker row); with `confirm_duplicate` it is applied; a job of another company, the applied job itself, and a later status change of the second job (`applied → interview`) are never asked.
+**Tests (S9, S2).**
+
+### T44 — Urgent deadlines first in the shortlist
+**Goal:** a pack is made before the job closes, whatever its score. (IDEAS #53)
+**Build:** `PackQueue.candidates`: jobs that are `closing_soon` (0–7 days left) first, soonest first, then the rest by fit score as before; a job whose deadline has passed is not a candidate; each candidate carries `closes_in_days`.
+**AC:** with scores 80 / 60 / none and the 60-job closing in 3 days: the order is 60, 80, none; a job that closed yesterday is not listed; without deadlines the order of T38 is unchanged.
+**Tests (S2).**
+
+### T45 — Saved jobs that have closed or left the lists
+**Goal:** Saved holds jobs that can still be applied to. (IDEAS #54)
+**Build:** Today section `closed` ("Closed or gone", last): saved, not applied to, and either the deadline has passed or the lead is `gone` — each line says which and since when, action "Look" → Posting; the section carries one bulk action "Remove from Saved" (`POST /api/today/unsave-closed` → unsaves exactly the listed leads; nothing is deleted, an Application stays).
+**AC:** a saved lead whose deadline was yesterday and a saved lead that left the lists are listed with literal details; an applied one, an unsaved one and one closing today are not; after the bulk action the section is empty, both leads are unsaved, their postings and versions are still there.
+**Tests (S2).**
+
+### T46 — One clock (REVIEW STD-10)
+**Goal:** "now as a stamp" and "today" are written once.
+**Build:** `jobhunt/clock.py`: `stamp(clock)`, `today(clock)`; `Deps.stamp()` / `Deps.today()`; the per-module `_now` / `_today` helpers and the 20-odd inline `isoformat(timespec="seconds")` / `.astimezone().date()` expressions use them. Behaviour-preserving.
+**AC:** no `isoformat(timespec="seconds")` on a clock value outside `clock.py`; all tests green without a change to a test.
+
+### T47 — `posting` as a package (REVIEW STD-7)
+**Goal:** fetching, extracting, checking and reading facts stop sharing one 630-line file.
+**Build:** `jobhunt/posting/{fetch,extract,check,facts,store}.py`; `jobhunt/posting/__init__.py` exports the interface of DESIGN §3.14 unchanged. Behaviour-preserving.
+**AC:** every importer of `jobhunt.posting` is unchanged; all tests green without a change to a test's assertions.
+
+### T48 — Thin routers and confined paths (REVIEW STD-5, SEC-7, STD-6)
+**Goal:** a route validates, calls one module function and maps errors.
+**Build:** the inbox hand-over → `posting.hand_over`; the once-only `portal_opened` event → `applications.record_portal_opened`; the Home counts → `leads.view.counts`; `import_leads` / `pull_cv_repo` out of the composition root into `jobhunt/sync.py` (with the `seen.json` reading of `api/sync.py`); the calendar route imports at module level. SEC-7: `_confined` refuses a symlinked category folder, Application folder or target file (test with real symlinks). STD-6: an unreadable CV file is `profile_error`, not `internal`.
+**AC:** routes answer exactly as before (existing tests unchanged); a symlinked `application_cvs/technical` or a symlink named `cv.tex` → `PathNotAllowed`, nothing written outside; a `master_cv.tex` that is a directory → run fails with `profile_error`.
+**Tests (S9, S2).**
+
+### T49 — First-run setup card
+**Goal:** a first start tells the owner the three things to do, in order.
+**Build:** `setup.first_run(...)` → `GET /api/meta` gains `setup: {needed, steps: [{key: ai | cv_repo | first_cv, done, title, detail, action {label, href}}]}`: (1) connect an AI (provider connected), (2) check the CV repo (folder found, the three profiles parse, `tectonic` found), (3) make your first CV (any CV version or Application folder exists). `needed` while no AI is connected, or while nothing has ever been made. Home shows the card above Today, each undone step with its one button; step 3's button opens the best fresh lead. README "Getting started" matches the card.
+**AC:** fresh data dir and no provider → `needed`, steps 1 and 3 undone, step 2 done with the literal bullet count; a broken CV repo path → step 2 undone and names the path; after `PUT /settings {provider}` step 1 is done; after one CV run `needed` is false; an install that already has applications from `tracker.md` and a provider is never shown the card.
+**Tests (S2).**
