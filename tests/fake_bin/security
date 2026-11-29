@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""A stand-in for the macOS `security` command (tests only): one "Keychain" file per service+account under
+FAKE_KEYCHAIN_DIR; every call's argv is appended to FAKE_KEYCHAIN_DIR/argv.log. FAKE_KEYCHAIN_MODE=refuse
+makes every write fail the way a locked Keychain does."""
+import os
+import shlex
+import sys
+from pathlib import Path
+
+root = Path(os.environ["FAKE_KEYCHAIN_DIR"])
+root.mkdir(parents=True, exist_ok=True)
+with open(root / "argv.log", "a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\n")
+
+
+def run(args):
+    opts = {args[i]: args[i + 1] for i in range(1, len(args) - 1) if args[i] in ("-s", "-a", "-w")}
+    item = root / f"{opts.get('-s')}__{opts.get('-a')}"
+    if args[0] == "add-generic-password":
+        if os.environ.get("FAKE_KEYCHAIN_MODE") == "refuse":
+            print("security: SecKeychainAddGenericPassword: User interaction is not allowed.", file=sys.stderr)
+            return 36
+        item.write_text(opts["-w"])
+        return 0
+    if args[0] == "find-generic-password":
+        if not item.exists():
+            print("security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.", file=sys.stderr)
+            return 44
+        print(item.read_text())
+        return 0
+    if args[0] == "delete-generic-password":
+        if not item.exists():
+            return 44
+        item.unlink()
+        return 0
+    return 2
+
+
+if sys.argv[1:] == ["-i"]:
+    code = 0
+    for line in sys.stdin:
+        if line.strip():
+            code = run(shlex.split(line)) or code
+    sys.exit(code)
+sys.exit(run(sys.argv[1:] + [""]))

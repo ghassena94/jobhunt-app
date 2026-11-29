@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import sys
 import tempfile
 import traceback
 from dataclasses import dataclass
@@ -30,6 +31,8 @@ class Paths:
     cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
     no_fetch: bool = False                  # JOBHUNT_NO_FETCH=1: never request a job link (tests, smoke, offline)
     no_reveal: bool = False                 # JOBHUNT_NO_REVEAL=1: "Show in Finder" opens nothing (smoke, screenshots)
+    keychain: bool = False                  # keep the Git token in the macOS Keychain (JOBHUNT_KEYCHAIN=0 switches it off)
+    security_bin: str = "security"          # the Keychain's command line (JOBHUNT_SECURITY_BIN; tests use a stand-in)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], app_root: Path) -> "Paths":
@@ -50,6 +53,8 @@ class Paths:
             cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
             no_fetch=env.get("JOBHUNT_NO_FETCH", "") not in ("", "0"),
             no_reveal=env.get("JOBHUNT_NO_REVEAL", "") not in ("", "0"),
+            keychain=(env.get("JOBHUNT_KEYCHAIN") or ("1" if sys.platform == "darwin" else "0")) != "0",
+            security_bin=env.get("JOBHUNT_SECURITY_BIN") or "security",
         )
 
     @property
@@ -87,6 +92,7 @@ class Config(BaseModel):
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
+    git_token: str | None = None                # the Overleaf Git token — only when the Keychain is not used (T90)
     workspace: WorkspaceConfig | None = None    # None: a local folder — `cv_repo` or the default (T89)
     pull_on_start: bool = True
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
@@ -134,7 +140,8 @@ class Config(BaseModel):
 
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
-        return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
+        token = "***" if self.git_token else None
+        return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, git_token={token!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, workspace={self.workspace!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
                 f"strict_names={self.strict_names!r}, default_language={self.default_language!r})")
@@ -148,9 +155,30 @@ KEY_SHAPE = re.compile(r"^sk-ant-[A-Za-z0-9_-]{10,}$")
 _KEY_IN_TEXT = re.compile(r"sk-ant-[A-Za-z0-9_-]+")
 
 
+_OVERLEAF_TOKEN_IN_TEXT = re.compile(r"olp_[A-Za-z0-9]{8,}")
+_KNOWN_SECRETS: set[str] = set()        # tokens the app has handled in this process (T90): masked whatever their shape
+
+
+def remember_secret(value: str | None) -> None:
+    """A secret the app holds: from now on it is masked in every log line and in `redact`."""
+    if value and len(value) >= 8:
+        _KNOWN_SECRETS.add(value)
+
+
+def has_secret(text: str) -> bool:
+    return "sk-ant-" in text or "olp_" in text or any(secret in text for secret in _KNOWN_SECRETS)
+
+
 def redact(text: str) -> str:
-    """No Anthropic key survives in text that is logged or shown."""
-    return _KEY_IN_TEXT.sub("sk-ant-***", text)
+    """No Anthropic key and no Git token survives in text that is logged or shown."""
+    for secret in sorted(_KNOWN_SECRETS, key=len, reverse=True):
+        text = text.replace(secret, "***")
+    return _OVERLEAF_TOKEN_IN_TEXT.sub("olp_***", _KEY_IN_TEXT.sub("sk-ant-***", text))
+
+
+def token_hint(token: str) -> str:
+    """A token as it is shown: its first and last four signs."""
+    return f"{token[:4]}…{token[-4:]}" if len(token) >= 12 else "…"
 
 
 def key_hint(key: str) -> str:
@@ -172,15 +200,15 @@ def install_log_redaction() -> None:
                 text = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
             except Exception:
                 text = ""
-            if "sk-ant-" in text:
+            if has_secret(text):
                 record.exc_text = redact(text)
-        if record.stack_info and "sk-ant-" in record.stack_info:
+        if record.stack_info and has_secret(record.stack_info):
             record.stack_info = redact(record.stack_info)
         try:
             message = record.getMessage()
         except Exception:
             return record
-        if "sk-ant-" in message:
+        if has_secret(message):
             record.msg, record.args = redact(message), None
         return record
 
