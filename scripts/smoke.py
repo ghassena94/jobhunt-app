@@ -587,6 +587,43 @@ def run() -> None:
         bank_ats = server.get("/api/cvs/bank/ats")["ats"]            # the user's own files keep their ligatures: a warning, not an error
         check(bank_ats["ok"] and bank_ats["lines_found"] == bank_ats["lines_total"] and [f["rule"] for f in bank_ats["findings"]] == ["ligature"],
               f"the bank's ATS report: {bank_ats['findings']}")
+        # T78: "Show in Finder" — the server is started with JOBHUNT_NO_REVEAL, so nothing opens; the path rule is the real one
+        relative = folder.relative_to(server.cv_repo / "application_cvs").as_posix()
+        shown = server.call("POST", "/api/applications/reveal", {"path": relative})
+        check(shown == {"revealed": f"application_cvs/{relative}/{CV_UPLOAD}", "dry_run": True}, f"reveal of the folder: {shown}")
+        shown = server.call("POST", "/api/applications/reveal", {"path": f"{relative}/{LETTER_UPLOAD}"})
+        check(shown["revealed"].endswith("/" + LETTER_UPLOAD), f"reveal of the letter: {shown}")
+        for bad in ("../..", "/etc", f"{relative}/../../../master_cv.tex", "hybrid", f"{relative}/nothing.pdf", "tracker.md"):
+            status, _, raw = server.request("POST", "/api/applications/reveal", {"path": bad})
+            check(status in (400, 404), f"reveal of {bad!r} answered {status}: {raw[:200]!r}")
+        step("Show in Finder: the folder (the upload CV selected) and the letter's PDF; six paths outside it refused")
+
+        # T79: the LinkedIn kit — one request, fact-checked; the fake provider is told to invent
+        used = server.get("/api/meta")["ai_budget"]["used"]
+        kit = server.call("POST", "/api/linkedin", {"language": "en", "category": "business", "focus": "[fake:invent] consulting"})["kit"]
+        rules = sorted({f["rule"] for f in kit["findings"] if f["action"] == "removed"})
+        check("300%" not in kit["about"] and "Rust" not in kit["skills"] and all(r["organisation"] != "Globex" for r in kit["roles"]),
+              f"the kit kept an invention: {kit['about'][-200:]!r}")
+        check({"number", "attribution", "structure", "term"} <= set(rules), f"the kit's removed findings: {rules}")
+        check(len(kit["headline"]) <= 220 and len(kit["about"]) <= 2600 and kit["roles"] and kit["roles"][0]["dates"],
+              "the kit lacks a headline, an About text or the Bank's dates of a role")
+        check(server.get("/api/linkedin")["kits"] == {"en": kit, "de": None}, "the kit is not stored per language")
+        check(server.get("/api/meta")["ai_budget"]["used"] == used + 1, "the LinkedIn kit was not one counted AI request")
+        step(f"LinkedIn kit: headline {len(kit['headline'])} / 220, About {len(kit['about'])} / 2600, {len(kit['roles'])} roles with the "
+             f"Bank's titles and dates, {len(kit['skills'])} skills; invented sentence, foreign bullet, unknown role and new skill removed")
+
+        # T76: a link no line can hold — real tectonic says so, the letter is still made
+        text = server.get(f"/api/leads/{lead['id']}")["docs"]["cover_letter"]["text"]
+        wide = text.replace("Kind regards,", "My portfolio: https://example.com/" + "a1b2c3d4e5" * 12 + "\n\nKind regards,")
+        server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": wide})
+        margin = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/pdf", {})["cover_letter"]["pdf"]["margin"]
+        check(len(margin) == 1 and margin[0]["rule"] == "margin" and margin[0]["excerpt"].startswith("https://example.com/a1b2"),
+              f"a line past the letter's margin was not reported: {margin}")
+        server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": text})
+        check(server.call("POST", f"/api/leads/{lead['id']}/cover-letter/pdf", {})["cover_letter"]["pdf"]["margin"] == [],
+              "the usual letter has a margin finding")
+        step(f"letter margin: a 140-character link is reported ({margin[0]['message'][:60]}…), the usual letter is not")
+
         tailored = next(c for c in cvs if c["kind"] == "tailored" and c["lead_id"] == lead["id"])
         check(server.request("GET", tailored["pdf_url"])[2] == (folder / "cv.pdf").read_bytes(), "the tailored preview is not cv.pdf")
         reports = server.get("/api/reports")["reports"]

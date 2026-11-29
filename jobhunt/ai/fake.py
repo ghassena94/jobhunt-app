@@ -100,6 +100,8 @@ class FakeProvider:
             return self._follow_up(req)
         if req.task == "form_answers":
             return self._form_answers(req)
+        if req.task == "linkedin_kit":
+            return self._linkedin_kit(req)
         if req.task == "cv_rationale":
             return {"rationale": "fake (written after the CV was final)"}
         if req.task != "cv_draft":
@@ -156,6 +158,30 @@ class FakeProvider:
                 "paragraphs": [f"I am applying for the {title} position at {company}.", " ".join(done),
                                "I would like to bring this experience to your team. I am happy to tell you more in an interview."],
                 "closing": f"Kind regards,\n{name}"}
+
+    @staticmethod
+    def _linkedin_kit(req: AIRequest) -> dict:
+        """A kit made of the Bank's own sentences: the first summary as the About text, the first two bullets
+        of every work and project entry as its role text, the skills list backwards. `[fake:invent]` in
+        <focus> adds a false sentence to the About text, a bullet of another employer to the first role and
+        a role the Bank does not have."""
+        bank = _json_between(req.system, "bank") or {"entries": []}
+        plain = lambda text: text.replace("**", "")
+        entries = [e for e in bank.get("entries", []) if e.get("section") in ("work", "projects") and e.get("bullets")]
+        work = [e for e in entries if e["section"] == "work"]
+        summary = plain((bank.get("summaries") or [{"text": ""}])[0]["text"])
+        headline = " · ".join([f"{work[0]['title']} @ {work[0]['organisation']}"] if work else []) or "Student"
+        about = [summary] + [" ".join(f"At {e['organisation']}: {plain(e['bullets'][0]['text'])}" for e in work[:2])]
+        roles = [{"entry_id": e["id"], "text": " ".join(plain(b["text"]) for b in e["bullets"][:2])} for e in entries]
+        skills = [item for g in bank.get("skill_groups", []) if g.get("id") != "languages" for item in g.get("items", [])][::-1][:15]
+        if "[fake:invent]" in (_between(req.user, "focus") or ""):
+            about[-1] += f" {INVENTED}."
+            if len(work) > 1 and roles:
+                roles[0]["text"] += " " + plain(work[1]["bullets"][0]["text"])
+            roles.append({"entry_id": "work-cto-globex", "text": "Led engineering."})
+            skills.insert(0, "Rust")
+        return {"language": "de" if (_between(req.user, "language") or "en") == "de" else "en", "headline": headline,
+                "about": [p for p in about if p], "roles": roles, "skills": skills}
 
     @staticmethod
     def _form_answers(req: AIRequest) -> dict:

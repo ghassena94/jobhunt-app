@@ -128,6 +128,10 @@ def run() -> None:
             chrome.click("#cv-save")
             chrome.wait_for_selector("#cv-applied")
             chrome.js("document.querySelector('#cv-applied').scrollIntoView({block: 'center'})")
+            # T78: "Show in Finder" beside the saved folder — the server runs with JOBHUNT_NO_REVEAL: it answers, opens nothing
+            chrome.click(".okbox [data-reveal]")
+            chrome.wait_for("document.querySelector('#toast').textContent.startsWith('Would show application_cvs/')", "the reveal answer")
+            check("_CV_Northwind.pdf" in chrome.js("document.querySelector('#toast').textContent"), "Show in Finder did not select the upload CV")
             shoot(chrome, "cv-saved")
 
             # Commit & push — against the local bare remote of the temp repo, never a real one
@@ -264,6 +268,27 @@ def run() -> None:
             status, headers, raw = server.request("GET", f"/api/leads/{lead_hash.rsplit('/', 1)[1]}/cover-letter/pdf?download=1")
             check(status == 200 and "Example_Alex_Cover_Letter_Northwind.pdf" in headers.get("content-disposition", ""), "the letter download")
             page_png(raw, "letter-page")
+
+            # T76: a link no line can hold runs out of the margin — the panel says so (real tectonic)
+            usual = chrome.js("document.querySelector('#letter-text').value")
+            chrome.fill("#letter-text", usual.replace("Kind regards,", "My portfolio: https://example.com/" + "a1b2c3d4e5" * 12 + "\n\nKind regards,"))
+            chrome.click("#letter-keep")
+            chrome.wait_for("document.querySelector('#letter-keep').disabled", "the edit with the long link")
+            chrome.click("#letter-pdf")
+            chrome.wait_for_selector("#letter-margin li", timeout=60)
+            marks = chrome.js("[...document.querySelectorAll('#letter-pdf-panel .ok1')].map(m => m.innerText)")
+            check(marks[0] == "1 page ✓" and marks[-1] == "a line runs out of the margin — see below", f"the margin mark: {marks}")
+            check("https://example.com/a1b2" in chrome.js("document.querySelector('#letter-margin').innerText"), "the margin finding does not name the link")
+            chrome.js("document.querySelector('#letter-pdf-panel').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "letter-margin")
+            chrome.fill("#letter-text", usual)
+            chrome.click("#letter-keep")
+            chrome.wait_for("document.querySelector('#letter-keep').disabled", "the usual letter again")
+            chrome.click("#letter-pdf")
+            chrome.wait_for("!document.querySelector('#letter-margin') && !!document.querySelector('iframe.letterpdf')", "the PDF without a margin finding", timeout=60)
+            chrome.click("#letter-save")
+            chrome.wait_for("document.querySelector('.letter .acts .note').textContent.includes('Saved:')", "the letter saved again")
 
             chrome.js(f"location.hash = '{lead_hash}/prep'")
             chrome.wait_for_selector("#prep-run")
@@ -733,6 +758,35 @@ def run() -> None:
             chrome.js("document.querySelector('#bookmarklet').scrollIntoView({block: 'center'})")
             shoot(chrome, "settings-bookmarklet")
 
+            # T79: the LinkedIn kit — a new view; EN, a focus line, counts against LinkedIn's limits, Copy, the fact check
+            chrome.js("location.hash = '#/linkedin'")
+            chrome.wait_for_selector("#li-write")
+            check(chrome.js("document.querySelector('.nav.on').dataset.v") == "linkedin", "the sidebar does not mark LinkedIn")
+            check("No English kit yet" in chrome.js("document.querySelector('.linkedin').innerText"), "the empty LinkedIn view")
+            chrome.fill("#li-focus", "business / consulting roles")
+            chrome.click('[data-li-cat="business"]')
+            chrome.click("#li-write")
+            chrome.wait_for_selector("#li-about", timeout=60)
+            counts = chrome.js("[...document.querySelectorAll('.li-block .count')].map(c => c.innerText)")
+            check(counts[0].endswith("/ 220") and counts[1].endswith("/ 2600") and len(counts) >= 4, f"the counts of the kit: {counts}")
+            check("Every number, tool, title and language" in chrome.js("document.querySelector('.linkedin .okbox').innerText"),
+                  "a kit made of the Bank's own sentences has findings")
+            chrome.click('[data-li-copy="about"]')
+            chrome.wait_for("document.querySelector('[data-li-copy=\"about\"]').dataset.copied === '1'", "the copy of the About text")
+            chrome.js("getSelection().removeAllRanges(); window.scrollTo(0, 0)")     # headless Chrome has no clipboard: the text was selected instead
+            shoot(chrome, "linkedin")
+            chrome.fill("#li-focus", "[fake:invent] consulting")
+            chrome.click("#li-write")
+            chrome.wait_for("document.querySelectorAll('.linkedin .findings li').length >= 3", "the findings of an invented kit", timeout=60)
+            invented = chrome.js("document.querySelector('.linkedin').innerText")
+            check("300%" not in invented.split("FACT CHECK")[0] and "attribution" in invented and "not an entry of your bullet bank" in invented,
+                  "the LinkedIn view shows an invention or lacks its findings")
+            chrome.js("document.querySelector('.linkedin .findings').scrollIntoView({block: 'center'})")
+            shoot(chrome, "linkedin-findings")
+            chrome.click('[data-li-lang="de"]')
+            chrome.wait_for("document.querySelector('.linkedin').innerText.includes('No German kit yet')", "the German side of the kit")
+            chrome.click('[data-li-lang="en"]')
+
             chrome.resize(430, 900)                                  # the phone layout must not fall apart
             chrome.js("location.hash = '#/jobs/all'")
             chrome.wait_for_selector(".grid .card")
@@ -746,6 +800,7 @@ def run() -> None:
             step("jobs-narrow.png  (430 px wide)")
             for name, hash_, selector in (("home-narrow", "#/home", ".today .trow"), ("saved-narrow", "#/saved", ".qrow"),
                                           ("research-narrow", "#/research", ".report h1"),
+                                          ("linkedin-narrow", "#/linkedin", "#li-about"),
                                           ("letter-narrow", f"{lead_hash}/letter", "#letter-text"),
                                           ("answers-narrow", f"#/lead/{blue}/answers", ".qa"),
                                           ("cv-narrow", f"#/lead/{blue}/cv", "#cv-pack")):

@@ -17,7 +17,7 @@ from ..words import forms, tokens
 from .derived import derive, mask, semesters_beyond
 from .draft import CvDraft, Finding
 
-__all__ = ["check", "check_text", "errors_and_warnings", "Finding", "GuardReport"]
+__all__ = ["check", "check_text", "errors_and_warnings", "misattributed", "Finding", "GuardReport"]
 
 MAX_BULLET_LEN = 200
 MAX_SUMMARY_LEN = 550
@@ -259,7 +259,7 @@ def named(text: str, language: str) -> list[str]:
 # "work" (a bullet or header of a job or project), "study" (only a bullet of a degree), "listed" (only
 # the skills list). A sentence is flagged when it claims more than that; it is never removed.
 _USED = re.compile(
-    r"\b(?:used?|using|utili[sz]\w+|built|build|building|worked with|working with|experienced?\s+(?:with|in)|hands-on|"
+    r"\b(?:used?(?![\s-]+cases?\b)|using|utili[sz]\w+|built|build|building|worked with|working with|experienced?\s+(?:with|in)|hands-on|"
     r"deployed|implemented|developed|trained|projects?|eingesetzt|einsetzen|verwendet|genutzt|nutze|gearbeitet|"
     r"entwickelt|umgesetzt|erfahrung(?:en)?\s+(?:mit|in)|projekt(?:e|en)?|praktisch\w*|praxis)\b", re.IGNORECASE)
 _AT_WORK = re.compile(
@@ -420,9 +420,12 @@ class _Facts:
         """(terms, message) for every sentence of `text` that turns a course or skill word into project
         or work experience — one finding per sentence, naming all its terms."""
         out = []
+        own_summaries = re.sub(r"\s+", " ", plain(self.summary_reference))
         for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):
             if _DENIED.search(sentence):
                 continue
+            if re.sub(r"\s+", " ", sentence).casefold().strip(" .") in own_summaries:
+                continue                                      # a sentence of the Bank's own summary is the user's claim (T79)
             studying = bool(_STUDYING.search(sentence))
             # An employer's name is a claim of work — unless the sentence speaks of studying: a university can be
             # both (real run: "im Bachelor an der TU Berlin … in den Modulen …").
@@ -828,6 +831,36 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
             seen.add(("experience", word.casefold()))
             findings.append(Finding(rule="experience", severity="warning", where=where, excerpt=word, message=message))
     return findings
+
+
+def misattributed(text: str, profile: Profile, entry_id: str, *, language: str = "en",
+                  today: date | None = None) -> list[tuple[str, str]]:
+    """(excerpt, message) for what a text about ONE entry of the Bank (a role text of the LinkedIn kit, T79) takes
+    from another entry: a number the Bank has, but not there ("50 %" at the employer whose bullets say 90 %); a
+    tool or a name the Bank has, but in no bullet or header of this entry. What the Bank does not have at all
+    is `check_text`'s to find; spans and counts the Bank's dates give (`derived`) are no finding."""
+    facts, entry = _Facts(profile), profile.entry(entry_id)
+    if entry is None:
+        return []
+    at = entry.line2_left or entry.title
+    own_text = " ".join([facts.header[entry_id], *(b.text for b in entry.bullets)])
+    own_numbers = {(v, p) for _, v, p in numbers(own_text)} | {(v, False) for v in stated_values(own_text) if not v.startswith("~")}
+    own_words = facts.entry_words[entry_id]
+    out: list[tuple[str, str]] = []
+    for excerpt, value, percent in numbers(mask(plain(text), derive(profile, today), _NUMBER_WORDS)):
+        has = lambda pairs: any(v == value and (p or not percent) for v, p in pairs)
+        if has(facts.summary_numbers) and not has(own_numbers):
+            out.append((excerpt, f"The number {excerpt} is in your bullet bank, but not at {at}."))
+    for word, _ in words(text):
+        low = word.casefold()
+        low = _DE_EQUIVALENT.get(low, low) if language == "de" else low
+        named_elsewhere = low in facts.names and entry_id not in facts.names[low]
+        if ((tech_shaped(word, frozenset()) or (named_elsewhere and word[0].isupper())) and low in facts.vocab
+                and word not in _EVERYDAY_ABBREVIATIONS and not forms(low) & own_words):
+            message = f"“{word}” is in your bullet bank, but in no bullet of {at} — this text says you used it there."
+            if (word, message) not in out:
+                out.append((word, message))
+    return out
 
 
 def errors_and_warnings(found: list[Finding]) -> tuple[list[Finding], list[Finding]]:

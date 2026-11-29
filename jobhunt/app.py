@@ -200,7 +200,9 @@ def create_app(deps: Deps) -> FastAPI:
                                     budget=deps.budget)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api):
+    from .api import linkedin as linkedin_api
+    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
+                linkedin_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

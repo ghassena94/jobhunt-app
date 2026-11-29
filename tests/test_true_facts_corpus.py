@@ -385,3 +385,15 @@ def test_the_cv_guard_keeps_its_strict_term_rule(profile):
     draft = profile.base_draft.model_copy(deep=True)
     draft.entries[0].bullets[0].text += " for the IT department"
     assert any(f.rule == "term" and f.excerpt == "IT" for f in check(draft, profile).findings)
+
+
+def test_the_banks_own_summary_has_no_finding_at_all(profile):
+    """Found by the LinkedIn kit's fake run (T79): "Interested in LLM applications … for real business use cases" was
+    flagged as experience with LLM — "use" of "use cases" was read as "I use"."""
+    from jobhunt.letters import sentences
+    for summary in profile.summaries:
+        for sentence in sentences(summary.text.replace("**", "")):
+            assert findings(profile, sentence, "en") == [], sentence
+    assert findings(profile, "Ich interessiere mich für Use Cases rund um LLM-Anwendungen.", "de") == []
+    # … and using it is still a claim
+    assert [f.rule for f in findings(profile, "I use TensorFlow in production.", "en")] == ["experience"]

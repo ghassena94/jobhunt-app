@@ -9,6 +9,7 @@ import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
 import { renderResearch } from './views/research.js';
+import { renderLinkedin } from './views/linkedin.js';
 import { addJobDialog } from './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
@@ -31,6 +32,7 @@ function renderPage(hash) {
   else if (view === 'pipeline') renderPipeline(main);
   else if (view === 'cvs') renderCvs(main);
   else if (view === 'research') renderResearch(main);
+  else if (view === 'linkedin') renderLinkedin(main);
   else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
 
