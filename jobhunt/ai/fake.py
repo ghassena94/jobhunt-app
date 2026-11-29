@@ -104,6 +104,8 @@ class FakeProvider:
             return self._linkedin_kit(req)
         if req.task == "cv_rationale":
             return {"rationale": "fake (written after the CV was final)"}
+        if req.task == "cv_import":
+            return self._cv_import(req)
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")
@@ -135,6 +137,59 @@ class FakeProvider:
                     if bullet.get("alternative"):
                         entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
         return draft
+
+    @staticmethod
+    def _cv_import(req: AIRequest) -> dict:
+        """The CV between <cv> and </cv>, line by line, into the shape of an import — no word changed: the first
+        line is the name, lines with "@" or a phone number are contact, "## Title" opens a section, "- " is a
+        bullet, any other line of an entry section opens an entry ("Title | dates | second line | place" or a line
+        and the one after it), "Label: a, b" is a skill group. `[fake:invent]` anywhere in the CV adds a skill and
+        a number the CV does not have."""
+        text = _between(req.user, "cv") or ""
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        out = {"name": lines[0].lstrip("# ") if lines else "", "contact": [], "summary": "", "sections": [],
+               "skills_title": "Skills", "skills": []}
+        kind, section, entry = "head", None, None
+        for line in lines[1:]:
+            if line.startswith("#"):
+                title = line.lstrip("# ").strip()
+                low = title.casefold()
+                kind = ("summary" if re.search(r"summary|profile|profil|about|objective", low)
+                        else "skills" if re.search(r"skill|kenntnisse|language|sprachen|tools", low)
+                        else "education" if re.search(r"education|ausbildung|studium", low)
+                        else "work" if re.search(r"experience|employment|work|beruf", low) else "projects")
+                section = entry = None
+                if kind == "skills":
+                    out["skills_title"] = title
+                elif kind != "summary":
+                    section = {"kind": kind, "title": title, "entries": []}
+                    out["sections"].append(section)
+            elif kind == "head":
+                parts = [p.strip() for p in re.split(r"\s[·|•◇]\s|\t|,\s(?=\S+@)", line) if p.strip()]
+                out["contact"] += [re.sub(r"^.*\((\S+@\S+)\)$", r"\1", p) for p in parts]
+            elif kind == "summary":
+                out["summary"] = (out["summary"] + " " + line).strip()
+            elif kind == "skills":
+                label, colon, items = line.lstrip("- ").partition(":")
+                out["skills"].append({"label": label.strip() if colon else out["skills_title"],
+                                      "items": [i.strip() for i in (items if colon else label).split(",") if i.strip()]})
+            elif line.startswith("- ") and entry is not None:
+                entry["bullets"].append(line[2:].strip())
+            elif section is not None:
+                parts = [p.strip() for p in re.split(r"\s\|\s|\t|\s{2,}", line) if p.strip()]
+                if entry is not None and not entry["bullets"] and not entry["subtitle"] and len(parts) <= 2 and "|" not in line:
+                    entry["subtitle"], entry["place"] = parts[0], parts[1] if len(parts) > 1 else ""
+                else:
+                    entry = {"title": parts[0], "dates": parts[1] if len(parts) > 1 else "",
+                             "subtitle": parts[2] if len(parts) > 2 else "", "place": parts[3] if len(parts) > 3 else "",
+                             "bullets": parts[4:]}
+                    section["entries"].append(entry)
+        if "[fake:invent]" in text:
+            out["skills"].append({"label": "Programming", "items": ["Rust"]})
+            first = next((e for s in out["sections"] for e in s["entries"]), None)
+            if first is not None:
+                first["bullets"].append("Increased revenue by 300%.")
+        return out
 
     @staticmethod
     def _cover_letter(req: AIRequest) -> dict:
