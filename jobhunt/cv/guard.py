@@ -526,9 +526,31 @@ def _degree_stated(word: str, reference: str) -> bool:
     return any(degree.search(word) and degree.search(reference) for degree in _DEGREES)
 
 
+# T71 — advice about an answer, not a fact about the candidate: "in three sentences", "name two examples",
+# "2–3 bullet points". Only parts of an answer count; a unit that can measure work (minutes, steps, points,
+# lines) is left to the number rule: "saved 30 minutes per ticket" is a claim.
+_ANSWER_UNIT = (r"(?:sentences?|examples?|words?|questions?|stor(?:y|ies)|(?:bullet|key|talking|main)[\s-]points?|"
+                r"sätzen?|beispielen?|wörtern?|worten?|fragen|geschichten|stichpunkten?|stichworten?|kernpunkten?)")
+_ADVICE_NUMBER = r"(?:\d{1,2}|" + "|".join(sorted((re.escape(w) for w, v in _NUMBER_WORDS.items() if v.isdigit()),
+                                                  key=len, reverse=True)) + ")"
+_ADVICE = re.compile(rf"(?<![\w.,%])(?P<a>{_ADVICE_NUMBER})(?:\s*(?:-|–|or|to|oder|bis)\s*(?P<b>{_ADVICE_NUMBER}))?"
+                     rf"(?:\s+(?:short|brief|concrete|good|clear|own|kurzen?|knappen?|konkreten?|guten?))?\s+{_ANSWER_UNIT}\b(?!\s*[-/])",
+                     re.IGNORECASE)
+
+
+def _without_advice(text: str) -> str:
+    """`text` with the numbers of advice about the answer blanked (same length)."""
+    chars = list(text)
+    for m in _ADVICE.finditer(text):
+        for group in ("a", "b"):
+            if m.group(group):
+                chars[m.start(group):m.end(group)] = " " * (m.end(group) - m.start(group))
+    return "".join(chars)
+
+
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = (), known: tuple[str, ...] = (),
-               strict_names: bool = False, today: date | None = None) -> list[Finding]:
+               strict_names: bool = False, today: date | None = None, advice: bool = False) -> list[Finding]:
     """The rules for free text that has no source bullet (a cover letter, a form answer):
     - `number`: a number — in digits or as a word ("ten years", "doubled", "zwanzig") — must be somewhere
       in the Bank, or be a span of time or a count that the Bank's dates and entries give ("in the last two
@@ -544,6 +566,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
     - `new-capitalised` (T60): an employer or a person named where a name stands ("worked at Siemens",
       "with Ms. Weber") that is in no text the letter may take names from — the Bank, `allowed`,
       `mention_only` and `known` (the posting). A warning; an error when `strict_names` is on.
+    `advice` (T71, the prep sheet only): the text tells the user how to answer — "in three sentences",
+    "name two examples" are then no numbers to check. A letter or an answer never passes it.
     Coarser than `check`: a Bank number passes whatever it is attached to."""
     facts = _Facts(profile)
     own_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
@@ -563,6 +587,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
 
     # what the Bank's dates give is no claim to check (T64): those numbers are blanked for the number rules
     stated = mask(plain(text), derive(profile, today), _NUMBER_WORDS)
+    if advice:
+        stated = _without_advice(stated)
     for excerpt, value, percent in numbers(stated):
         if not any(v == value and (p or not percent) for v, p in facts.summary_numbers | extra_numbers):
             add("number", excerpt, f"The number {excerpt} is not in your bullet bank.")

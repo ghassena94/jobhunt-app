@@ -113,7 +113,7 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
             ids = list(dict.fromkeys(i for i in q.bullet_ids if i in profile.bullets))[:3]
             points = _text(q.talking_points)
             found = check_text(points, profile, "talking points", language=language, allowed=allowed_names(profile, lead), today=today,
-                               mention_only=job_words(lead))
+                               mention_only=job_words(lead), advice=True)       # "in three sentences" is no claim (T71)
             questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids, talking_points=points,
                                           unverified=_excerpts(found)))
     asks: dict[str, str] = {}
