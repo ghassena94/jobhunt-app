@@ -10,7 +10,11 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.ats import version_report
-from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
+from ..cv.compile import CompileError
+from ..cv.layout import Layout, view as layout_view
+from ..cv.pipeline import CannotFitOnePage
+from ..cv.runs import LayoutRefused, RunConflict, UnknownLead, UnknownVersion
+from ..profile import ProfileError, load_profile
 from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
@@ -141,7 +145,59 @@ def get_version(version_id: int, request: Request):
     for internal in ("tex", "pdf_path"):
         version.pop(internal)
     version["coverage"] = version_coverage(version, deps)
+    _with_layout_and_bank(version, deps)
     return version
+
+
+def _with_layout_and_bank(version: dict, deps) -> None:
+    """T99 / T101: what the page prints for every link and section title and where that comes from; for
+    every fact of a comment, its entry's name and whether the Bank has it by now."""
+    try:
+        profile = load_profile(deps.cv_repo(), version["category"])
+    except (ProfileError, OSError):
+        version["layout_view"] = None
+        for proposed in version["outcome"]["proposed"]:
+            proposed.update(in_bank=False, entry=proposed["entry_id"])
+        return
+    try:
+        own = Layout.parse(version["layout"])
+    except ValueError:
+        own = Layout()
+    version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    for proposed in version["outcome"]["proposed"]:
+        entry = profile.entry(proposed["entry_id"])
+        proposed["in_bank"] = proposed["bullet_id"] in profile.bullets
+        proposed["entry"] = " · ".join(p for p in (entry.title, entry.line2_left) if p) if entry else proposed["entry_id"]
+
+
+class LayoutBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    link_labels: dict[str, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=20)
+    section_titles: dict[str, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=20)
+
+
+@router.post("/cv-versions/{version_id}/layout")
+def set_layout(version_id: int, body: LayoutBody, request: Request):
+    """Link texts and section titles of this CV, set by the user (T99): a new version of the same CV, made by
+    the app — no AI request. The body is everything this CV changes on top of the default of Settings."""
+    try:
+        layout = Layout.parse({"link_labels": body.link_labels, "section_titles": body.section_titles})
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from None
+    try:
+        return {"version_id": request.app.state.runs.relayout(version_id, layout)}
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except LayoutRefused as exc:
+        raise ApiError(422, "invalid_request", " ".join(exc.reasons)) from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    except CompileError as exc:
+        raise ApiError(409, "compile_failed", str(exc)) from None
+    except CannotFitOnePage as exc:
+        raise ApiError(409, "cannot_fit", f"{exc} Choose a shorter title.") from None
 
 
 @router.get("/cv-versions/{version_id}/pdf")

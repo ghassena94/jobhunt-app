@@ -10,13 +10,14 @@ from pydantic import BaseModel
 
 from ..ai import AIError, ask
 from ..config import MODELS
+from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
 from ..errors import ApiError
 from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
 FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "auto_analyse", "application_facts", "ai_daily_budget", "strict_names",
-          "default_language"}
+          "default_language", "cv_layout"}
 
 
 class Ping(BaseModel):
@@ -52,6 +53,8 @@ async def put_settings(request: Request):
             raise ApiError(422, "invalid_request", "cv_repo: not a CV repo (no application_cvs/ folder there)")
         changes["cv_repo"] = str(Path(repo).expanduser()) if repo else None
         changes["workspace"] = None                                     # a path typed here is a local folder again (T92)
+    if "cv_layout" in changes:
+        changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
     try:
         deps.config.update(**changes)
     except (ValueError, TypeError) as exc:
@@ -60,6 +63,46 @@ async def put_settings(request: Request):
         from ..sync import import_leads
         request.app.state.import_error = import_leads(deps)
     return _view(deps)
+
+
+def _profiles(deps) -> list:
+    out = []
+    for category in CATEGORIES:
+        try:
+            out.append(load_profile(deps.cv_repo(), category))
+        except (ProfileError, OSError):
+            continue
+    return out
+
+
+def _checked_layout(value: Any, deps) -> dict:
+    """The default layout as it is saved: plain text (the shape), and — when the CV files can be read — every
+    link text says what its link is and every title names a section one of the Base CVs has."""
+    try:
+        layout = Layout.parse(value)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", f"cv_layout: {exc}") from None
+    profiles = _profiles(deps)
+    requests = [LayoutRequest(kind="link_label", target=t, label=l) for t, l in layout.link_labels.items()] + \
+               [LayoutRequest(kind="section_title", target=t, label=l) for t, l in layout.section_titles.items()]
+    for request in requests if profiles else []:
+        reasons = [rejected[0].reason for rejected in (resolve([request], p)[1] for p in profiles) if rejected]
+        if len(reasons) == len(profiles):                   # no Base CV can use it
+            raise ApiError(422, "invalid_request", f"cv_layout: {reasons[0]}")
+    return layout.model_dump()
+
+
+@router.get("/settings/layout")
+def get_layout(request: Request):
+    """What the default layout can change: the header links and the section titles of the three Base CVs, each
+    with what is printed now."""
+    deps = request.app.state.deps
+    default, links, sections = deps.default_layout(), [], []
+    for profile in _profiles(deps):
+        shown = layout_view(profile, default, Layout())
+        links += [l for l in shown["links"] if all(l["target"] != x["target"] for x in links)]
+        sections += [s for s in shown["sections"] if all(s["title"] != x["title"] for x in sections)]
+    return {"links": links, "sections": sections}
 
 
 @router.post("/settings/test")

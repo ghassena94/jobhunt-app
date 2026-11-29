@@ -101,6 +101,15 @@ class Config(BaseModel):
     strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
     ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
+    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV (T99): cv.layout.Layout as a dict
+
+    @field_validator("cv_layout", mode="before")
+    @classmethod
+    def _a_plain_layout(cls, value: Any) -> dict:
+        from .cv.layout import Layout
+        if not isinstance(value, dict):
+            raise ValueError("must be an object with link_labels and section_titles")
+        return Layout.parse(value).model_dump()
 
     @field_validator("strict_names", "pull_on_start", "auto_analyse", mode="before")
     @classmethod
@@ -304,4 +313,5 @@ class ConfigStore:
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
                 "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
+                "cv_layout": effective.cv_layout,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

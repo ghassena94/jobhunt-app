@@ -62,6 +62,11 @@ class Deps:
         """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de" (T63)."""
         return self.config.load().default_language if self.config is not None else "auto"
 
+    def default_layout(self):
+        """Settings: the link texts and section titles of every CV (`cv.layout.Layout`, T99)."""
+        from .cv.layout import Layout
+        return Layout.parse(self.config.load().cv_layout) if self.config is not None else Layout()
+
     def cv_language(self, lead_id: int) -> str | None:
         """The language of the job's newest CV version; None when it has none."""
         versions = self.store.list_versions(lead_id) if self.store is not None else []
@@ -192,7 +197,7 @@ def create_app(deps: Deps) -> FastAPI:
                                 fetch_posting=lambda url: deps.fetch_posting(url),
                                 facts=lambda: deps.config.load().application_facts if deps.config is not None else {},
                                 strict_names=lambda: deps.config is not None and deps.config.load().strict_names,
-                                default_language=deps.default_language)
+                                default_language=deps.default_language, default_layout=deps.default_layout)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
@@ -204,9 +209,9 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import linkedin as linkedin_api, workspace as workspace_api
+    from .api import bank as bank_api, linkedin as linkedin_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api, workspace_api):
+                linkedin_api, workspace_api, bank_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

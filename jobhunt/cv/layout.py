@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, Sequence
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from ..richtext import tex_escape
 
@@ -102,6 +102,17 @@ class Layout(BaseModel):
                 raise ValueError(f"section_titles: {problem or 'unknown section'}")
             out[old] = new
         return out
+
+    @classmethod
+    def parse(cls, value) -> "Layout":
+        """A Layout from stored or posted data. Raises ValueError with one plain sentence."""
+        try:
+            return cls.model_validate(value)
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            where = ".".join(str(part) for part in first["loc"])
+            message = str(first["msg"]).removeprefix("Value error, ")
+            raise ValueError(message if message.startswith(where.split(".")[0] or "\0") else f"{where}: {message}".strip(": ")) from None
 
     def merged(self, over: "Layout | None") -> "Layout":
         """This layout with what `over` sets on top."""

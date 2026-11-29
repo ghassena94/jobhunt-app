@@ -49,6 +49,11 @@ class FakeProvider:
       Bank alternative (forces Tighten), `[fake:wide]` puts a 130-letter word into the first work
       bullet (a line past the margin, T52), `[fake:refuse]` raises AIRefused; the word
       "German" / "deutsch" (or <language>de</language>) sets the draft's language to "de".
+      What the comment and the feedback ask of the page or state as a fact is recognised by a few
+      plain patterns (T99–T102, `_requests`): "the link of LinkedIn … only" → a `link_label` request,
+      "delete the AI from AI Projects" / "leave them only as projects" → a `section_title` request,
+      "I have built …" → a proposed bank bullet in the candidate's own words, used in the entry it fits
+      best; "search" in the newest message → a `not_done` item.
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
     - `cv_rationale`: a fixed sentence.
     - any other task: a small object valid for the request's schema.
@@ -136,7 +141,76 @@ class FakeProvider:
                 for bullet in unused.get(entry["entry_id"], []):
                     if bullet.get("alternative"):
                         entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
-        return draft
+        return self._requests(req, draft, bank, comment)
+
+    # ---- what a comment asks beyond the bullets (T99–T102) ---------------------------------------------
+    _SITES = {"linkedin": "LinkedIn", "github": "GitHub", "gitlab": "GitLab", "xing": "XING"}
+    _DID = re.compile(r"\bi\s+(?:have\s+|'ve\s+)?(?:also\s+)?(\w+)\s+([^.\n]{12,})", re.IGNORECASE)
+    _IRREGULAR = frozenset("built led wrote made ran won taught".split())
+    _NOT_WORK = frozenset("added asked mentioned requested wanted needed attached pasted noticed decided explained "
+                          "specified stated applied learned studied".split())
+
+    @classmethod
+    def _requests(cls, req: AIRequest, draft: dict, bank: dict, comment: str) -> dict:
+        from ..words import content_words
+        feedback = [re.sub(r"^\d+\.\s*", "", line) for line in (_between(req.user, "feedback") or "").splitlines() if line.strip()]
+        said = "\n".join([comment, *feedback])                    # everything asked so far is still in force
+        newest = feedback[-1] if feedback else comment
+        low = said.casefold()
+        layout = _json_between(req.user, "layout") or {}
+        requests = []
+        for link in layout.get("links", []):
+            label = cls._SITES.get(link["target"], link["target"].capitalize())
+            if link["target"] in low and re.search(r"\blinks?\b", low) and link["text"] != label:
+                requests.append({"kind": "link_label", "target": link["target"], "label": label})
+        for section in layout.get("section_titles", []):
+            first, _, rest = section["title"].partition(" ")
+            if not rest or section["printed"] != section["title"]:
+                continue
+            f, r, t = re.escape(first.casefold()), re.escape(rest.casefold()), re.escape(section["title"].casefold())
+            renamed = re.search(rf"rename\s+(?:the\s+)?(?:section\s+)?[\"“']?{t}[\"”']?\s+(?:to|as|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
+            if renamed:
+                requests.append({"kind": "section_title", "target": section["title"], "label": renamed.group(1).strip().title()})
+            elif (re.search(rf"\b(?:remove|delete|drop)\s+(?:the\s+)?{f}\s+from\s+{f}\s+\w+", low)
+                  or re.search(rf"\b{t}\b[^.\n]{{0,40}}\bonly\s+as\s+{r}\b", low)):
+                requests.append({"kind": "section_title", "target": section["title"], "label": rest})
+
+        # a fact the candidate states: "i have built …" → a bullet in their own words, in the entry it fits best
+        proposed = []
+        carried = {b["id"]: b for b in (_json_between(req.user, "comment_bullets") or [])}
+        entries = bank.get("entries", [])
+        for verb, rest in cls._DID.findall(said):
+            verb_low = verb.casefold()
+            if verb_low in cls._NOT_WORK or not (verb_low.endswith("ed") or verb_low in cls._IRREGULAR) or not entries:
+                continue
+            text = f"{verb.capitalize()} {rest.strip().rstrip('.,;')}."
+            if any(p["text"] == text for p in proposed):
+                continue
+            words = set(content_words(text))
+            thesis = "thesis" in low
+
+            def fit(entry: dict) -> int:
+                own = " ".join(b["text"] for b in entry.get("bullets", []))
+                return len(words & set(content_words(own))) + (3 if thesis and "thesis" in own.casefold() else 0)
+
+            home = max(entries, key=fit)
+            proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
+        stated = {p["text"] for p in proposed}
+        uses = [(p["entry_id"], p["id"], p["text"], 1) for p in proposed] + \
+               [(b["entry_id"], b["id"], b["text"], 2) for b in carried.values() if b["text"] not in stated]
+        for entry_id, source_id, text, priority in reversed(uses):
+            entry = next((e for e in draft["entries"] if e["entry_id"] == entry_id), None)
+            if entry is None:
+                entry = {"entry_id": entry_id, "bullets": []}
+                draft["entries"].append(entry)
+            entry["bullets"].insert(0, {"source_id": source_id, "text": text, "priority": priority})
+
+        not_done = []
+        if re.search(r"\bsearch\b", newest, re.IGNORECASE):
+            not_done.append({"request": "search for projects that fit the position", "kind": "bank",
+                             "reason": "I can only choose from the projects in your bullet bank; I cannot look anything up.",
+                             "how_to_fix": "Add the project to your bullet bank — then it can be chosen."})
+        return {**draft, "layout_requests": requests, "proposed_bank_bullets": proposed, "not_done": not_done}
 
     @staticmethod
     def _cv_import(req: AIRequest) -> dict:

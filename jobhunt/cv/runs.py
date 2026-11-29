@@ -16,13 +16,17 @@ from ..ai import AIError
 from ..posting import PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
+from .ats import ats_check
+from .commentfacts import CommentBullet
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding
+from .layout import Layout, LayoutRequest, describe, resolve
+from .render import render_cv
 from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
 from ..clock import local_day, stamp
-from ..language import for_lead
+from ..language import for_lead, view as language_view
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -37,6 +41,14 @@ class UnknownLead(LookupError):
 
 class UnknownVersion(LookupError):
     """No such CV version for this lead."""
+
+
+class LayoutRefused(ValueError):
+    """A layout the user set for a CV can not be applied; `reasons` say why, in their words."""
+
+    def __init__(self, reasons: list[str]):
+        super().__init__(" ".join(reasons))
+        self.reasons = reasons
 
 
 class InlineExecutor:
@@ -66,8 +78,10 @@ class RunService:
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
                  facts: Callable[[], dict] = dict, strict_names: Callable[[], bool] = lambda: False,
-                 default_language: Callable[[], str] = lambda: "auto"):
+                 default_language: Callable[[], str] = lambda: "auto",
+                 default_layout: Callable[[], Layout] = Layout):
         self.default_language = default_language                       # Settings: what "Auto" means (T63)
+        self.default_layout = default_layout                           # Settings: link texts and section titles (T99)
         self.fetch_posting, self.facts = fetch_posting, facts          # facts: the application facts of Settings (T34)
         self.strict_names = strict_names                               # Settings: new names are errors (T60)
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
@@ -127,10 +141,64 @@ class RunService:
         return self.store.fail_unfinished_runs(
             "interrupted", "JobHunt was restarted while this CV was being made — start it again.", self._now())
 
+    # ---- layout of one CV, without the AI (T99) ---------------------------------------------
+    def relayout(self, version_id: int, layout: Layout) -> int:
+        """A new version of the same CV with `layout` as what this CV changes on top of the default of
+        Settings (link texts, section titles) — rendered and compiled again, no AI request. Returns the new
+        version's id. Raises UnknownVersion, LayoutRefused, RunConflict, ProfileError, CompileError,
+        CannotFitOnePage."""
+        version = self.store.get_version(version_id)
+        if version is None:
+            raise UnknownVersion(version_id)
+        profile = self._profile_of(version)
+        own, rejected = resolve([LayoutRequest(kind="link_label", target=target, label=label)
+                                 for target, label in layout.link_labels.items()]
+                                + [LayoutRequest(kind="section_title", target=title, label=new)
+                                   for title, new in layout.section_titles.items()], profile)
+        if rejected:
+            raise LayoutRefused([r.reason for r in rejected])
+        draft = CvDraft.model_validate(version["draft"])
+        tex = render_cv(profile, draft, self.default_layout().merged(own))
+        compiled = self.compiler.compile(tex, profile.cv_repo)
+        if not compiled.ok:
+            raise CompileError("The CV did not compile.", compiled.log[-2000:])
+        if compiled.pages != 1:
+            raise CannotFitOnePage(f"With these titles the CV has {compiled.pages} pages.")
+        lead_id = version["lead_id"]
+        run_id = self._create(lead_id, "", version["language"], version["category"], version_id, pack=False, questions=None)
+        try:
+            n = self.store.next_version_n(lead_id)
+            relative = Path("cv") / str(lead_id) / f"{n}.pdf"
+            target = self.data_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(compiled.pdf or b"")
+            outcome = {**version["outcome"], "applied": describe(own, profile),
+                       "not_done": [n_ for n_ in version["outcome"]["not_done"] if n_.get("kind") != "layout"]}
+            keywords = (self.store.latest_analysis(lead_id) or {}).get("keywords", [])
+            ats = ats_check(compiled.pdf or b"", tex, keywords)
+            new_id = self.store.add_version(
+                lead_id=lead_id, run_id=run_id, n=n, category=version["category"], language=version["language"],
+                draft=version["draft"], tex=tex, pdf_path=str(relative), guard=version["guard"], changes=version["changes"],
+                dropped=version["dropped"], model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
+                ats=ats.model_dump() if ats else None, layout=own.model_dump(), outcome=outcome)
+            self.store.update_run(run_id, status="done", stage="done", finished_at=self._now(), provider="app",
+                                  model=version["model"])
+            return new_id
+        except Exception:
+            self._fail(run_id, "internal", "The layout could not be applied — see the server log.")
+            raise
+
+    def _profile_of(self, version: dict[str, Any]):
+        """The Profile a stored version is rendered with: the Bank as it is now, plus the facts of its comments
+        that are not in the Bank (yet)."""
+        profile = load_profile(self.cv_repo(), version["category"])
+        return profile.with_bullets([(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"]])
+
     # ---- the job -------------------------------------------------------------------------
     def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None]:
         """(the Comment, the version to revise). On a regenerate the run's text is Feedback: the chain
-        is every Feedback since the first version, and the first run's Comment stays the Comment."""
+        is every Feedback since the first version, and the first run's Comment stays the Comment. A version
+        made without a comment (a layout change, T99) is a link of the chain like any other."""
         if run["parent_version_id"] is None:
             return run["comment"], None
         parent = self.store.get_version(run["parent_version_id"])
@@ -166,18 +234,27 @@ class RunService:
             parent = store.get_version(run["parent_version_id"]) if run["parent_version_id"] else None
             keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
             versions = store.list_versions(lead["id"]) if keep_cv else []       # T70: its documents follow the CV it keeps
-            language = for_lead(lead, posting, self.default_language(), run["language"], comment=run["comment"],
+            resolved = for_lead(lead, posting, self.default_language(), run["language"], comment=run["comment"],
                                 previous=parent["language"] if parent else None,
-                                cv_language=versions[-1]["language"] if versions else None).language
+                                cv_language=versions[-1]["language"] if versions else None)
+            language = resolved.language
             model = getattr(provider, "model", None)
             pack_result = None
             if not keep_cv:
                 comment, previous = self._previous(run)
+                # T99: the layout of this job's CV stays — of the version revised, else of the job's newest one
+                existing = store.list_versions(lead["id"])
+                layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
+                # T101 / T102: on a regenerate the facts of earlier comments (not in the Bank yet) and what was left undone
+                carried = [CommentBullet(bullet_id=p["bullet_id"], entry_id=p["entry_id"], text=p["text"])
+                           for p in (parent["outcome"]["proposed"] if parent else []) if p["bullet_id"] not in profile.bullets]
                 request = CvRequest(
                     lead=info, posting_text=posting_text, category=category, comment=comment,
                     language=language, previous=previous,
                     keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
-                    strict_names=self.strict_names())
+                    strict_names=self.strict_names(), default_layout=self.default_layout(),
+                    own_layout=_stored_layout(layout_from), comment_bullets=carried,
+                    previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])])
                 result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
                                      on_stage=lambda stage: store.update_run(run_id, stage=stage))
                 n = store.next_version_n(lead["id"])
@@ -187,10 +264,12 @@ class RunService:
                 target.write_bytes(result.pdf)
                 store.add_version(
                     lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
-                    draft=result.draft.model_dump(), tex=result.tex, pdf_path=str(relative),
+                    draft=result.draft.content(), tex=result.tex, pdf_path=str(relative),
                     guard=result.guard.model_dump(), changes=result.changes.model_dump(),
                     dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
-                    now=self._now(), ats=result.ats.model_dump() if result.ats else None)
+                    now=self._now(), ats=result.ats.model_dump() if result.ats else None,
+                    layout=result.layout.model_dump(),
+                    outcome={**result.outcome.model_dump(), "language": language_view(resolved)})
                 if result.ats is not None and not result.ats.ok:      # the CV is kept: the user decides, but must see it
                     log.warning("CV v%s of lead %s is not ATS-readable: %s", n, lead["id"],
                                 "; ".join(f"{f.rule}: {f.excerpt or f.message}" for f in result.ats.findings[:5]))
@@ -235,3 +314,11 @@ class RunService:
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,
                               finished_at=self._now())
+
+
+def _stored_layout(version: dict[str, Any] | None) -> Layout:
+    """What a stored version changed in the layout; nothing when there is none or it no longer validates."""
+    try:
+        return Layout.parse(version["layout"]) if version else Layout()
+    except ValueError:
+        return Layout()

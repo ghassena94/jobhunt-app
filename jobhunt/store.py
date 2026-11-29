@@ -83,6 +83,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE postings ADD COLUMN language TEXT;
     """,
+    """
+    ALTER TABLE cv_versions ADD COLUMN layout TEXT;
+    ALTER TABLE cv_versions ADD COLUMN outcome TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -452,6 +456,9 @@ class Store:
         for key in cls._VERSION_JSON:
             d[key] = json.loads(d[key])
         d["ats"] = json.loads(d["ats"]) if d["ats"] else None       # None: stored before the ATS check (T40)
+        # T99–T102; a version stored before them changed no layout and has nothing to tell about requests
+        d["layout"] = json.loads(d["layout"]) if d["layout"] else {"link_labels": {}, "section_titles": {}}
+        d["outcome"] = json.loads(d["outcome"]) if d["outcome"] else {"not_done": [], "proposed": [], "applied": [], "language": None}
         d["fallback_used"] = bool(d["fallback_used"])
         return d
 
@@ -466,15 +473,20 @@ class Store:
 
     def add_version(self, *, lead_id: int, run_id: int | None, n: int, category: str, language: str,
                     draft: dict, tex: str, pdf_path: str, guard: dict, changes: dict, dropped: list,
-                    model: str, fallback_used: bool, now: str, ats: dict | None = None) -> int:
+                    model: str, fallback_used: bool, now: str, ats: dict | None = None,
+                    layout: dict | None = None, outcome: dict | None = None) -> int:
+        """`layout` (T99): what this CV changes on top of the default of Settings; `outcome` (T102): what
+        became of the requests of its comment."""
         with self._tx() as db:
             cur = db.execute(
                 "INSERT INTO cv_versions(lead_id, run_id, n, category, language, draft, tex, pdf_path, guard, "
-                "changes, dropped, model, fallback_used, created_at, ats) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "changes, dropped, model, fallback_used, created_at, ats, layout, outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (lead_id, run_id, n, category, language, json.dumps(draft, ensure_ascii=False), tex, pdf_path,
                  json.dumps(guard, ensure_ascii=False), json.dumps(changes, ensure_ascii=False),
                  json.dumps(dropped, ensure_ascii=False), model, int(fallback_used), now,
-                 json.dumps(ats, ensure_ascii=False) if ats else None))
+                 json.dumps(ats, ensure_ascii=False) if ats else None,
+                 json.dumps(layout, ensure_ascii=False) if layout else None,
+                 json.dumps(outcome, ensure_ascii=False) if outcome else None))
             return cur.lastrowid
 
     _VERSION_SELECT = ("SELECT v.*, r.comment AS comment, r.parent_version_id AS parent_version_id "
