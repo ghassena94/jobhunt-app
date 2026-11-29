@@ -33,9 +33,17 @@ class PrepQuestion(AskedQuestion):
     unverified: list[str] = []
 
 
-class PrepGap(BaseModel):
+class AskedGap(BaseModel):
+    """A gap as the AI returns it."""
+
     topic: str                  # something the posting wants and the Bank does not show
     how_to_prepare: str
+
+
+class PrepGap(AskedGap):
+    # what `how_to_prepare` says about the candidate beyond the Bank (independent review 3) — the topic itself
+    # and the words of the posting are what the advice is about, not claims
+    unverified: list[str] = []
 
 
 class AskedSheet(BaseModel):
@@ -43,7 +51,7 @@ class AskedSheet(BaseModel):
 
     questions: list[AskedQuestion]
     questions_to_ask: list[str]
-    gaps: list[PrepGap]
+    gaps: list[AskedGap]
 
 
 class PrepSheet(BaseModel):
@@ -120,7 +128,13 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
     for item in raw.questions_to_ask:
         if _text(item):
             asks.setdefault(_text(item).casefold(), _text(item))
-    gaps = [PrepGap(topic=_text(g.topic), how_to_prepare=_text(g.how_to_prepare)) for g in raw.gaps if _text(g.topic)]
+    gaps = []
+    for g in raw.gaps:
+        if _text(g.topic):
+            how = _text(g.how_to_prepare)
+            found = check_text(how, profile, "gap", language=language, allowed=allowed_names(profile, lead), today=today,
+                               mention_only=(*job_words(lead), _text(g.topic), posting_text or ""), advice=True)
+            gaps.append(PrepGap(topic=_text(g.topic), how_to_prepare=how, unverified=_excerpts(found)))
     return PrepSheet(language=language, questions=questions[:MAX_QUESTIONS], questions_to_ask=list(asks.values())[:MAX_ITEMS],
                      gaps=gaps[:MAX_ITEMS]), result
 

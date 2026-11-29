@@ -23,6 +23,7 @@ MAX_PARAGRAPHS = 5
 MAX_PARAGRAPH_CHARS = 1500
 GREETING = {"en": "Dear Hiring Team,", "de": "Sehr geehrte Damen und Herren,"}
 CLOSING = {"en": "Kind regards,", "de": "Mit freundlichen Grüßen"}
+MAX_CLOSING_LINE = 45
 
 
 class LetterDraft(BaseModel):
@@ -247,8 +248,15 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     if found or not greeting:
         removed(found, "A plain greeting is used.")
         greeting = GREETING[lang]
-    closing = "\n".join(line for line in (one_line(l) for l in raw.closing.splitlines()) if line)
-    found, _ = check(closing, "closing")
+    lines = [line for line in (one_line(l) for l in raw.closing.splitlines()) if line]
+    closing = "\n".join(lines)
+    found, warned = check(closing, "closing")
+    # a closing is one closing line and the name (independent review 3): a title, an employer or a P.S. under
+    # the name was kept whenever no single word of it was an error
+    more = [line for line in lines[1:] if line.casefold() != name.casefold()]
+    if not found and (more or warned or len(lines[0] if lines else "") > MAX_CLOSING_LINE):
+        found = [Finding(rule="closing", severity="error", where="closing", excerpt=(more or lines)[0][:80],
+                         message="A closing is a closing line and your name — this one says more.")]
     if found or not closing:
         removed(found, "A plain closing is used.")
         closing = "\n".join(part for part in (CLOSING[lang], name) if part)

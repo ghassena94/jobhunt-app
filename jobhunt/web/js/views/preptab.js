@@ -34,7 +34,7 @@ export function renderPrepTab(body, ctx) {
       <div class="panel"><div class="tag">Questions you can ask</div>
         ${p.questions_to_ask.length ? `<ul class="plain">${p.questions_to_ask.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : '<p class="note">None.</p>'}</div>
       <div class="panel"><div class="tag">Gaps to prepare (${p.gaps.length})</div>
-        ${p.gaps.length ? `<ul class="plain no">${p.gaps.map(g => `<li><b>${esc(g.topic)}</b> — ${esc(g.how_to_prepare)}</li>`).join('')}</ul>` : '<p class="note">The posting asks for nothing your bank does not show.</p>'}</div>
+        ${p.gaps.length ? `<ul class="plain no">${p.gaps.map(g => `<li><b>${esc(g.topic)}</b> — ${esc(g.how_to_prepare)}${g.unverified?.length ? ` <span class="note amber">⚠ Not in your bullet bank: ${g.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="note">The posting asks for nothing your bank does not show.</p>'}</div>
     </div>
     <div class="panel">${hint}${error}
       <div class="acts" style="align-items:center">${button}<span class="note">${esc(p.model || '')} · ${esc((p.created_at || '').slice(0, 10))} · ${p.language === 'de' ? 'German' : 'English'} · green bullets are quoted from your bullet bank</span></div>${p.language && p.language !== ctx.detail.language?.choices?.auto?.language ? languageNote(ctx, 'prepLanguageView') : ''}</div>
