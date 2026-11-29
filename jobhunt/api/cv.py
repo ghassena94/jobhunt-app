@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.ats import version_report
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
+from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
@@ -218,5 +219,5 @@ def posting_inbox(body: InboxBody, request: Request):
         raise ApiError(422, "invalid_request", str(exc)) from None
     if lead_id is None:
         return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
-    return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id),
+    return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id, min_gap=HAND_OVER_GAP),
             "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today())}

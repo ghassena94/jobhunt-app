@@ -10,7 +10,7 @@ import hashlib
 import logging
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal
 
@@ -137,6 +137,9 @@ def run_fit_analysis(lead_id: int, *, store, cv_repo: Path, provider: AIProvider
                               result.model, now)
 
 
+HAND_OVER_GAP = timedelta(minutes=10)          # between two automatic analyses started from outside the app
+
+
 class AutoAnalyser:
     """Fit analysis without a click, for the jobs worth the tokens: saved ones with a Posting.
 
@@ -164,10 +167,23 @@ class AutoAnalyser:
             return latest["posting_mark"] != _posting_mark(posting["text"])
         return latest["created_at"] < posting["fetched_at"]          # an analysis stored before T32
 
-    def consider(self, lead_id: int) -> bool:
-        """True when an analysis was queued."""
+    def _recent(self, lead_id: int, gap: timedelta) -> bool:
+        """An analysis of this lead was stored less than `gap` ago (or carries a date that can not be read)."""
+        latest = self.store.latest_analysis(lead_id)
+        if latest is None:
+            return False
         try:
-            if not self.enabled() or not self.wanted(lead_id) or not self.provider_factory().check().ok:
+            return self.clock() - datetime.fromisoformat(latest["created_at"]) < gap
+        except (TypeError, ValueError):
+            return True
+
+    def consider(self, lead_id: int, *, min_gap: timedelta | None = None) -> bool:
+        """True when an analysis was queued. `min_gap`: for a trigger that is not a click in the app
+        (text handed over from the browser, REVIEW SEC-8) — no automatic analysis while the lead's
+        last one is younger than this, so nothing outside the app can spend requests in a loop."""
+        try:
+            if (not self.enabled() or not self.wanted(lead_id) or (min_gap is not None and self._recent(lead_id, min_gap))
+                    or not self.provider_factory().check().ok):
                 return False
         except AIError:                                               # no AI connected: nothing to do
             return False

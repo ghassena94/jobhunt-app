@@ -151,3 +151,28 @@ def test_analysis_runs_in_the_background_one_at_a_time_per_job(paths, clock):
     held.run_all()
     assert len(provider.requests) == 1 and POSTING + " More." in provider.requests[0].user      # it reads the posting as it is then
     assert client.get(f"/api/leads/{lead_id}").json()["auto_analysis"] == {"pending": False, "error": None}
+
+
+# ---- REVIEW SEC-8: the bookmarklet's token can not be used to spend AI requests in a loop --------------
+
+def test_text_handed_over_from_the_browser_is_analysed_at_most_once_in_ten_minutes_per_job(app, clock):
+    """The token is readable by the page the bookmarklet runs on (SEC-5); a page that kept it can open
+    the app's inbox link again and again with new text. Each hand-over stores the text — but only the
+    first one in ten minutes costs an AI request. The user's own "Save posting" is not slowed down."""
+    from datetime import datetime, timedelta, timezone
+    _, client, provider = app
+    lead = lead_of(client, "Blue Yonder Labs")
+    url = "https://www.linkedin.com/jobs/view/4000000021/"
+    save(client, "Blue Yonder Labs")
+    token = client.get("/api/postings/inbox/bookmarklet").json()["token"]
+    hand = lambda text: client.post("/api/postings/inbox", json={"token": token, "url": url, "text": text}).json()
+    assert hand(POSTING)["auto_analysis"] is True
+    for n in range(5):
+        r = hand(f"{POSTING} — changed {n}")
+        assert r["matched"] is True and r["auto_analysis"] is False
+    assert len(provider.requests) == 1
+    assert client.get(f"/api/leads/{lead['id']}").json()["posting"]["text"].endswith("changed 4")       # the text is kept
+    assert put_posting(client, lead["id"], POSTING + " — typed by the user")["auto_analysis"] is True     # a click in the app
+    clock.now = clock.now + timedelta(minutes=11)
+    assert hand(POSTING + " — later")["auto_analysis"] is True
+    assert len(provider.requests) == 3
