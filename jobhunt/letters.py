@@ -150,9 +150,18 @@ _EARLIER_CONTACT = re.compile(
     rf"\bwie\s+(?:\w+\s+)?(?:besprochen|vereinbart|erwähnt|angekündigt|abgesprochen)\b|"
     rf"\b(?:unser\w*|mein\w*)\s+(?:\w+\s+)?{_GESPRAECH}\b|\bnach\s+(?:dem|unserem|meinem|den|unseren)\s+(?:\w+\s+)?{_GESPRAECH}\b|"
     rf"\b(?:haben|hatten)\s+wir\b|\bwir\s+(?:haben|hatten)\s+(?:\w+\s+){{0,4}}(?:gesprochen|telefoniert|besprochen|vereinbart)\b|"
-    rf"\b(?:vielen\s+dank|danke)\s+für\s+(?:das|ihr|ihre|die)\s+(?:\w+\s+)?(?:{_GESPRAECH}|zeit|einladung)\b", re.IGNORECASE)
+    rf"\b(?:vielen\s+dank|danke)\s+für\s+(?:das|ihr|ihre|die)\s+(?:\w+\s+)?(?:{_GESPRAECH}|zeit|einladung)\b|"
+    # T77 — a referral (REVIEW I3-10): somebody recommended the job, or the candidate. "I can recommend …", "my
+    # plugin recommends tasks", "Empfehlungen für Abläufe" are none: the phrase must point at me, at the job or at a person.
+    r"\b(?:recommended|referred|suggested)\s+(?:\w+\s+){0,3}?(?:to\s+)?(?:me|i)\b|"
+    r"\b(?:was|am|been)\s+(?:recommended|referred)\b|"
+    r"\b(?:on|at|upon|through|by|following)\s+(?:the|a)\s+(?:recommendation|referral|suggestion|advice)\s+of\b|"
+    r"\breferr(?:ed|al)\s+(?:by|from)\b|"
+    r"\b(?:auf|durch|dank)\s+(?:die\s+|der\s+)?empfehlung\s+(?:von|eines|einer|meines|meiner|ihres|ihrer|des|der)\b|"
+    r"\b(?:mir|mich)\s+(?:\w+\s+){0,5}?(?:empfohlen|nahegelegt)\b|"
+    r"\bhat\s+(?:mir|mich)\s+(?:\w+\s+){0,6}?(?:empfohlen|nahegelegt)\b", re.IGNORECASE)
 _CONTACT_STATED = re.compile(r"spoke|talk|call|met\b|meet|interview|phone|discuss|agreed|gespr|telefon|besprochen|getroffen|"
-                             r"vereinbart|treffen|e-?mail", re.IGNORECASE)
+                             r"vereinbart|treffen|e-?mail|recommend|referr|suggested|empfehl|empfohlen|nahegelegt", re.IGNORECASE)
 
 
 def earlier_contact(text: str, where: str, stated: tuple[str, ...] = ()) -> list[Finding]:
