@@ -104,3 +104,16 @@ def is_upload_name(filename: str, kind: str) -> bool:
     same file (another language, a renamed company) that a new save replaces."""
     kinds = (CV_KIND,) if kind == "cv" else tuple(LETTER_KIND.values())
     return filename != "cv.pdf" and any(_KIND_NAME[k].match(filename) for k in kinds)
+
+
+def replaces(keep: str, older: str, kind: str) -> bool:
+    """True when `older` is the file `keep` (a name of this module for `kind`: "cv" | "letter") replaces: the
+    same candidate's file of the same kind under another name — the letter in the other language, a company
+    that was renamed. Never `keep` itself, never the other kind (a company called "CV-Library" has "CV" in
+    its letter's name), never a PDF that does not begin with this candidate's name (independent review 3:
+    `is_upload_name` alone took the user's own `My_CV_old.pdf` for one)."""
+    kinds = (CV_KIND,) if kind == "cv" else tuple(LETTER_KIND.values())
+    found = re.match(rf"^((?:[A-Za-z0-9]+_)*?)(?:{'|'.join(kinds)})(?:_[A-Za-z0-9]+)*\.pdf$", keep)
+    if not found or older == keep or older.casefold() == "cv.pdf":
+        return False
+    return re.match(rf"^{re.escape(found.group(1))}(?:{'|'.join(kinds)})(?:_[A-Za-z0-9]+)*\.pdf$", older) is not None

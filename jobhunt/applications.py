@@ -19,7 +19,7 @@ from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
 from .store import Store
 from .clock import local_day, stamp
-from .uploadnames import header_name, is_upload_name, upload_names
+from .uploadnames import header_name, is_upload_name, replaces, upload_names
 
 MAX_SLUG = 40
 NOTES_HEADING = "## Notes / interview log"
@@ -162,9 +162,10 @@ def _extra_file(folder: Path, name: str) -> Path:
 
 def _drop_older_names(folder: Path, kind: str, keep: str) -> None:
     """Remove the upload file of this kind ("cv" | "letter") that an earlier save wrote under another name
-    (a German letter after an English one, a renamed company). Only names `uploadnames` makes; never a link's target."""
+    (a German letter after an English one, a renamed company). Only names `uploadnames` makes for this candidate
+    and this kind (`uploadnames.replaces`); never a link's target."""
     for path in folder.iterdir():
-        if path.name != keep and is_upload_name(path.name, kind) and (path.is_file() or path.is_symlink()):
+        if replaces(keep, path.name, kind) and (path.is_file() or path.is_symlink()):
             path.unlink()
 
 
