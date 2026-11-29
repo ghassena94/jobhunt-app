@@ -3,6 +3,7 @@ ask, and gaps to prepare. Advice for the user's eyes only; nothing here reaches 
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from pydantic import BaseModel
 
@@ -93,7 +94,7 @@ def _excerpts(found) -> list[str]:
 
 
 def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
-                   provider: AIProvider, *, language: str = "en") -> tuple[PrepSheet, AIResult]:
+                   provider: AIProvider, *, language: str = "en", today: date | None = None) -> tuple[PrepSheet, AIResult]:
     """Raises AIError subclasses. The answer is cleaned in code: bullet ids that are not in the
     Profile are dropped, as are empty questions, repeats and anything over the limits; what the talking
     points say about the candidate goes through the letter's fact check (`unverified`). `language`: "en" | "de",
@@ -111,7 +112,7 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
         if _text(q.question):
             ids = list(dict.fromkeys(i for i in q.bullet_ids if i in profile.bullets))[:3]
             points = _text(q.talking_points)
-            found = check_text(points, profile, "talking points", language=language, allowed=allowed_names(profile, lead),
+            found = check_text(points, profile, "talking points", language=language, allowed=allowed_names(profile, lead), today=today,
                                mention_only=job_words(lead))
             questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids, talking_points=points,
                                           unverified=_excerpts(found)))

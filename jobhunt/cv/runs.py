@@ -21,7 +21,7 @@ from .draft import CvDraft, Finding
 from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
-from ..clock import stamp
+from ..clock import local_day, stamp
 from ..language import for_lead
 
 log = logging.getLogger("jobhunt.runs")
@@ -197,7 +197,8 @@ class RunService:
                 pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
                     lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
                     language=language, questions=run["pack_questions"] or [], facts=self.facts(),
-                    on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names())}
+                    on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names(),
+                    today=local_day(self.clock()))}
                 store.update_run(run_id, pack_result=pack_result)
             store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)
         except AIError as exc:

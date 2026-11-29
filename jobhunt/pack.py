@@ -9,6 +9,7 @@ from the comment. `make_documents` is the part of a pack run that follows the CV
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Callable, Literal, Mapping, Sequence
 
 from pydantic import BaseModel
@@ -87,7 +88,8 @@ def clean_questions(questions: Sequence[str]) -> list[str]:
 
 def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profile, questions: Sequence[str], comment: str,
                        language: str, provider: AIProvider, *,
-                       facts: Mapping[str, str] | None = None, strict_names: bool = False) -> tuple[FormAnswers, AIResult]:
+                       facts: Mapping[str, str] | None = None, strict_names: bool = False,
+                       today: date | None = None) -> tuple[FormAnswers, AIResult]:
     """Raises AIError subclasses. `questions`: what the user pasted from the form (may be empty);
     `language`: "auto" | "en" | "de"; `facts`: the application facts from Settings (T34)."""
     custom, facts = clean_questions(questions), stated_facts(facts)
@@ -111,7 +113,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         kept = []
         for sentence in sentences(one_line(raw.answers[n - 1])[:MAX_ANSWER_CHARS]) if n <= len(raw.answers) else []:
             errors, warnings = errors_and_warnings(check_text(sentence, profile, f"answer {n}", language=lang, allowed=allowed,
-                                                                mention_only=job_words(lead), strict_names=strict_names,
+                                                                mention_only=job_words(lead), strict_names=strict_names, today=today,
                                                                 known=(posting_text or "", *custom)))
             findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} The sentence was removed: “{sentence}”"})
                          for f in errors]
@@ -141,7 +143,7 @@ def answers_markdown(lead: dict, answers: Sequence[dict]) -> str:
 def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile: Profile, provider: AIProvider, *, store,
                    now: Callable[[], str], comment: str, language: str, questions: Sequence[str],
                    facts: Mapping[str, str] | None = None, on_stage: Callable[[str], None] = lambda stage: None,
-                   strict_names: bool = False) -> dict:
+                   strict_names: bool = False, today: date | None = None) -> dict:
     """The part of a pack run after the CV: a cover letter if the lead has none (an existing one may
     hold the user's edits), then form answers (always new). A step that fails is reported, never
     raised: {"letter": "made" | "kept" | "failed", "answers": "made" | "failed", "errors": {step: message}}."""
@@ -150,7 +152,7 @@ def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile
     if store.latest_doc(lead["id"], "cover_letter") is None:
         try:
             letter, answer = write_cover_letter(info, posting_text, profile, comment, language, provider, facts=facts,
-                                                strict_names=strict_names)
+                                                strict_names=strict_names, today=today)
             store.add_doc(lead["id"], "cover_letter", letter_doc(letter, comment), answer.model, now())
             result["letter"] = "made"
         except AIError as exc:
@@ -158,7 +160,7 @@ def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile
     on_stage("answers")
     try:
         answers, answer = write_form_answers(info, posting_text, profile, questions, comment, language, provider, facts=facts,
-                                                 strict_names=strict_names)
+                                                 strict_names=strict_names, today=today)
         store.add_doc(lead["id"], "form_answers", answers_doc(answers, questions, comment), answer.model, now())
         result["answers"] = "made"
     except AIError as exc:

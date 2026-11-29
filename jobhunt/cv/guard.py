@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import date
 
 from pydantic import BaseModel, computed_field
 
 from ..profile import Profile
 from ..words import forms, tokens
+from .derived import derive, mask
 from .draft import CvDraft, Finding
 
 __all__ = ["check", "check_text", "errors_and_warnings", "Finding", "GuardReport"]
@@ -515,10 +517,11 @@ def _degree_stated(word: str, reference: str) -> bool:
 
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = (), known: tuple[str, ...] = (),
-               strict_names: bool = False) -> list[Finding]:
+               strict_names: bool = False, today: date | None = None) -> list[Finding]:
     """The rules for free text that has no source bullet (a cover letter, a form answer):
     - `number`: a number — in digits or as a word ("ten years", "doubled", "zwanzig") — must be somewhere
-      in the Bank;
+      in the Bank, or be a span of time or a count that the Bank's dates and entries give ("in the last two
+      years", "two working-student roles" — `derived`, T64; `today` is the day a running entry is counted to);
     - `term`: a technology-shaped word must be in its vocabulary;
     - `seniority`: a rank, credential, degree or duration the Bank does not state (review 3);
     - `experience` (a warning, T35): a sentence that turns a word the Bank has only in the skills list
@@ -547,10 +550,12 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
             seen.add((rule, excerpt.casefold()))
             findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
 
-    for excerpt, value, percent in numbers(text):
+    # what the Bank's dates give is no claim to check (T64): those numbers are blanked for the number rules
+    stated = mask(plain(text), derive(profile, today), _NUMBER_WORDS)
+    for excerpt, value, percent in numbers(stated):
         if not any(v == value and (p or not percent) for v, p in facts.summary_numbers | extra_numbers):
             add("number", excerpt, f"The number {excerpt} is not in your bullet bank.")
-    for excerpt, value in number_words(text):                       # "ten years", "doubled", "a dozen" (review 3)
+    for excerpt, value in number_words(stated):                     # "ten years", "doubled", "a dozen" (review 3)
         if value not in facts.summary_values | extra_values:
             add("number", excerpt, f"The number “{excerpt}” is not in your bullet bank.")
     for word, _ in words(text):
@@ -570,9 +575,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                 else:
                     add("term", word, f"“{word}” is in the job title, not in your bullet bank, and this sentence presents "
                                       "it as something you have used.")
-    clean = plain(text)
     for pattern in _SENIORITY:                                      # "senior", "certified", "Teamleiter", "PhD" (review 3)
-        for m in pattern.finditer(clean):
+        for m in pattern.finditer(stated):
             if not _stands_alone(m.group(0), reference) and not _degree_stated(m.group(0), reference):
                 if m.group(0).casefold() in _SOFT_IN_PROSE:
                     add("seniority", m.group(0), f"“{m.group(0)}” can read as a level your bullet bank does not state — "

@@ -71,7 +71,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment).language,
-                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps))
+                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
@@ -91,7 +91,7 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
     except (ProfileError, OSError):
         profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
     return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp(),
-                                      strict_names=_strict(deps))}
+                                      strict_names=_strict(deps), today=deps.today())}
 
 
 @router.post("/leads/{lead_id}/cover-letter/save")
@@ -135,7 +135,7 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
                                              body.comment.strip(),
                                              deps.language(lead, posting, body.language, body.comment).language,
-                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps))
+                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
@@ -180,7 +180,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
                                        deps.language(lead, deps.store.get_posting(lead_id), body.language).language,
-                                       deps.provider_factory(), strict_names=_strict(deps))
+                                       deps.provider_factory(), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}
@@ -209,7 +209,8 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     try:
         sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
                                        deps.provider_factory(),
-                                       language=deps.language(lead, posting, body.language if body else "auto").language)
+                                       language=deps.language(lead, posting, body.language if body else "auto").language,
+                                       today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
     stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())
