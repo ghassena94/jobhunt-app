@@ -21,6 +21,8 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
                T20←T10   T21←T13,T16   T22←T17   T23←T03,T05
 Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T38←T32,T33,T34   T39←T02 (T36 shows it)
+Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38,T31   T45←T36,T39
+               T46, T47, T48: debt (behaviour-preserving)   T49←T11,T36
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -64,6 +66,16 @@ Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T
 | 37 | T37 Deadlines and follow-ups as a calendar file | T18, T31 | I3 | done |
 | 38 | T38 Apply pack for the shortlist | T32, T33, T34 | I3 | done |
 | 39 | T39 Lead history and repost detection | T02 | I3 | done |
+| 40 | T40 ATS readability check | T05, T08, T17 | I4 | done (real Base CVs and one real German run → `VERIFICATION.md` §7; two follow-up commits: no ligature signs, margin fix) |
+| 41 | T41 Shortlist queue survives a restart | T38 | I4 | done (smoke kills the server mid-queue) |
+| 42 | T42 Freshness from the newest posting date | T39 | I4 | done |
+| 43 | T43 Ask before applying twice | T39 | I4 | done |
+| 44 | T44 Urgent deadlines first in the shortlist | T38, T31 | I4 | done |
+| 45 | T45 Saved jobs that have closed or left the lists | T36, T39 | I4 | done |
+| 46 | T46 One clock (REVIEW STD-10) | — | I4 | done |
+| 47 | T47 `posting` as a package (REVIEW STD-7) | — | I4 | done |
+| 48 | T48 Thin routers and confined paths (REVIEW STD-5, SEC-7, STD-6) | — | I4 | done (the cover-letter upsert stays in its route) |
+| 49 | T49 First-run setup card | T11, T36 | I4 | done |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -498,3 +510,14 @@ state everything else produces.
 **Build:** `setup.first_run(...)` → `GET /api/meta` gains `setup: {needed, steps: [{key: ai | cv_repo | first_cv, done, title, detail, action {label, href}}]}`: (1) connect an AI (provider connected), (2) check the CV repo (folder found, the three profiles parse, `tectonic` found), (3) make your first CV (any CV version or Application folder exists). `needed` while no AI is connected, or while nothing has ever been made. Home shows the card above Today, each undone step with its one button; step 3's button opens the best fresh lead. README "Getting started" matches the card.
 **AC:** fresh data dir and no provider → `needed`, steps 1 and 3 undone, step 2 done with the literal bullet count; a broken CV repo path → step 2 undone and names the path; after `PUT /settings {provider}` step 1 is done; after one CV run `needed` is false; an install that already has applications from `tracker.md` and a provider is never shown the card.
 **Tests (S2).**
+
+### Built differently from the ticket text (iteration 4)
+- **T40:** two commits followed the check's first real results. (1) The real Base CVs read back completely, but tectonic stores fi / fl / ff as one sign — “workﬂow” — so the CVs the app renders now switch those ligatures off (`render.NO_LIGATURES`, one XeTeX-only line before `\begin{document}`). (2) Reading the PDF of the real German run showed that the first version of that line (a kern after every f) stopped hyphenation and pushed two lines over the margin; it is now an unbreakable zero-width space between f and f / i / l, with a `@tectonic` test that compares overfull lines. The `order` rule does not order header fields or lines shorter than 12 letters.
+- **T41:** no test for “a stored queue naming a lead that no longer exists” — leads are never deleted (D-14); the `UnknownLead` branch of T38 stays. The Today line is `notes[]` on `GET /today`, not a section.
+- **T42:** the fixture's dates are 2026-11-05 / 2026-11-22 (the ticket said 11-01); `tests/test_api_leads.py` pinned the old bucket for Adatum SE and was changed with the behaviour.
+- **T43:** the question is asked for every step into a sent application (`applied`, `interview`, `offer`), not only `applied`, and also when the earlier application was rejected or ghosted.
+- **T45:** the bulk action is described by the section itself (`bulk: {label, path}`), so the page has no knowledge of which section can be cleared.
+- **T46:** two functions on a `datetime` (`stamp`, `local_day`) plus `Deps.stamp()` / `Deps.today()`, not functions on the clock: a caller that needs both values of one reading reads the clock once. `RunService._now` / `PackQueue._now` remain as one-line wrappers.
+- **T47:** five modules (`facts.py` is its own); the five helpers that cross a module lost their underscore.
+- **T48:** STD-5 is not finished: the cover-letter upsert and the form-answers routes of `api/docs.py` still do their own storing (the route's whole job, no second caller); `_profile_health` still lives in `api/settings.py`.
+- **T49:** `needed` does not look at applications imported from `tracker.md`: “first CV” means a CV version made in this app, so the owner's existing tracker does not hide the card. Step 2 is not computed (and the card not shown) once an AI is connected and a CV exists — a broken repo is then Settings' and the banner's job.

@@ -60,6 +60,8 @@ def run() -> None:
             chrome.wait_for_selector(".hero")
             chrome.wait_for_selector(".card")
             check(chrome.js("document.querySelector('.brand').textContent.trim()") == "Jjobhunt", "the brand is missing")
+            steps = chrome.js("[...document.querySelectorAll('#setup .setup-steps li')].map(li => li.dataset.step + ':' + li.className)")
+            check(steps == ["ai:done", "cv_repo:done", "first_cv:next"], f"first-run card with an AI and no CV yet: {steps}")   # T49
             shoot(chrome, "home")
 
             chrome.js("location.hash = '#/jobs/all'")
@@ -81,8 +83,19 @@ def run() -> None:
             chrome.wait_for("document.querySelectorAll('.review .chg').length > 5", "the What changed list")
             check(chrome.js("document.querySelector('.ok1').textContent").startswith("1 page"), "no '1 page' badge")
             check(chrome.js("document.querySelectorAll('.chg.dropped_for_fit').length") >= 1, "no dropped-to-fit bullet shown")
+            mark = chrome.js("document.querySelector('.atsmark').textContent")
+            check(mark == "ATS-readable ✓", f"no 'ATS-readable' mark beside '1 page': {mark!r}")              # T40
             time.sleep(2.0)                                          # the PDF viewer paints
             shoot(chrome, "cv")
+
+            chrome.click(".atsmark")                                 # the mark opens the ATS tab
+            chrome.wait_for_selector(".atstext")
+            box = chrome.js("document.querySelector('.review .okbox').innerText")
+            check("lines found in the PDF" in box and "umlauts and quotes intact" in box, f"the ATS tab does not say the PDF reads back: {box!r}")
+            chrome.js("(() => { const d = document.querySelector('.atstext'); d.open = true; document.querySelector('.subtabs').scrollIntoView(); })()")
+            read = chrome.js("document.querySelector('.atstext pre').innerText")
+            check(read.startswith("ALEX EXAMPLE") and "workflows" in read and "ﬂ" not in read, "the text an ATS reads is not shown or has ligature signs")
+            shoot(chrome, "cv-ats")
 
             chrome.click('[data-sub="guard"]')
             chrome.wait_for_selector(".findings li")
@@ -339,6 +352,9 @@ def run() -> None:
             check(sections == ["deadlines:1", "ready:2", "new:2"], f"Today's sections: {sections}")     # new: this job and the one added by hand
             actions = chrome.js("[...document.querySelectorAll('.today .trow .btn')].map(b => b.textContent)")
             check(actions == ["Apply", "Review & send", "Review & send", "Review", "Review"], f"Today's actions: {actions}")
+            check(not chrome.js("!!document.querySelector('#setup')"), "the first-run card is still on Home after the first CV")
+            note = chrome.js("(document.querySelector('.today .tnote') || {}).innerText || ''")
+            check(note.startswith("⚡ Your shortlist finished: 2 packs are ready to review."), f"Today does not say what the shortlist made: {note!r}")   # T41
             shoot(chrome, "home-after")
             status, headers, raw = server.request("GET", "/api/calendar.ics")
             check(status == 200 and raw.startswith(b"BEGIN:VCALENDAR\r\n") and f"UID:jobhunt-deadline-{blue}@jobhunt.local".encode() in raw
@@ -349,10 +365,36 @@ def run() -> None:
             check(chrome.js("[...document.querySelectorAll('.card .chip.warn')].some(c => c.textContent.includes('applied here'))"),
                   "no 'applied here' chip on the second job of a company")
             shoot(chrome, "jobs-repost")
+
+            # T43: "Mark applied" on the second job of a company asks first, naming the other application
+            chrome.click(f'.card [data-applied="{added["id"]}"]')
+            chrome.wait_for_selector(".modal #twice")
+            asked = chrome.js("document.querySelector('#twice').innerText")
+            check(asked.startswith("You already applied at Wingtip Consulting: Working Student Solutions Engineering"), f"the question: {asked!r}")
+            shoot(chrome, "apply-twice", overlay=True)
+            chrome.click('.modal [data-m="cancel"]')
+            chrome.wait_for("!document.querySelector('.modal-back')", "the closed dialog")
+            check(next(l for l in server.get("/api/leads")["leads"] if l["id"] == added["id"])["application_status"] is None,
+                  "the second application was recorded without the confirmation")
+
+            # T45: a saved job whose deadline has passed is 'Closed or gone'; one click removes it from Saved
+            fabrikam = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Fabrikam")["id"]
+            yesterday = date.today() - timedelta(days=1)
+            server.call("PUT", f"/api/leads/{fabrikam}/posting",
+                        {"text": f"Werkstudent Softwareentwicklung, 20 h/Woche. Python, Docker. Bewerbungsfrist: {yesterday:%d.%m.%Y}"})
             chrome.js("location.hash = '#/home'")
             chrome.wait_for_selector("#today-seen")
             chrome.click("#today-seen")
             chrome.wait_for("!document.querySelector('.today [data-today=\"new\"]')", "the cleared list of new leads")
+            chrome.wait_for_selector('.today [data-today="closed"] .trow')
+            closed = chrome.js("document.querySelector('.today [data-today=\"closed\"] .trow').innerText")
+            check("Fabrikam" in closed and f"applications closed on {yesterday.isoformat()}" in closed, f"Today, closed or gone: {closed!r}")
+            chrome.js("document.querySelector('.today').scrollIntoView()")
+            shoot(chrome, "today-closed")
+            chrome.click("#today-bulk")
+            chrome.wait_for("!document.querySelector('.today [data-today=\"closed\"]')", "the cleared list of closed jobs")
+            check(not next(l for l in server.get("/api/leads")["leads"] if l["id"] == fabrikam)["saved"], "'Remove from Saved' did not unsave the job")
+            chrome.js("document.querySelector('#toast').classList.remove('show')")
             chrome.wait_for_selector('.today [data-today="deadlines"] .trow')
             chrome.js("document.querySelector('.row .card').scrollIntoView({block: 'center'})")
             time.sleep(0.3)
@@ -367,6 +409,9 @@ def run() -> None:
             for name in ("general", "bank", "base-technical", "base-hybrid", "base-business"):   # compiled on demand
                 status, headers, _ = server.request("GET", f"/api/cvs/{name}/pdf")
                 check(status == 200 and headers.get("content-type") == "application/pdf", f"/api/cvs/{name}/pdf answered {status}")
+            chrome.wait_for("document.querySelectorAll('.cv .chip.ats').length >= 6", "the ATS chips of the documents", timeout=120)     # T40
+            chips = chrome.js("[...document.querySelectorAll('.cv .chip.ats')].map(c => c.className + '|' + c.textContent)")
+            check(all("ok" in c.split("|")[0] and c.split("|")[1].startswith("ATS-readable ✓") for c in chips), f"ATS chips of the CVs view: {chips}")
             chrome.js("document.querySelectorAll('.cv iframe').forEach(f => { f.loading = 'eager'; f.src = f.src; })")
             time.sleep(4.0)                                          # five PDF viewers paint
             shoot(chrome, "cvs")
@@ -418,6 +463,32 @@ def run() -> None:
                 check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), f"{name}: the page scrolls sideways")
                 check(not chrome.console, f"{name}: page errors: {chrome.console[:3]}")
                 step(f"{name}.png  (430 px wide)")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+
+    # T49: a first start — no AI connected, nothing made. Its own server: no provider, an empty home.
+    with Server(provider=None) as fresh, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            chrome.goto(fresh.base + "/#/home")
+            chrome.wait_for_selector("#setup .setup-steps li")
+            steps = chrome.js("[...document.querySelectorAll('#setup .setup-steps li')].map(li => li.dataset.step + ':' + li.className)")
+            check(steps == ["ai:next", "cv_repo:done", "first_cv:todo"], f"first-run card without an AI: {steps}")
+            buttons = chrome.js("[...document.querySelectorAll('#setup .btn')].map(b => b.textContent + '|' + b.getAttribute('href') + '|' + b.className)")
+            check(buttons[0] == "Connect AI|#/settings|btn pri" and buttons[1].startswith("Make your first CV|#/") and len(buttons) == 2,
+                  f"first-run buttons: {buttons}")
+            check("23 bullets in your bank" in chrome.js("document.querySelector('#setup [data-step=\"cv_repo\"]').innerText"),
+                  "step 2 does not say what was found in the CV repo")
+            check(not chrome.console, f"first-run: page errors: {chrome.console[:3]}")
+            shoot(chrome, "first-run")
+            chrome.click("#setup .btn.pri")
+            chrome.wait_for_selector(".settings .rcard")
+            chrome.resize(430, 900)
+            chrome.js("location.hash = '#/home'")
+            chrome.wait_for_selector("#setup .setup-steps li")
+            time.sleep(0.5)
+            chrome.screenshot(SCREENS / "first-run-narrow.png")
+            check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), "first-run-narrow: the page scrolls sideways")
+            step("first-run-narrow.png  (430 px wide)")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
     print(f"SCREENSHOTS OK → {SCREENS}")

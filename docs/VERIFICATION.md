@@ -166,3 +166,56 @@ the form": start and hours; "Haben Sie Erfahrung mit Kubernetes?".
 Not run with a real model in this iteration: the shortlist queue (T38 — each job is an ordinary apply-pack run,
 whose three steps were verified in §5 and above; five jobs would be up to fifteen calls) and Today / calendar /
 history (no AI in them).
+
+
+## 7. Iteration 4: the ATS check on the real CVs, and one real German run (T40)
+
+2026-11-29. **Read-only:** the five documents of the real CV repo were compiled with tectonic into a scratch
+directory (the repo is only the search path for `resume.cls`; `git status` there is unchanged) and read back
+with `cv.ats.ats_check` — the check the CVs view runs. Keywords asked for: Python, workflow automation, AI
+agents, ERP, Docker, SQL, Odoo, LLM.
+
+| Document | Pages | Lines read back | Errors | Warning | Keywords |
+|---|---|---|---|---|---|
+| `application_cvs/technical/base_cv.tex` | 1 | 50 / 50 | none | ligature signs in 3 words | 7 found, “workflow automation” only behind a ligature |
+| `application_cvs/hybrid/base_cv.tex` | 1 | 50 / 50 | none | 3 words | the same |
+| `application_cvs/business/base_cv.tex` | 1 | 49 / 49 | none | 4 words | the same |
+| `main.tex` | 1 | 50 / 50 | none | 3 words | the same |
+| `master_cv.tex` | 2 | 61 / 61 | none | 7 words | the same |
+
+- **The PDFs are ATS-readable.** Every line of every document is in the text layer, in the order of the page;
+  the name is the first line, the e-mail address plain text, “Universität” has its umlaut, no stray sign.
+- **The one finding is real and was acted on:** tectonic's fonts store fi / fl / ff as one sign, so the text
+  says “workﬂow”, “eﬀort”, “eﬃciency”. Extractors that normalise (most) read “workflow”; a strict keyword
+  search does not — and “workflow automation” is the keyword of the jobs these CVs are for. CVs the app
+  renders now switch those ligatures off; the five documents above are the owner's files and keep the
+  warning (CVs view: “ligature signs: effort, workflows …”). Changing them is IDEAS #59.
+
+**One real run** — Claude Code CLI 2.1.332, `claude-fable-5-2`, a temp copy of the CV repo without `.git`
+and without PDFs (deleted afterwards), hybrid base, language `de`, the fictitious “Nordlicht Software GmbH”
+posting of §6 rewritten for KI-Automatisierung, ten keywords given. **Two CLI calls** (the provider was capped
+at two): `cv_draft` 28 s, `cv_repair` 21 s (three `term` errors, all repaired). The third call a run may make
+— the rationale after one bullet was dropped to fit — was refused by the cap; the run fell back to the fixed
+sentence, as designed. 50 s in total, one page, 10 bullets.
+
+- **ATS report of the real PDF: ok, 44 / 44 lines, no finding** — no ligature warning either (“Support-Workflows”,
+  “Workflows”, “eröffnet” are plain letters). 13 words with umlauts read back exactly (“Geschäftsprozesse”,
+  “Produktfunktionalität”, “Datenqualitäts-Tools”, “Französisch” …). Keywords: Python, KI-Agenten, Workflows,
+  REST APIs, ERP, Odoo, Docker, LLM `found`; “Qualitätssicherung” and “Automatisierung” `not_in_cv` — the CV
+  says “automatisiert” / “automatisieren”, which the word-exact matching does not count (IDEAS #58).
+- **Surprise, fixed with a regression test:** the page looked wrong although every check passed — two lines
+  ran past the right margin (“… manueller Aufwand”, “… Produktfunktionalität.”). Cause: the first version of
+  the ligature line put a kern after every f, and TeX does not hyphenate a word that is followed by an explicit
+  kern. The same `cv.tex` compiled three ways: no line → overfull boxes [30, 30] pt (the header, there before);
+  kern → [30, 30, 6.8, 6.8, 25.7, 25.7]; the fix (an unbreakable zero-width space, only between f and f / i / l)
+  → [30, 30] and still no ligature sign. The fix was checked on that same tex and by eye (“Auf-wand”,
+  “Produktfunk-tionalität” now break); it was **not** re-run with a real model — the two calls were used.
+- What this says about the checks: the ATS check reads the text, not the page. A line outside the margin is
+  invisible to it; the compiler's own warning is the signal (IDEAS #56, P1).
+
+Not run with a real model in this iteration: the resumed shortlist queue (T41 — `scripts/smoke.py` kills the
+server with SIGKILL while the first pack is being written and checks that the queue goes on and no CV is
+made twice, with the fake provider), the first-run card (no AI in it), T42–T45 (no AI in them). Still open
+from §3 and §4: a run with an Anthropic API key, and a real Commit & push into Overleaf — and with T40 one
+more thing only the owner can do: compile a pushed `cv.tex` on Overleaf and look at it once (the ligature
+line is skipped by pdfLaTeX by construction; that was not executed, no pdfLaTeX on this machine).

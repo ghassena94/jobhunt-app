@@ -11,7 +11,9 @@ function atsChip(a) {
   if (a === undefined) return '<span class="note">Reading the PDF back…</span>';
   if (a === null) return '';
   const errors = a.findings.filter(f => f.severity === 'error');
-  return a.ok ? `<span class="chip ats ok" title="A machine reads this PDF as the page shows it">ATS-readable ✓ · ${a.lines_found}/${a.lines_total} lines</span>`
+  const notes = a.findings.filter(f => f.severity !== 'error');
+  const note = notes.length ? `<span class="note atsnote" title="${esc(notes.map(f => `${f.message} ${f.excerpt}`).join(' · '))}">${esc(notes.map(f => (f.rule === 'ligature' ? `ligature signs: ${f.excerpt}` : f.message)).join(' · '))}</span>` : '';
+  return a.ok ? `<span class="chip ats ok" title="A machine reads this PDF as the page shows it">ATS-readable ✓ · ${a.lines_found}/${a.lines_total} lines</span>${note}`
     : `<span class="chip ats bad" title="${esc(errors.map(f => `${f.message} ${f.excerpt}`).join(' · '))}">⚠ ATS: ${errors.length} problem${errors.length === 1 ? '' : 's'} — ${esc(errors[0]?.excerpt || errors[0]?.message || '')}</span>`;
 }
 

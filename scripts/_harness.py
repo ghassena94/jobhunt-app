@@ -54,8 +54,9 @@ def free_port() -> int:
 class Server:
     """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
 
-    def __init__(self, git: bool = False) -> None:
+    def __init__(self, git: bool = False, provider: str | None = "fake") -> None:
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
+        self.provider = provider          # None: a first start — no AI connected (T49)
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
         self.cv_repo = self.tmp / "cv_repo"
@@ -77,11 +78,22 @@ class Server:
                          ("commit", "-q", "-m", "CV repo"), ("remote", "add", "origin", str(self.remote)),
                          ("push", "-q", "-u", "origin", "main")):
                 self.run_git(self.cv_repo, *args)
-        env.update(JOBHUNT_PROVIDER="fake", JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
+        env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
                    JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1")
-        with open(self.log, "w") as log:
-            self.proc = subprocess.Popen([str(ROOT / "run.sh")], cwd=ROOT, env=env, stdout=log, stderr=log,
+        if self.provider:
+            env.update(JOBHUNT_PROVIDER=self.provider)
+        self.env = env
+        try:
+            self._start()
+        except Failure:
+            self.__exit__(None, None, None)
+            raise
+        return self
+
+    def _start(self) -> None:
+        with open(self.log, "a") as log:
+            self.proc = subprocess.Popen([str(ROOT / "run.sh")], cwd=ROOT, env=self.env, stdout=log, stderr=log,
                                          stdin=subprocess.DEVNULL, start_new_session=True)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -89,22 +101,30 @@ class Server:
                 raise Failure(f"the server exited at start:\n{self.log.read_text()[-1500:]}")
             try:
                 if self.get("/api/health").get("ok"):
-                    return self
+                    return
             except (urllib.error.URLError, ConnectionError, Failure):
                 time.sleep(0.2)
-        self.__exit__(None, None, None)
         raise Failure(f"the server did not answer on {self.base} within 60 s:\n{self.log.read_text()[-1500:]}")
 
-    def __exit__(self, *exc) -> None:
+    def _stop(self, hard: bool = False) -> None:
         if self.proc and self.proc.poll() is None:
             try:
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                os.killpg(self.proc.pid, signal.SIGKILL if hard else signal.SIGTERM)
                 self.proc.wait(timeout=10)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+    def restart(self, hard: bool = True) -> None:
+        """Stop the process — `hard`: killed at once, as when the laptop dies — and start it again on
+        the same data dir, home and CV repo."""
+        self._stop(hard=hard)
+        self._start()
+
+    def __exit__(self, *exc) -> None:
+        self._stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_git(self, cwd: Path, *args: str) -> str:

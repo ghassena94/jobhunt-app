@@ -45,6 +45,11 @@ def run() -> None:
         check(meta["provider"]["connected"] and meta["provider"]["name"] == "fake", "the fake provider is not connected")
         check(meta["tools"]["tectonic"]["ok"], "the server does not find tectonic")
         step(f"{len(leads)} leads imported from the lead lists and the tracker")
+        setup = meta["setup"]                                       # T49: the fake AI is connected, nothing has been made
+        check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [("ai", True), ("cv_repo", True), ("first_cv", False)],
+              f"first-run steps before the first CV: {setup}")
+        check("23 bullets in your bank" in setup["steps"][1]["detail"] and setup["steps"][2]["action"]["href"].startswith("#/lead/"),
+              f"first-run details: {setup['steps']}")
 
         lead = next((l for l in leads if l["company"] == COMPANY), None)
         check(lead is not None, f"lead '{COMPANY}' is missing")
@@ -71,6 +76,14 @@ def run() -> None:
         check("ALEX EXAMPLE" in text and "Acme Motors" in text, "the PDF does not contain the persona's CV")
         check("Globex" not in text and "300" not in text, "the invented claim is in the PDF")
         step("the PDF is exactly 1 page, real tectonic output, without the invented claim")
+
+        ats = version["ats"]                                        # T40: the PDF read back the way an ATS reads it
+        check(ats["ok"] and ats["findings"] == [] and ats["lines_found"] == ats["lines_total"] > 20,
+              f"the CV is not ATS-readable: {ats['findings']} ({ats['lines_found']}/{ats['lines_total']})")
+        check(ats["text"].startswith("ALEX EXAMPLE") and "workflows" in ats["text"] and "ﬂ" not in ats["text"],
+              "the PDF text has ligature signs or does not start with the name")
+        check(server.get("/api/meta")["setup"] == {"needed": False, "done": 3, "steps": []}, "the first-run card is still there after the first CV")
+        step(f"ATS check: {ats['lines_found']}/{ats['lines_total']} lines read back from the real PDF, no ligature signs; the first-run card is gone")
 
         saved = server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
         folder = Path(saved["path"])
@@ -136,6 +149,8 @@ def run() -> None:
               "the German CV lacks German section titles or dates")
         check("Working Student Engineering Support" in text, "the German CV translated an entry title")
         check("Englisch (C1)" in text and "Spanisch (Muttersprache)" in text, "the German CV's languages line is not German")
+        check(german["ats"]["ok"] and german["ats"]["findings"] == [] and "BERUFSERFAHRUNG" in german["ats"]["text"],
+              f"the German CV is not ATS-readable: {german['ats']['findings']}")
         step("German CV: v3 with Berufserfahrung / Ausbildung / heute, entry titles untouched, 1 page")
 
         letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"comment": "[fake:invent]", "language": "en"})["cover_letter"]
@@ -259,6 +274,11 @@ def run() -> None:
                                                    "category": "technical", "fit": "high"}, expect=201)["lead"]
         check(added["also_applied"] and added["also_applied"]["title"] == "Working Student Solutions Engineering",
               f"the second job of a company applied to: {added['also_applied']}")
+        status, _, raw = server.request("PUT", f"/api/leads/{added['id']}/application", {"status": "applied"})   # T43
+        check(status == 409 and b"already_applied" in raw and b"Working Student Solutions Engineering" in raw,
+              f"a second application at one company was not asked about ({status})")
+        check(next(l for l in server.get("/api/leads")["leads"] if l["id"] == added["id"])["application_status"] is None,
+              "the unconfirmed second application was recorded")
         view = server.get("/api/today")
         lines = {s["key"]: [(i["company"], i["action"]["label"]) for i in s["items"]] for s in view["sections"]}
         check(("Blue Yonder Labs", "Apply") in lines["deadlines"], f"Today, closing this week: {lines['deadlines']}")
@@ -283,7 +303,50 @@ def run() -> None:
         moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
         history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{moved['id']}")["history"]]
         check(moved["reposts"] == 1 and history == [("reposted", "2026-11-27 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
-        step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once)")
+        check(adatum["newest_posted"] == "2026-11-22" and adatum["posted_date"] == "2026-11-05", f"newest posting date: {adatum['newest_posted']}")
+        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-27", f"newest posting date: {moved['newest_posted']}")
+        step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once) "
+             "and fresh from their newest date; a second application at one company is asked about first")
+
+        # ---- iteration 4: urgency (T44), a queue that survives the process (T41), closed saved jobs (T45)
+        soon, gone_by = date.today() + timedelta(days=2), date.today() - timedelta(days=1)
+        waiting = [c["company"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
+        check("Litware" in waiting, f"Litware should still wait for its pack: {waiting}")
+        server.call("PUT", f"/api/leads/{others['Litware']}/posting",
+                    {"text": f"Werkstudent Backend, 20 h/Woche, Python. Bewerbungsfrist: {soon:%d.%m.%Y}"})
+        server.wait_for("the fit analysis of Litware", lambda: not server.get(f"/api/leads/{others['Litware']}")["auto_analysis"]["pending"])
+        northwind = moved["id"]
+        server.call("PUT", f"/api/leads/{northwind}/posting", {"text": "Werkstudent AI Platform, 20 h/Woche. Python, Docker, Kubernetes."})
+        server.call("PATCH", f"/api/leads/{northwind}", {"saved": True})
+        server.wait_for("the fit analysis of Northwind", lambda: not server.get(f"/api/leads/{northwind}")["auto_analysis"]["pending"])
+        first = server.get("/api/pack-queue?n=5")["candidates"]
+        check(first[0]["company"] == "Litware" and first[0]["closes_in_days"] == 2 and len(first) >= 2,
+              f"the job that closes in two days is not first: {[(c['company'], c['closes_in_days']) for c in first]}")
+        queued = server.call("POST", "/api/pack-queue", {"n": len(first)}, expect=202)["queue"]
+        server.restart(hard=True)                                   # the process dies while the first pack is being written
+        resumed = server.get("/api/pack-queue")["queue"]
+        check(resumed["resumed_at"] and [i["lead_id"] for i in resumed["items"]] == [i["lead_id"] for i in queued["items"]],
+              f"the queue was not picked up after the restart: {resumed}")
+        final = server.wait_for("the resumed shortlist queue", lambda: (
+            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
+        check(all(i["status"] == "done" for i in final["items"]), f"resumed queue: {[(i['company'], i['status'], i['error']) for i in final['items']]}")
+        check(all(len(server.get(f"/api/leads/{i['lead_id']}")["versions"]) == 1 for i in final["items"]), "a resumed job has two CVs")
+        notes = [n["text"] for n in server.get("/api/today")["notes"]]
+        check(notes and notes[0].startswith("Your shortlist finished after a restart:"), f"Today does not say what the queue made: {notes}")
+        step(f"shortlist: the job closing in 2 days goes first; the server was killed mid-queue and went on after the restart "
+             f"({len(final['items'])} packs, no CV made twice) — “{notes[0]}”")
+
+        server.call("PUT", f"/api/leads/{others['Fabrikam']}/posting",
+                    {"text": f"Werkstudent Softwareentwicklung, 20 h/Woche. Bewerbungsfrist: {gone_by:%d.%m.%Y}"})
+        closed = next(s for s in server.get("/api/today")["sections"] if s["key"] == "closed")
+        check([i["company"] for i in closed["items"]] == ["Fabrikam"] and closed["items"][0]["detail"].startswith(f"applications closed on {gone_by.isoformat()}"),
+              f"Today, closed or gone: {closed['items']}")
+        cleared = server.call("POST", "/api/today/unsave-closed", {})
+        check(cleared["removed"] == 1 and not next(l for l in server.get("/api/leads")["leads"] if l["id"] == others["Fabrikam"])["saved"],
+              "'Remove from Saved' did not unsave the closed job")
+        check(server.get(f"/api/leads/{others['Fabrikam']}")["posting"] is not None,
+              "removing a closed job from Saved deleted something")
+        step("Today: a saved job whose deadline passed yesterday is under 'Closed or gone'; one click removes it from Saved, nothing is deleted")
 
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
@@ -293,6 +356,9 @@ def run() -> None:
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the bank PDF answered {status}")
         check("ALEX EXAMPLE" in pypdf.PdfReader(io.BytesIO(bank)).pages[0].extract_text(), "the bank PDF is not the bank")
         check(server.request("GET", "/api/cvs/bank/pdf")[2] == bank, "the cached bank PDF differs")
+        bank_ats = server.get("/api/cvs/bank/ats")["ats"]            # the user's own files keep their ligatures: a warning, not an error
+        check(bank_ats["ok"] and bank_ats["lines_found"] == bank_ats["lines_total"] and [f["rule"] for f in bank_ats["findings"]] == ["ligature"],
+              f"the bank's ATS report: {bank_ats['findings']}")
         tailored = next(c for c in cvs if c["kind"] == "tailored" and c["lead_id"] == lead["id"])
         check(server.request("GET", tailored["pdf_url"])[2] == (folder / "cv.pdf").read_bytes(), "the tailored preview is not cv.pdf")
         reports = server.get("/api/reports")["reports"]

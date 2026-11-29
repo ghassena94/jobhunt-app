@@ -62,6 +62,17 @@ Good to know:
 - **Chips worth a look:** *🔁 reposted* (the job was posted again — usually still open), *↩ listed
   again*, and *✉ applied here* (you already have an application at that company). This history starts
   with the first import after the update; nothing is reconstructed for older leads.
+- **ATS-readable ✓** above a CV's PDF means: the app extracted the PDF's text the way a company's
+  applicant-tracking system does and found every line, in order, with umlauts, ß and quotes intact, and
+  your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
+  sending. The **CVs** view shows the same per document; your own Base CVs carry a note "ligature signs"
+  (their PDF text says "workﬂow"): harmless for most systems, and the CVs the app makes do not have it.
+- **A night's queue survives a restart.** "Prepare my top 5" goes on where it stopped when JobHunt is
+  started again (the job that was being written is made again, nothing twice) and Today says what it made.
+  Jobs that close within a week are prepared first.
+- **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
+  bottom of Today lists saved jobs whose deadline has passed or that left the lists; **Remove from Saved**
+  clears them — nothing is deleted.
 - What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
   review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
 
@@ -100,7 +111,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → closed saved job removed
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
@@ -109,7 +120,8 @@ inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checkli
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
 application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
-Settings — and writes 45 PNGs from `home.png` to `cv-narrow.png`. It fails when the cards do
+the ATS tab, the "apply twice" question, "Closed or gone" on Today, Settings — and a first start without an AI
+(its own server) for the setup card — and writes 50 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.
