@@ -6,7 +6,7 @@ import pytest
 from jobhunt.richtext import rich_to_tex, tex_escape, tex_to_rich
 
 WHITELIST = (r"\textbf{", r"\&", r"\%", r"\$", r"\#", r"\_", r"\{", r"\}", r"\textbackslash{}",
-             r"\textasciitilde{}", r"\textasciicircum{}")
+             r"\textasciitilde{}", r"\textasciicircum{}", r"\textquotedbl{}", r"\ss{}")
 HOSTILE = [
     r"\input{/etc/passwd}",
     r"\write18{rm -rf ~}",
@@ -23,6 +23,7 @@ HOSTILE = [
     "%% comment that would eat the line",
     "}{ \\def\\x{y} ^^M",
     "Müller & Söhne – „Qualität“ 50–90%",
+    'the "Agenten" and "obere" systems, "sauber" — straße',
 ]
 
 
@@ -73,7 +74,7 @@ def test_hostile_input_produces_only_whitelisted_tex(hostile):
     tex = rich_to_tex(hostile)
     assert only_whitelisted_backslashes(tex), tex
     assert "\n" not in tex and "\r" not in tex
-    without_escapes = re.sub(r"\\textbf\{|\\[&%$#_{}]|\\text(backslash|asciitilde|asciicircum)\{\}", "", tex)
+    without_escapes = re.sub(r"\\textbf\{|\\[&%$#_{}]|\\text(backslash|asciitilde|asciicircum|quotedbl)\{\}|\\ss\{\}", "", tex)
     # after removing the whitelisted sequences only the closing braces of \textbf may remain
     assert not re.search(r"[\\$&#_%~^{]", without_escapes), tex
     assert without_escapes.count("}") == tex.count(r"\textbf{")
@@ -89,3 +90,10 @@ def test_characters_the_cv_font_does_not_have_at_their_own_slot_are_spelled_out(
     assert rich_to_tex("größere Straße") == r"grö\ss{}ere Stra\ss{}e"
     assert rich_to_tex("„Zitat“ — 5 € … it’s") == ",,Zitat`` --- 5 EUR ... it's"
     assert tex_to_rich(r"Stra\ss{}e") == "Straße"
+
+
+def test_straight_double_quote_is_spelled_out_so_german_babel_cannot_read_it_as_an_umlaut_shorthand():
+    # review finding: with [ngerman]{babel} the pair "A prints Ä — a quoted word changed its spelling in the PDF
+    assert tex_escape('"Agenten"') == r"\textquotedbl{}Agenten\textquotedbl{}"
+    assert rich_to_tex('**"a"**') == r"\textbf{\textquotedbl{}a\textquotedbl{}}"
+    assert tex_to_rich(r"\textquotedbl{}Agenten\textquotedbl{}") == '"Agenten"'

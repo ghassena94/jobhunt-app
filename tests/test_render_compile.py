@@ -178,6 +178,17 @@ def test_german_cv_with_umlauts_compiles_to_one_page(profile, cv_repo, tectonic)
     assert "größere Übersicht im täglichen Betrieb" in text and "gründlich, präzise" in text
 
 
+@pytest.mark.tectonic
+def test_quoted_words_in_a_german_cv_keep_their_letters(profile, cv_repo, tectonic):
+    # review finding: "Agenten" printed as Ägenten", "sauber" as ßauber" (babel's "a / "s shorthands)
+    draft = german(profile)
+    draft.summary = 'Baut "Agenten" und "obere" Systeme, "sauber" und "Tools".'
+    result = tectonic.compile(render_cv(profile, draft), cv_repo)
+    assert result.ok, result.log[-800:]
+    text = pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text()
+    assert 'Baut "Agenten" und "obere" Systeme, "sauber" und "Tools".' in text
+
+
 # ---- fake compiler --------------------------------------------------------------------------
 
 def test_fake_compiler_reports_one_page_up_to_its_threshold_and_two_above(profile, cv_repo):

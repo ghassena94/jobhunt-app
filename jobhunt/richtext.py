@@ -13,10 +13,13 @@ _ESCAPES = {
     # The CV preamble uses T1 fonts, where the slot of the character ß holds "SS": a literal ß would
     # print "StraSSe". Typographic quotes, the em dash, … and € are not in the font at all (they would vanish); the
     # ligatures and plain spellings are.
+    # With [ngerman]{babel} a straight double quote starts a shorthand: "a prints ä, "s prints ß — a quoted
+    # word would change its spelling. \textquotedbl is the T1 font's own straight quote in every language.
+    '"': r"\textquotedbl{}",
     "ß": r"\ss{}", "„": ",,", "“": "``", "”": "''", "‘": "`", "’": "'", "—": "---", "…": "...", "€": "EUR",
 }
 _SYMBOL_MACROS = {"%": "%", "&": "&", "_": "_", "#": "#", "$": "$", "{": "{", "}": "}", " ": " ", ",": " "}
-_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^", "ss": "ß"}
+_WORD_MACROS = {"textbackslash": "\\", "textasciitilde": "~", "textasciicircum": "^", "ss": "ß", "textquotedbl": '"'}
 _MACRO = re.compile(r"\\([A-Za-z]+|.)", re.DOTALL)
 
 
