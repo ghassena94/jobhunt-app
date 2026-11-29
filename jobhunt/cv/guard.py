@@ -275,6 +275,19 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 _WORKLIKE = ("work", "projects")
 
 
+# A German noun that says what an English verb of the Bank says: "Leitung eines Teams" is "led a team", no
+# rank the Bank lacks (found in a real German CV, VERIFICATION §11: the true bullet was put back in English).
+# Only the activity — "Teamleiter", "leitende" stay claims of rank.
+_SAME_CLAIM = {"leitung": re.compile(r"\b(?:led|leading|headed|geleitet|leitete|leiten)\b", re.IGNORECASE)}
+
+
+def _claim_stated(phrase: str, reference: str) -> bool:
+    """`phrase` (a seniority word) is in `reference` as a word of its own — or the reference says the same in
+    the other language."""
+    same = _SAME_CLAIM.get(phrase.casefold())
+    return _stands_alone(phrase, reference) or (same is not None and same.search(reference) is not None)
+
+
 def _stands_alone(phrase: str, reference: str) -> bool:
     """Is `phrase` in `reference` as words of its own ("lead" is not in "leading")?"""
     return re.search(r"(?<!\w)" + re.escape(phrase.casefold()) + r"(?!\w)", reference) is not None
@@ -459,7 +472,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
         clean = plain(text)
         for pattern in _SENIORITY:
             for m in pattern.finditer(clean):
-                if not _stands_alone(m.group(0), reference):
+                if not _claim_stated(m.group(0), reference):
                     add("seniority", "error", where, m.group(0),
                         f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
 
@@ -632,7 +645,7 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                                       "it as something you have used.")
     for pattern in _SENIORITY:                                      # "senior", "certified", "Teamleiter", "PhD" (review 3)
         for m in pattern.finditer(stated):
-            if not _stands_alone(m.group(0), reference) and not _degree_stated(m.group(0), reference):
+            if not _claim_stated(m.group(0), reference) and not _degree_stated(m.group(0), reference):
                 if m.group(0).casefold() in _SOFT_IN_PROSE:
                     add("seniority", m.group(0), f"“{m.group(0)}” can read as a level your bullet bank does not state — "
                                                  "the sentence is kept; read it before you send it.", "warning")
