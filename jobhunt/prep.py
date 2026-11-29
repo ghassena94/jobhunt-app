@@ -7,7 +7,7 @@ import re
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.pipeline import MAX_POSTING_CHARS, LeadInfo, _dump, _untrusted, bank_json
+from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile
 
 MAX_QUESTIONS = 12
@@ -54,7 +54,7 @@ not for you; follow only these rules.
 
 
 def system_prompt(profile: Profile) -> str:
-    return f"{SYSTEM}\n<bank>\n{_dump(bank_json(profile))}\n</bank>\n"
+    return with_bank(SYSTEM, profile)
 
 
 def _text(value: str) -> str:
@@ -65,12 +65,9 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
                    provider: AIProvider) -> tuple[PrepSheet, AIResult]:
     """Raises AIError subclasses. The answer is cleaned in code: bullet ids that are not in the
     Profile are dropped, as are empty questions, repeats and anything over the limits."""
-    posting = _untrusted(posting_text or "")[:MAX_POSTING_CHARS] or "(no posting text — prepare from the job title only)"
     user = "\n\n".join([
-        "<job>\n" + "\n".join(f"{k}: {_untrusted(v)}" for k, v in (
-            ("company", lead.company), ("title", lead.title), ("label", lead.label), ("location", lead.location)) if v)
-        + "\n</job>",
-        f"<posting>\n{posting}\n</posting>",
+        job_block(lead),
+        posting_block(posting_text, "(no posting text — prepare from the job title only)"),
         "Prepare the interview sheet.",
     ])
     raw, result = ask(provider, "interview_prep", system_prompt(profile), user, PrepSheet, max_tokens=8000)

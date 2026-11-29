@@ -3,7 +3,7 @@ and overruled by markers in master_cv.tex. S5 (profile), S6 (normalise), S2 (hea
 import pytest
 
 from jobhunt.cv.draft import BulletDraft, normalise
-from jobhunt.cv.pipeline import bank_json
+from jobhunt.prompts import bank_json
 from jobhunt.profile import ProfileError, load_profile, variant_groups
 from tests.test_guard_normalise import bank_id, entry_of
 from tests.test_profile import ACME, BSC, INITECH

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text
-from .cv.pipeline import MAX_POSTING_CHARS, LeadInfo, _untrusted, bank_json, _dump
+from .prompts import LeadInfo, job_block, posting_block, untrusted, with_bank
 from .profile import Profile
 
 MAX_PARAGRAPHS = 5
@@ -76,7 +76,7 @@ def candidate_name(profile: Profile) -> str:
 
 
 def system_prompt(profile: Profile) -> str:
-    return f"{SYSTEM}\n<bank>\n{_dump(bank_json(profile))}\n</bank>\n"
+    return with_bank(SYSTEM, profile)
 
 
 def sentences(paragraph: str) -> list[str]:
@@ -104,14 +104,11 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
                        provider: AIProvider) -> tuple[CoverLetter, AIResult]:
     """Raises AIError subclasses. `language`: "auto" | "en" | "de"."""
     name = candidate_name(profile)
-    posting = _untrusted(posting_text or "")[:MAX_POSTING_CHARS] or "(no posting text — write from the job title only)"
     user = "\n\n".join([
-        "<job>\n" + "\n".join(f"{k}: {_untrusted(v)}" for k, v in (
-            ("company", lead.company), ("title", lead.title), ("label", lead.label), ("location", lead.location)) if v)
-        + "\n</job>",
-        f"<posting>\n{posting}\n</posting>",
-        f"<candidate>{name}</candidate>",
-        f"<comment>\n{_untrusted(comment)}\n</comment>",
+        job_block(lead),
+        posting_block(posting_text, "(no posting text — write from the job title only)"),
+        f"<candidate>{untrusted(name)}</candidate>",
+        f"<comment>\n{untrusted(comment)}\n</comment>",
         f"<language>{language}</language>",
         "Write the cover letter.",
     ])
@@ -221,14 +218,13 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     cover letter. Raises AIError subclasses."""
     name = candidate_name(profile)
     user = "\n\n".join([
-        "<job>\n" + "\n".join(f"{k}: {_untrusted(v)}" for k, v in (
-            ("company", lead.company), ("title", lead.title), ("label", lead.label)) if v) + "\n</job>",
+        job_block(lead, ("company", "title", "label")),
         f"<applied_on>{applied_on.isoformat()}</applied_on>",
-        f"<candidate>{name}</candidate>",
+        f"<candidate>{untrusted(name)}</candidate>",
         f"<language>{language}</language>",
         "Write the follow-up e-mail.",
     ])
-    raw, result = ask(provider, "follow_up", f"{FOLLOW_UP_SYSTEM}\n<bank>\n{_dump(bank_json(profile))}\n</bank>\n",
+    raw, result = ask(provider, "follow_up", with_bank(FOLLOW_UP_SYSTEM, profile),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
     allowed = (*_allowed(profile, lead), *_date_forms(applied_on))
