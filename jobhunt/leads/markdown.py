@@ -1,6 +1,7 @@
 """Reading the lead-list markdown tables (DESIGN §4.3). Pure parsing, no I/O beyond the text given."""
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -107,9 +108,15 @@ def page_keys(url: str) -> list[str]:
 
 
 def lead_keys(company: str, title: str, urls: list[str]) -> set[str]:
+    """The dedupe keys of a job — never empty: a lead without a key is a new lead at every import
+    (review 2). A job with no usable link whose company or title has no letter or digit ("—", "???")
+    is known by its two texts as they are written."""
     keys = {k for k in (url_key(u) for u in urls if u) if k}
     if norm(company) and norm(title):
         keys.add(f"ct:{norm(company)}|{norm(title)}")
+    if not keys:
+        as_written = "|".join(re.sub(r"\s+", " ", text).strip().casefold() for text in (company, title))
+        keys.add("raw:" + hashlib.sha1(as_written.encode("utf-8")).hexdigest()[:20])
     return keys
 
 
