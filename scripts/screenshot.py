@@ -1135,7 +1135,7 @@ def comment_requests() -> None:
             chrome.click("#cv-regenerate")
             chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v2' && !!document.querySelector('#cv-not-done')", "v2 with its 'not done' box", timeout=180)
             box = chrome.js("document.querySelector('#cv-not-done').innerText")
-            check("1 thing you asked for was not done" in box and "search" in box and "Why:" in box and "What you can do:" in box and "Add to bank…" in box,
+            check("1 thing you asked for was not done" in box and "search" in box and "Why:" in box and "What you can do:" in box and "Projects for this job…" in box,
                   f"the 'not done' box: {box!r}")
             done = chrome.js("document.querySelector('#cv-applied-layout').innerText")
             check("LinkedIn link reads “LinkedIn”" in done and "still opens https://www.linkedin.com/in/alex-example" in done and "GitHub" in done,
@@ -1237,11 +1237,144 @@ def comment_requests() -> None:
     step("comment requests: not-done box, app-made layout, fact → bank (edit, diff, write), layout panel, language reason, Settings default")
 
 
+V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
+      "machine learning models. and search for some data quality projects that could fit here and add them.")
+PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+            "Python, scikit-learn")
+DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
+              "schedule checks with Airflow and write SQL. You are enrolled at a university and work up to 20 hours per week.")
+
+
+def job_projects() -> None:
+    """Iteration 13 (T114): run v7 in the browser — from the yellow box into "Projects for this job": ideas (labelled
+    as ideas), the user's own project beside its professional version with the added words marked, the diff, the
+    write on the click, "Use in this CV" without an AI request, a bullet of a comment moved into a project, and an
+    entry from a suggestion that needs an explicit yes. Pictures: `projects-*.png`."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+            server.make_cv(lead["id"], comment=V7, language="en")
+            bank_file = server.cv_repo / "master_cv.tex"
+            before = bank_file.read_bytes()
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/cv")
+            chrome.wait_for_selector("#cv-not-done [data-projects-open]")
+            box = chrome.js("document.querySelector('#cv-not-done').innerText")
+            check("search" in box and "Projects for this job" in box, f"the 'not done' box of run v7: {box!r}")
+            check(not chrome.js("document.querySelector('#cv-projects').open"), "the panel is open before it was asked for")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.0)
+            shoot(chrome, "projects-not-done")
+
+            # 1 · ideas — one request, labelled as ideas
+            chrome.click("#cv-not-done [data-projects-open]")
+            chrome.wait_for("document.querySelector('#cv-projects').open", "the panel opened from the yellow box")
+            used = server.get("/api/meta")["ai_budget"]["used"]
+            chrome.click('[data-proj="ideas"]')
+            chrome.wait_for("document.querySelectorAll('#proj-ideas .idea').length === 2", "two ideas", timeout=120)
+            ideas = chrome.js("document.querySelector('#proj-ideas').innerText")
+            check(ideas.count("idea — not on your CV") == 2 and "Why it fits:" in ideas and "Shows:" in ideas and " h" in ideas, f"the ideas: {ideas!r}")
+            check(server.get("/api/meta")["ai_budget"]["used"] == used + 1, "ideas did not cost exactly one request")
+            check("More ideas — 1 AI request" in chrome.js("document.querySelector('[data-proj=\"ideas\"]').innerText"), "no 'More ideas'")
+            check(bank_file.read_bytes() == before, "ideas changed the bank")
+            chrome.js("document.querySelector('#cv-projects').scrollIntoView({block: 'start'})")
+            shoot(chrome, "projects-ideas")
+
+            # 2 · the user's own project: you said / professional version, the added words marked
+            chrome.click('#proj-ideas .idea [data-proj="pick"]')
+            chrome.wait_for_selector("#cv-projects .pickline")
+            chrome.fill("#proj-said", PIPELINE + " [fake:embellish]")
+            chrome.click('[data-proj="draft"]')
+            chrome.wait_for_selector("#proj-drafts .pdraft .notdone", timeout=120)
+            card = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
+            check("you said" in card.lower() and "professional version" in card.lower() and "5 words are not from your text" in card, f"the draft: {card!r}")
+            marks = chrome.js("[...document.querySelectorAll('#proj-drafts .pdraft mark')].map(m => m.textContent)")
+            check(marks == ["Kubernetes", "40", "datasets", "senior", "researcher"], f"the marked words: {marks}")
+            chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
+            shoot(chrome, "projects-added-words")
+            chrome.click('#proj-drafts [data-proj="preview"]')
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('says more than you wrote')", "the refusal of the added words")
+            check(not chrome.js("!!document.querySelector('.modal')") and bank_file.read_bytes() == before, "added words reached the diff or the bank")
+
+            # the user removes them (and gives the entry a title of their own): every word is theirs
+            chrome.fill('#proj-drafts .pdraft [data-pf="title"]', "End-to-End Data Cleaning Pipeline")
+            chrome.fill('#proj-drafts .pdraft [data-pf="subtitle"]', "Data Cleaning / ML")
+            chrome.fill('#proj-drafts .pdraft [data-pf="bullet"]', "Built an **end-to-end pipeline** that tests the impact of data cleaning on ML models downstream, extending REIN with Python and scikit-learn.")
+            chrome.click('#proj-drafts [data-proj="check"]')
+            chrome.wait_for("document.querySelector('#proj-drafts .pdraft .okbox')?.innerText.includes('Every word')", "the clean entry")
+            chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
+            shoot(chrome, "projects-own-words")
+
+            # 3 · the diff, then the click
+            options = chrome.js("[...document.querySelectorAll('#proj-drafts .pdraft select option')].map(o => o.textContent)")
+            check(options[0] == "New entry in “Projects” (“AI Projects” in your bank)" and any(o.startswith("As bullets under Education") for o in options),
+                  f"where it can go: {options}")
+            chrome.click('#proj-drafts [data-proj="preview"]')
+            chrome.wait_for_selector(".modal #proj-diff .dadd")
+            diff = chrome.js("[...document.querySelectorAll('#proj-diff .dadd')].map(e => e.innerText)")
+            check(any(d.startswith("+\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}") for d in diff)
+                  and any("\\textbf{end-to-end pipeline}" in d for d in diff), f"the diff: {diff}")
+            check(bank_file.read_bytes() == before, "the bank was written before the user confirmed")
+            shoot(chrome, "projects-diff", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for("document.querySelector('#proj-drafts .pdraft.done')", "the written project")
+            check(bank_file.read_text().count("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}") == 1, "the entry is not in master_cv.tex")
+            check(server.get("/api/git/status")["files"] == ["master_cv.tex"], "Commit & push does not offer the changed bank")
+
+            # use in this CV — no AI request
+            used = server.get("/api/meta")["ai_budget"]["used"]
+            chrome.click('#proj-drafts [data-proj="use"]')
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v2'", "v2 with the project", timeout=120)
+            check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Use in this CV' cost an AI request")
+            v2 = server.get(f"/api/leads/{lead['id']}")["versions"][-1]
+            tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
+            check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in tex and "\\begin{rSection}{Projects}" in tex, "v2 lacks the project")
+            result = chrome.js("document.querySelector('#cv-result').innerText")
+            check("put in by the app" in result and "Added “End-to-End Data Cleaning Pipeline”" in result, f"the note of the version: {result!r}")
+            check(not chrome.js("!!document.querySelector('#cv-not-done')"), "the search is still 'not done' although the user added their project")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "projects-in-cv")
+            page_png(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2], "projects-cv-page")
+
+            # 4 · the pipeline bullet under the degree → a project of its own
+            chrome.click('#cv-proposed [data-project-move="0"]')
+            chrome.wait_for("document.querySelectorAll('#proj-drafts .pdraft').length === 2 && !document.querySelector('[data-proj=\"draft\"]').disabled", "the moved bullet as a draft", timeout=120)
+            moved = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
+            check("Moved from a bullet you stated in a comment" in moved and "Every word of the professional version is from your text" in moved, f"the moved bullet: {moved!r}")
+            chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
+            shoot(chrome, "projects-moved-bullet")
+
+            # a suggestion alone: marked, and written only with an explicit yes
+            chrome.click('#proj-ideas .idea:nth-child(2) [data-proj="pick"]')
+            chrome.click('[data-proj="from-idea"]')
+            chrome.wait_for("document.querySelectorAll('#proj-drafts .pdraft').length === 3", "the entry from the idea", timeout=120)
+            text = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
+            check("This entry comes from a suggestion" in text and "This is true for me" in text, f"an entry from a suggestion: {text!r}")
+            after = bank_file.read_bytes()
+            chrome.click('#proj-drafts .pdraft [data-proj="preview"]')
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('comes from a suggestion')", "the refusal of a suggestion")
+            check(bank_file.read_bytes() == after and not chrome.js("!!document.querySelector('.modal')"), "a suggestion reached the bank without a yes")
+            chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
+            shoot(chrome, "projects-from-idea")
+            chrome.click("#proj-drafts .pdraft [data-proj-accept]")
+            chrome.click('#proj-drafts .pdraft [data-proj="preview"]')
+            chrome.wait_for_selector(".modal #proj-diff .dadd")
+            check("You confirmed" in chrome.js("document.querySelector('.modal').innerText") and bank_file.read_bytes() == after, "the confirmed preview")
+            chrome.click('.modal [data-m="cancel"]')
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("projects: from 'not done' to the panel, ideas, own project with marked words, diff → write, in the CV without AI, moved bullet, suggestion needs a yes")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
     comment_requests()
+    job_projects()
 
 
 if __name__ == "__main__":
-    main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv else run_all)
+    main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
+         else job_projects if "--projects" in sys.argv else run_all)

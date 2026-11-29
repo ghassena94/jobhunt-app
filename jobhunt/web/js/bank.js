@@ -6,7 +6,7 @@ import { dialog } from './dialog.js';
 
 const SECTION = { education: 'Education', work: 'Work', projects: 'Projects' };
 
-function diffHtml(diff) {
+export function diffHtml(diff) {
   return diff.split('\n').filter(l => !l.startsWith('---') && !l.startsWith('+++')).map(l =>
     `<span class="${l.startsWith('+') ? 'dadd' : l.startsWith('-') ? 'ddel' : l.startsWith('@@') ? 'dat' : ''}">${esc(l)}</span>`).join('\n');
 }

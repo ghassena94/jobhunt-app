@@ -1,7 +1,7 @@
 // The one fetch wrapper: same-origin JSON, the CSRF header, and the error envelope as an exception.
 import { toast } from './util.js';
 
-const AI_PATH = /\/(cv-runs|apply-pack|cover-letter|form-answers|follow-up|interview-prep|analysis|pack-queue|settings\/test|posting|linkedin|import\/propose|leads\/\d+)$/;
+const AI_PATH = /\/(cv-runs|apply-pack|cover-letter|form-answers|follow-up|interview-prep|analysis|pack-queue|settings\/test|posting|linkedin|import\/propose|projects\/ideas|projects\/drafts|leads\/\d+)$/;
 
 export class ApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }

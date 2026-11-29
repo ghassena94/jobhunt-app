@@ -9,6 +9,7 @@ import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
+import { bindProjects, moveBullet, openProjects, projectsPanel } from './projects.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
@@ -177,6 +178,7 @@ export function atsView(a, leadId) {
 const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
 
 function undoneAction(n, i, v) {
+  if (n.projects) return '<button class="btn sm pri" data-projects-open title="Ideas for projects to build, and your own project as a new entry of your bullet bank.">Projects for this job…</button>';
   if (n.kind === 'bank') return `<button class="btn sm" data-bank-add="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`;
   if (n.kind === 'layout') return '<button class="btn sm" data-layout-open title="Link texts and section titles are changed by the app itself — no AI request.">Rename section / link text…</button>';
   if (n.kind === 'language') return `<button class="btn sm" data-switch-lang="${OTHER[v.language][0]}" title="One AI request: the same CV, written in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>`;
@@ -195,7 +197,7 @@ function outcomeBox(v) {
   const facts = proposed.length ? `<div class="factbox" id="cv-proposed"><b>New from your comment</b> <span class="note">— not in your bullet bank yet</span>
       <ul>${proposed.map((p, i) => `<li><div>${rich(p.text)}</div>
         <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
-        ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`}</li>`).join('')}</ul>
+        ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button> <button class="btn sm" data-project-move="${i}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this bullet becomes a project entry of its own (title, type line, bullets) for you to read, edit and add to your bank.">Move into a new project…</button>`}</li>`).join('')}</ul>
       <p class="note">You stated this in a comment, so this CV may say it. Without “Add to bank” the next CV does not know it.</p></div>` : '';
   const l = o.language;
   const [name, ...why] = l ? l.text.split(' — ') : [];
@@ -234,7 +236,7 @@ function reviewPane() {
     : changesView(v);
   return `<div class="panel" id="cv-result">
       <div class="tag">v${v.n} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? '<p class="note">Layout changed by you — same content as the version before, no AI request.</p>' : ''}
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
       ${outcomeBox(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
       ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
@@ -249,6 +251,7 @@ function reviewPane() {
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button></div>
       <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“add that I built …”) and it is used in this CV and offered for your bank.</p>
     </div>
+    ${projectsPanel()}
     ${layoutPanel(v)}
     ${saveBox(v)}`;
 }
@@ -369,7 +372,7 @@ function render() {
   const body = $('#dbody');
   if (!body || !ctx) return;
   const y = $('#drawer').scrollTop;
-  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${nextStrip()}${controls()}${reviewPane()}</div></div>`;
+  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${nextStrip()}${controls()}${ctx.version ? reviewPane() : projectsPanel()}</div></div>`;
   $('#drawer').scrollTop = y;
 }
 
@@ -421,6 +424,7 @@ export async function renderCvTab(body, drawerCtx) {
   ctx = drawerCtx;
   const versions = ctx.detail.versions;
   if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
+  await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
   if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
 }
@@ -437,7 +441,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -449,6 +453,8 @@ $('#drawer').addEventListener('click', async e => {
     await act(selectVersion(ctx.versionId));
     return render();
   }
+  if (t.dataset.projectsOpen !== undefined) return openProjects();
+  if (t.dataset.projectMove !== undefined) return moveBullet(ctx.versionId, ctx.version.outcome.proposed[Number(t.dataset.projectMove)].bullet_id);
   if (t.dataset.layoutOpen !== undefined) {
     ctx.layoutOpen = true;
     render();

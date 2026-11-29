@@ -647,6 +647,7 @@ def run() -> None:
     step("server stopped, temp state removed")
     connect_overleaf()
     comment_requests()
+    job_projects()
     print("SMOKE OK")
 
 
@@ -723,6 +724,81 @@ def comment_requests() -> None:
         step("layout without AI: a version with “Skills”, LaTeX refused; the default of Settings in a German CV (“Projekte”), which says why it is German")
 
 
+V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
+      "machine learning models. and search for some data quality projects that could fit here and add them.")
+PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+            "Python, scikit-learn")
+DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
+              "schedule checks with Airflow and write SQL. You are enrolled at a university and work up to 20 hours per week.")
+
+
+def job_projects() -> None:
+    """Iteration 13 (T108–T114): run v7 against the real tectonic — the refused search leads to "Projects for this
+    job": ideas (never on a CV, never in the bank), the user's own project as an entry (nothing added; what is
+    added needs their yes), written only on the click, in the CV without an AI request (1 page, ATS-readable),
+    pushed with the next Commit & push."""
+    with Server(git=True) as server:
+        lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == COMPANY)
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+        bank_file = server.cv_repo / "master_cv.tex"
+        before = bank_file.read_bytes()
+        v1 = server.make_cv(lead["id"], comment=V7, language="en")
+        undone = v1["outcome"]["not_done"]
+        check(len(undone) == 1 and undone[0]["projects"] is True and "Projects for this job" in undone[0]["how_to_fix"], f"run v7, not done: {undone}")
+        check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"run v7, the pipeline: {v1['outcome']['proposed']}")
+        used = server.get("/api/meta")["ai_budget"]["used"]
+        ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
+        check(len(ideas) == 2 and server.get("/api/meta")["ai_budget"]["used"] == used + 1, f"ideas: {len(ideas)}")
+        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
+        check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
+        step(f"run v7: the search is 'not done' and points to the panel; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
+
+        embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
+        words = [w for f in embellished["added"] for w in f["words"]]
+        check(words == ["Kubernetes", "datasets", "senior", "researcher", "40"], f"the added words: {words}")
+        target = {"target": "entry", "section": "AI Projects"}
+        refused = server.call("POST", f"/api/projects/drafts/{embellished['id']}/write", target, expect=409)
+        check(refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, f"added words were written: {refused}")
+        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "idea_id": ideas[0]["id"]})["draft"]
+        check(draft["added"] == [] and draft["source"] == "said", f"the user's own text: {draft['added']}")
+        edited = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {
+            "said": PIPELINE, "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
+            "bullets": ["Built an **end-to-end pipeline** that tests the impact of data cleaning on ML models downstream.",
+                        "Extended REIN with Python and scikit-learn."]})["draft"]
+        check(edited["added"] == [], f"the edited entry: {edited['added']}")
+        preview = server.call("POST", f"/api/projects/drafts/{draft['id']}/preview", target)
+        check("+\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in preview["diff"] and bank_file.read_bytes() == before,
+              "the preview wrote, or shows no entry")
+        written = server.call("POST", f"/api/projects/drafts/{draft['id']}/write", target)["draft"]["written"]
+        health = server.get("/api/settings/health")
+        check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 25, f"the bank after the project: {health['profiles'][0]}")
+        step("own project: added words refused without a yes; the clean entry previewed (diff) and written on the click; the bank parses (25 bullets)")
+
+        used = server.get("/api/meta")["ai_budget"]["used"]
+        made = server.call("POST", f"/api/projects/drafts/{draft['id']}/use", {"version_id": v1["id"]})
+        v2 = server.get(f"/api/cv-versions/{made['version_id']}")
+        tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
+        pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
+        check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Use in this CV' cost an AI request")
+        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in tex and "\\begin{rSection}{Projects}" in tex, "the entry is not in the CV")
+        check(len(pdf.pages) == 1 and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"] and v2["guard"]["ok"],
+              f"the CV with the project: pages={len(pdf.pages)}, ats={v2['ats']['findings'][:2]}")
+        check(written["entry_id"] in [e["entry_id"] for e in v2["draft"]["entries"]] and not [n for n in v2["outcome"]["not_done"] if n.get("projects")],
+              "the version does not carry the entry (or still says the search is open)")
+        status = server.get("/api/git/status")
+        check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
+        server.call("POST", "/api/git/commit-push", {})
+        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in server.run_git(server.remote, "show", "main:master_cv.tex"), "the pushed bank lacks the project")
+        step("use in this CV: a new version without an AI request — 1 page, ATS-readable, the project under “Projects”; the bank pushed on Commit & push")
+
+        suggested = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[1]["id"]})["draft"]
+        after = bank_file.read_bytes()
+        refused = server.call("POST", f"/api/projects/drafts/{suggested['id']}/write", target, expect=409)
+        check(suggested["source"] == "idea" and refused["error"]["code"] == "added_words" and bank_file.read_bytes() == after,
+              "a suggestion was written as the user's fact")
+        step("a suggestion without the user's text: marked as such, not written without their explicit yes")
+
+
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
 
 
@@ -783,4 +859,4 @@ def connect_overleaf() -> None:
 
 
 if __name__ == "__main__":
-    main(comment_requests if "--requests" in sys.argv else run)
+    main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv else run)

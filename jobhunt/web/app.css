@@ -532,3 +532,20 @@ pre.diff{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,M
 pre.diff .dadd{color:#b9f293;background:#9cee6914;display:inline-block;width:100%}
 pre.diff .ddel{color:#ff9d9d}
 pre.diff .dat{color:var(--dim)}
+/* T114 — Projects for this job */
+.projects ul.ideas,.projects ul.pdrafts{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.projects .idea{border:1px dashed #b388ff66;background:#b388ff10;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.projects .idea.on{border-style:solid;border-color:#b388ff}
+.projects .ihead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.projects .chip.idea-tag{color:#d3bcff;border-color:#b388ff66}
+.projects .idea .btn{align-self:flex-start}
+.projects .pdraft{border:1px solid #333;background:#00000026;border-radius:10px;padding:12px}
+.projects .projgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
+.projects .projgrid label{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.projects .projgrid .ta{min-height:150px}.projects .projgrid .ta.sm{min-height:84px;margin-top:0}
+.projects .wcheck{margin:2px 0 4px}
+.projects .pcheck{display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;cursor:pointer}
+.projects .ptarget{margin-top:10px;flex-wrap:wrap;gap:8px}
+.projects .pickline{margin-bottom:0}
+.projects{container-type:inline-size}
+@container (max-width:620px){.projects .projgrid{grid-template-columns:1fr}.projects .projgrid .ta{min-height:96px}}
