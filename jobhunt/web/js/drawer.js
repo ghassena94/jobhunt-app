@@ -1,5 +1,5 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
-import { $, esc, safeUrl, toast } from './util.js';
+import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { factChips } from './card.js';
@@ -92,7 +92,7 @@ function followUpPanel(d, board) {
     <div class="tag">Follow-up e-mail</div>
     ${mail ? `<div class="note" style="margin-bottom:6px">Subject: <b id="followup-subject">${esc(mail.subject)}</b></div>
       <textarea class="ta" id="followup-text" readonly style="min-height:190px">${esc(mail.text)}</textarea>
-      ${removed ? `<div class="okbox warn" style="margin-top:8px">The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — read it once before you send it.</div>` : ''}`
+      ${removed ? `<div style="margin-top:8px">${factCheckBox(mail.findings, '')}</div>` : ''}`
       : `<p class="note">A short, polite e-mail that asks about your application of ${esc(a.applied_on)}. Facts come only from your bullet bank.</p>`}
     ${connected ? '' : '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> to have it written.</p>'}
     ${ctx.followError ? `<div class="errbox">${esc(ctx.followError)}</div>` : ''}

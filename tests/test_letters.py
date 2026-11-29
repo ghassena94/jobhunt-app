@@ -85,7 +85,8 @@ def test_abbreviations_do_not_end_a_sentence(profile):
 def test_company_job_title_and_candidate_name_are_not_foreign_terms(profile):
     lead = LeadInfo(company="CarOnSale 24", title="Werkstudent KI/SAP-Agenten")
     provider = FakeProvider({"cover_letter": letter(
-        "I am applying as Werkstudent KI/SAP-Agenten at CarOnSale 24.", AGENTS, MOTIVE, closing="Best,\nALEX EXAMPLE")})
+        "I am applying as Werkstudent KI/SAP-Agenten at CarOnSale 24.", AGENTS, MOTIVE, greeting="Dear CarOnSale team,",
+        closing="Best,\nALEX EXAMPLE")})
     result, _ = write_cover_letter(lead, "", profile, "", "auto", provider)
     assert result.findings == []
 

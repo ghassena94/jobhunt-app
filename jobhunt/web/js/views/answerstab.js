@@ -1,7 +1,7 @@
 // Answers tab (T33) — answers to the questions of an application form: three standard ones and up to
 // five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
 // copy into the form. Every string is escaped.
-import { $, esc, factsNote, toast } from '../util.js';
+import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -9,15 +9,7 @@ const lang = ctx => ctx.answersLanguage || 'auto';
 export const formQuestions = ctx => (ctx.answersQuestions || '').split('\n').map(q => q.trim()).filter(Boolean);
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
-function findingsBox(doc) {
-  const f = doc.findings || [];
-  if (!f.length) return '<div class="okbox">✓ Every number and tool in these answers is in your bullet bank, your comment or your application facts.</div>';
-  const removed = f.filter(x => x.action === 'removed').length, toRead = f.length - removed;
-  return `<div class="okbox warn">${[removed ? `The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — a sentence may be missing.` : '',
-      toRead ? `${toRead} sentence${toRead > 1 ? 's present' : ' presents'} a course or skill word as experience — read ${toRead > 1 ? 'them' : 'it'} before you paste.` : ''].filter(Boolean).join(' ')}</div>
-    <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
-      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
-}
+const findingsBox = doc => factCheckBox(doc.findings, 'Every number, tool and title in these answers is in your bullet bank, your comment or your application facts.', 'you paste');
 
 function answersPane(doc, ctx) {
   const lead = ctx.detail.lead, app = ctx.detail.application;

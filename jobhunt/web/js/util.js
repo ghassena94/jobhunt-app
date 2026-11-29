@@ -38,3 +38,21 @@ export function factsNote(doc) {
     ? `<p class="note facts-note"><span class="chip fact">from your settings</span> ${facts.map(([k, v]) => `${esc(FACT_LABEL[k] || k)}: <b>${esc(v)}</b>`).join(' · ')}</p>`
     : '<p class="note facts-note">No application facts were used. Put your start date, hours and pay into <a href="#/settings">Settings → Application facts</a> once and every letter and form answer may state them.</p>';
 }
+
+// What the fact check did to a letter, the form answers or a follow-up e-mail (review 3: one wording for all
+// three, by what happened to the sentence — removed, kept for you to read, or yours and only flagged).
+export function factCheckBox(findings, okText, before = 'you send it') {
+  const f = findings || [];
+  if (!f.length) return `<div class="okbox">✓ ${esc(okText)}</div>`;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const removed = f.filter(x => x.action === 'removed').length;
+  const toRead = f.filter(x => x.action !== 'removed' && x.severity === 'warning').length;
+  const yours = f.length - removed - toRead;
+  const lines = [
+    removed ? `The fact check removed ${n(removed, 'unsupported claim', 'unsupported claims')} — a sentence may be missing.` : '',
+    toRead ? `${n(toRead, 'sentence was', 'sentences were')} kept but may say more than your bullet bank does — read ${toRead === 1 ? 'it' : 'them'} before ${before}.` : '',
+    yours ? `${n(yours, 'thing in your text is', 'things in your text are')} not in your bullet bank. Your text is kept — check it before ${before}.` : ''];
+  return `<div class="okbox warn">${lines.filter(Boolean).map(esc).join(' ')}</div>
+    <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action === 'flagged' ? (x.severity === 'warning' ? 'read' : 'check') : x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
+      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
+}

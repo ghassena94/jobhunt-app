@@ -94,8 +94,32 @@ def sentences(paragraph: str) -> list[str]:
 
 
 def allowed_names(profile: Profile, lead: LeadInfo) -> tuple[str, ...]:
+    """Texts whose words a letter may use freely: the company and the candidate's own name."""
     name = candidate_name(profile)
-    return (lead.company, lead.title, name, name.upper())
+    return (lead.company, name, name.upper())
+
+
+def job_words(lead: LeadInfo) -> tuple[str, ...]:
+    """Texts whose words a letter may *name* but not claim (`guard.check_text(mention_only=…)`): the job
+    title is an outsider's text — "Working Student DevOps (Kubernetes)" does not make Kubernetes experience."""
+    return (lead.title,)
+
+
+# A greeting may name a person only when the posting does (review 3): everything else in it is one of these
+# words, or a word of the company or the job title.
+_GREETING_WORDS = frozenset("""dear hello hi hiring team manager managers recruiting recruiter recruiters talent
+people hr sir madam or and to whom it may concern the of all everyone good morning day
+sehr geehrte geehrter geehrtes damen herren und guten tag hallo liebes liebe lieber frau herr herrn
+mr ms mrs mx dr prof personalabteilung personalteam recruitingteam bewerbungsteam""".split())
+_NAME_WORD = re.compile(r"[^\W\d_]+")
+
+
+def unknown_people(greeting: str, known: tuple[str, ...]) -> list[str]:
+    """Capitalised words of a greeting that are no greeting word and stand in none of the `known` texts
+    (company, job title, posting): a contact person nobody named."""
+    stated = {w.casefold() for text in known for w in _NAME_WORD.findall(text or "")}
+    return list(dict.fromkeys(w for w in _NAME_WORD.findall(greeting)
+                              if w[0].isupper() and w.casefold() not in _GREETING_WORDS and w.casefold() not in stated))
 
 
 def one_line(text: str) -> str:
@@ -118,15 +142,22 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     ])
     raw, result = ask(provider, "cover_letter", system_prompt(profile), user, LetterDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *facts.values()), name)
+    # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers
+    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), comment, *facts.values()), name,
+                                  mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment))
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
 
 def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,
-                  findings: list[Finding] | None = None) -> tuple[str, list[Finding]]:
+                  findings: list[Finding] | None = None, *, mention_only: tuple[str, ...] = (),
+                  people: tuple[str, ...] = ()) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
-    is removed and reported, a rejected greeting or closing is replaced by the plain one."""
+    is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
+    the texts a contact person of the greeting must come from (the posting) — a name that is in none
+    of them is not greeted."""
     findings = [] if findings is None else findings
+    check = lambda text, where: errors_and_warnings(
+        check_text(text, profile, where, language=lang, allowed=allowed, mention_only=mention_only))
 
     def removed(found: list[Finding], what: str) -> None:
         findings.extend(f.model_copy(update={"action": "removed", "message": f"{f.message} {what}"}) for f in found)
@@ -135,7 +166,7 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     for n, paragraph in enumerate([p for p in raw.paragraphs if p.strip()][:MAX_PARAGRAPHS], start=1):
         kept = []
         for sentence in sentences(one_line(paragraph)[:MAX_PARAGRAPH_CHARS]):
-            errors, warnings = errors_and_warnings(check_text(sentence, profile, f"paragraph {n}", language=lang, allowed=allowed))
+            errors, warnings = check(sentence, f"paragraph {n}")
             if errors:
                 removed(errors, f"The sentence was removed: “{sentence}”")
             else:
@@ -145,12 +176,15 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
             paragraphs.append(" ".join(kept))
 
     greeting = one_line(raw.greeting)
-    found, _ = errors_and_warnings(check_text(greeting, profile, "greeting", language=lang, allowed=allowed))
+    found, _ = check(greeting, "greeting")
+    found += [Finding(rule="contact", severity="error", where="greeting", excerpt=person,
+                      message=f"The posting does not name “{person}” — a letter must not greet a person nobody named.")
+              for person in unknown_people(greeting, (*people, name))]
     if found or not greeting:
         removed(found, "A plain greeting is used.")
         greeting = GREETING[lang]
     closing = "\n".join(line for line in (one_line(l) for l in raw.closing.splitlines()) if line)
-    found, _ = errors_and_warnings(check_text(closing, profile, "closing", language=lang, allowed=allowed))
+    found, _ = check(closing, "closing")
     if found or not closing:
         removed(found, "A plain closing is used.")
         closing = "\n".join(part for part in (CLOSING[lang], name) if part)
@@ -164,7 +198,8 @@ def letter_doc(letter: CoverLetter, comment: str) -> dict:
 
 def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "en") -> list[Finding]:
     """The same rules on a text the user edited. Nothing is removed: it is the user's letter."""
-    return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead))
+    return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead),
+                      mention_only=job_words(lead))
 
 
 def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str) -> dict:
@@ -256,10 +291,12 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     allowed = (*allowed_names(profile, lead), *_date_forms(applied_on))
     findings: list[Finding] = []
     subject = one_line(raw.subject)[:200]
-    found, _ = errors_and_warnings(check_text(subject, profile, "subject", language=lang, allowed=allowed))
+    found, _ = errors_and_warnings(check_text(subject, profile, "subject", language=lang, allowed=allowed,
+                                              mention_only=job_words(lead)))
     if found or not subject:
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]
         subject = SUBJECT[lang].format(title=one_line(lead.title))
-    text, findings = checked_text(raw, lang, profile, allowed, name, findings)
+    text, findings = checked_text(raw, lang, profile, allowed, name, findings, mention_only=job_words(lead),
+                                  people=(lead.company, lead.title))        # rule 3: neutral, no name
     return FollowUp(language=lang, subject=subject, text=text, findings=findings), result

@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from .ai import AIError, AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings
-from .letters import allowed_names, candidate_name, letter_doc, one_line, sentences, write_cover_letter
+from .letters import allowed_names, candidate_name, job_words, letter_doc, one_line, sentences, write_cover_letter
 from .profile import Profile
 from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 
@@ -110,7 +110,8 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
     for n, question in enumerate(asked, start=1):
         kept = []
         for sentence in sentences(one_line(raw.answers[n - 1])[:MAX_ANSWER_CHARS]) if n <= len(raw.answers) else []:
-            errors, warnings = errors_and_warnings(check_text(sentence, profile, f"answer {n}", language=lang, allowed=allowed))
+            errors, warnings = errors_and_warnings(check_text(sentence, profile, f"answer {n}", language=lang, allowed=allowed,
+                                                                mention_only=job_words(lead)))
             findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} The sentence was removed: “{sentence}”"})
                          for f in errors]
             if not errors:

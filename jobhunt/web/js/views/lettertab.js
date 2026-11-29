@@ -1,27 +1,13 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
-import { $, esc, factsNote, toast } from '../util.js';
+import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
 const lang = ctx => ctx.letterLanguage || 'auto';
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
-function findingsBox(letter) {
-  const f = letter.findings || [];
-  if (!f.length) return '<div class="okbox">✓ Every number and tool in this letter is in your bullet bank.</div>';
-  const removed = f.filter(x => x.action === 'removed').length;
-  const toRead = f.filter(x => x.rule === 'experience').length;
-  if (toRead && !letter.edited) return `<div class="okbox warn">${[removed ? `The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — a sentence may be missing.` : '',
-      `${toRead} sentence${toRead > 1 ? 's present' : ' presents'} a course or skill word as experience — read ${toRead > 1 ? 'them' : 'it'} before you send the letter.`].filter(Boolean).join(' ')}</div>
-    <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
-      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
-  return `<div class="okbox warn">${removed
-      ? `The fact check removed ${removed === f.length ? '' : `${removed} of `}${f.length} unsupported claim${f.length > 1 ? 's' : ''} — read the letter once, a sentence may be missing.`
-      : `${f.length} thing${f.length > 1 ? 's' : ''} in your text ${f.length > 1 ? 'are' : 'is'} not in your bullet bank. Your edit is kept — check it before you send it.`}</div>
-    <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
-      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
-}
+const findingsBox = letter => factCheckBox(letter.findings, 'Every number, tool and title in this letter is in your bullet bank.');
 
 export function renderLetterTab(body, ctx) {
   const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead, app = ctx.detail.application;

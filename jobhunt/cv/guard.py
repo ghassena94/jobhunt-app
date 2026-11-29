@@ -258,6 +258,7 @@ class _Facts:
         # a number the Bank writes as a word may be written in digits
         self.summary_numbers |= {(v, False) for v in self.summary_values if not v.startswith("~")}
         self.summary_reference = " ".join(summaries + list(headers.values())).casefold()
+        self.bank_reference = " ".join(summaries + list(headers.values()) + all_bullets).casefold()
         # name → entries that mention it (organisation, product, tool); global names belong to no entry
         self.global_names = {w.casefold() for text in summaries for w, _ in words(text)}
         for group in profile.skill_groups:
@@ -418,32 +419,89 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
     return GuardReport(findings=findings)
 
 
+# ---- free text: a cover letter, a form answer, a follow-up e-mail (review 3) --------------------------
+# Words of the seniority list that in a letter are often not about the candidate ("your expertise",
+# "which lead to"): a warning, the sentence is kept. Every other one costs the sentence, as in a CV.
+_SOFT_IN_PROSE = {"lead", "expert", "experts", "expertise"}
+# What a letter may call the reader without claiming anything.
+_NEUTRAL_PHRASES = "hiring manager hiring team recruiting manager talent manager"
+# The sentence speaks about the job that is advertised — a word of the job title is then a name, not a claim.
+_ABOUT_THE_JOB = re.compile(
+    r"\b(?:appl(?:y|ying|ied|ication)|position|role|vacancy|opening|posting|advertised|job|stelle|bewerb\w*|"
+    r"ausschreibung|stellenanzeige|ausgeschrieben\w*)\b", re.IGNORECASE)
+
+
+_DEGREES = (re.compile(r"\bb\.?\s?sc\b|\bbachelor", re.IGNORECASE), re.compile(r"\bm\.?\s?sc\b|\bmaster", re.IGNORECASE))
+
+
+def _degree_stated(word: str, reference: str) -> bool:
+    """A letter says "my Bachelor" where the CV header says "B.Sc." — the same degree."""
+    return any(degree.search(word) and degree.search(reference) for degree in _DEGREES)
+
+
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
-               allowed: tuple[str, ...] = ()) -> list[Finding]:
-    """The `number` and `term` rules for free text that has no source bullet (a cover letter):
-    a number must be somewhere in the Bank, a technology-shaped word must be in its vocabulary.
-    Plus `experience` (a warning, T35): a sentence that turns a word the Bank has only in the skills
-    list or in a coursework bullet into something used in projects or at work.
-    `allowed` are texts whose words and numbers are fine too (company, job title, the user's name).
+               allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = ()) -> list[Finding]:
+    """The rules for free text that has no source bullet (a cover letter, a form answer):
+    - `number`: a number — in digits or as a word ("ten years", "doubled", "zwanzig") — must be somewhere
+      in the Bank;
+    - `term`: a technology-shaped word must be in its vocabulary;
+    - `seniority`: a rank, credential, degree or duration the Bank does not state (review 3);
+    - `experience` (a warning, T35): a sentence that turns a word the Bank has only in the skills list
+      or in a coursework bullet into something used in projects or at work.
+    `allowed` are texts whose words and numbers are fine too (the company, the user's name, the user's
+    comment and application facts). `mention_only` are texts whose words may be *named* but are no
+    experience (the job title): "the DevOps (Kubernetes) position" passes, "I have used Kubernetes"
+    is a `term` error — a warning when the sentence is about the position itself.
     Coarser than `check`: a Bank number passes whatever it is attached to."""
     facts = _Facts(profile)
-    extra_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
-    extra_numbers = {(v, p) for a in allowed for _, v, p in numbers(a)}
+    own_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
+    job_words = {form for a in mention_only for w, _ in words(a) for form in forms(w)} - own_words
+    extra_words = own_words | job_words
+    outside = (*allowed, *mention_only)
+    extra_numbers = {(v, p) for a in outside for _, v, p in numbers(a)}
+    extra_values = set().union(*(stated_values(a) for a in outside), set())
+    reference = " ".join((facts.bank_reference, *outside, _NEUTRAL_PHRASES)).casefold()
     findings: list[Finding] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(rule: str, excerpt: str, message: str) -> None:
+    def add(rule: str, excerpt: str, message: str, severity: str = "error") -> None:
         if (rule, excerpt.casefold()) not in seen:
             seen.add((rule, excerpt.casefold()))
-            findings.append(Finding(rule=rule, severity="error", where=where, excerpt=excerpt, message=message))
+            findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
 
     for excerpt, value, percent in numbers(text):
         if not any(v == value and (p or not percent) for v, p in facts.summary_numbers | extra_numbers):
             add("number", excerpt, f"The number {excerpt} is not in your bullet bank.")
+    for excerpt, value in number_words(text):                       # "ten years", "doubled", "a dozen" (review 3)
+        if value not in facts.summary_values | extra_values:
+            add("number", excerpt, f"The number “{excerpt}” is not in your bullet bank.")
     for word, _ in words(text):
         if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
                 and not in_vocabulary(word, facts.vocab, language)):
             add("term", word, f"“{word}” is not in your bullet bank.")
+    for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):      # a job-title word as experience
+        if _DENIED.search(sentence) or not (_USED.search(sentence) or _AT_WORK.search(sentence)):
+            continue
+        about_the_job = bool(_ABOUT_THE_JOB.search(sentence))
+        for word, _ in words(sentence):
+            if (word.casefold() in job_words and tech_shaped(word, frozenset())
+                    and not in_vocabulary(word, facts.vocab, language)):
+                if about_the_job:
+                    add("term", word, f"“{word}” is in the job title, not in your bullet bank — make sure this sentence does "
+                                      f"not say you have used it: “{sentence.strip()}”", "warning")
+                else:
+                    add("term", word, f"“{word}” is in the job title, not in your bullet bank, and this sentence presents "
+                                      "it as something you have used.")
+    clean = plain(text)
+    for pattern in _SENIORITY:                                      # "senior", "certified", "Teamleiter", "PhD" (review 3)
+        for m in pattern.finditer(clean):
+            if not _stands_alone(m.group(0), reference) and not _degree_stated(m.group(0), reference):
+                if m.group(0).casefold() in _SOFT_IN_PROSE:
+                    add("seniority", m.group(0), f"“{m.group(0)}” can read as a level your bullet bank does not state — "
+                                                 "the sentence is kept; read it before you send it.", "warning")
+                else:
+                    add("seniority", m.group(0),
+                        f"“{m.group(0)}” claims a level, duration or degree your bullet bank does not state.")
     for word, message in facts.experience_claims(text, extra_words):
         if ("experience", word.casefold()) not in seen:
             seen.add(("experience", word.casefold()))
