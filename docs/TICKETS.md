@@ -633,3 +633,43 @@ taken while the owner was asleep are in the commits.
 - **T60:** German names are found by context **and** by not being an ordinary noun (a list of ~200 CV nouns, noun endings, compounds ending in one) — the ticket's "by its context" alone flagged "für Kunden und Partner". `mit` is no name context ("mit Python"). In English the rule is unchanged (every new capitalised word), so strict mode there is as broad as the warning was. The same rule runs on letters, answers and follow-ups (by context in both languages).
 - **T61:** (1) **Save to applications** is also above the PDF — it was only at the end of a long review column; (2) the first-run card says what the app does by itself (pull on start, never an AI request or a push without a click; review 2's remark under Consent); (3) the three fact-check boxes of letter / answers / follow-up say the same thing in the same words; (4) the keyword legend is three short lines instead of one paragraph; (5) `USER_GUIDE.md` said the review tabs are "under the PDF" — they are to its right. Found by reading the new PNGs: “Open PDF ↗” wrapped under the version buttons once the Save button was there (now “PDF ↗”, the two stay together).
 - **T62:** no real Claude CLI call was made (two were allowed): T58 and T60 are deterministic and were run against a temp copy of the real CV repo; T59 counts requests whoever answers them. Not shown in a screenshot: a queue paused for the budget (the smoke script checks it against the real server) and the prep tab's “Not in your bullet bank” line (the fake provider's talking points have nothing to flag; unit-tested).
+
+## Iteration 7 — one language per application, and no true sentence lost
+
+The first real German posting (Siemens, "Werkstudent Data Quality Management", Claude CLI, temp copy of the
+real CV repo): CV guard clean, ATS 50/50, letter honest — but with language "Auto" the **CV came out in
+English and the letter in German**. Each prompt had its own idea of "auto" (CV: English unless the comment
+asks; letter and answers: the posting's language; follow-up: the job title's). Chosen from `IDEAS.md`:
+#20 (as the fix), #75's cause (true sentences removed), #71, #14. Decisions taken while the owner was
+asleep are in the commits.
+
+### T63 — One language rule for CV, letter, answers, prep and follow-up (IDEAS #20)
+**Goal:** one application is in one language, and the user sees which before a request is spent.
+**Build:** `jobhunt/language.py` — `detect(text)` → `de` | `en` | None (function words, deterministic, no network) and `resolve(asked, comment=, default=, posting_language=, title=)` → the language and why, in this order: the button (EN / DE) → a comment that asks for a language ("German CV", "auf Deutsch") → Settings `default_language` (`auto` = same as the posting, `en`, `de`) → the posting's language → a German job title when there is no posting → English. The posting's language is detected once, when the posting is stored (`postings.language`, backfilled at start). Every caller that spends a request resolves first and sends `en` or `de` — the AI never chooses: the run service (CV and pack with the same value), the letter, answers, follow-up and prep routes. Prep gets a language (questions and talking points in it). `GET /api/leads/{id}` carries `language` (`posting`, `default`, and for each button the resolved language with its sentence); `GET /api/leads/{id}/language?asked=&comment=` answers for a comment. UI: the line "German — the posting is German" under the language buttons of the CV, letter and answers tabs, on the follow-up and prep buttons; Settings has the default.
+**AC:** German posting + Auto → CV `de`, letter `de`, answers `de`, follow-up `de`, prep `de`, and every prompt carries `<language>de</language>`; English posting → all `en`; Settings default `en` + German posting + Auto → all `en`; the button wins over everything; no posting and "Werkstudent (m/w/d)" → `de` with the reason "title"; no posting, English title → `en`; a posting pasted later changes the stored language; an old database gets the column and the languages.
+**Tests (pure for `language`; S2 for the routes and the pack; store migration).**
+
+### T64 — A letter does not lose a true sentence (IDEAS #75's cause)
+**Goal:** "in the last two years", "two working-student roles", "seit 2021" are not removed when the Bank's dates say so.
+**Build:** `guard` learns what can be computed from the Bank: spans of years from the entries' dates (per entry, per section and from the first date to today), counts of entries per section (work entries, working-student / intern roles by title, degrees), and the years the dates name. Such a number in a sentence of free text (`check_text`) is allowed when a unit beside it says what is counted (years / Jahre, roles / positions / Stellen / Tätigkeiten, companies, degrees) **and** the value is one the Bank's dates give (a span: any whole number up to the longest span, "over / more than N" likewise). A number without such a unit, a larger span, a count the Bank does not have stay errors. The CV guard (`check`) is unchanged: a CV bullet keeps the meaning of its source.
+**AC:** with the fixture Bank: "Over the last two years I worked in two working-student roles." stays; "In den letzten zwei Jahren …" stays; "I have 12 years of experience" is removed; "at three companies" (Bank has two) is removed; "50 teams" (Bank: 35) is removed as before; `clock` is injected (the span to "today" is tested with a fixed day).
+**Tests (pure at `check_text`, S1 at `write_cover_letter` with real-looking sentences).**
+
+### T65 — A translated phrase stands together (IDEAS #71)
+**Goal:** "Prozessmanagement ≈ process management" is covered only when the CV says the two words next to each other.
+**Build:** `bilingual.match`: a translation of two or more words matches only where its words are adjacent and in order in the text (word forms as before; a hyphen or slash between them counts as adjacent). `WordSet` keeps the order of the words it was built from. Keywords that are in the CV as written keep today's rule.
+**AC:** "process" in one bullet and "management" in another → not covered; "process management", "process-management", "Process Management" → `translation`; "data analysis" for "Datenanalyse" likewise; one-word translations unchanged; same input → same output.
+**Tests (pure).**
+
+### T66 — The two screenshots that were missing
+**Build:** `scripts/screenshot.py`: a shortlist queue paused for the budget (Today and Saved with the reason and Resume), and a prep sheet with a "Not in your bullet bank" line (the fake provider gets a marker that puts an unstated number into a talking point). `smoke.py` asserts both.
+**AC:** both PNGs exist and were read.
+
+### T67 — "Use this keyword" (IDEAS #14)
+**Goal:** a keyword the posting wants and the Bank has, but this CV does not use, costs one click.
+**Build:** Keywords tab of the CV studio: every keyword with status "in your bank, not in this CV" is a button; a click adds `work in: <keyword>` to the feedback box (once; several add up to one line) and moves the view to it. No request is made by the click.
+**AC:** the coverage item carries what the UI needs (status and keyword, already there); the button exists only for that status; smoke checks the feedback text after a click.
+**Tests (smoke / screenshot; the feature is in the view).**
+
+### T68 — Verification gate
+**Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T63–T67; every new or changed PNG is read; at most two real Claude CLI calls on a temp copy of the CV repo (German posting, Auto: CV and letter in the same language) recorded in `VERIFICATION.md` §10; statuses, `IDEAS.md`, `DESIGN.md`, `USER_GUIDE.md`, README updated.
