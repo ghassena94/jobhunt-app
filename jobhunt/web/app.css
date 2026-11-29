@@ -403,3 +403,8 @@ h2 a.btn.more:hover{border-color:var(--accent)}
 
 /* T39 — repost chips */
 .chip.repost{background:#6ec8ff22;color:#a9dcff}
+
+/* found in home-narrow.png / saved-narrow.png: on a phone the job title ran under the action button */
+.twho{overflow:hidden}
+.twho span{min-width:0}
+@media (max-width:820px){.twho{align-items:stretch}.twho b{overflow:hidden;text-overflow:ellipsis}}

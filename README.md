@@ -11,14 +11,24 @@ test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 2. **Connect an AI.** Open **Settings** (bottom of the sidebar) and either choose **Use my Claude
    subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an Anthropic API
    key. Press **Test connection**. Without an AI the app still shows leads, the pipeline and your CVs.
+   While you are there, fill in **Application facts** (earliest start, hours per week, pay expectation,
+   notice period): cover letters and form answers may then state them — and only them — for every job.
 3. **Make a CV.** Click **Make CV** on a job card, paste the posting (or **Fetch from job link** /
    **Paste from clipboard**), optionally type a comment ("German CV", "emphasize Odoo"), **Generate**.
    Review *What changed* and *Fact check*, then **Save to applications**. **Commit & push** publishes it
    to GitHub/Overleaf — only when you click and confirm.
    Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
    and short answers to the usual form questions; paste the form's own questions into the **Answers**
-   tab first. Start date, hours and pay are only written when you put them into the comment.
-4. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
+   tab first. Start date, hours and pay are written only as your Application facts (or the comment) state them.
+4. **Prepare several at once.** Bookmark the jobs you like. Under **Saved**, **Prepare my top 5** makes
+   the apply packs of your best saved jobs (by fit score) one after another in the background — up to
+   three AI requests per job; **Cancel the rest** stops after the job that is being written.
+5. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
+   jobs closing this week, applications ready to send, leads that are new since you last pressed
+   **Seen** — each with one button. **Calendar file** (there and on the Pipeline) downloads your
+   deadlines and follow-up dates as `jobhunt.ics` for your calendar app; download it again after
+   changes, the events are updated, not doubled.
+6. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
    cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
 
 Good to know:
@@ -37,6 +47,13 @@ Good to know:
   switch it off in **Settings → Sync**), and the Saved view is sorted by that score. A deadline named in
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
   **Closing soon** on Home.
+- **Read what the fact check flags.** A sentence with a number or a tool that is not in your bullet
+  bank is removed. A sentence that presents a course or a skills-list word as project or work
+  experience is kept and marked *flagged* (Answers, Cover letter, a CV's Fact check): only you know
+  whether it is true.
+- **Chips worth a look:** *🔁 reposted* (the job was posted again — usually still open), *↩ listed
+  again*, and *✉ applied here* (you already have an application at that company). This history starts
+  with the first import after the update; nothing is reconstructed for older leads.
 - What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
   review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
 
@@ -75,7 +92,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
@@ -83,7 +100,8 @@ uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land i
 inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
-Settings — and writes 37 PNGs from `home.png` to `cv-narrow.png`. It fails when the cards do
+application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
+Settings — and writes 45 PNGs from `home.png` to `cv-narrow.png`. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.

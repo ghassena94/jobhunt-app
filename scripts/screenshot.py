@@ -3,8 +3,9 @@
 Clicks through Make CV like a user (and since T20–T23: cover letter, interview prep, a German CV,
 the CVs view and a research report with hostile markdown; since T25–T28: apply checklist,
 follow-up draft, posting facts and filter, the bookmarklet hand-over, variant groups; since T29–T33: the
-deadline chip and Home's "Closing soon", a fit score that arrives without a click, the apply pack and the
-Answers tab), then writes the screenshots to
+deadline chip, a fit score that arrives without a click, the apply pack and the Answers tab; since T34–T39:
+application facts in Settings and in the answers, a flagged experience claim, the shortlist queue, Today on
+Home, the calendar download, repost and "applied here" chips), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """
@@ -217,6 +218,8 @@ def run() -> None:
             chrome.js("(() => { const s = document.querySelector('.kcol[data-status=\"applied\"] .kcard select'); "
                       "s.value = 'interview'; s.dispatchEvent(new Event('change', {bubbles: true})); })()")
             chrome.wait_for(f"!!document.querySelector('.kcol[data-status=\"interview\"] [data-app=\"{moved}\"]')", "the moved card")
+            check(chrome.js("document.querySelector('h2 a[href=\"/api/calendar.ics\"]').getAttribute('download')") == "jobhunt.ics",
+                  "the Pipeline has no calendar download")
             shoot(chrome, "pipeline")
 
             chrome.click("#sync-open")
@@ -256,11 +259,23 @@ def run() -> None:
             check(due == ["⏳ closes in 3 days"], f"deadline chip on the saved card: {due}")
             shoot(chrome, "saved")
 
+            # Iteration 3 — T34: the application facts are typed once in Settings
+            chrome.js("location.hash = '#/settings'")
+            chrome.wait_for_selector('#facts-card [data-fact="earliest_start"]')
+            chrome.fill('[data-fact="earliest_start"]', "1 February 2027")
+            chrome.fill('[data-fact="hours_per_week"]', "16")
+            chrome.fill('[data-fact="pay"]', "15 €/h")
+            chrome.click("#set-facts-save")
+            chrome.wait_for("document.querySelector('#facts-card .ctlrow .note').textContent.startsWith('3 of 4')", "the saved facts")
+            check(server.get("/api/settings")["application_facts"] == {"earliest_start": "1 February 2027", "hours_per_week": "16",
+                                                                      "pay": "15 €/h", "notice": ""}, "the facts were not stored")
+            chrome.js("document.querySelector('#facts-card').scrollIntoView({block: 'center'})")
+            shoot(chrome, "settings-facts")
+
             chrome.js(f"location.hash = '#/lead/{blue}/answers'")
             chrome.wait_for_selector("#answers-questions")
             shoot(chrome, "answers-empty")
             chrome.fill("#answers-questions", "When can you start?\nHow many hours per week can you work?")
-            chrome.fill("#answers-comment", "start 1 February, 16 hours per week")
             chrome.js(f"location.hash = '#/lead/{blue}/cv'")
             chrome.wait_for_selector("#cv-pack")
             chrome.click("#cv-pack")
@@ -275,14 +290,69 @@ def run() -> None:
             asked = chrome.js("[...document.querySelectorAll('.qa .q b')].map(b => b.textContent)")
             check(len(asked) == 5 and asked[3] == "When can you start?", f"form answers: {asked}")
             check(chrome.js("document.querySelectorAll('.qa .a').length") == 5, "an answer is missing")
+            given = chrome.js("[...document.querySelectorAll('.qa .a')].map(p => p.textContent)")
+            check(given[3:] == ["I can start on 1 February 2027.", "I can work 16 hours per week."], f"answers from the facts: {given[3:]}")
+            check("from your settings" in chrome.js("document.querySelector('.facts-note').innerText"), "the answers do not say which facts they used")
             shoot(chrome, "answers")
+            chrome.fill("#answers-comment", "[fake:skill]")            # T35: a skill word presented as project experience
+            chrome.click("#answers-write")
+            chrome.wait_for_selector(".findings .st.flagged", timeout=60)
+            kept = chrome.js("document.querySelector('.qas').innerText")
+            check("in several projects" in kept, "the flagged sentence was removed instead of kept")
+            check("course or skill word" in chrome.js("document.querySelector('.okbox.warn').innerText"), "no warning about the experience claim")
+            chrome.js("document.querySelector('.findings').scrollIntoView({block: 'center'})")
+            shoot(chrome, "answers-flagged")
             chrome.js(f"location.hash = '#/lead/{blue}/letter'")
             chrome.wait_for("document.querySelector('#letter-text') && document.querySelector('#letter-text').value.includes('Blue Yonder Labs')",
                             "the pack's cover letter")
 
-            chrome.js("location.hash = '#/home'")
+            # T38: packs for the shortlist — two more saved jobs with a posting, prepared one after another
+            for company in ("Contoso Energy", "Fabrikam"):
+                other = next(l for l in server.get("/api/leads")["leads"] if l["company"] == company)["id"]
+                server.call("PUT", f"/api/leads/{other}/posting", {"text": "Werkstudent Softwareentwicklung, 20 h/Woche. Python, Docker, REST APIs."})
+                server.call("PATCH", f"/api/leads/{other}", {"saved": True})
+                server.wait_for(f"the fit analysis of {company}", lambda: not server.get(f"/api/leads/{other}")["auto_analysis"]["pending"])
+            chrome.goto(server.base + "/?fresh=0#/saved")            # a new page load: the two jobs were saved behind the page's back
+            chrome.wait_for("document.querySelectorAll('.grid .card').length === 3", "the three saved jobs")
+            chrome.wait_for_selector("#shortlist-start:not([disabled])")
+            shoot(chrome, "shortlist")
+            chrome.click("#shortlist-start")
+            chrome.wait_for_selector(".modal .qpick li")
+            picked = chrome.js("[...document.querySelectorAll('.qpick li b')].map(b => b.textContent)")
+            check(sorted(picked) == ["Contoso Energy", "Fabrikam"], f"shortlist candidates: {picked}")     # the packed job is complete
+            shoot(chrome, "shortlist-confirm", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for("document.querySelectorAll('.qrow.done').length === 2 && !document.querySelector('#shortlist-cancel')",
+                            "the two packs of the shortlist", timeout=240)
+            check(server.get("/api/pack-queue")["queue"]["status"] == "done", "the shortlist queue did not finish")
+            chrome.wait_for("document.querySelectorAll('.grid .card .chip.cv').length >= 3", "the CV chips of the prepared jobs")
+            shoot(chrome, "shortlist-done")
+
+            # T36 / T39: Today — a new lead at a company already applied to, a deadline, packs ready to send
+            added = server.call("POST", "/api/leads", {"company": "Wingtip Consulting GmbH", "title": "Werkstudent Data Engineering",
+                                                       "category": "technical", "fit": "high", "location": "Berlin"}, expect=201)["lead"]
+            check(added["also_applied"] and added["also_applied"]["status"] in ("applied", "interview"), f"also applied: {added['also_applied']}")
+            chrome.goto(server.base + "/?fresh=1#/home")             # a new page load: the lead was added behind the page's back
             chrome.wait_for_selector(".hero")
+            chrome.wait_for_selector('.today [data-today="new"] .trow')
+            sections = chrome.js("[...document.querySelectorAll('.today .tsec')].map(s => s.dataset.today + ':' + s.querySelectorAll('.trow').length)")
+            check(sections == ["deadlines:1", "ready:2", "new:2"], f"Today's sections: {sections}")     # new: this job and the one added by hand
+            actions = chrome.js("[...document.querySelectorAll('.today .trow .btn')].map(b => b.textContent)")
+            check(actions == ["Apply", "Review & send", "Review & send", "Review", "Review"], f"Today's actions: {actions}")
             shoot(chrome, "home-after")
+            status, headers, raw = server.request("GET", "/api/calendar.ics")
+            check(status == 200 and raw.startswith(b"BEGIN:VCALENDAR\r\n") and f"UID:jobhunt-deadline-{blue}@jobhunt.local".encode() in raw
+                  and b"UID:jobhunt-followup-" in raw, "the calendar file lacks the deadline or the follow-up")
+            chrome.js("location.hash = '#/jobs/all'")
+            chrome.wait_for_selector(".grid .card .chip.repost")
+            chrome.js("document.querySelector('.grid .card .chip.repost').scrollIntoView({block: 'center'})")
+            check(chrome.js("[...document.querySelectorAll('.card .chip.warn')].some(c => c.textContent.includes('applied here'))"),
+                  "no 'applied here' chip on the second job of a company")
+            shoot(chrome, "jobs-repost")
+            chrome.js("location.hash = '#/home'")
+            chrome.wait_for_selector("#today-seen")
+            chrome.click("#today-seen")
+            chrome.wait_for("!document.querySelector('.today [data-today=\"new\"]')", "the cleared list of new leads")
             chrome.wait_for_selector('.today [data-today="deadlines"] .trow')
             chrome.js("document.querySelector('.row .card').scrollIntoView({block: 'center'})")
             time.sleep(0.3)
@@ -335,7 +405,8 @@ def run() -> None:
                   "jobs-narrow.png: the sidebar did not collapse or the theme is broken")
             check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), "the narrow layout scrolls sideways")
             step("jobs-narrow.png  (430 px wide)")
-            for name, hash_, selector in (("research-narrow", "#/research", ".report h1"),
+            for name, hash_, selector in (("home-narrow", "#/home", ".today .trow"), ("saved-narrow", "#/saved", ".qrow"),
+                                          ("research-narrow", "#/research", ".report h1"),
                                           ("letter-narrow", f"{lead_hash}/letter", "#letter-text"),
                                           ("answers-narrow", f"#/lead/{blue}/answers", ".qa"),
                                           ("cv-narrow", f"#/lead/{blue}/cv", "#cv-pack")):

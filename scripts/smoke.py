@@ -217,6 +217,74 @@ def run() -> None:
               f"second apply pack: {second['pack_result']}")
         step("apply pack: CV v1 + cover letter + 4 form answers in one run; saved next to cv.pdf; a second run keeps CV and letter")
 
+        # ---- iteration 3: facts (T34), experience claims (T35), Today (T36), calendar (T37), shortlist (T38), history (T39)
+        stated = {"earliest_start": "1 February 2027", "hours_per_week": "16"}
+        server.call("PUT", "/api/settings", {"application_facts": stated})
+        written = server.call("POST", f"/api/leads/{blue}/form-answers", {
+            "questions": ["When can you start?", "Do you know ML frameworks?"], "comment": "[fake:skill]"})["form_answers"]
+        check(written["facts"] == stated and written["answers"][3]["answer"] == "I can start on 1 February 2027.",
+              f"the answers did not use the facts from Settings: {written['facts']} / {written['answers'][3]}")
+        flagged = [(f["rule"], f["severity"], f["action"], f["excerpt"]) for f in written["findings"]]
+        check(flagged == [("experience", "warning", "flagged", "TensorFlow")] and "TensorFlow" in written["answers"][4]["answer"],
+              f"a skill word presented as project experience was not flagged and kept: {flagged}")
+        step("application facts from Settings answer 'When can you start?' (fact check passes); "
+             "'I used TensorFlow in several projects' is kept and flagged — the bank has it only as a skill")
+
+        others = {}
+        for company in ("Contoso Energy", "Fabrikam", "Litware"):
+            other = next(l for l in server.get("/api/leads")["leads"] if l["company"] == company)["id"]
+            others[company] = other
+            if company != "Litware":
+                server.call("PUT", f"/api/leads/{other}/posting", {"text": "Werkstudent Softwareentwicklung, 20 h/Woche. Python, Docker, REST APIs."})
+            server.call("PATCH", f"/api/leads/{other}", {"saved": True})
+            server.wait_for(f"the fit analysis of {company}", lambda: not server.get(f"/api/leads/{other}")["auto_analysis"]["pending"])
+        offered = [c["company"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
+        check(offered == ["Contoso Energy", "Fabrikam", "Litware"], f"shortlist candidates (scored first, the complete job left out): {offered}")
+        started = server.call("POST", "/api/pack-queue", {"n": 3}, expect=202)["queue"]
+        check(started["status"] == "running" and len(started["items"]) == 3, f"shortlist queue: {started}")
+        status, _, raw = server.request("POST", "/api/pack-queue", {"n": 1})
+        check(status == 409 and b"queue_busy" in raw, f"a second shortlist queue was accepted ({status})")
+        server.wait_for("the first pack of the shortlist", lambda: server.get("/api/pack-queue")["queue"]["items"][0]["status"] == "done", timeout=180)
+        cancelled = server.call("DELETE", "/api/pack-queue")["queue"]
+        final = server.wait_for("the shortlist queue to stop", lambda: (
+            lambda q: q if not any(i["status"] in ("queued", "running") for i in q["items"]) else None)(server.get("/api/pack-queue")["queue"]),
+            timeout=180)
+        states = [i["status"] for i in final["items"]]
+        check(cancelled["status"] == "cancelled" and states[0] == "done" and states[2] == "cancelled" and states[1] in ("done", "cancelled"),
+              f"cancelled shortlist: {states}")
+        check(server.get(f"/api/leads/{others['Litware']}")["versions"] == [], "a cancelled job got a CV")
+        step(f"shortlist: 3 saved jobs queued by fit score, one at a time, second start refused; cancelled after the first → {states}")
+
+        added = server.call("POST", "/api/leads", {"company": "Wingtip Consulting GmbH", "title": "Werkstudent Data Engineering",
+                                                   "category": "technical", "fit": "high"}, expect=201)["lead"]
+        check(added["also_applied"] and added["also_applied"]["title"] == "Working Student Solutions Engineering",
+              f"the second job of a company applied to: {added['also_applied']}")
+        view = server.get("/api/today")
+        lines = {s["key"]: [(i["company"], i["action"]["label"]) for i in s["items"]] for s in view["sections"]}
+        check(("Blue Yonder Labs", "Apply") in lines["deadlines"], f"Today, closing this week: {lines['deadlines']}")
+        check(("Contoso Energy", "Review & send") in lines["ready"], f"Today, ready to send: {lines['ready']}")
+        check(("Wingtip Consulting GmbH", "Review") in lines["new"], f"Today, new: {lines['new']}")
+        check(server.call("POST", "/api/today/seen", {})["sections"][3]["items"] == [], "'Seen' did not clear the new leads")
+        status, headers, raw = server.request("GET", "/api/calendar.ics")
+        calendar = raw.decode("utf-8")
+        check(status == 200 and headers.get("content-type", "").startswith("text/calendar") and calendar.startswith("BEGIN:VCALENDAR\r\n")
+              and f"UID:jobhunt-deadline-{blue}@jobhunt.local" in calendar and f"DTSTART;VALUE=DATE:{closes:%Y%m%d}" in calendar
+              and f"UID:jobhunt-followup-{lead['id']}@jobhunt.local" in calendar, "the calendar file lacks the deadline or the follow-up")
+        step(f"Today: {view['count']} lines (deadline → Apply, pack ready → Review & send, new lead → Review; 'Seen' clears); "
+             f"calendar.ics has {calendar.count('BEGIN:VEVENT')} events")
+
+        adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
+        check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
+        leads_file = server.cv_repo / "application_cvs" / "job_leads.md"
+        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-27 | high | Northwind AG |", "| 2026-12-09 | high | Northwind AG |"),
+                              encoding="utf-8")
+        server.call("POST", "/api/import", {})
+        server.call("POST", "/api/import", {})
+        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
+        history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{moved['id']}")["history"]]
+        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-27 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
+        step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once)")
+
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")

@@ -67,9 +67,18 @@ export async function refreshLead(id) {
   return lead;
 }
 
+// An answer that was asked for before a newer one arrived is dropped: "Seen" must not be undone by
+// the re-read that Home started a moment earlier (found by scripts/screenshot.py).
+let todayAsked = 0;
 export async function refreshToday() {
-  state.today = await api('GET', '/today').catch(() => state.today);
+  const mine = ++todayAsked;
+  const view = await api('GET', '/today').catch(() => null);
+  if (view && mine === todayAsked) state.today = view;
   return state.today;
+}
+export function setToday(view) {
+  todayAsked++;
+  state.today = view;
 }
 
 export async function refreshMeta() {

@@ -58,12 +58,12 @@ Iteration 3:   T34←T33   T35←T07,T33   T36←T31,T18,T33   T37←T31,T18   T
 | 31 | T31 Deadline reminder | T28 | I2 | done |
 | 32 | T32 Auto-analyse saved jobs | T17 | I2 | done |
 | 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | done |
-| 34 | T34 Application facts in Settings | T33 | I3 | planned |
-| 35 | T35 Guard: experience claims, whole-word seniority | T07, T33 | I3 | planned |
-| 36 | T36 Today view on Home | T18, T31, T33 | I3 | planned |
-| 37 | T37 Deadlines and follow-ups as a calendar file | T18, T31 | I3 | planned |
-| 38 | T38 Apply pack for the shortlist | T32, T33, T34 | I3 | planned |
-| 39 | T39 Lead history and repost detection | T02 | I3 | planned |
+| 34 | T34 Application facts in Settings | T33 | I3 | done (real run → `VERIFICATION.md` §6) |
+| 35 | T35 Guard: experience claims, whole-word seniority | T07, T33 | I3 | done (real run found two false positives, fixed → §6) |
+| 36 | T36 Today view on Home | T18, T31, T33 | I3 | done |
+| 37 | T37 Deadlines and follow-ups as a calendar file | T18, T31 | I3 | done |
+| 38 | T38 Apply pack for the shortlist | T32, T33, T34 | I3 | done |
+| 39 | T39 Lead history and repost detection | T02 | I3 | done |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -416,3 +416,10 @@ importer and the lead a route returns, so it is last; T36 is built before it and
 **Build:** first the data: table `lead_history(lead_id, at, kind, detail)`; `Store.upsert_lead` records `reposted` (`<old> → <new>`) when an existing lead's posting date moves forward by 7 days or more, and `relisted` when a lead that was gone is in a list again; `mark_gone` records `gone`. Nothing is rewritten for the past: history starts with this version. `leads.view.present` gives every lead `reposts` (count), `first_posted` (the oldest known posting date), `relisted` (bool) — chip "🔁 reposted ×2" with the first date; `leads.view.same_company(leads)` adds `also_applied: {lead_id, title, status, applied_on}` when another lead of the same company (normalised name) has an application beyond `to-apply` — chip "applied at this company". Today's new-lead line mentions a repost.
 **AC:** an import after the list moved a job's date from `2026-11-01` to `2026-11-20` records one `reposted` event and `GET /leads` shows `reposts: 1`, `first_posted: "2026-11-01"`; the same import again adds nothing; a date that moves by 3 days or backwards records nothing; a job that leaves the lists and returns is `relisted` with `gone` and `relisted` in its history; a second job of a company the user applied to carries `also_applied`, the applied job itself does not.
 **Tests (S3, S2).**
+
+### Built differently from the ticket text (iteration 3)
+- **T35:** one finding per *sentence* (its excerpt names all terms), not per term; an employer's name counts as work wording only in a sentence without a word of studying — both from the real run (VERIFICATION §6).
+- **T36:** a repost or a return since the mark is listed under "New since your last visit" as well (T39), and a new lead at a company already applied to says so.
+- **T37:** the module is `jobhunt/ics.py` (`calendar` is a stdlib module); `pipeline_view` puts all `to-apply` applications first.
+- **T38:** `cancel()` answers `cancelled` at once; a job that is running then still finishes and shows its own result.
+- **T39:** `reposted` is also recorded when two lists date the same job 7 or more days apart (posted again on another platform) — the fixture's Adatum SE is one. The lead's `posted_date` keeps following list precedence (IDEAS #51).

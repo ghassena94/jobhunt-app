@@ -1,7 +1,7 @@
 import { esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
-import { AGE, alertOnly, fitRank, isApplied, refreshToday, state } from '../state.js';
+import { AGE, alertOnly, fitRank, isApplied, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
   <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
@@ -49,7 +49,7 @@ document.addEventListener('click', async e => {
   if (e.target.id !== 'today-seen') return;
   const view = await act(api('POST', '/today/seen', {}));
   if (!view) return;
-  state.today = view;
+  setToday(view);
   paintToday();
   toast('Cleared — leads that arrive from now on are new');
 });

@@ -154,13 +154,26 @@ class FakeProvider:
     @staticmethod
     def _form_answers(req: AIRequest) -> dict:
         """One answer per question in <questions>: a bullet of the Bank's work entries, in turn.
-        `[fake:invent]` in the comment adds a false sentence to the first answer."""
+        A question about the start or the hours is answered from <my_facts> when that fact is stated
+        (T34). `[fake:invent]` in the comment adds a false sentence to the first answer, `[fake:skill]`
+        one that presents a skill of the Bank's skills list as project experience (T35)."""
         bank = _json_between(req.system, "bank") or {"entries": []}
         asked = [line for line in (_between(req.user, "questions") or "").splitlines() if line.strip()]
         bullets = [f"At {e['organisation']}: {b['text'].replace('**', '')}" for e in bank.get("entries", [])
                    if e.get("section") == "work" for b in e.get("bullets", [])[:2]] or ["I work carefully."]
         answers = [bullets[i % len(bullets)] for i in range(len(asked))]
-        if answers and "[fake:invent]" in (_between(req.user, "comment") or ""):
+        facts = dict(line.split(": ", 1) for line in (_between(req.user, "my_facts") or "").splitlines() if ": " in line)
+        for i, question in enumerate(asked):
+            low = question.casefold()
+            if "Earliest start" in facts and re.search(r"\bstart|anfangen|beginnen", low):
+                answers[i] = f"I can start on {facts['Earliest start']}."
+            elif "Hours per week" in facts and re.search(r"\bhours\b|stunden", low):
+                answers[i] = f"I can work {facts['Hours per week']} hours per week."
+        comment = _between(req.user, "comment") or ""
+        if answers and "[fake:skill]" in comment:
+            skills = [item for g in bank.get("skill_groups", []) if g.get("id") != "languages" for item in g.get("items", [])]
+            answers[-1] += f" I used {skills[len(skills) // 3] if skills else 'it'} in several projects."
+        if answers and "[fake:invent]" in comment:
             answers[0] += f" {INVENTED}."
         return {"language": "de" if (_between(req.user, "language") or "auto") == "de" else "en", "answers": answers}
 

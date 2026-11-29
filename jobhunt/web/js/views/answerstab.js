@@ -11,7 +11,7 @@ const words = text => (text.trim().match(/\S+/g) || []).length;
 
 function findingsBox(doc) {
   const f = doc.findings || [];
-  if (!f.length) return '<div class="okbox">✓ Every number and tool in these answers is in your bullet bank or your comment.</div>';
+  if (!f.length) return '<div class="okbox">✓ Every number and tool in these answers is in your bullet bank, your comment or your application facts.</div>';
   const removed = f.filter(x => x.action === 'removed').length, toRead = f.length - removed;
   return `<div class="okbox warn">${[removed ? `The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — a sentence may be missing.` : '',
       toRead ? `${toRead} sentence${toRead > 1 ? 's present' : ' presents'} a course or skill word as experience — read ${toRead > 1 ? 'them' : 'it'} before you paste.` : ''].filter(Boolean).join(' ')}</div>

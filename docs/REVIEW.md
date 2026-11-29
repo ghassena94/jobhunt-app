@@ -71,7 +71,7 @@ Checked and sound (no finding):
 | SPEC-5 | Low | **Merging two existing leads** — `Store.upsert_lead` takes `MIN(lead_id)` when a group's keys belong to two leads; the other one goes `gone` and keeps its saved flag / versions / application. Nothing is deleted (D-14 holds), but state is split. Read, untested. | open — needs a real merge of user state → IDEAS #37 |
 | SPEC-6 | Low | **Tracker `Folder` cell with a trailing slash** is stored verbatim; `publish` then compares `path + "/"`, records no `pushed` event and falls back to "Update application tracker". | fixed (same commit as SPEC-1) |
 | SPEC-7 | Low | **Un-applying keeps the dates**: `applied → to-apply` leaves `applied_on` and `follow_up_on`; the checklist shows "Follow-up date set" for a job not applied to. | open — the user may want the date back when re-applying; decide with the owner |
-| SPEC-8 | Low | **Seniority rule compares by substring** (`guard.py`): "lead" passes when the Bank only says "leading". Fails towards *allowing* a word, and only one the Bank nearly has. Read. | open → IDEAS #38 |
+| SPEC-8 | Low | **Seniority rule compares by substring** (`guard.py`): "lead" passes when the Bank only says "leading". Fails towards *allowing* a word, and only one the Bank nearly has. Read. | fixed by T35 (whole words) |
 | SPEC-9 | Low | `export_app_leads` is public, documented and never called by the app (only by a test). | open — delete or use with the next importer change |
 
 Checked and sound: the D-8 invariant (a stored version has no standing guard error and one page), Tighten
@@ -91,7 +91,7 @@ Hard = breach of a documented standard; judgement = smell-baseline call.
 | STD-5 | Medium | hard | **Routers are not all thin**: letter upsert + language fallback in `api/docs.py`, inbox URL check and lead matching in `api/cv.py`, `seen.json` reading in `api/sync.py`, the once-only event rule and the counts in `api/leads.py`; `api/sync.py` imports domain functions from the composition root `app.py`. | open — no defect; move each when its route is next touched (new routes of T31–T33 call a module) |
 | STD-6 | Medium | hard | **A CV file that is unreadable (not missing) is `internal`, not `profile_error`**: runs and the analysis route catch `ProfileError` only; `api/docs.py` also `OSError`. A missing file already is a `ProfileError`. | open — low; only a permission or encoding problem reaches it |
 | STD-7 | Medium | judgement | **Divergent Change in `posting.py`** (584 lines: SSRF fetch, HTML/PDF extraction, JSON-LD, working-student check, facts, persistence). | open — split into `posting/{fetch,extract,check}.py` before the next feature in it |
-| STD-8 | Medium | judgement | **Repost detection has no data**: `upsert_lead` silently resets `gone` and overwrites `posted_date`. | open — prerequisite of IDEAS #7 |
+| STD-8 | Medium | judgement | **Repost detection has no data**: `upsert_lead` silently resets `gone` and overwrites `posted_date`. | fixed by T39 (`lead_history`: `reposted`, `gone`, `relisted`) |
 | STD-9 | Medium | judgement | **Primitive Obsession / Repeated Switches**: category, language and status literals in many places (`CATEGORIES` defined twice), "applied" = `not in (None, "to-apply")` in three places, month tables twice. | open |
 | STD-10 | Medium | judgement | **Data clump around the clock**: `deps.clock().isoformat(timespec="seconds")` 16×, `.astimezone().date()` 8×, `_now`/`_today` helpers per module. | open — a small `Clock` type with `stamp()` / `today()` |
 | STD-11 | Low | hard | **Interface drift from DESIGN**: `import_all(..., now=, pulled=)`, the two-argument `normalise` in the §3.6 code block, `apply_checklist` / `portal_opened` / `leads.view.present` not in DESIGN. | fixed — signatures in DESIGN §3.6 / §3.12 corrected; `apply_checklist`, the `portal_opened` event and `leads.view.present` are now named in §4.2 / §5 |
@@ -116,3 +116,14 @@ that fails without the fix.
 | The rewritten rationale was cut at 700 characters in the middle of a sentence | the real German run (VERIFICATION §5) | `Fix: a long rationale ends with its last whole sentence` |
 | `GET /leads/{id}` could answer "analysis finished" without the analysis (data read before the background state) | `scripts/smoke.py`, one run in two | `Fix: lead detail never says 'analysis finished' without the analysis` |
 | The sidebar scrolled away with the page on every long list — `body{height:100%}` ended the sticky box after one screen. In the app since T03; no screenshot had scrolled the page before | reading `home-closing.png` and `settings-bookmarklet.png` | `Verify: …` commit — `body{min-height:100%}`; `screenshot.py` now asserts the sidebar's position after scrolling |
+
+## Found while building T34–T39
+
+| What | Found by | Fix |
+|---|---|---|
+| Honest answers about coursework got `experience` warnings: the university is also an employer in the Bank, and "Studienprojekte" was no word of studying | the real form-answers runs (VERIFICATION §6) | `Fix: a university that is also an employer does not turn coursework into work experience` |
+| "Seen" on Home could be undone a moment later: the re-read that Home starts when it is shown answered after the click and painted the old list again | `scripts/screenshot.py` (an intermittent failure) | `Verify: …` commit — `state.refreshToday` drops an answer that is older than the newest one |
+| On a phone the job title in Today and in the shortlist ran under the action button | reading `home-narrow.png` / `saved-narrow.png` | `Verify: …` commit — the title column may shrink |
+| A dead "Prepare my top 5" button stayed on the Saved view when every saved job was complete | reading `shortlist-done.png` | `Verify: …` commit — no button when nothing is left |
+
+Still open from the review and not touched by this iteration: STD-5 (thin routers — the new routes call a module; `GET /calendar.ics` imports inside the route), STD-7, STD-9, STD-10 (the clock clump grew by the new modules), STD-12, SEC-7, SPEC-5, SPEC-7, SPEC-9.

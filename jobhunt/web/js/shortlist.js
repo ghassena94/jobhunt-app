@@ -45,7 +45,7 @@ function html() {
     : q.status === 'cancelled' ? `Stopped — ${done} of ${q.items.length} ready` : `Shortlist prepared — ${done} of ${q.items.length} ready`;
   return `<div class="panel shortlist"><div class="shead"><div><div class="tag">${esc(title)}</div>
       <p class="note">${running ? 'You can keep working: the packs are made in the background, one job at a time.' : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
-      ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>' : startButton}</div>
+      ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>' : left && connected ? startButton : ''}</div>
     <ul class="qlist">${q.items.map(itemRow).join('')}</ul></div>`;
 }
 

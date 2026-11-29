@@ -123,3 +123,46 @@ language auto → German, formal.
 Three real CLI calls in total for this iteration (draft, rationale, form answers). Not run with a real model:
 the automatic fit analysis (T32 — the same `analyse_fit` call as the Fit tab, verified in T17/T24) and a
 complete apply-pack run (its three steps were each run for real, not in one run).
+
+## 6. Iteration 3: application facts and the experience rule on the real bank (T34, T35)
+
+2026-11-29, Claude Code CLI 2.1.332, `claude-fable-5-2`, a temp copy of the CV repo without `.git` (deleted
+afterwards), hybrid base. Three real calls: form answers, the same form answers after a fix, a cover letter.
+The posting was a short German working-student text **written for these runs** (a fictitious "Nordlicht
+Software GmbH": AI enablement, "erste Erfahrung mit Docker und Kubernetes von Vorteil", 16–20 h). Settings:
+earliest start `1. Februar 2027`, hours `16`, notice `keine`, pay left empty. No comment. Two questions "from
+the form": start and hours; "Haben Sie Erfahrung mit Kubernetes?".
+
+| | Call 1: form answers (20 s) | Call 2: the same after the fix (20 s) | Call 3: cover letter (17 s) |
+|---|---|---|---|
+| Language (auto) | German, formal | German, formal | German, formal, 239 words |
+| Facts from Settings | — (see below, output lost) | "Ich kann frühestens am 1. Februar 2027 anfangen und 16 Stunden pro Woche arbeiten. Eine Kündigungsfrist habe ich nicht." | "Ich kann ab dem 1. Februar 2027 mit 16 Stunden pro Woche beginnen; eine Kündigungsfrist habe ich nicht." |
+| Pay (not stated) | not mentioned | not mentioned | not mentioned |
+| Removed by the fact check | nothing | nothing | nothing |
+| `experience` warnings | **4, all false** | 1, false (fixed after) | 0 |
+
+- **The facts work as meant.** Start, hours and notice came back word for word, once, in the answer that asks
+  for them and in the letter's last paragraph; nothing about pay, which was not stated. Before T34 this needed
+  the comment of every job (§5).
+- **Surprise 1, fixed with a regression test:** the Kubernetes answer was honest — "In meinem Bachelor … an der
+  TU Berlin habe ich in den Modulen Distributed Systems und Cloud Computing Projekte mit Docker, Kubernetes und
+  AWS umgesetzt. Im Berufsalltag habe ich Kubernetes bisher nicht eingesetzt" — and got four warnings
+  ("Distributed", "Computing", "Kubernetes", "AWS" presented as *work experience*): the university is also an
+  employer in the Bank, and its name counted as work wording. Now an employer's name claims work only in a
+  sentence without a word of studying, and one sentence is one finding that names all its terms.
+- **Surprise 2, fixed with a regression test:** in call 2 one warning was left, on "Meine Kubernetes-Erfahrung
+  stammt also aus Studienprojekten, meine Docker-Erfahrung zusätzlich aus der Praxis." — "Studienprojekte" was
+  not on the list of study words ("Lehrveranstaltung" neither). Added. With the fix, the letter of call 3 ("Mit
+  Docker, Kubernetes und AWS habe ich in Studienprojekten gearbeitet.") has no finding. The fix itself was not
+  re-run on call 2's text with a real model (the three calls were used); the literal sentences are in
+  `tests/test_guard_experience.py`.
+- The model itself did what rule 1 of the prompt asks: for Kubernetes it said where the experience comes from
+  (study projects) and what is closest at work (Docker at a former employer); "Kolleginnen und Kollegen geschult
+  habe ich bisher nicht" again. So on this bank the rule's job is to stay quiet on honest sentences — the true
+  positives it is built for ("eingesetzt in Projekten" about a coursework word, §5) are covered by the fake
+  provider (`[fake:skill]`) in the smoke and screenshot scripts and by literal tests, not by a real run.
+- Call 1's first four answers were not kept (the output was cut on the terminal); call 2 repeats the same request.
+
+Not run with a real model in this iteration: the shortlist queue (T38 — each job is an ordinary apply-pack run,
+whose three steps were verified in §5 and above; five jobs would be up to fifteen calls) and Today / calendar /
+history (no AI in them).
