@@ -6,6 +6,8 @@ import { CATEGORY, loadAll, refreshMeta, state } from '../state.js';
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
 let B = null;          // GET /postings/inbox/bookmarklet
+let WS = null;         // GET /workspace — where the CV repo comes from (T97)
+const SOURCE_NAME = { overleaf: 'Overleaf', github: 'GitHub repository', local: 'A folder on this Mac' };
 let testResult = null;
 let root = null;
 
@@ -72,13 +74,18 @@ function variantsHtml(p) {
 function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel">
-    <div class="tag">CV repo</div>
-    <p class="note">The folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there.</p>
-    <div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
-      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>
-    <p><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${repo.ok ? 'found' : 'not found'}</span>
+    <div class="tag">CV workspace</div>
+    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there (and a bullet bank, when you import one).</p>
+    <p id="set-source"><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
+      ${WS && WS.kind !== 'local' ? `<b>${esc(WS.remote || '')}</b> <span class="note">· copy in <code>${esc(WS.folder)}</code></span>` : ''}
+      ${WS?.token?.stored ? `<span class="note">· token <span class="chip fit-high">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}
+      <a class="btn small" href="#/connect/source" id="set-source-change">${repo.pinned ? 'Show' : 'Change source'}</a>
+      ${WS?.state === 'needs_import' ? '<a class="btn small pri" href="#/connect/import">Import your CV</a>' : ''}</p>
+    ${!WS || WS.kind === 'local' ? `<div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
+      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>` : ''}
+    <p><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'connected — no bullet bank yet' : 'not found'}</span>
        ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
-    <p class="note" id="set-remote">${repo.remote ? `Pulls from and pushes to <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code> — and in Overleaf link the project to the GitHub repository again if “Pull GitHub changes” stops working.`
+    <p class="note" id="set-remote">${repo.remote ? `Pulls from and pushes to <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). ${WS?.kind === 'overleaf' ? 'That is Overleaf itself: a push is in the project at once.' : 'Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code> — and in Overleaf link the project to the GitHub repository again if “Pull GitHub changes” stops working.'}`
       : repo.ok ? 'This folder has no git remote — “Commit &amp; push” and “Pull from GitHub” have nowhere to go.' : ''}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
@@ -160,7 +167,8 @@ function render() {
 }
 
 async function reload() {
-  [S, H, B] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null)]);
+  [S, H, B, WS] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null),
+                                   api('GET', '/workspace').catch(() => null)]);
   await refreshMeta();
   document.dispatchEvent(new Event('jobhunt:meta'));
   render();
@@ -192,6 +200,8 @@ document.addEventListener('click', async e => {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-repo-save') {
     if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved — leads re-imported')) await loadAll();
+  } else if (id === 'set-token-forget') {
+    if (await act(api('DELETE', '/workspace/token'))) { await reload(); toast('Token forgotten — pull and push will ask for a new one in “Change source”'); }
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
     await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');

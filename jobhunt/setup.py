@@ -20,9 +20,20 @@ def _step(key: str, title: str, done: bool, detail: str, action: dict[str, str] 
     return {"key": key, "title": title, "done": done, "detail": detail, "action": None if done else action}
 
 
+CONNECT = "#/connect"
+
+
 def _repo_step(cv_repo: Path, tectonic: dict[str, Any]) -> dict[str, Any]:
     action = {"label": "Open Settings", "href": SETTINGS}
     title = "Check your CV repo"
+    if not Path(cv_repo).is_dir():                              # a new install (iteration 11): nothing is connected yet
+        return _step("cv_repo", "Connect your CV", False,
+                     "Connect your Overleaf project (or a GitHub repository, or a folder on this Mac) — JobHunt reads your CV "
+                     "from it and puts the tailored CVs back.", {"label": "Connect your CV", "href": CONNECT})
+    if not (cv_repo / "master_cv.tex").is_file():
+        return _step("cv_repo", "Import your CV", False,
+                     f"Connected: {cv_repo} — but there is no bullet bank in it yet. JobHunt reads your CV and proposes one; "
+                     "you review it before anything is written.", {"label": "Import your CV", "href": CONNECT + "/import"})
     if not (cv_repo / "application_cvs").is_dir():
         return _step("cv_repo", title, False,
                      f"No CV repo at {cv_repo} — set the folder that holds master_cv.tex and application_cvs/.", action)
@@ -63,6 +74,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
     href = f"#/lead/{lead['id']}/make" if lead else "#/jobs/all"       # T83: the posting first, then the CV
     how = "paste its posting, press Generate — about a minute."
     detail = ("You have made a CV." if made
+              else "Add a job you found — “＋ Add job”, top right — then paste its posting and press Generate." if connected and not store.list_leads()
               else f"After step 1: pick a job, {how}" if not connected or lead is None
               else f"Start with {lead['company']} — {lead['title']}: {how}")
     steps = [ai, _repo_step(Path(cv_repo), tectonic),

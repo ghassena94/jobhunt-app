@@ -25,7 +25,7 @@ import pypdf                                                        # noqa: E402
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)                 # its font-encoding hints are noise here
 
-from _harness import Failure, Server, main, step                    # noqa: E402
+from _harness import FIXTURE_IMPORT, Failure, Server, main, step                    # noqa: E402
 
 COMPANY = "Müller & Söhne GmbH"
 FOLDER = "Mueller-Soehne-GmbH_Werkstudent-KI-Agenten"
@@ -645,7 +645,67 @@ def run() -> None:
         tmp = server.tmp
     check(not tmp.exists(), "the temp state was not cleaned up")
     step("server stopped, temp state removed")
+    connect_overleaf()
     print("SMOKE OK")
+
+
+TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
+
+
+def connect_overleaf() -> None:
+    """Iteration 11: a new install connects an Overleaf project (a bare repository in the temp dir), imports the
+    moderncv CV in it as a bullet bank, makes a CV with the real tectonic and pushes — and the token is in one file."""
+    with Server(fresh=True) as server:
+        meta = server.get("/api/meta")
+        check(meta["workspace"] == {"kind": "local", "state": "not_found", "configured": False, "remote": None}, f"a new install: {meta['workspace']}")
+        check(meta["setup"]["steps"][1]["action"] == {"label": "Connect your CV", "href": "#/connect"}, "the setup card does not lead to the wizard")
+        refused = server.call("POST", "/api/workspace/connect", {"kind": "overleaf", "address": "https://git.overleaf.com/64f0c2a9b1d3e45f67a8b9c0"}, expect=409)
+        check("Git authentication token" in refused["error"]["message"], f"Overleaf without a token: {refused}")
+        checked = server.call("POST", "/api/workspace/check", {"kind": "overleaf", "address": str(server.overleaf), "token": TOKEN})
+        check(checked["ok"] and checked["branches"] == ["master"], f"check of the project: {checked}")
+        ws = server.call("POST", "/api/workspace/connect", {"kind": "overleaf", "address": str(server.overleaf), "token": TOKEN})
+        check(ws["state"] == "needs_import" and ws["tex_files"] == ["main.tex"] and ws["token"]["hint"] == "olp_…1234", f"connected: {ws}")
+        folder = Path(ws["folder"])
+        check(folder.parent == server.tmp / "data" / "workspace", f"the clone is not in the data dir: {folder}")
+        step(f"connect Overleaf: checked, cloned into {folder.name}, token kept ({ws['token']['where']}), state needs_import")
+
+        source = server.call("POST", "/api/workspace/import/read", {"file": "main.tex"})
+        proposed = server.call("POST", "/api/workspace/import/propose", {"source_id": source["source_id"]})
+        check(proposed["how"] == "outline" and not proposed["findings"] and not proposed["problems"], f"proposal: {proposed['how']}, {proposed['findings']}, {proposed['problems']}")
+        check(server.get("/api/meta")["ai_budget"]["used"] == 0, "a moderncv file cost an AI request")
+        invented = json.loads(json.dumps(proposed["proposal"]))
+        invented["sections"][0]["entries"][0]["bullets"].append("Led 40 engineers in Rust.")
+        refused = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": invented}, expect=409)
+        check("Rust" in refused["error"]["message"] and not (folder / "master_cv.tex").exists(), f"an added fact was written: {refused}")
+        wrote = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": proposed["proposal"]})
+        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 6, f"written: {wrote}")
+        check((folder / "main.tex").read_bytes() == (FIXTURE_IMPORT / "moderncv.tex").read_bytes(), "the user's own file was changed")
+        health = server.get("/api/settings/health")
+        check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 6, f"bank health after the import: {health['profiles']}")
+        step("import: moderncv read without AI, nothing added, an invented bullet refused, bank written (6 bullets, 3 base CVs)")
+
+        pushed = server.call("POST", "/api/workspace/import/publish", {})
+        names = server.run_git(server.overleaf, "ls-tree", "-r", "--name-only", "master").split()
+        check("master_cv.tex" in names and "resume.cls" in names and len(pushed["pushed"]) == 6, f"pushed to Overleaf: {names}")
+        lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]
+        version = server.make_cv(lead["id"], category="technical")
+        pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2]
+        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == 1 and version["guard"]["ok"], "the CV of an imported workspace is not one checked page")
+        tex = server.request("GET", f"/api/cv-versions/{version['id']}/tex")[2].decode()
+        check("Jane Doe" in tex and "Senior Data Engineer" in tex and "B.Sc. Mathematics" in tex, "the imported entries are not in the CV")
+        server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
+        server.call("POST", "/api/git/commit-push", {"lead_id": lead["id"]})
+        log = server.run_git(server.overleaf, "log", "--format=%s", "master")
+        check("Add CV: Fabrikam – Data Engineer" in log and "Add bullet bank (imported by JobHunt)" in log, f"the log of the Overleaf project: {log}")
+        step("imported workspace: CV made with tectonic (1 page), saved, Commit & push went to the Overleaf project")
+
+        holding = [str(p.relative_to(server.tmp)) for p in server.tmp.rglob("*") if p.is_file() and TOKEN.encode() in p.read_bytes()]
+        check(holding == ["home/config.json"], f"the token is in: {holding}")
+        check((server.tmp / "home" / "config.json").stat().st_mode & 0o777 == 0o600, "config.json is not 0600")
+        check(TOKEN not in server.log.read_text(), "the token is in the server log")
+        for path in ("/api/workspace", "/api/settings", "/api/meta", "/api/settings/health", "/api/import/status", "/api/git/status"):
+            check(TOKEN not in json.dumps(server.get(path)), f"{path} shows the token")
+        step("the token: in config.json (0600) only — no other file, no log line, no answer")
 
 
 if __name__ == "__main__":

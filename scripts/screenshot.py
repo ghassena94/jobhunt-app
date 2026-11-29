@@ -978,5 +978,138 @@ def first_session() -> None:
             raise Failure(str(exc)) from None
 
 
+TOKEN = "olp_ScreensTokenScreensTokenScreens1234"
+
+
+def upload(chrome: Chrome, selector: str, path: Path) -> None:
+    """Choose a file in an <input type=file> the way a user does (the browser fires `change`)."""
+    root = chrome.call("DOM.getDocument")["root"]["nodeId"]
+    node = chrome.call("DOM.querySelector", nodeId=root, selector=selector)["nodeId"]
+    chrome.call("DOM.setFileInputFiles", nodeId=node, files=[str(path)])
+
+
+def connect_wizard() -> None:
+    """Iteration 11: a new install — the wizard as a first-time user walks it. Overleaf is a bare repository in the
+    temp dir holding a moderncv CV; then a Word document through the (fake) AI, with an invented item to review."""
+    import zipfile
+    with Server(fresh=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            chrome.goto(server.base + "/")
+            chrome.wait_for("location.hash === '#/connect' && !!document.querySelector('.wsource')", "a new install opens the wizard")
+            check(chrome.js("document.querySelector('.wsource.on b').textContent") == "Overleaf", "Overleaf is not the default source")
+            shoot(chrome, "connect-1-choose")
+
+            chrome.click("#w-next")
+            chrome.wait_for_selector("#w-token")
+            check(chrome.js("document.querySelector('#w-token').type") == "password", "the token field shows the token")
+            chrome.fill("#w-address", "https://git.overleaf.com/64f0c2a9b1d3e45f67a8b9c0")
+            chrome.click("#w-connect")                                # no token: the server says what is missing, nothing is saved
+            chrome.wait_for_selector("#w-failure")
+            check("Git authentication token" in chrome.js("document.querySelector('#w-failure').innerText"), "connecting without a token is not explained")
+            chrome.fill("#w-address", f"git clone {server.overleaf}")
+            chrome.fill("#w-token", TOKEN)
+            chrome.click("#w-check")
+            chrome.wait_for_selector("#w-checked")
+            said = chrome.js("document.querySelector('#w-checked').innerText")
+            check("Reachable" in said and "master" in said, f"Test the connection: {said!r}")
+            check(server.get("/api/workspace")["configured"] is False, "a test of the connection saved something")
+            chrome.fill("#w-token", TOKEN)                            # the page was drawn again: the field is empty, as it should be
+            shoot(chrome, "connect-2-connect")
+
+            chrome.click("#w-connect")
+            chrome.wait_for_selector("#w-import")
+            page = chrome.js("document.querySelector('.wbody').innerText")
+            check("olp_…1234" in page and TOKEN not in chrome.js("document.documentElement.outerHTML"), "the token is on the page, or its hint is not")
+            check("main.tex" in page and "no bullet bank yet" in page, f"the check step: {page[:300]!r}")
+            shoot(chrome, "connect-3-check")
+
+            chrome.click("#w-import")
+            chrome.click("#w-read")
+            chrome.wait_for_selector("#w-propose")
+            read = chrome.js("document.querySelector('.wbody').innerText")
+            check("LaTeX · moderncv" in read and "no AI request is needed" in read, f"what was read: {read[:300]!r}")
+            chrome.js("document.querySelector('.wsource-text').open = true")
+            shoot(chrome, "connect-4-read")
+
+            chrome.click("#w-propose")
+            chrome.wait_for_selector("#w-edit")
+            check("nothing added" in chrome.js("document.querySelector('#w-findings').innerText"), "the outline of the fixture has findings")
+            shoot(chrome, "connect-5-review")
+            bullets = '[data-p="sections.0.entries.0.bullets"]'
+            before = chrome.js(f"document.querySelector('{bullets}').value")
+            chrome.fill(bullets, before + "\nLed a team of 40 engineers in Rust.")
+            chrome.click("#w-write")                                  # the server refuses; the finding is shown
+            chrome.wait_for("document.querySelector('#w-findings mark')", "the added words are marked")
+            marks = chrome.js("[...document.querySelectorAll('#w-findings mark')].map(m => m.textContent).join(' ')")
+            check(marks == "Led team 40 Rust", f"marked words: {marks!r}")
+            check(chrome.js(f"document.querySelector('{bullets}').classList.contains('flag')"), "the field with the added words is not marked")
+            check(not any((server.tmp / "data" / "workspace").glob("*/master_cv.tex")), "a bank with an added fact was written")
+            chrome.js("window.scrollTo(0, 0)")
+            shoot(chrome, "connect-5-review-added")
+            chrome.fill(bullets, before)
+            chrome.click("#w-recheck")
+            chrome.wait_for("!document.querySelector('#w-findings mark') && !document.querySelector('#w-recheck[disabled]')", "the finding is gone after the edit")
+            chrome.click("#w-write")
+            chrome.wait_for_selector("#w-publish")
+            chrome.click("#w-publish")
+            chrome.wait_for_selector("#w-pushed")
+            names = server.run_git(server.overleaf, "ls-tree", "-r", "--name-only", "master").split()
+            check("master_cv.tex" in names and "application_cvs/hybrid/base_cv.tex" in names, f"the Overleaf project after the push: {names}")
+            shoot(chrome, "connect-6-written")
+
+            chrome.click("#w-done")
+            chrome.wait_for_selector("#setup")
+            setup = chrome.js("document.querySelector('#setup').innerText")
+            check("Check your CV repo" in setup and "6 bullets in your bank" in setup, f"Home after the import: {setup[:300]!r}")
+            shoot(chrome, "connect-7-home")
+            chrome.js("location.hash = '#/settings'")
+            chrome.wait_for_selector("#set-source")
+            source = chrome.js("document.querySelector('#set-source').innerText")
+            check("Overleaf" in source and "olp_…1234" in source and "Change source" in source, f"Settings → CV workspace: {source!r}")
+            chrome.js("document.querySelector('#set-source').scrollIntoView({block: 'center'})")
+            shoot(chrome, "connect-8-settings")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+
+    # a second new install: a folder on this Mac and a Word document — the AI (fake) sorts it and adds something
+    with Server(fresh=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            folder = server.tmp / "my-cv"
+            folder.mkdir()
+            docx = server.tmp / "Lebenslauf.docx"
+            paragraphs = ["Lena Fischer", "lena@fischer.example", "## Profile", "Marketing manager with six years in B2B software.",
+                          "## Experience", "Marketing Manager\t2020 – 2024\tProseware GmbH\tBerlin",
+                          "- Grew newsletter subscribers from 4,000 to 19,000.", "- Ran 12 webinars a year with HubSpot.",
+                          "## Skills", "Tools: SEO, Google Analytics, HubSpot", "[fake:invent]"]
+            w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            body = "".join("<w:p><w:r>" + "<w:tab/>".join(f"<w:t>{part}</w:t>" for part in p.split("\t")) + "</w:r></w:p>" for p in paragraphs)
+            with zipfile.ZipFile(docx, "w") as z:
+                z.writestr("word/document.xml", f'<?xml version="1.0"?><w:document {w}><w:body>{body}</w:body></w:document>')
+            chrome.goto(server.base + "/#/connect")
+            chrome.click('.wsource[data-kind="local"]')
+            chrome.click("#w-next")
+            chrome.fill("#w-address", str(folder))
+            chrome.click("#w-connect")
+            chrome.click("#w-import")
+            chrome.wait_for_selector("#w-upload")
+            upload(chrome, "#w-upload", docx)
+            chrome.wait_for_selector("#w-propose")
+            read = chrome.js("document.querySelector('.wbody').innerText")
+            check("Word document" in read and "one request" in read, f"an uploaded .docx: {read[:300]!r}")
+            chrome.click("#w-propose")
+            chrome.wait_for_selector("#w-findings mark")
+            found = chrome.js("document.querySelector('#w-findings').innerText")
+            check("Rust" in found and "300" in found and "say something your CV does not" in found, f"what the AI added: {found[:400]!r}")
+            check(server.get("/api/meta")["ai_budget"]["used"] == 1, "the import of a .docx is not one AI request")
+            shoot(chrome, "connect-9-docx-added")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+
+
+def run_all() -> None:
+    run()
+    connect_wizard()
+
+
 if __name__ == "__main__":
-    main(run)
+    main(connect_wizard if "--connect" in sys.argv else run_all)

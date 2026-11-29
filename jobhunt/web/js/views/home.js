@@ -24,7 +24,7 @@ function setupHtml() {
       <span class="what"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></span>
       ${s.action ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
     <p class="note">Without an AI the app still shows your leads, the pipeline and your CVs. This card disappears after your first CV.</p>
-    <p class="note">What the app does by itself: it reads your CV repo, and when it starts it pulls the repo from GitHub (fast-forward only — off in <a href="#/settings">Settings → Sync</a>). It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and never commits or pushes without a click.</p></section>`;
+    <p class="note">What the app does by itself: it reads your CV repo, and when it starts it pulls the repo from ${state.meta?.workspace?.kind === 'overleaf' ? 'Overleaf' : 'GitHub'} (fast-forward only — off in <a href="#/settings">Settings → Sync</a>). It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and never commits or pushes without a click.</p></section>`;
 }
 
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------

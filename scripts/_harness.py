@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_REPO = ROOT / "tests" / "fixtures" / "cv_repo"
 FIXTURE_REPORTS = ROOT / "tests" / "fixtures" / "reports"
+FIXTURE_IMPORT = ROOT / "tests" / "fixtures" / "import"
 
 
 class Failure(Exception):
@@ -54,7 +55,10 @@ def free_port() -> int:
 class Server:
     """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
 
-    def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0) -> None:
+    def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False) -> None:
+        # fresh (iteration 11): a new install — no CV repo anywhere; `self.overleaf` is a bare repository that stands in
+        # for an Overleaf project (branch master, one main.tex in moderncv). Nothing of the user's is near it.
+        self.fresh = fresh
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
         # T59: a scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
         # switched off in the temp home; the scripts set a limit where they check it. None: the app's default.
@@ -62,6 +66,7 @@ class Server:
         self.provider = provider          # None: a first start — no AI connected (T49)
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
+        self.overleaf = self.tmp / "overleaf" / "64f0c2a9b1d3e45f67a8b9c0"
         self.cv_repo = self.tmp / "cv_repo"
         self.port = free_port()
         self.base = f"http://127.0.0.1:{self.port}"
@@ -69,7 +74,8 @@ class Server:
         self.log = self.tmp / "server.log"
 
     def __enter__(self) -> "Server":
-        shutil.copytree(FIXTURE_REPO, self.cv_repo)
+        if not self.fresh:
+            shutil.copytree(FIXTURE_REPO, self.cv_repo)
         shutil.copytree(FIXTURE_REPORTS, self.tmp / "reports")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
         env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")       # the user's git config plays no part
@@ -81,16 +87,31 @@ class Server:
                          ("commit", "-q", "-m", "CV repo"), ("remote", "add", "origin", str(self.remote)),
                          ("push", "-q", "-u", "origin", "main")):
                 self.run_git(self.cv_repo, *args)
-        env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_CV_REPO=str(self.cv_repo),
+        if self.fresh:
+            self.overleaf.parent.mkdir(parents=True)
+            seed = self.tmp / "overleaf-seed"
+            seed.mkdir()
+            shutil.copy(FIXTURE_IMPORT / "moderncv.tex", seed / "main.tex")
+            self.run_git(self.tmp, "init", "-q", "--bare", "-b", "master", str(self.overleaf))
+            for args in (("init", "-q", "-b", "master"), ("add", "-A"),
+                         ("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.org", "commit", "-q", "-m", "Created in Overleaf"),
+                         ("push", "-q", str(self.overleaf), "master")):
+                self.run_git(seed, *args)
+        else:
+            env.update(JOBHUNT_CV_REPO=str(self.cv_repo))
+        env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_KEYCHAIN="0",          # the real Keychain is never touched
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
                    JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1",
                    JOBHUNT_NO_REVEAL="1")
         if self.provider:
             env.update(JOBHUNT_PROVIDER=self.provider)
-        if self.budget is not None:
+        saved = {} if self.budget is None else {"ai_daily_budget": self.budget}
+        if self.fresh:                    # the default folder (../jobHunt beside the app) must not be what a fresh start finds
+            saved["cv_repo"] = str(self.tmp / "no-cv-yet")
+        if saved:
             home = self.tmp / "home"
             home.mkdir(mode=0o700, exist_ok=True)
-            (home / "config.json").write_text(json.dumps({"ai_daily_budget": self.budget}), encoding="utf-8")
+            (home / "config.json").write_text(json.dumps(saved), encoding="utf-8")
         self.env = env
         try:
             self._start()

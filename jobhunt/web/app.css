@@ -477,3 +477,34 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .nextstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .nextstrip .acts{display:flex;gap:8px;flex-wrap:wrap;margin:0}
 .tstart{margin:2px 8px 8px}
+/* ---- Connect your CV (iteration 11): the wizard ---- */
+.wizard{max-width:860px}
+.wsteps{list-style:none;display:flex;gap:6px;padding:0;margin:0 0 14px;flex-wrap:wrap}
+.wsteps li{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;background:var(--panel);color:var(--muted);font-size:13px}
+.wsteps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);font-size:12px;font-weight:700}
+.wsteps li.on{color:var(--text);outline:1px solid #9cee6955}.wsteps li.on span{background:var(--accent);color:var(--accent-ink)}
+.wsteps li.done span{background:#9cee6922;color:var(--accent)}
+.wbody{padding:18px 20px}
+.wsources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.wsource{text-align:left;background:#1c1c1c;border:1px solid #333;border-radius:12px;padding:14px;color:var(--text);font:inherit;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.wsource span:last-child{color:var(--muted);font-size:12.5px}
+.wsource .chip{align-self:flex-start}
+.wsource.on{border-color:var(--accent);background:#9cee690d}
+.wfield{display:flex;flex-direction:column;gap:4px;margin-top:10px;flex:1;min-width:0}
+.wfield>span{color:var(--muted);font-size:12px}
+.wfield.narrow{flex:0 0 190px}
+.wrow{display:flex;gap:10px;align-items:flex-end}
+.wfiles{margin:6px 0;padding-left:18px}
+.wedit{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.wedit textarea.inp{resize:vertical;line-height:1.5}
+.wentry{border-top:1px solid #2e2e2e;margin-top:14px;padding-top:6px}
+.wsec>.wrow:first-child .inp{font-weight:600}
+.inp.flag{border-color:#ffb86b;background:#ffb86b10}
+.wcheck{margin-top:12px}.wcheck.bad{border-color:#ffb86b66}.wcheck.ok{border-color:#9cee6940}
+.wcheck ul.plain{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:8px}
+.wcheck mark{background:#ffb86b33;color:#ffcf9a;border-radius:4px;padding:0 3px}
+.wcheck details{margin-top:8px}.wcheck summary{cursor:pointer}
+.wsource-text pre{max-height:260px;overflow:auto;background:#1a1a1a;border-radius:10px;padding:12px;font-size:12px;white-space:pre-wrap}
+.wsource-text summary{cursor:pointer}
+.wbar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid #2e2e2e;padding:12px 0 6px;margin-top:14px}
+@media (max-width:760px){.wsources{grid-template-columns:1fr}.wrow{flex-direction:column;align-items:stretch}.wfield.narrow{flex:1}}

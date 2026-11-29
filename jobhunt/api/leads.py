@@ -104,12 +104,20 @@ def meta(request: Request):
         "last_import": deps.store.last_import(),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},
+        "workspace": _workspace(deps),                                   # where the CV repo comes from, and its state (T97)
         "provider": provider,
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day} (T59)
         "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # T86: said on the Posting tab
     }
+
+
+def _workspace(deps) -> dict | None:
+    if deps.workspaces is None:
+        return None
+    status = deps.workspaces.status()
+    return {key: status[key] for key in ("kind", "state", "configured", "remote")}
 
 
 def provider_status(deps) -> dict:

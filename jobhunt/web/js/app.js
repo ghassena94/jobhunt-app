@@ -10,6 +10,7 @@ import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
 import { renderResearch } from './views/research.js';
 import { renderLinkedin } from './views/linkedin.js';
+import { renderConnect } from './views/connect.js';
 import { addJobDialog } from './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
@@ -24,7 +25,7 @@ function parse(hash) {
 function renderPage(hash) {
   const { view, a } = parse(hash);
   $$('.nav').forEach(n => n.classList.toggle('on',
-    n.dataset.v === view && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
+    n.dataset.v === (view === 'connect' ? 'settings' : view) && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
   if (view === 'home') renderHome(main);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
@@ -33,6 +34,7 @@ function renderPage(hash) {
   else if (view === 'cvs') renderCvs(main);
   else if (view === 'research') renderResearch(main);
   else if (view === 'linkedin') renderLinkedin(main);
+  else if (view === 'connect') renderConnect(main, a);
   else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
 
@@ -93,7 +95,7 @@ function renderSidebar() {
   set('#n-applied', c.applied);
   const imp = state.meta?.last_import;
   const repo = state.meta?.cv_repo;
-  $('#sync-status').textContent = repo && !repo.ok ? 'CV repo not found — check Settings'
+  $('#sync-status').textContent = repo && !repo.ok ? 'No CV connected yet'
     : imp ? `Sync · ${ago(imp.at)} · ${imp.stats.new} new` : 'Sync · not imported yet';      // T85: the guide says "Sync in the sidebar"
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
   $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
@@ -194,5 +196,8 @@ document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d
   }
   main.innerHTML = '';
   renderSidebar();
+  // a new install (iteration 11): nothing is connected and nothing was chosen — the wizard is the first page
+  const ws = state.meta?.workspace;
+  if (ws && ws.state === 'not_found' && !ws.configured && ['', '#/home'].includes(location.hash)) location.hash = '#/connect';
   route();
 })();
