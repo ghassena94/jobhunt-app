@@ -211,6 +211,8 @@ get it:
   regenerate.
 - **Rename section / link text…** — opens *Header & section titles*; you type it yourself, no AI.
 - **Switch to English / German** — one AI request: the same CV in the other language.
+- **Projects for this job…** — you asked the AI to find, suggest or add projects. It cannot look anything up
+  and it does not make a project up; the panel below is where that request is answered (next section).
 
 Nothing in yellow means: everything you asked was done. You do not need to repeat a request — **what you
 asked in earlier feedback still holds** for every later Regenerate of that CV (the link texts, the section
@@ -224,8 +226,8 @@ title and the facts you stated travel with it).
 4. **Add to bank** writes it. Not before, and never by itself.
 
 The file changes on this Mac only. The next **Commit & push** lists `master_cv.tex` among the files and takes
-it to Overleaf. Adding a *new entry* (a project of its own, a new job) is still done in `master_cv.tex` by
-hand — in Overleaf, then **Sync**.
+it to Overleaf. A *new project entry* is added with **Projects for this job** (next section); a new job or a
+new degree is still written in `master_cv.tex` by hand — in Overleaf, then **Sync**.
 
 **Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
 header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
@@ -236,8 +238,65 @@ a recruiter's system must be able to read it.
 **Why is my CV German?** Under the comment of every result: *Language of this CV: German — the posting is
 German*, with **Switch to English**. To never get German by itself: **Settings → Language → Always English**.
 
-What the AI still cannot do, by design: state anything about you that is neither in your bank nor written
-by you in a comment — also when the posting asks for it — and look anything up on the internet.
+What the AI still cannot do in a CV run, by design: state anything about you that is neither in your bank nor
+written by you in a comment — also when the posting asks for it — and look anything up on the internet. What
+you want to add beyond that, you add yourself: **Projects for this job**.
+
+## Projects for this job (when the posting wants something your bank does not show)
+
+In the CV studio of every job, below the feedback box: the panel **Projects for this job**. The yellow box
+opens it for you when you asked for projects ("search for some data quality projects that fit and add them").
+It does two different things, and keeps them apart:
+
+**1 · Ideas — projects you could build.** Press **Suggest projects — 1 AI request**. You get two or three
+small projects that would close the gaps between this posting and your bullet bank: a title, what to build,
+the tools, which requirements of the posting it would show, a rough effort in hours, and why it fits. Each
+card says **idea — not on your CV**: an idea is something to *do*. It is never put on a CV and never into
+your bank by the app. The ideas are kept with the job (opening the panel again costs nothing); **More ideas**
+is one more request and brings different ones.
+
+**2 · Your own project.** Write in the box what you actually built — a sentence is enough:
+
+> built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN,
+> Python, scikit-learn
+
+(If one of the ideas is what you built, press **I built this — start from it** first: the AI then knows what
+the project is for. Only your own text counts as what you did.) **Write it professionally — 1 AI request**
+gives you a card with two sides:
+
+- **You said** — your text, editable. Only what stands here counts as your statement.
+- **Professional version** — a title, a type line (the words beside the title, like "Applied AI / Operations
+  Automation"), one to three bullets and an optional link — all editable.
+
+Below it the app tells you, exactly, what the professional version says **beyond your text**:
+
+- **✓ Every word of the professional version is from your text** — nothing was added. (A corrected typo, "ML"
+  written out as "Machine Learning" and "Extension" for your "extended" count as your words.)
+- **⚠ N words are not from your text** — each one is marked in orange under its field ("Kubernetes", "40",
+  "senior"). Three ways on: **remove** the word on the right; **add it to your text** on the left if it is
+  true; or tick **This is true for me — add it as it is**. Then **Check again** (no AI request).
+
+**Add it to your bank.** Choose where it goes — *New entry in "Projects"* (your project section, under the
+title this job's CV prints), or *As bullets under* one of your degrees or jobs — and press **Preview the
+change…**. You see the lines that will be added to `master_cv.tex`, as a diff. Only **Add to bank** writes
+them; **Commit & push** offers the file the next time.
+
+**Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
+the entry into that CV word for word, runs the fact check and keeps the page at one page — if it is full, the
+bullets with the lowest priority are dropped and *What changed* lists them. No request is spent. Every CV you
+generate afterwards can choose the project like any entry of your bank.
+
+**A bullet that should have been a project.** When a fact from a comment ended up as a bullet under a degree
+(blue box, *New from your comment*), **Move into a new project…** makes a draft from it (one AI request).
+After *Add to bank*, **Use in this CV** takes the bullet out of its old place and prints the project instead.
+
+**An entry straight from an idea.** With an idea picked and nothing typed, **Write the entry from the idea**
+writes the idea as an entry. It is then marked *This entry comes from a suggestion — you have not written
+that you built it*, every word is orange, and it can only be added with the tick **This is true for me**.
+Tick it when you have built the project — a CV line is something you can talk about in the interview.
+
+What it costs: ideas 1 request, the professional version 1 request, everything else none. The counter in the
+sidebar counts them.
 
 ## 7. Save (1 minute)
 

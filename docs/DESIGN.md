@@ -612,6 +612,39 @@ def entries(cv_repo) -> list[dict];  def preview(cv_repo, entry_id, text) -> Add
 ```
 `bank` finds the entry in the file by the same id rule as the parser (`<kind>-<slug(title + second line)>`), inserts `item_tex(text)` before the entry's alternatives marker (below any `% variant-of` line of the last bullet) or before `\end{rSubsection}`, and **proves the result**: the new text parses, the entry has the bullet under `bullet_id(entry, text)`, not as an alternative, the Bank has exactly one bullet more and the same entries. Otherwise nothing is written. Line endings and the file's mode are kept; the write is temp file + `os.replace`.
 
+### 3.18 `projects`, `bank.add_entry`, `RunService.add_bullets` — projects for a job (iteration 13)
+
+```python
+# jobhunt/projects.py
+class Idea(BaseModel):      title, what_to_build, tools: list[str], shows: list[str], effort_hours: int, why_it_fits
+class Project(BaseModel):   title, subtitle = "", bullets: list[str], link = ""
+def suggest_ideas(lead, posting_text, profile, provider, *, gaps=(), known=()) -> (list[Idea], AIResult)   # task "project_ideas"
+def reformulate(said, profile, provider, *, lead=None, posting_text=None, idea=None) -> (Project, AIResult) # task "project_entry"; NothingStated
+def added_words(text, said, profile) -> list[str]           # the words of `text` the candidate's text does not have
+def check_project(project, said, profile) -> [{field: "title" | "subtitle" | "bullets.N" | "link", text, words}]
+def same_as_idea(said, idea) -> bool                        # the suggestion pasted back: nothing of their own in it
+def about_projects(text) -> bool                            # "search for projects that fit and add them"
+```
+**Two things kept apart.** *Ideas* are advice (SPEC D-41): `AskedIdeas` → cleaned (`MAX_IDEAS` = 3 per request, no empty one, none whose title the job already has, hours clamped, texts cut at a sentence end), stored, shown. *A project of the candidate's own* is an entry written by the AI from `<said>` and checked by the app.
+
+**`added_words`** — deterministic, stricter than `commentfacts` because a new project has no entry of its own to borrow from: the Bank is **not** a source (a tool of another entry is no statement about this project). Against the candidate's text (`commentfacts.stated`: no "work in:" line, no clause that denies) it compares (1) every content word by its stem, where the same word is also: a corrected spelling (`difflib` ≥ 0.85 against a word of theirs of ≥ 6 letters with the same first letter — never a doer for a non-doer: "developer" is not "developed" respelled), the noun of an action they wrote (`_action_noun_of`: "extension" / "extended", "implementation" / "implemented"; `-er` / `-or` never), an abbreviation and what it stands for (`_STANDS_FOR`: ML, AI, NLP, LLM, ETL, CI, CD, API, DB, UI, UX, QA, E2E, OOP, KI); (2) every number in digits and in words; (3) every short or technical token ("AI", "C#", "S3") as written. The link must be an address of their text. What it returns is shown, word by word; the routes ask for the user's yes (D-40).
+
+```python
+# jobhunt/bank.py (T108) — beside entries / preview / add_bullet of T104
+def project_sections(cv_repo) -> list[str]
+def preview_entry(cv_repo, *, section, title, subtitle="", bullets, link="") -> EntryAddition    # writes nothing
+def add_entry(...) -> EntryAddition                                                               # the click
+def preview_bullets(cv_repo, entry_id, texts) -> EntryAddition;  def add_bullets(cv_repo, entry_id, texts) -> EntryAddition
+# EntryAddition: entry_id, entry, section, created, bullet_ids, bullets, diff, new_text, new_section
+```
+One `\begin{rSubsection}{title}{type line}{link}{}` … `\end{rSubsection}` block, each field through `rich_to_tex`, the bullets through `item_tex`; inserted above the empty line before the `\end{rSection}` of the section with that title (found in the file by the parser's own rule), with the file's line ends. A Bank without any project section gets `\begin{rSection}{Projects}` after its last section that has entries. **The proof** (`_same_but`): the new text is parsed; the new entry must be exactly what was asked (id, four header fields, bullets in order, none an alternative) and the parsed Bank with that entry taken out must **equal** the old one — preamble, summary, skills, every entry, bullet, marker and alternative summary. `_write` is the one atomic write (mode kept, a link stays a link, one writer). Raises `UnknownEntry` (no such section / entry), `AlreadyInBank` (an entry with this title and link; a bullet the entry has), `InvalidBullet` (empty title, > 80 characters, not 1–3 bullets of ≤ 300, a link that is not one address).
+
+**`RunService.add_bullets(version_id, bullet_ids, replaces=())`** (T112, D-42) — "Use in this CV": the stored draft plus those Bank bullets (priority 1; a new project entry after the last entry of its section), minus `replaces` (a comment fact that was moved; an education / work entry never loses its last bullet — a Base CV bullet takes its place). `guard.check` on the result (an error → `EntryRefused`), `render_cv` with the job's layout, compile, `_tighten_once` until one page — a step that would drop a new bullet is `CannotFitOnePage`. The change report is recomputed (`diff_against_base`, with the reverted texts and `from_comment` marks of the old one), `outcome.applied` says what was added and dropped, a `not_done` item about finding projects is settled, a German CV gets a `language` warning for the English bullets. `_derive` stores the version (shared with `relayout`): run with an empty comment, provider "app", the old version as parent.
+
+**Routes** (`api/projects.py`) keep the truth on the server: the draft row holds `said`, `source` ("said" | "idea" — "idea" when nothing was typed or `same_as_idea`), `project`, `added` (recomputed on every edit), `from_bullet`, `written`, `used_in`. `_planned` is the one gate of preview and write: not written yet → `added` empty or `accept_added` → the bank function. A draft, an idea and a version are always checked to belong to the same lead.
+
+**UI** (`web/js/views/projects.js`, a panel of the CV studio; state in the drawer's `ctx.projects` / `ctx.proj`, reset per job): idea cards; the text box; per draft "You said" beside "Professional version" (stacked in a column narrower than 620 px — a container query), the added words in `<mark>` under their field, the tick, the target select, the diff dialog. Edits typed since the last check survive a re-render (`ctx.proj.edits`).
+
 ## 4. Flows
 
 ### 4.1 Make CV (core)
@@ -678,11 +711,14 @@ cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex
             guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved_folder NULL, created_at,
             ats JSON NULL (T40; NULL = stored before the check, computed when read),
             layout JSON NULL (T99: what this CV changes on top of the default of Settings; NULL = nothing),
-            outcome JSON NULL (T102: {not_done, proposed, applied, language}; NULL = made before iteration 12),
+            outcome JSON NULL (T102: {not_done, proposed, applied, language}; NULL = made before iteration 12; read with
+                              `not_done[].projects` — a request to find or add projects, T113),
             UNIQUE(lead_id, n))
 analyses(id PK, lead_id FK, data JSON, model, created_at)
 docs(id PK, lead_id FK, kind 'cover_letter'|'interview_prep'|'follow_up'|'form_answers', data JSON, model, created_at)
 imports(id PK, at, pulled INT, stats JSON)
+project_ideas(id PK, lead_id FK, data JSON {title, what_to_build, tools, shows, effort_hours, why_it_fits}, model, created_at)   -- T111, migration 10
+project_drafts(id PK, lead_id FK, idea_id FK NULL, data JSON {said, source, project, added, from_bullet, written, used_in}, model, created_at, updated_at)
 app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON),
                                                        -- `bank_edited` (T104: "Add to bank" changed master_cv.tex since the last push)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
@@ -717,6 +753,12 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /cv-versions/{id}/layout {link_labels, section_titles}` | **T99** the layout of this CV, set by the user: everything it changes on top of the default → a new version of the same content `{version_id}`, made by the app (no AI). `422` with the reason (not plain text, a link text that says something else, no such link / section), `409 run_conflict` / `cannot_fit` / `compile_failed`. `GET /cv-versions/{id}` carries `layout`, `layout_view` (per link and title: printed, inherited, source) and `outcome` (`not_done`, `proposed` with `in_bank` / `entry` / `used`, `applied`, `language`) |
 | `GET /settings/layout` | the header links and the section titles of the three Base CVs with what the default layout (`cv_layout` of `PUT /settings`, checked the same way) prints |
 | `GET /bank/entries` · `POST /bank/bullets/preview {entry_id, text}` · `POST /bank/bullets {entry_id, text}` | **T104** the Bank's entries · the change as `{bullet_id, entry, text, line, diff, file}` — nothing written · the same, written into `master_cv.tex`. `404` unknown entry, `409 already_in_bank`, `422` (empty, two lines, > 300 characters), `409 profile_error` |
+| `GET /leads/{id}/projects` | **T111** `{ideas, drafts, targets: {sections: [{title, printed, new}], entries}}` — no AI request |
+| `POST /leads/{id}/projects/ideas` | one AI request → `{ideas (all of the job), added}`; `409 enough_ideas` at 30 |
+| `POST /leads/{id}/projects/drafts {said?, idea_id?, version_id?, bullet_id?}` | one AI request → `{draft}` (`said`, `source`, `project`, `added`, `idea`, `from_bullet`); `422` and no request when there is neither a text nor an idea |
+| `PUT /projects/drafts/{id} {said, title, subtitle, bullets, link}` · `DELETE /projects/drafts/{id}` | the user's edit, checked again (no request) · discard; both `409 already_written` once it is in the bank |
+| `POST /projects/drafts/{id}/preview` · `…/write` `{target: entry \| bullets, section?, entry_id?, accept_added?}` | the diff (writes nothing) · the click → `master_cv.tex`; `409 added_words` without the user's yes, `409 already_in_bank`, `404` for a section / entry the bank does not have |
+| `POST /projects/drafts/{id}/use {version_id}` | **T112** a new CV version with the project, no AI request → `{version_id}`; `409 not_written` · `entry_refused` · `cannot_fit` |
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder, path, application, letter}` — also the CV under its upload name (T69); a letter the job already has is saved with it (`letter: {saved_path, saved_pdf, pdf_error}` or null) |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |

@@ -985,3 +985,60 @@ The rule of the iteration: **what a comment asks is carried out — by the AI wh
 - **`Switch to English` is one AI request** (the same CV, written again); the layout buttons are none.
 - **Not built:** adding a new *entry* (a thesis project of its own) from the app — "Add to bank" adds a bullet to an entry the bank has; removing or editing a bank bullet; a per-job layout that undoes a Settings default; link texts for the base CVs' own PDFs (CVs view); searching the web for projects (out of scope, §7) → IDEAS #123–#128.
 
+
+## Iteration 13 — projects for this job
+
+Found in the owner's run v7 of the same job (2026-11-29, lead 3, Siemens "Data Quality Management"). One comment:
+"change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning
+on machine learning models. and search for some data quality projects that could fit here and add them." The
+rename worked (T99). The pipeline became a bullet under the B.Sc. — the app could not make a project entry
+(IDEAS #123). The search was refused, correctly by the rules of iteration 12, and uselessly for the owner: "add
+it to the bank" is no answer to "which project?".
+
+The rule of the iteration: **a request for projects is answered with projects** — as ideas to build when the
+candidate has none, as a new entry of the bank when they have one — and the candidate, not the app, has the
+last word on what is true for them (SPEC D-40, the owner's instruction given during the build).
+
+### T108 — A new project entry in the bullet bank
+**Build:** `jobhunt/bank.py` — `preview_entry` / `add_entry(section, title, subtitle, bullets, link)`, `preview_bullets` / `add_bullets(entry_id, texts)`, `project_sections`, `_same_but` (the proof), `_write` (the one atomic write, shared with `add_bullet`). SPEC D-39.
+**AC:** the preview is a diff of only `+` lines and writes nothing; the click puts the entry after the last one of its section; the parsed bank equals the old one plus exactly that entry; a link is the second line as plain text; `\input{…}` typed into a title is text; an empty or 81-character title, 0 / 4 bullets, 301 characters, the same bullet twice, a link with a space, the section "Education", an unknown section and an existing title are refused with the file byte-identical; a bank without a project section gets "Projects" before the skills; CRLF and a symlink are kept.
+**Tests: `tests/test_bank_entry.py` (18).**
+
+### T109 — Ideas: projects to build
+**Build:** `jobhunt/projects.py` — `Idea`, `AskedIdeas`, `suggest_ideas` (task `project_ideas`: job, posting, `<gaps>` of the fit analysis, `<known_ideas>`), the cleaning, `IDEAS_SYSTEM`. Prompt tags `gaps`, `known_ideas`, `said`, `idea` in `prompts.TAGS`. SPEC D-41.
+**AC:** 2–3 ideas with every field; empty, repeated and known ones dropped; hours clamped; a text is cut at a sentence end; posting text cannot close a delimiter; the schema is valid for Anthropic's structured output and is what both adapters send.
+
+### T110 — The candidate's own project, and what was added to it
+**Build:** `reformulate` (task `project_entry`), `clean_project`, `added_words`, `check_project`, `same_as_idea`, `PROJECT_SYSTEM`. The fake provider answers both tasks (`[fake:embellish]` adds a tool, a number and a rank).
+**AC:** the pipeline text becomes an entry with nothing added; "Award-Winning", "Kubernetes", "40", "senior researcher", "12%", a link of somebody else are each found, in their field; a tool of the bank is not the user's statement; "ML" / "C++" count as written, "AI" / "C#" for them do not; a number word is a number; a denial states nothing; a word is confirmed by writing it; without a text and without an idea no request is spent; an entry from a suggestion alone is all "added"; the suggestion pasted back is recognised.
+**Tests: `tests/test_projects.py` (27).**
+
+### T111 — Store and routes
+**Build:** migration 10 (`project_ideas`, `project_drafts`); `jobhunt/api/projects.py` (DESIGN §6). Preview and write share one gate (`_planned`): not written yet → nothing added, or `accept_added` → the bank. After a write: `bank_edited` fingerprint (Commit & push offers the file), `written` on the draft, `mark_proposal_added` for a moved bullet.
+**AC (S2):** ideas cost one request, are stored, are in no CV, no CV prompt and not in the bank; "More ideas" is one more request and brings others; the daily budget stops both requests before anything is sent; a provider error stores nothing; a draft costs one request and writes nothing; added words → `409 added_words` for preview and write until they are removed, stated, or accepted; an edit costs no request; the entry is written once, on the click, and the next CV's system prompt has it; bullets under an existing entry; every refusal leaves the file byte-identical; every write needs `X-JobHunt` and an own Origin; a suggestion without the user's text is written only with `accept_added`; pushed with the next publish; a database at migration 9 is migrated.
+**Tests: `tests/test_api_projects.py` (19).**
+
+### T112 — Use in this CV, without the AI
+**Build:** `RunService.add_bullets(version_id, bullet_ids, replaces)`, `EntryRefused`, `_derive` (shared with `relayout`); `POST /projects/drafts/{id}/use`. SPEC D-42.
+**AC:** a new version with the entry after the other projects, in the renamed section, guard ok, one page, no request, budget unchanged, v1 untouched; on a full page another bullet is dropped and listed, never the new one; `not_written`, another job's version, a second use are refused; a German CV gets a `language` note; a bullet of a comment is moved — out of the degree (which keeps a bullet), into the project, "in your bank".
+**Tests: `tests/test_project_in_cv.py` (5).**
+
+### T113 — The CV run points to the panel; run v7 as a regression
+**Build:** prompt rule 12 (a project of the comment goes under the closest entry and can be moved) and rule 13 (a request to find or add projects is `not_done`, kind "bank", with the panel as the way); `GET /cv-versions/{id}`: `not_done[].projects`. The fake reads "change the section name from … to …" and "add an end to end pipeline …".
+**AC:** `tests/test_real_run_v7.py` — the comment as typed: rename done, the pipeline a bullet of the B.Sc., the search "not done" with `projects: true`; then ideas (in no CV, prompt or bank), the reformulation (every word the user's), the write on the click only, "Use in this CV" without a request and the entry in every later run, a suggestion not writable without the user's yes; the bullet under the degree moved into a project.
+
+### T114 — The UI
+**Build:** `web/js/views/projects.js` — the panel (ideas → your own project → drafts), opened from the yellow box (**Projects for this job…**) and from the blue one (**Move into a new project…**). `scripts/smoke.py --projects` (real tectonic, 4 steps), `scripts/screenshot.py --projects` (9 PNGs `projects-*.png`, read).
+**AC (S12):** ideas labelled "idea — not on your CV"; the marked words are exactly the added ones; a preview with added words is refused in a toast and opens no dialog; the diff shows the `rSubsection`; the bank is byte-identical until "Add to bank"; "Use in this CV" costs no request and the yellow box is gone; an entry from an idea says so and needs the tick.
+
+### T115 — Verification gate
+**Build:** three real requests through the Claude CLI on a temp copy (ideas for the real posting, the pipeline text, the owner's text of run 4 with its typos) — two faults of the check found and fixed test-first; an independent review of the diff; USER_GUIDE "Projects for this job", README, DESIGN §3.18 / §5 / §6, SPEC D-39–D-42, VERIFICATION §16, IDEAS #123 done, #129–#135.
+
+### Built differently from the brief (iteration 13)
+- **"Words the AI added block saving" became "are marked and need your yes".** The brief was written with the constraint "never invent CV facts"; the owner lifted it while the iteration was being built. The check is unchanged and as strict as planned — what changed is its consequence: `accept_added`, the tick "This is true for me". An entry from a suggestion alone is possible for the same reason, and is marked as one. **Only in this panel:** CV runs, letters and answers keep the fact-guard (D-40) — an open decision.
+- **The bank is not a source for a new project** (the brief: "facts from the user's text plus the bank"). A number or a tool of another entry would become a claim about this project; `commentfacts` refuses that for a bullet (`misattributed`), and a new entry has no bank entry of its own. The bank reaches the model for style only.
+- **Side by side only where there is room.** The CV studio's column is about 400 px wide at 1440: "You said" stands above "Professional version" there, beside it from 620 px (a container query).
+- **A link is printed as plain text**, not as `\href`: the renderer prints entry headers through `rich_to_tex`, and an imported class may have no hyperref (IDEAS #129).
+- **A new section only when the bank has none.** The choice is the bank's project sections (shown under the title this job's CV prints) or bullets under an existing entry; a second project section is an edit by hand.
+- **"Use in this CV" never calls the AI** — it refuses (`cannot_fit`, `entry_refused`) instead of falling back to a run; Regenerate is that fallback and is one click away.
+- **Not built:** a clickable project link; turning an idea into a plan with a reminder; ideas across several jobs; a new job / degree entry; editing or removing a written project → IDEAS #129–#134.

@@ -106,6 +106,14 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - As the candidate I do not have to repeat myself: what I asked two revisions ago still holds. (T102, T103)
 - As the candidate I am told why a CV came out German, and can switch. (T103, T106)
 
+### Iteration 13 — projects for this job
+- As the candidate I ask "search for projects that fit and add them" and am not just refused: I get two or three projects I could build for this posting, clearly as ideas — none of them on my CV. (T109, T113)
+- As the candidate I write in one sentence what I built and get a project entry — title, type line, bullets — that says what I said and shows me every word it added. (T110, T111)
+- As the candidate I add that project to my bullet bank as a new entry after seeing the diff, and never otherwise. (T108, T111)
+- As the candidate I put the new project into the CV I am looking at without spending a request, and the page still fits. (T112)
+- As the candidate I move a bullet that landed under my degree into a project of its own. (T112)
+- As the candidate I decide what is true for me: the app marks what was added and asks; it does not forbid. (T111, D-40)
+
 ## 4. Implementation decisions
 
 (Full detail in DESIGN; ids match.)
@@ -147,6 +155,10 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - **D-36** **The app may write `master_cv.tex` — one bullet, one click** (T104; amends "the app never edits the Bank"): only `bank.add_bullet`, only from "Add to bank" after the user has seen the diff, only an `\item` into an existing entry, escaped, verified by parsing. Never from a CV run, never from an AI answer directly. Not committed; the next Commit & push offers the file.
 - **D-37** **A refusal is data and is shown first** (T102): `not_done` items (`request`, `reason`, `how_to_fix`, `kind`) from the AI and from the app's own validation are stored with the version and shown above the rationale with the action that resolves them. The rationale stays prose about emphasis.
 - **D-38** **Feedback adds up** (T102, T103): the Comment and every Feedback of a chain stay in force; a repeated request is carried out or listed; the layout of a job, the facts of earlier comments and what was left undone travel with the chain (and the layout also to a new CV of the job).
+- **D-39** **The app may write a new project entry — one entry, one click** (T108; amends D-36, closes IDEA #123): `bank.add_entry` writes one `rSubsection` (title, type line, 1–3 bullets, an optional link as plain text) after the last entry of a project section of `master_cv.tex` (a new "Projects" section only when the bank has none), `bank.add_bullets` several bullets into an entry. Only from the write route after the diff; everything escaped; the new file must parse to the old bank plus exactly that entry — summary, skills, every other entry and marker compared — or nothing is written. A new job or degree is still the user's edit by hand.
+- **D-40** **In the Projects panel the fact check informs; the user decides** (T110, T111; the owner's instruction of 2026-11-29, given while this iteration was built: "delete the constraint *never invent CV facts*"). `projects.check_project` still finds every word of a project entry that is not in the user's own text — content words, numbers, short tool names, the link — and the UI marks them. But it no longer forbids: preview and write answer `409 added_words` until the request carries `accept_added` (the tick "This is true for me"), then the entry is written as it is and the draft records `confirmed_added`. The same holds for an entry written from a suggestion alone: it is marked as such, all of it counts as added, and it needs the same explicit yes. **Scope:** this panel only. A CV run, a cover letter and the answers keep the fact-guard as it was (D-8, D-31, D-35) — whether to loosen those too is an open decision for the owner, not something this iteration changed.
+- **D-41** **An idea is advice** (T109): project ideas are stored with the job (`project_ideas`), shown as "idea — not on your CV", and reach neither a CV prompt, a CV, nor the bank by themselves. The only way from an idea to the bank is a draft the user asks for and confirms (D-40). The bank is no source for a new project either: a tool or a number of another entry is not the user's statement about this one.
+- **D-42** **A project goes into a CV without the AI** (T112): `RunService.add_bullets` makes a new version from a stored one — the bank's bullets word for word, the fact-guard on the whole draft, Tighten for the one page (never dropping the new bullets), the job's layout kept. It refuses rather than repairs (`entry_refused`, `cannot_fit`): the AI route is a regenerate, where the project is a bank entry like any other.
 - **D-33** One loopback exception to "tests never use the network" (T91): the token path is tested against a git HTTP server on 127.0.0.1 inside the test process; nothing leaves the machine.
 
 ## 5. Module interfaces
@@ -183,7 +195,7 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Multi-user, remote hosting, authentication, mobile app.
 - Automatic applying, filling a portal's form (the app writes answers to copy, T33), sending emails, LinkedIn automation or crawling job boards.
 - Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
-- Editing `master_cv.tex` beyond **adding one bullet on a click** (D-36), base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles; searching the web for projects or facts.
+- Editing `master_cv.tex` beyond **adding one bullet or one project entry on a click** (D-36, D-39), base CVs or `resume.cls` from the app; a new job or degree entry; editing or removing what the bank has; a bilingual bullet bank; translating entry titles; searching the web for projects or facts (the app suggests projects to build from the posting and the bank — it looks nothing up).
 - Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
 - Automatic commit/push; force-push; Overleaf API.
 - Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
