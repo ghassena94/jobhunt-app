@@ -53,18 +53,61 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { letter_saved: 'Cover letter saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date' };
+const EVENT = { letter_saved: 'Cover letter saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', portal_opened: 'Job page opened' };
+
+// What to do next for an open step of the apply checklist (the server decides what is done).
+function stepAction(key, lead) {
+  const url = safeUrl(lead.url);
+  if (key === 'cv_saved') return `<a class="btn" href="#/lead/${lead.id}/cv">Make / save CV</a>`;
+  if (key === 'pushed') return `<a class="btn" href="#/lead/${lead.id}/cv">Commit &amp; push</a>`;
+  if (key === 'cover_letter') return `<a class="btn" href="#/lead/${lead.id}/letter">Write letter</a>`;
+  if (key === 'portal_opened') return url ? `<a class="btn" id="act-portal" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open job page ↗</a>` : '<span class="note">This job has no link.</span>';
+  if (key === 'applied') return '<button class="btn" id="act-applied">Mark applied today</button>';
+  return '<span class="note">Set “Follow up on” below.</span>';
+}
+
+function checklistPanel(d) {
+  const c = d.checklist;
+  if (!c) return '';
+  const done = c.steps.filter(s => s.done).length;
+  return `<div class="panel" id="checklist">
+    <div class="tag">Apply checklist · ${done} of ${c.steps.length}</div>
+    <ul class="checklist">${c.steps.map(s => `<li class="${s.done ? 'done' : s.key === c.next ? 'next' : ''}">
+      <span class="box">${s.done ? '✓' : ''}</span><span class="what">${esc(s.label)}${s.detail ? ` <span class="note">${esc(s.detail)}</span>` : ''}</span>
+      ${s.done ? '' : stepAction(s.key, d.lead)}</li>`).join('')}</ul>
+  </div>`;
+}
+
+function followUpPanel(d, board) {
+  const a = d.application, mail = d.docs?.follow_up;
+  if (!a || !['applied', 'interview'].includes(a.status) || !a.applied_on) return '';
+  const connected = !!state.meta?.provider?.connected;
+  const removed = (mail?.findings || []).length;
+  return `<div class="panel" id="followup" style="margin-top:12px">
+    <div class="tag">Follow-up e-mail</div>
+    ${mail ? `<div class="note" style="margin-bottom:6px">Subject: <b id="followup-subject">${esc(mail.subject)}</b></div>
+      <textarea class="ta" id="followup-text" readonly style="min-height:190px">${esc(mail.text)}</textarea>
+      ${removed ? `<div class="okbox warn" style="margin-top:8px">The fact check removed ${removed} unsupported claim${removed > 1 ? 's' : ''} — read it once before you send it.</div>` : ''}`
+      : `<p class="note">A short, polite e-mail that asks about your application of ${esc(a.applied_on)}. Facts come only from your bullet bank.</p>`}
+    ${connected ? '' : '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> to have it written.</p>'}
+    ${ctx.followError ? `<div class="errbox">${esc(ctx.followError)}</div>` : ''}
+    <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn ${board?.follow_up_due && !mail ? 'pri' : ''}" id="followup-write" ${connected && !ctx.following ? '' : 'disabled'}>${ctx.following ? 'Writing…' : mail ? 'Write again' : 'Write follow-up e-mail'}</button>
+      ${mail ? '<button class="btn pri" id="followup-copy">Copy</button>' : ''}
+      ${board?.follow_up_due ? '<button class="btn" id="followup-done" title="You followed up: remind again in 7 days">Done · +7 days</button>' : ''}
+    </div></div>`;
+}
 
 function renderActivity(body) {
   const d = ctx.detail, a = d.application;
   const board = state.applications.find(x => x.lead_id === ctx.leadId);
   const applied = a && a.status !== 'to-apply';
-  body.innerHTML = `<div class="panel">
+  body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save — it is added to <code>tracker.md</code>.</p>'}
     ${board?.possibly_ghosted ? `<div class="okbox warn">No news for ${board.days_quiet} days. Follow up once more, or set the status to <b>ghosted</b>.</div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
-    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<button class="btn pri" id="act-applied">Mark applied today</button>'}
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}
       ${a?.folder ? `<span class="note">Folder: <code>application_cvs/${esc(a.folder)}</code></span>` : ''}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
@@ -121,7 +164,7 @@ export function openDrawer(id, tab, backHash) {
                        comment: '', feedback: '', category: lead.category, published: null,
                        postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
-                       letterError: '', prepping: false, prepError: '' });
+                       letterError: '', prepping: false, prepError: '', following: false, followError: '' });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -140,6 +183,36 @@ $('#drawer').addEventListener('click', async e => {
   if (ctx.tab === 'fit' && ctx.detail && await fitClick(e, ctx, renderTab, reloadDetail)) return;
   if (ctx.tab === 'letter' && ctx.detail && await letterClick(e, ctx, renderTab)) return;
   if (ctx.tab === 'prep' && ctx.detail && await prepClick(e, ctx, renderTab)) return;
+  if (e.target.id === 'act-portal') {                 // the link opens by itself; remember that it was used
+    const leadId = ctx.leadId;
+    api('POST', `/leads/${leadId}/portal-opened`, {}).then(r => {
+      if (ctx.leadId !== leadId || !ctx.detail) return;
+      Object.assign(ctx.detail, { checklist: r.checklist, events: r.events });
+      if (ctx.tab === 'activity') renderTab();
+    }).catch(() => {});
+    return;
+  }
+  if (e.target.id === 'followup-write') {
+    const leadId = ctx.leadId;
+    Object.assign(ctx, { following: true, followError: '' });
+    renderTab();
+    let r = null, error = '';
+    try { r = await api('POST', `/leads/${leadId}/follow-up`, {}); } catch (err) { error = err.message; }
+    if (ctx.leadId !== leadId) return;
+    Object.assign(ctx, { following: false, followError: error });
+    if (r) ctx.detail.docs.follow_up = r.follow_up;
+    return renderTab();
+  }
+  if (e.target.id === 'followup-copy') {
+    const mail = ctx.detail.docs.follow_up;
+    try { await navigator.clipboard.writeText(`Subject: ${mail.subject}\n\n${mail.text}`); toast('Copied — paste it into your e-mail'); }
+    catch { $('#followup-text').select(); toast('Select the text and copy it by hand'); }
+    return;
+  }
+  if (e.target.id === 'followup-done') {
+    const d = new Date(); d.setDate(d.getDate() + 7);
+    return saveApplication({ follow_up_on: d.toLocaleDateString('sv') }, 'Next reminder in 7 days');
+  }
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;

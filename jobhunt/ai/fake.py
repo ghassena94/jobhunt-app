@@ -93,6 +93,8 @@ class FakeProvider:
             return self._cover_letter(req)
         if req.task == "interview_prep":
             return self._interview_prep(req)
+        if req.task == "follow_up":
+            return self._follow_up(req)
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")
@@ -142,6 +144,22 @@ class FakeProvider:
         return {"language": "en", "greeting": "Dear Hiring Team,",
                 "paragraphs": [f"I am applying for the {title} position at {company}.", " ".join(done),
                                "I would like to bring this experience to your team. I am happy to tell you more in an interview."],
+                "closing": f"Kind regards,\n{name}"}
+
+    @staticmethod
+    def _follow_up(req: AIRequest) -> dict:
+        """A plain follow-up from the job fields and the day of the application."""
+        job = dict(line.split(": ", 1) for line in (_between(req.user, "job") or "").splitlines() if ": " in line)
+        name, day = _between(req.user, "candidate") or "", _between(req.user, "applied_on") or ""
+        title, company = job.get("title", "the position"), job.get("company", "your company")
+        if (_between(req.user, "language") or "auto") == "de":
+            return {"language": "de", "subject": f"Bewerbung als {title} — Nachfrage", "greeting": "Sehr geehrte Damen und Herren,",
+                    "paragraphs": [f"am {day} habe ich mich bei {company} als {title} beworben und möchte höflich nachfragen, "
+                                   "ob es Neuigkeiten gibt.", "Ich habe weiterhin großes Interesse an der Stelle."],
+                    "closing": f"Mit freundlichen Grüßen\n{name}"}
+        return {"language": "en", "subject": f"Application as {title} — follow-up", "greeting": "Dear Hiring Team,",
+                "paragraphs": [f"I applied for the {title} position at {company} on {day} and wanted to ask whether there "
+                               "is any news.", "I am still very interested and happy to send anything you need."],
                 "closing": f"Kind regards,\n{name}"}
 
     @classmethod

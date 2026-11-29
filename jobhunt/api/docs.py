@@ -10,7 +10,7 @@ from ..ai import AIError
 from ..applications import NoApplication, PathNotAllowed, save_cover_letter
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
-from ..letters import check_letter, write_cover_letter
+from ..letters import check_letter, write_cover_letter, write_follow_up
 from ..prep import interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
@@ -108,6 +108,29 @@ def save_letter(lead_id: int, request: Request):
     relative = f"{deps.store.get_application(lead_id)['folder']}/{path.name}"
     deps.store.update_doc(doc["id"], saved_path=relative)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter"), "path": str(path)}
+
+
+class FollowUpBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["auto", "en", "de"] = "auto"
+
+
+@router.post("/leads/{lead_id}/follow-up")
+def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
+    """Draft the e-mail that asks about an application without an answer. The stored one is replaced."""
+    from datetime import date
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    application = deps.store.get_application(lead_id)
+    if application is None or not application.get("applied_on") or application["status"] == "to-apply":
+        raise ApiError(409, "not_applied", "Mark the job applied first — the e-mail refers to the day you applied.")
+    profile = _profile(deps, lead)
+    try:
+        mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
+                                       body.language, deps.provider_factory())
+    except AIError as exc:
+        raise ai_failed(exc) from None
+    return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, _now(deps))}
 
 
 def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:

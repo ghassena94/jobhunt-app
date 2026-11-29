@@ -404,3 +404,34 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
         out.append(app)
     return out
+
+
+# ---- apply checklist (T25) -----------------------------------------------------------------------
+
+CHECKLIST = (("cv_saved", "CV saved to applications"), ("pushed", "Published to GitHub / Overleaf"),
+             ("cover_letter", "Cover letter written"), ("portal_opened", "Job page opened"),
+             ("applied", "Marked applied"), ("follow_up", "Follow-up date set"))
+
+
+def apply_checklist(lead_id: int, store: Store) -> dict[str, Any]:
+    """Where the application stands, from stored facts only (versions, events, documents, the
+    application row): {"steps": [{"key", "label", "done", "detail"}], "next": first open key | None}.
+    "pushed" means: there was a Commit & push after the CV was last saved."""
+    events = store.list_events(lead_id)
+    application = store.get_application(lead_id) or {}
+    saved = [v for v in store.list_versions(lead_id) if v.get("saved_folder")]
+    last = {kind: max((i for i, e in enumerate(events) if e["kind"] == kind), default=-1)
+            for kind in ("cv_saved", "pushed", "portal_opened")}
+    letter = store.latest_doc(lead_id, "cover_letter")
+    status = application.get("status")
+    facts = {
+        "cv_saved": (bool(saved), f"v{saved[-1]['n']} · application_cvs/{saved[-1]['saved_folder']}" if saved else ""),
+        "pushed": (bool(saved) and last["pushed"] > last["cv_saved"], ""),
+        "cover_letter": (letter is not None, "saved next to the CV" if letter and letter.get("saved_path") else ""),
+        "portal_opened": (last["portal_opened"] >= 0, ""),
+        "applied": (status not in (None, "to-apply"), application.get("applied_on") or ""),
+        "follow_up": (bool(application.get("follow_up_on")), application.get("follow_up_on") or ""),
+    }
+    steps = [{"key": key, "label": label, "done": facts[key][0], "detail": facts[key][1] if facts[key][0] else ""}
+             for key, label in CHECKLIST]
+    return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None)}

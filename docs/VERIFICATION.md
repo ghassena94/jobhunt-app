@@ -26,6 +26,12 @@ Observations (no code change):
 - `words.same_point` thresholds: no doubled bullet and no wrongly dropped bullet in three real CVs
   (EN, DE, DE). Left unchanged.
 
+### Follow-up e-mail (T25), one real call (9 s)
+
+casavi, applied on 2026-11-21, language auto → German, formal, 71 words, no guard finding: the day of
+the application ("am 21. November 2026"), one bank fact (Claude Code agents at CarOnSale, 50 %), nothing
+invented, neutral greeting, the candidate's name in the closing.
+
 ## 2. "Fetch from job link" on real leads
 
 Of 475 imported leads, 336 have at least one link that is not LinkedIn. Twelve leads on twelve

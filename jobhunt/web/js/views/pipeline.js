@@ -23,6 +23,7 @@ export function appCard(a, { compact = false } = {}) {
     ${a.next_step ? `<div class="note">Next: ${esc(a.next_step)}</div>` : ''}
     <div class="kacts">
       ${compact ? '' : `<select class="sel" data-move="${a.lead_id}" aria-label="Status of ${esc(a.company)}">${STATUSES.map(([s, label]) => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${label}</option>`).join('')}</select>`}
+      ${a.follow_up_due ? `<a class="btn" href="#/lead/${a.lead_id}/activity" title="Open a short follow-up e-mail draft">Draft e-mail</a>` : ''}
       ${a.follow_up_due ? `<button class="btn" data-snooze="${a.lead_id}" title="You followed up: remind again in 7 days">Done · +7 days</button>` : ''}
       ${a.possibly_ghosted ? `<button class="btn" data-ghost="${a.lead_id}">Mark ghosted</button>` : ''}
     </div></div>`;

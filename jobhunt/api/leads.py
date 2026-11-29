@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
+from ..applications import apply_checklist
 from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
@@ -44,7 +45,19 @@ def get_lead(lead_id: int, request: Request):
     detail["analysis"] = with_bank_coverage(detail["analysis"], request.app.state.deps, detail["lead"]["category"])
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
+    detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
     return detail
+
+
+@router.post("/leads/{lead_id}/portal-opened")
+def portal_opened(lead_id: int, request: Request):
+    """The user clicked through to the job page from the checklist (recorded once)."""
+    deps = request.app.state.deps
+    if deps.store.get_lead(lead_id) is None:
+        raise not_found("Lead")
+    if not any(e["kind"] == "portal_opened" for e in deps.store.list_events(lead_id)):
+        deps.store.add_event(lead_id, deps.clock().isoformat(timespec="seconds"), "portal_opened")
+    return {"checklist": apply_checklist(lead_id, deps.store), "events": deps.store.list_events(lead_id)}
 
 
 @router.patch("/leads/{lead_id}")

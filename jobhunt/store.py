@@ -73,7 +73,7 @@ LEAD_SELECT = """
 """
 
 
-DOC_KINDS = ("cover_letter", "interview_prep")
+DOC_KINDS = ("cover_letter", "interview_prep", "follow_up")
 
 
 class Store:
