@@ -96,9 +96,9 @@ def cv_pdf(name: str, *, cv_repo: Path, store: Store, data_dir: Path, compiler: 
     if doc.kind == "tailored" and own.is_file() and own.stat().st_mtime_ns >= changed:
         return own                                        # what Save to applications (or Overleaf) wrote
     cls = cv_repo / "resume.cls"
-    stamp = f"{changed}-{cls.stat().st_mtime_ns if cls.is_file() else 0}"     # either one changing is a new PDF
+    version = f"{changed}-{cls.stat().st_mtime_ns if cls.is_file() else 0}"     # either one changing is a new PDF
     cache = Path(data_dir) / "cv" / "base"
-    cached = cache / f"{doc.name}-{stamp}.pdf"
+    cached = cache / f"{doc.name}-{version}.pdf"
     if cached.is_file():
         return cached
     result = compiler.compile(doc.tex.read_text(encoding="utf-8"), cv_repo)
