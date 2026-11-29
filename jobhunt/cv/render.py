@@ -14,6 +14,14 @@ from .draft import CvDraft
 
 RULE = "%" + "-" * 70 + "\n"
 
+# ATS (T40): tectonic stores an fi / fl / ff ligature as ONE sign (U+FB0x) in the PDF's text, so a strict keyword
+# search does not find "workflows" in "workﬂows". Under XeTeX (tectonic) a zero kern after every f keeps the
+# letters apart; pdfLaTeX (Overleaf's default) does not know the primitive and skips the line.
+NO_LIGATURES = ("\\ifdefined\\XeTeXinterchartoks\\XeTeXinterchartokenstate=1 \\newXeTeXintercharclass\\jobhuntf "
+                "\\XeTeXcharclass`\\f=\\jobhuntf \\XeTeXinterchartoks\\jobhuntf 0={\\kern0pt }"
+                "\\XeTeXinterchartoks\\jobhuntf\\jobhuntf={\\kern0pt }\\fi\n")
+_BEGIN = "\\begin{document}"
+
 # What the app translates itself. Entry titles, employers, places and project types stay in the
 # Bank's language (D-19); bullet texts and the summary come translated from the AI.
 I18N = {
@@ -84,6 +92,9 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
     preamble = profile.preamble
     if draft.language == "de":
         preamble = preamble.replace("[english]{babel}", "[ngerman]{babel}")
+    if NO_LIGATURES not in preamble and _BEGIN in preamble:
+        at = preamble.rindex(_BEGIN)
+        preamble = preamble[:at] + "% ATS: no fi/fl/ff ligature signs in the PDF text (XeTeX / tectonic only)\n" + NO_LIGATURES + preamble[at:]
 
     def title(text: str) -> str:
         return i18n["titles"].get(text, text)

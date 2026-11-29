@@ -298,3 +298,32 @@ def test_the_documents_of_the_cvs_view_can_be_checked(client):
     assert r.status_code == 200, r.text
     assert r.json()["ats"]["ok"] is True and r.json()["ats"]["lines_total"] > 20
     assert client.get("/api/cvs/nope/ats").status_code == 404
+
+
+# ---- tailored CVs are written without f-ligatures ---------------------------------------------------------
+
+def test_a_rendered_cv_switches_the_f_ligatures_off_once_before_the_document(cv_repo):
+    from jobhunt.cv.render import NO_LIGATURES, render_cv
+    from jobhunt.profile import load_profile
+    profile = load_profile(cv_repo, "technical")
+    tex = render_cv(profile, profile.base_draft)
+    assert tex.count(NO_LIGATURES) == 1
+    assert tex.index(NO_LIGATURES) < tex.index(r"\begin{document}")
+    assert NO_LIGATURES.startswith(r"\ifdefined\XeTeXinterchartoks") and NO_LIGATURES.rstrip().endswith(r"\fi")   # pdfLaTeX (Overleaf) skips it
+    assert NO_LIGATURES not in (cv_repo / "application_cvs/technical/base_cv.tex").read_text(encoding="utf-8")
+    again = render_cv(load_profile(cv_repo, "technical"), profile.base_draft)
+    assert again == tex
+
+
+@pytest.mark.tectonic
+def test_a_tailored_cv_has_workflows_and_effort_as_plain_letters_in_the_real_pdf(cv_repo, tmp_path):
+    from jobhunt.cv.render import render_cv
+    from jobhunt.profile import load_profile
+    profile = load_profile(cv_repo, "technical")
+    tex = render_cv(profile, profile.base_draft)
+    result = TectonicCompiler(TECTONIC, tmp_path / "build").compile(tex, cv_repo)
+    assert result.ok and result.pages == 1, result.log
+    report = ats_check(result.pdf, tex, keywords=["workflows", "effort"])
+    assert report.findings == []                                  # the Base CV itself has a ligature warning
+    assert "workflows" in report.text and "effort" in report.text
+    assert [k.status for k in report.keywords] == ["found", "found"]

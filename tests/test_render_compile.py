@@ -39,8 +39,10 @@ def tectonic(tmp_path):
 def test_rendered_base_draft_starts_with_the_base_preamble_verbatim(profile, cv_repo):
     tex = render_cv(profile, profile.base_draft)
     base = (cv_repo / "application_cvs" / "technical" / "base_cv.tex").read_text()
-    preamble = base[: base.index("\\begin{document}") + len("\\begin{document}\n")]
+    preamble = base[: base.index("\\begin{document}")]
     assert tex.startswith(preamble)
+    added = tex[len(preamble): tex.index("\\begin{document}")].splitlines()       # T40: the one thing the app adds
+    assert len(added) == 2 and added[0].startswith("% ATS:") and added[1].startswith("\\ifdefined\\XeTeXinterchartoks")
     assert tex.rstrip().endswith("\\end{document}")
 
 
