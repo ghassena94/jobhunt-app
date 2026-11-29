@@ -543,6 +543,56 @@ def run() -> None:
             check("AI requests today" in refused and "Nothing was sent" in refused, f"the refusal at the limit: {refused!r}")
             shoot(chrome, "budget-reached")
             server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
+
+            # ---- iteration 7 -------------------------------------------------------------------------------
+            # T66 (a): the prep sheet says what its talking points state beyond the Bank
+            claimed = free[1]["id"]
+            server.call("PUT", f"/api/leads/{claimed}/posting",
+                        {"text": "Working Student Support Automation, 20 h per week. We build AI agents with Python. [fake:claim]"})
+            server.wait_for("the analysis of the new posting", lambda: not server.get(f"/api/leads/{claimed}")["auto_analysis"]["pending"])
+            chrome.js(f"location.hash = '#/lead/{claimed}/prep'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector("#prep-run")
+            chrome.click("#prep-run")
+            chrome.wait_for_selector(".prepq .note.amber b", timeout=60)
+            unverified = chrome.js("[...document.querySelectorAll('.prepq')].map(q => [...q.querySelectorAll('.note.amber b')].map(b => b.textContent))")
+            check(unverified[0] == ["73%", "4000"] and not any(unverified[1:]), f"the prep sheet's “Not in your bullet bank” line: {unverified}")
+            shoot(chrome, "prep-unverified")
+
+            # T66 (b): a shortlist queue that paused because today's AI budget ran out — Today and Saved say so
+            server.call("PUT", "/api/settings", {"auto_analyse": False})
+            fresh = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
+                     and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+            check(len(fresh) >= 1, "an untouched lead is needed for the queue that pauses at the budget")
+            for l in fresh:
+                server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
+            picked = server.get("/api/pack-queue?n=5")["candidates"]
+            check(len(picked) >= 1, "no saved job is waiting for its documents")
+            used = server.get("/api/meta")["ai_budget"]["used"]
+            server.call("PUT", "/api/settings", {"ai_daily_budget": min(500, used + (3 if len(picked) > 1 else 1))})   # one pack, or one CV
+            server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
+            paused = server.wait_for("the queue to pause at the budget", lambda: (
+                lambda q: q if q["status"] == "paused" else None)(server.get("/api/pack-queue")["queue"]), timeout=180)
+            states = [i["status"] for i in paused["items"]]
+            check(paused["paused_for"] == "budget" and "failed" not in states and "queued" in states, f"not paused for the budget: {paused['paused_for']} {states}")
+            chrome.js("location.hash = '#/home'")
+            chrome.js("location.reload()")
+            chrome.wait_for("[...document.querySelectorAll('.today .tnote')].some(n => n.innerText.includes('waiting — today'))",
+                            "Today's line about the queue that waits for the budget")
+            chrome.js("document.querySelector('.today').scrollIntoView()")
+            shoot(chrome, "home-budget-paused")
+            chrome.js("location.hash = '#/saved'")
+            chrome.wait_for_selector("#shortlist-resume")
+            title = chrome.js("document.querySelector('.shortlist .tag').innerText")
+            check("ai budget is used up" in title.lower() and "waiting" in title.lower(), f"the Saved panel does not say why it paused: {title!r}")
+            chrome.js("window.scrollTo(0, 0)")
+            shoot(chrome, "shortlist-budget-paused")
+            server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
+            server.call("POST", "/api/pack-queue/resume", {}, expect=202)
+            server.wait_for("the queue to finish once the limit is raised", lambda: (
+                lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
+            server.call("PUT", "/api/settings", {"auto_analyse": True})
+
             chrome.js("location.hash = '#/settings'")
             chrome.js("location.reload()")
             chrome.wait_for_selector(".settings .rcard")

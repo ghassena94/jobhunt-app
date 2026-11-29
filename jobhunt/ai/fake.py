@@ -202,16 +202,19 @@ class FakeProvider:
     @classmethod
     def _interview_prep(cls, req: AIRequest) -> dict:
         """One question per work and project entry, linked to its first bullet; the gaps are the
-        well-known technologies of the posting that the Bank does not have."""
+        well-known technologies of the posting that the Bank does not have. `[fake:claim]` in the posting
+        puts two numbers the Bank does not state into the first talking points."""
         bank = _json_between(req.system, "bank") or {"entries": []}
         job = dict(line.split(": ", 1) for line in (_between(req.user, "job") or "").splitlines() if ": " in line)
         questions = [{"question": f"Tell us about your work on {e['title']}"
                                   + (f" at {e['organisation']}" if e.get("organisation") else "") + ".",
                       "why": "They want a concrete example of how you work.",
                       "bullet_ids": [b["id"] for b in e["bullets"][:2]],
-                      "talking_points": "Situation, what you did yourself, the result — in three sentences."}
+                      "talking_points": "Situation, what you did yourself, the result — in a few sentences."}
                      for e in bank.get("entries", []) if e.get("section") in ("work", "projects") and e.get("bullets")]
         gaps = cls._fit_analysis(req)["gaps"]
+        if "[fake:claim]" in (_between(req.user, "posting") or "") and questions:      # T66: something the Bank does not state
+            questions[0]["talking_points"] += " Say that you cut handling time by 73% across 4000 tickets."
         return {"questions": questions[:6],
                 "questions_to_ask": [f"What would my first project at {job.get('company', 'your company')} be?",
                                      "How many hours per week do working students usually work in the team?",

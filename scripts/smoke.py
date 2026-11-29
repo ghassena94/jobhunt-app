@@ -465,6 +465,44 @@ def run() -> None:
         step(f"AI budget: {before['used']} requests counted; at the limit the queue paused with {states.count('queued')} job(s) waiting and none failed, "
              f"request {used + 4} was refused before it was sent (“{refused['message'][:44]}…”), Resume was refused, and after raising the limit the queue finished")
 
+        # T63: one language for everything of one application — decided by the app and said before a request is spent
+        german = fresh[0]["id"]
+        posting = server.call("PUT", f"/api/leads/{german}/posting", {"text": (
+            "Werkstudent Datenqualität (w/m/d). Du unterstützt unser Team bei der Sicherstellung der Datenqualität und "
+            "arbeitest eng mit den Fachbereichen zusammen. Wir bieten flexible Arbeitszeiten und die Möglichkeit, mobil zu "
+            "arbeiten. Sehr gute Deutschkenntnisse sind für diese Stelle erforderlich. Wir freuen uns auf deine Bewerbung. "
+            "20 Stunden pro Woche. [fake:claim]")})["posting"]
+        check(posting["language"] == "de", f"the posting's language was not read: {posting['language']!r}")
+        server.wait_for("the analysis of the German posting", lambda: not server.get(f"/api/leads/{german}")["auto_analysis"]["pending"])
+        said = server.get(f"/api/leads/{german}")["language"]["choices"]["auto"]
+        check(said == {"language": "de", "reason": "posting", "text": "German — the posting is German"}, f"before generating: {said}")
+        run_id = server.call("POST", f"/api/leads/{german}/cv-runs", {}, expect=202)["run_id"]
+        done = server.wait_for("the German CV", lambda: (lambda r: r if r["status"] in ("done", "failed") else None)(
+            server.get(f"/api/cv-runs/{run_id}")), timeout=120)
+        check(done["status"] == "done", f"the German CV run: {done['error']}")
+        made = {"cv": server.get(f"/api/cv-versions/{done['version_id']}")["language"],
+                "letter": server.call("POST", f"/api/leads/{german}/cover-letter", {})["cover_letter"]["language"],
+                "answers": server.call("POST", f"/api/leads/{german}/form-answers", {})["form_answers"]["language"]}
+        sheet = server.call("POST", f"/api/leads/{german}/interview-prep", {})["interview_prep"]
+        made["prep"] = sheet["language"]
+        check(set(made.values()) == {"de"}, f"Auto on a German posting gave more than one language: {made}")
+        server.call("PUT", "/api/settings", {"default_language": "en"})
+        default = server.get(f"/api/leads/{german}/language")
+        check(default["text"] == "English — your default in Settings", f"the default of Settings: {default}")
+        asked = server.get(f"/api/leads/{german}/language?asked=auto&comment=Bitte%20auf%20Deutsch")
+        check(asked["text"] == "German — your comment asks for it", f"a comment that asks for German: {asked}")
+        server.call("PUT", "/api/settings", {"default_language": "auto"})
+        # T66: what the talking points say beyond the Bank is listed (the fake provider's [fake:claim])
+        check(sheet["questions"][0]["unverified"] == ["73%", "4000"] and not any(q["unverified"] for q in sheet["questions"][1:]),
+              f"the prep sheet does not list what is not in the Bank: {[q['unverified'] for q in sheet['questions']]}")
+        # T64: a true sentence about time and roles stays in an edited letter; a false one is reported
+        doc = server.call("PUT", f"/api/leads/{german}/cover-letter", {"text": (
+            "Over the last two years I have worked in two working-student roles.\n\nI have 12 years of experience.")})["cover_letter"]
+        check(sorted((f["rule"], f["excerpt"]) for f in doc["findings"]) == [("number", "12"), ("seniority", "12 years")],
+              f"derived facts in a letter: {[(f['rule'], f['excerpt']) for f in doc['findings']]}")
+        step(f"language: German posting → {made} on Auto, “{said['text']}” before generating; Settings default and a comment overrule it; "
+             f"prep lists {sheet['questions'][0]['unverified']} as not in the Bank; “two years … two working-student roles” kept, “12 years” reported")
+
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")
