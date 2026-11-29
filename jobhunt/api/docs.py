@@ -15,7 +15,7 @@ from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
-from ..letters import candidate_name, keep_edit, letter_doc, write_cover_letter, write_follow_up
+from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
 from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
 from ..prep import interview_prep, with_bullets
@@ -96,6 +96,25 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
         profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
     return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp(),
                                       strict_names=_strict(deps), today=deps.today())}
+
+
+class PutBackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    finding: int = Field(ge=0, le=500)             # the place of the finding in the letter's list
+
+
+@router.post("/leads/{lead_id}/cover-letter/put-back")
+def put_sentence_back(lead_id: int, body: PutBackBody, request: Request):
+    """Put the sentence a finding removed back into the letter (T73). No AI; the letter is the user's afterwards."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    doc = _letter(deps, lead_id)
+    try:
+        changed = put_back(doc, body.finding)
+    except NothingToPutBack:
+        raise ApiError(409, "nothing_to_put_back", "That finding removed no sentence — or the sentence is back already.") from None
+    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "saved_path", "saved_pdf", "pdf")})
+    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
 def _letter(deps, lead_id: int) -> dict:

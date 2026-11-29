@@ -41,7 +41,8 @@ export function factsNote(doc) {
 
 // What the fact check did to a letter, the form answers or a follow-up e-mail (review 3: one wording for all
 // three, by what happened to the sentence — removed, kept for you to read, or yours and only flagged).
-export function factCheckBox(findings, okText, before = 'you send it') {
+// `putBack` (T73, the letter): a removed sentence gets a button that puts it back where it stood.
+export function factCheckBox(findings, okText, before = 'you send it', putBack = false) {
   const f = findings || [];
   if (!f.length) return `<div class="okbox">✓ ${esc(okText)}</div>`;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
@@ -53,6 +54,6 @@ export function factCheckBox(findings, okText, before = 'you send it') {
     toRead ? `${n(toRead, 'sentence was', 'sentences were')} kept but may say more than your bullet bank does — read ${toRead === 1 ? 'it' : 'them'} before ${before}.` : '',
     yours ? `${n(yours, 'thing in your text is', 'things in your text are')} not in your bullet bank. Your text is kept — check it before ${before}.` : ''];
   return `<div class="okbox warn">${lines.filter(Boolean).map(esc).join(' ')}</div>
-    <ul class="findings" style="margin-top:10px">${f.map(x => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action === 'flagged' ? (x.severity === 'warning' ? 'read' : 'check') : x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
-      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
+    <ul class="findings" style="margin-top:10px">${f.map((x, i) => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action === 'flagged' ? (x.severity === 'warning' ? 'read' : 'check') : x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
+      <div>${esc(x.message)}</div>${putBack && x.action === 'removed' && x.sentence ? `<button class="btn sm" data-put-back="${i}" title="The sentence returns to its place in the letter and stays marked here. Nothing is sent to an AI.">Put back</button>` : ''}</li>`).join('')}</ul>`;
 }

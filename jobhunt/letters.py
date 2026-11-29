@@ -34,10 +34,21 @@ class LetterDraft(BaseModel):
     closing: str
 
 
+class LetterFinding(Finding):
+    """A finding of a letter. One that removed a sentence keeps it, with where it stood, so that one click
+    puts it back (T73): `after` / `before` are the sentences of the AI's paragraph around it ("" at an end),
+    `after_block` the paragraph before its own (as it was kept; "" for the first)."""
+
+    sentence: str = ""
+    after: str = ""
+    before: str = ""
+    after_block: str = ""
+
+
 class CoverLetter(BaseModel):
     language: Literal["en", "de"]
     text: str                       # greeting, paragraphs and closing, separated by blank lines
-    findings: list[Finding] = []
+    findings: list[LetterFinding] = []
     facts: dict[str, str] = {}      # the application facts from Settings the AI was given (T34)
 
 
@@ -146,6 +157,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), comment, *facts.values()), name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
                                   strict_names=strict_names)
+    findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
 
@@ -162,16 +174,21 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
         check_text(text, profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
                    strict_names=strict_names, today=today))
 
-    def removed(found: list[Finding], what: str) -> None:
-        findings.extend(f.model_copy(update={"action": "removed", "message": f"{f.message} {what}"}) for f in found)
+    def removed(found: list[Finding], what: str, **place: str) -> None:
+        findings.extend(LetterFinding(**{**f.model_dump(), "action": "removed", "message": f"{f.message} {what}", **place})
+                        for f in found)
 
     paragraphs: list[str] = []
     for n, paragraph in enumerate([p for p in raw.paragraphs if p.strip()][:MAX_PARAGRAPHS], start=1):
         kept = []
-        for sentence in sentences(one_line(paragraph)[:MAX_PARAGRAPH_CHARS]):
+        all_sentences = sentences(one_line(paragraph)[:MAX_PARAGRAPH_CHARS])
+        for at, sentence in enumerate(all_sentences):
             errors, warnings = check(sentence, f"paragraph {n}")
             if errors:
-                removed(errors, f"The sentence was removed: “{sentence}”")
+                removed(errors, f"The sentence was removed: “{sentence}”", sentence=sentence,
+                        after=all_sentences[at - 1] if at else "",
+                        before=all_sentences[at + 1] if at + 1 < len(all_sentences) else "",
+                        after_block=paragraphs[-1] if paragraphs else "")
             else:
                 kept.append(sentence)
                 findings.extend(warnings)                 # `experience`: kept, for the user to read (T35)
@@ -192,6 +209,48 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
         removed(found, "A plain closing is used.")
         closing = "\n".join(part for part in (CLOSING[lang], name) if part)
     return "\n\n".join([greeting, *paragraphs, closing]), findings
+
+
+class NothingToPutBack(LookupError):
+    """The finding does not exist or did not remove a sentence (or the sentence is back already)."""
+
+
+PUT_BACK = "You put this sentence back — check it before you send the letter."
+
+
+def put_back(doc: dict, index: int) -> dict:
+    """The stored letter `doc` with the sentence that finding `index` removed back in its text (T73) — a
+    false positive of the fact check costs one click. Where: after the sentence that stood before it, else
+    before the one that stood after it, else as a paragraph after the one before its own, else as a
+    paragraph before the closing (a letter the user has rewritten). Every finding of that sentence becomes
+    a warning that stays visible; the letter is the user's from now on (`edited`), no longer saved, its PDF
+    is the old one. Returns the changed fields merged into a copy; raises NothingToPutBack."""
+    findings = [dict(f) for f in doc.get("findings") or []]
+    if not 0 <= index < len(findings) or findings[index].get("action") != "removed" or not findings[index].get("sentence"):
+        raise NothingToPutBack(index)
+    f = findings[index]
+    sentence, text = f["sentence"], doc.get("text") or ""
+    blocks = text.split("\n\n")
+
+    def holding(piece: str) -> int | None:
+        return next((i for i, block in enumerate(blocks) if piece and piece in block), None) if piece else None
+
+    if (at := holding(f.get("after", ""))) is not None:
+        blocks[at] = blocks[at].replace(f["after"], f"{f['after']} {sentence}", 1)
+    elif (at := holding(f.get("before", ""))) is not None:
+        blocks[at] = blocks[at].replace(f["before"], f"{sentence} {f['before']}", 1)
+    elif (at := holding(f.get("after_block", ""))) is not None:
+        blocks.insert(at + 1, sentence)
+    elif not f.get("after_block") and f.get("where") == "paragraph 1" and len(blocks) >= 2 and not doc.get("edited"):
+        blocks.insert(1, sentence)                               # the AI's first paragraph, removed whole: after the greeting
+    else:
+        blocks.insert(max(len(blocks) - 1, 1) if len(blocks) > 1 else len(blocks), sentence)
+    for other in findings:
+        if other.get("action") == "removed" and other.get("sentence") == sentence:
+            claim = other.get("message", "").split(" The sentence was removed:")[0]
+            other.update(action="flagged", severity="warning", sentence="", message=f"{PUT_BACK} {claim}".strip())
+    return {**doc, "text": "\n\n".join(blocks), "findings": findings, "edited": True, "saved_path": None,
+            "saved_pdf": None, "pdf": None}
 
 
 def letter_doc(letter: CoverLetter, comment: str) -> dict:

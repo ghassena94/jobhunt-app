@@ -41,7 +41,7 @@ function pdfPanel(ctx, letter, dirty) {
     </div>`;
 }
 
-const findingsBox = letter => factCheckBox(letter.findings, 'Every number, tool and title in this letter is in your bullet bank.');
+const findingsBox = letter => factCheckBox(letter.findings, 'Every number, tool and title in this letter is in your bullet bank.', 'you send it', true);
 
 export function renderLetterTab(body, ctx) {
   const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead, app = ctx.detail.application;
@@ -113,11 +113,18 @@ function download(href) {
 }
 
 export async function letterClick(e, ctx, rerender) {
-  const t = e.target.closest('[data-letter-lang],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
+  const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
   if (!t) return false;
   if (t.dataset.letterLang) { ctx.letterLanguage = t.dataset.letterLang; rerender(); return true; }
   const current = ctx.detail.docs.cover_letter;
   const dirty = ctx.letterDraft != null && ctx.letterDraft.trim() !== (current?.text ?? '');
+  if (t.dataset.putBack !== undefined) {                 // T73: the removed sentence returns to its place
+    if (dirty) { toast('Save your edits first — then put the sentence back'); return true; }
+    const r = await act(api('POST', `/leads/${ctx.leadId}/cover-letter/put-back`, { finding: Number(t.dataset.putBack) }));
+    if (r) { ctx.detail.docs.cover_letter = r.cover_letter; ctx.letterDraft = null; toast('The sentence is back in the letter — read it before you send it'); }
+    rerender();
+    return true;
+  }
   if (t.id === 'letter-pdf' || t.id === 'letter-both') {
     // what is on the screen is what the PDF shows: unsaved edits and the recipient are kept first
     if (dirty && !await keep(ctx)) return true;
