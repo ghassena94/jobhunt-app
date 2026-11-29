@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import shutil
 import subprocess
 import uuid
@@ -23,12 +24,41 @@ class CompileError(Exception):
         self.log_tail = log_tail
 
 
+@dataclass(frozen=True)
+class Overfull:
+    """One line the typesetter could not fit: it sticks `points` pt out of the right margin. The lines
+    are those of the tex source the paragraph was read from (1-based; the paragraph ends when the next
+    one starts, so `last_line` is often the line after it)."""
+
+    points: float
+    first_line: int
+    last_line: int
+
+
+_OVERFULL = re.compile(r"(?:\.tex:(\d+): )?Overfull \\hbox \(([\d.]+)pt too wide\)"
+                       r"(?: in paragraph at lines (\d+)--(\d+)| detected at line (\d+))?")
+
+
+def overfull_lines(log: str) -> list[Overfull]:
+    """The "Overfull \\hbox" warnings of a TeX log, each once (tectonic runs TeX more than once), in order."""
+    found: dict[Overfull, None] = {}
+    for m in _OVERFULL.finditer(log):
+        file_line, points, first, last, at = m.groups()
+        first = first or at or file_line or "0"
+        try:
+            found.setdefault(Overfull(float(points), int(first), int(last or first)))
+        except ValueError:
+            continue
+    return list(found)
+
+
 @dataclass
 class CompileResult:
     pdf: bytes | None
     pages: int
     ok: bool
     log: str
+    overfull: list[Overfull] = field(default_factory=list)      # lines past the right margin (T52), from the whole log
 
 
 class Compiler(Protocol):
@@ -56,12 +86,13 @@ class TectonicCompiler:
                                    "JOBHUNT_TECTONIC_BIN") from None
             except subprocess.TimeoutExpired:
                 return CompileResult(None, 0, False, f"tectonic timed out after {self.timeout:.0f} s")
-            log = (proc.stdout + proc.stderr)[-LOG_TAIL:]
+            whole = proc.stdout + proc.stderr
+            log = whole[-LOG_TAIL:]
             pdf_path = work / "cv.pdf"
             if proc.returncode != 0 or not pdf_path.exists():
                 return CompileResult(None, 0, False, log)
             pdf = pdf_path.read_bytes()
-            return CompileResult(pdf, len(pypdf.PdfReader(io.BytesIO(pdf)).pages), True, log)
+            return CompileResult(pdf, len(pypdf.PdfReader(io.BytesIO(pdf)).pages), True, log, overfull_lines(whole))
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -112,12 +143,15 @@ def text_pdf(pages: list[list[str]]) -> bytes:
 class FakeCompiler:
     """No subprocess. One bullet is one line; `lines_per_page` bullets fit on a page. The PDF carries
     the text the tex says is on the page (so that what reads PDFs — the ATS check, T40 — has
-    something to read); `garble` changes every printed line the way a broken font would."""
+    something to read); `garble` changes every printed line the way a broken font would.
+    `max_word` (T52): a body line with a word of more letters sticks out of the margin, 5 pt per
+    letter; a loosened tex (`\\emergencystretch`) fits ten letters more."""
 
     lines_per_page: int = 18
     fail_with: str | None = None
     calls: list[str] = field(default_factory=list)
     garble: Callable[[str], str] | None = None
+    max_word: int | None = None
 
     def compile(self, tex: str, search_path: Path) -> CompileResult:
         self.calls.append(tex)
@@ -126,11 +160,24 @@ class FakeCompiler:
         lines = sum(1 for line in tex.splitlines() if line.startswith("\\item"))
         pages = max(1, math.ceil(lines / self.lines_per_page))
         printed = _printed_lines(tex)
+        wide = self._overfull(tex)
         if not printed:
-            return CompileResult(blank_pdf(pages), pages, True, "")
+            return CompileResult(blank_pdf(pages), pages, True, "", wide)
         if self.garble is not None:
             printed = [self.garble(line) for line in printed]
-        return CompileResult(text_pdf([printed] + [[] for _ in range(pages - 1)]), pages, True, "")
+        return CompileResult(text_pdf([printed] + [[] for _ in range(pages - 1)]), pages, True, "", wide)
+
+    def _overfull(self, tex: str) -> list[Overfull]:
+        if self.max_word is None:
+            return []
+        limit = self.max_word + (10 if "\\emergencystretch" in tex else 0)
+        out, in_body = [], False
+        for number, line in enumerate(tex.splitlines(), start=1):
+            in_body = in_body or line.startswith("\\begin{rSection}")
+            longest = max((len(word) for word in line.split()), default=0)
+            if in_body and not line.startswith(("\\begin", "\\end", "%")) and longest > limit:
+                out.append(Overfull(5.0 * (longest - limit), number, number + 1))
+        return out
 
 
 def _printed_lines(tex: str) -> list[str]:

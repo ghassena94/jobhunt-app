@@ -22,7 +22,9 @@ from .changes import ChangeReport, diff_against_base
 from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding, normalise, source_text
 from .guard import GuardReport, check
+from .overflow import body_overfull, loosen, margin_findings
 from .render import render_cv
+from ..richtext import rich_to_tex
 
 MAX_FIT_ROUNDS = 8
 MAX_FEEDBACK = 5
@@ -335,6 +337,36 @@ def _tighten_once(draft: CvDraft, profile: Profile) -> tuple[CvDraft, str] | Non
     return out, removed.source_id
 
 
+def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, profile: Profile):
+    """T52: a line of the CV's body that sticks out of the right margin. The loosened tex is used when
+    it is still one page and has fewer such lines; every line that stays too wide is a `margin`
+    warning on its bullet, every repaired one a `margin` finding with action "repaired". Changes no
+    word and never fails a run. Returns (tex, compile result, findings)."""
+    wide = body_overfull(tex, compiled.overfull)
+    if not wide:
+        return tex, compiled, []
+    places = {f"\\item {rich_to_tex(b.text)}": b.source_id for e in draft.entries for b in e.bullets}
+    places[rich_to_tex(draft.summary)] = "summary"
+    where_of = lambda line: places.get(line.strip(), "entries")
+    before = margin_findings(tex, wide, where_of)
+    try:
+        loose_tex = loosen(tex)
+        again = compiler.compile(loose_tex, profile.cv_repo)
+    except CompileError:
+        return tex, compiled, before
+    if not again.ok or again.pages != compiled.pages:
+        return tex, compiled, before
+    left = body_overfull(loose_tex, again.overfull)
+    if len(left) >= len(wide):
+        return tex, compiled, before
+    after = margin_findings(loose_tex, left, where_of)
+    still = {f.where for f in after}
+    repaired = [f.model_copy(update={"action": "repaired", "message": "A line of this text stuck out of the right margin of "
+                                     "the PDF; the word spacing of the CV was loosened so that it fits. Nothing was reworded."})
+                for f in before if f.where not in still]
+    return loose_tex, again, repaired + after
+
+
 def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compiler: Compiler,
                 on_stage: Callable[[str], None] = lambda stage: None) -> CvResult:
     """Raises AIError subclasses (from the draft call), CompileError, CannotFitOnePage."""
@@ -430,6 +462,10 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         present = {b.source_id for e in draft.entries for b in e.bullets} | {"summary"}
         guard = GuardReport(findings=[f for f in guard.findings
                                       if f.action != "flagged" or f.where in present or f.rule == "structure"])
+
+    tex, compiled, margin = _within_the_margin(tex, compiled, draft, compiler, profile)
+    if margin:
+        guard = GuardReport(findings=guard.findings + margin)
 
     if dropped or reverted:                   # the rationale was written for a CV that no longer exists
         rationale, fell_back = _final_rationale(draft, profile, provider, system, dropped, reverted)

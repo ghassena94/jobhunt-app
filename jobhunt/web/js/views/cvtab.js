@@ -33,7 +33,7 @@ function pdfPane() {
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
-      <span class="ok1">1 page ✓</span>${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
+      <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <a class="btn" style="margin-left:auto" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener">Open PDF ↗</a></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
@@ -91,6 +91,12 @@ function changesView(v) {
     <div class="ent"><h4>Summary <span class="st ${esc(c.summary.status)}">${esc(STATUS_LABEL[c.summary.status])}</span></h4><ul><li class="chg ${esc(c.summary.status)}">${summary}</li></ul></div>
     ${c.entries.filter(e => e.bullets.length).map(e => `<div class="ent"><h4>${esc(e.title)} <small>${esc(e.subtitle)}</small>${e.in_cv ? '' : ' <span class="st removed">not in this CV</span>'}</h4><ul>${e.bullets.map(bullet).join('')}</ul></div>`).join('')}
     ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}`;
+}
+
+// T52: a line of the PDF that sticks out of the right margin and could not be repaired without rewording.
+function marginMark(v) {
+  const wide = (v?.guard?.findings || []).filter(f => f.rule === 'margin' && f.action === 'flagged').length;
+  return wide ? `<button class="ok1 atsmark bad" data-sub="guard" title="A line sticks out of the right margin of the PDF — see the Fact check tab for the bullet">⚠ ${wide} line${wide === 1 ? '' : 's'} too wide</button>` : '';
 }
 
 function guardView(v) {
