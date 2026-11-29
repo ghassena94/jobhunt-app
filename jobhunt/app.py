@@ -200,6 +200,8 @@ def create_app(deps: Deps) -> FastAPI:
     from .cv.shortlist import PackQueue
     app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock,
                                     budget=deps.budget)
+    from .cvimport.service import ImportService
+    app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
     from .api import linkedin as linkedin_api, workspace as workspace_api
