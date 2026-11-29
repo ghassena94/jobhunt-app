@@ -51,6 +51,9 @@ export function card(j) {
         ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}
         ${factChips(j.posting_facts)}
         ${deadlineChip(j)}
+        ${j.reposts ? `<span class="chip repost" title="Posted again ${j.reposts === 1 ? 'once' : j.reposts + ' times'} since ${esc(j.first_posted)} — a job that is posted again is usually still open">🔁 reposted${j.reposts > 1 ? ' ×' + j.reposts : ''}</span>` : ''}
+        ${j.relisted ? '<span class="chip repost" title="This job had left your lists and is back">↩ listed again</span>' : ''}
+        ${j.also_applied ? `<a class="chip warn" href="#/lead/${j.also_applied.lead_id}/activity" title="You already have an application at this company: ${esc(j.also_applied.title)}${j.also_applied.applied_on ? ' · ' + esc(j.also_applied.applied_on) : ''}">✉ applied here: ${esc(j.also_applied.status)}</a>` : ''}
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}

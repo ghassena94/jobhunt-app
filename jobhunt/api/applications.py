@@ -10,7 +10,7 @@ from ..applications import (OVERLEAF_REMINDER, NothingToPublish, PathNotAllowed,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError
 from ..errors import ApiError, not_found
-from ..leads.view import present
+from ..leads.view import shown
 
 router = APIRouter(prefix="/api")
 DATE = r"^(\d{4}-\d{2}-\d{2})?$"
@@ -57,7 +57,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
         raise not_found("Lead") from None
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    return {"application": application, "lead": present(deps.store.get_lead(lead_id), _today(deps)),
+    return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), _today(deps)),
             "events": deps.store.list_events(lead_id)}
 
 

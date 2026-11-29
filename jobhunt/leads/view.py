@@ -1,8 +1,9 @@
 """Read-time derivations for a lead: Freshness and scopes are never stored (DESIGN §5)."""
 from __future__ import annotations
 
+import re
 from datetime import date
-from typing import Any
+from typing import Any, Iterable
 
 FRESHNESS = ("this week", "1–2 weeks", "2–4 weeks", "older", "unknown")
 
@@ -58,10 +59,41 @@ def closing(lead: dict[str, Any], today: date) -> dict[str, Any]:
             "closing_soon": bool(wants_deadline(lead) and days is not None and 0 <= days <= CLOSING_SOON_DAYS)}
 
 
-def present(lead: dict[str, Any], today: date) -> dict[str, Any]:
-    """The lead as the API returns it."""
+_LEGAL_FORMS = {"gmbh", "ag", "se", "kg", "mbh", "ug", "kgaa", "ev", "inc", "ltd", "llc", "co", "corp", "plc", "sa", "bv"}
+
+
+def company_key(name: str) -> str:
+    """A company name without its legal form: "Wingtip Consulting GmbH" and "Wingtip Consulting" are one company."""
+    parts = re.findall(r"[^\W_]+", re.sub(r"\(.*?\)", " ", name).casefold())
+    while len(parts) > 1 and parts[-1] in _LEGAL_FORMS:
+        parts.pop()
+    return "".join(parts)
+
+
+def applied_companies(applications: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """company key → the applications already sent there (anything beyond `to-apply`), newest first."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for app in applications:
+        if app["status"] != "to-apply":
+            out.setdefault(company_key(app["company"]), []).append(
+                {"lead_id": app["lead_id"], "title": app["title"], "status": app["status"], "applied_on": app["applied_on"]})
+    for sent in out.values():
+        sent.sort(key=lambda a: a["applied_on"] or "", reverse=True)
+    return out
+
+
+def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+    """The lead as the API returns it. `applied` (`applied_companies`): when given, `also_applied` is
+    the newest application to *another* job of the same company (T39) — the user should know before
+    applying twice."""
     out = {**lead, **closing(lead, today)}
     out["freshness"] = freshness(lead["posted_date"], today)
     out["scopes"] = scopes(lead)
     out["has_cv"] = lead["cv_versions"] > 0
+    out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)
     return out
+
+
+def shown(store, lead: dict[str, Any], today: date) -> dict[str, Any]:
+    """`present` for one lead a route returns."""
+    return present(lead, today, applied_companies(store.list_applications()))

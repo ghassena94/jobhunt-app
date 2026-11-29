@@ -12,7 +12,7 @@ from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
-from ..leads.view import present
+from ..leads.view import applied_companies, present, shown
 
 router = APIRouter(prefix="/api")
 
@@ -33,7 +33,8 @@ def today(request: Request):
 def list_leads(request: Request):
     deps = request.app.state.deps
     day = today(request)
-    return {"leads": [present(lead, day) for lead in deps.store.list_leads()]}
+    applied = applied_companies(deps.store.list_applications())
+    return {"leads": [present(lead, day, applied) for lead in deps.store.list_leads()]}
 
 
 @router.get("/leads/{lead_id}")
@@ -42,7 +43,7 @@ def get_lead(lead_id: int, request: Request):
     detail = request.app.state.deps.store.get_lead_detail(lead_id)
     if detail is None:
         raise not_found("Lead")
-    detail["lead"] = present(detail["lead"], today(request))
+    detail["lead"] = shown(request.app.state.deps.store, detail["lead"], today(request))
     detail["analysis"] = with_bank_coverage(detail["analysis"], request.app.state.deps, detail["lead"]["category"])
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
@@ -69,7 +70,7 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
         raise not_found("Lead")
     store.set_lead_flags(lead_id, **patch.model_dump(exclude_none=True))
     queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
-    return {"lead": present(store.get_lead(lead_id), today(request)), "auto_analysis": queued}
+    return {"lead": shown(store, store.get_lead(lead_id), today(request)), "auto_analysis": queued}
 
 
 @router.get("/meta")

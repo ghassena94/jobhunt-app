@@ -14,7 +14,7 @@ from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
 from ..leads.markdown import page_keys
-from ..leads.view import present
+from ..leads.view import shown
 from ..pack import MAX_QUESTION_CHARS
 from ..posting import PostingError, fetch_for_lead, save_posting
 
@@ -221,4 +221,4 @@ def posting_inbox(body: InboxBody, request: Request):
         return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
     posting = save_posting(deps.store, lead_id, text, "browser", deps.clock().isoformat(timespec="seconds"), url=url)
     return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id),
-            "lead": present(deps.store.get_lead(lead_id), deps.clock().astimezone().date())}
+            "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.clock().astimezone().date())}

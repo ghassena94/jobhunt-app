@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date as _date
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -70,7 +71,15 @@ MIGRATIONS: list[str] = [
     """
     CREATE TABLE app_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
+    """
+    CREATE TABLE lead_history(
+        id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES leads(id), at TEXT NOT NULL,
+        kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+    CREATE INDEX lead_history_lead ON lead_history(lead_id);
+    """,
 ]
+
+REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
 
 # Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
 IMPORT_FIELDS = ("company", "title", "url", "category", "fit", "label", "location", "remote",
@@ -80,7 +89,11 @@ LEAD_SELECT = """
            (SELECT MAX(n) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_versions,
            (SELECT p.ws_check FROM postings p WHERE p.lead_id = l.id) AS ws_check,
            (SELECT p.facts FROM postings p WHERE p.lead_id = l.id) AS posting_facts,
-           (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score
+           (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score,
+           (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS reposts,
+           (SELECT MIN(substr(h.detail, 1, 10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS first_posted,
+           (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'relisted') AS relisted,
+           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
 
@@ -124,11 +137,16 @@ class Store:
         check = d.pop("ws_check")
         d["posting_warning"] = bool(check) and not json.loads(check).get("ok", True)
         d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
+        d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
+        d["relisted"] = bool(d["relisted"])
         return d
 
     def upsert_lead(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
         """Create the lead, or refresh the import-owned fields of the lead that already holds one
-        of `keys`. Returns (lead id, created). User state is left alone."""
+        of `keys`. Returns (lead id, created). User state is left alone.
+        What the refresh would lose is kept in `lead_history` (T39): `relisted` when the lead was gone,
+        `reposted` (`<old> → <new>`) for every posting date — the lead's own or one of `lead["seen_dates"]`,
+        the dates of all list rows of this job — that is REPOST_AFTER_DAYS or more after the last known one."""
         keys = sorted(set(keys))
         values = {f: lead[f] for f in IMPORT_FIELDS}
         values["platforms"] = json.dumps(values["platforms"], ensure_ascii=False)
@@ -138,6 +156,14 @@ class Store:
             marks = ",".join("?" * len(keys))
             row = db.execute(f"SELECT MIN(lead_id) FROM lead_keys WHERE key IN ({marks})", keys).fetchone()
             lead_id, created = row[0], False
+            known: list[str] = []                      # posting dates this lead is already known to have had
+            if lead_id is not None:
+                old = db.execute("SELECT posted_date, gone FROM leads WHERE id=?", (lead_id,)).fetchone()
+                if old["gone"]:
+                    db.execute("INSERT INTO lead_history(lead_id, at, kind) VALUES (?, ?, 'relisted')", (lead_id, now))
+                known = [old["posted_date"]] if old["posted_date"] else []
+                for h in db.execute("SELECT detail FROM lead_history WHERE lead_id=? AND kind='reposted'", (lead_id,)):
+                    known += h["detail"].split(" → ")
             if lead_id is None:
                 cols = list(values) + ["first_seen_at", "last_seen_at"]
                 cur = db.execute(
@@ -150,14 +176,27 @@ class Store:
                            [*values.values(), now, lead_id])
             db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)",
                            [(k, lead_id) for k in keys])
+            seen = sorted({day for day in [*(lead.get("seen_dates") or []), lead["posted_date"]] if day})
+            last = max(known) if known else (seen[0] if seen else None)
+            for day in seen:
+                if (_date.fromisoformat(day) - _date.fromisoformat(last)).days >= REPOST_AFTER_DAYS:
+                    db.execute("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, 'reposted', ?)",
+                               (lead_id, now, f"{last} → {day}"))
+                    last = day
         return lead_id, created
+
+    def lead_history(self, lead_id: int) -> list[dict[str, Any]]:
+        """What the import saw happen to the lead, oldest first: `reposted`, `gone`, `relisted`."""
+        with self._tx() as db:
+            rows = db.execute("SELECT at, kind, detail FROM lead_history WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
+        return [dict(r) for r in rows]
 
     def forget_keys(self, keys: Iterable[str]) -> None:
         """Drop dedupe keys that turned out not to identify a single job."""
         with self._tx() as db:
             db.executemany("DELETE FROM lead_keys WHERE key = ?", [(k,) for k in set(keys)])
 
-    def mark_gone(self, seen_ids: Iterable[int], lists: Iterable[str]) -> list[dict[str, Any]]:
+    def mark_gone(self, seen_ids: Iterable[int], lists: Iterable[str], now: str = "") -> list[dict[str, Any]]:
         """Flag leads that came from one of `lists` but were not seen in this import. Returns the
         leads that are newly gone."""
         seen, lists = set(seen_ids), set(lists)
@@ -168,6 +207,7 @@ class Store:
                 if lead["id"] in seen or not any(o["list"] in lists for o in lead["origins"]):
                     continue
                 db.execute("UPDATE leads SET gone=1 WHERE id=?", (lead["id"],))
+                db.execute("INSERT INTO lead_history(lead_id, at, kind) VALUES (?, ?, 'gone')", (lead["id"], now))
                 newly_gone.append(lead)
         return newly_gone
 
@@ -188,7 +228,7 @@ class Store:
             return None
         active = self.active_run(lead_id)
         return {"lead": lead, "posting": self.get_posting(lead_id), "application": self.get_application(lead_id),
-                "events": self.list_events(lead_id),
+                "events": self.list_events(lead_id), "history": self.lead_history(lead_id),
                 "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
                 "analysis": self.latest_analysis(lead_id),
                 "docs": {kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}}

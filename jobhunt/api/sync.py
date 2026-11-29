@@ -13,7 +13,7 @@ from ..app import import_leads, pull_cv_repo
 from ..errors import ApiError
 from ..leads.importer import LIST_FILES, add_manual_lead
 from ..leads.markdown import alerts_updated
-from ..leads.view import present
+from ..leads.view import shown
 
 router = APIRouter(prefix="/api")
 
@@ -78,5 +78,5 @@ def add_lead(body: NewLead, request: Request):
                                            now=now.isoformat(timespec="seconds"), **body.model_dump())
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    lead = present(deps.store.get_lead(lead_id), now.astimezone().date())
+    lead = shown(deps.store, deps.store.get_lead(lead_id), now.astimezone().date())
     return JSONResponse({"lead": lead, "created": created}, status_code=201 if created else 200)

@@ -46,7 +46,8 @@ def _new_detail(lead: dict) -> str:
     parts = [f"fit: {lead['fit']}" if lead["fit"] else "", lead["location"],
              "added by you" if "app" in lists else "from alert" if lists == {"alerts"} else "",
              f"posted {lead['posted_date']}" if lead["posted_date"] and "app" not in lists else "",
-             f"reposted ×{lead['reposts']}" if lead.get("reposts") else ""]
+             f"reposted ×{lead['reposts']} (first posted {lead['first_posted']})" if lead["reposts"] else "",
+             "listed again" if lead["relisted"] else ""]
     return " · ".join(p for p in parts if p)
 
 
@@ -85,7 +86,8 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
             sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
                                           "Review & send", "activity"))
 
-    new = [l for l in leads if since and l["first_seen_at"] > since and l["id"] not in listed and not l["hidden"]
+    new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
+           and l["id"] not in listed and not l["hidden"]
            and not l["gone"] and l["application_status"] is None and l["scopes"]]
     new.sort(key=lambda l: (_FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["posted_date"]).toordinal() if l["posted_date"] else 0),
                             l["id"]))

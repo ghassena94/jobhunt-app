@@ -101,6 +101,7 @@ def _merge(group: list[LeadRow]) -> dict:
         "remote": from_remote_list or first("remote"),
         "platforms": platforms,
         "origins": [{"list": r.list, "num": r.num} for r in group],
+        "seen_dates": sorted({r.posted_date for r in group if r.posted_date}),     # for the history, not stored on the lead
     }
 
 
@@ -131,7 +132,7 @@ def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = No
             stats.lists[group[0].list].new += 1
         for row in group[1:]:
             stats.lists[row.list].merged += 1
-    for lead in store.mark_gone(seen_ids, LIST_FILES):
+    for lead in store.mark_gone(seen_ids, LIST_FILES, now):
         first_list = next(o["list"] for o in lead["origins"] if o["list"] in LIST_FILES)
         stats.lists.setdefault(first_list, ListStats()).gone += 1
 
