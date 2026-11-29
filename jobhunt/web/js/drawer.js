@@ -76,7 +76,7 @@ function checklistPanel(d) {
   return `<div class="panel" id="checklist">
     <div class="tag">Apply checklist · ${done} of ${c.steps.length}</div>
     <ul class="checklist">${c.steps.map(s => `<li class="${s.done ? 'done' : s.key === c.next ? 'next' : ''}">
-      <span class="box">${s.done ? '✓' : ''}</span><span class="what">${esc(s.label)}${s.detail ? ` <span class="note">${esc(s.detail)}</span>` : ''}</span>
+      <span class="box">${s.done ? '✓' : ''}</span><span class="what">${esc(s.label)}${s.detail ? ` <span class="note">· ${esc(s.detail)}</span>` : ''}</span>
       ${s.done ? '' : stepAction(s.key, d.lead)}</li>`).join('')}</ul>
   </div>`;
 }

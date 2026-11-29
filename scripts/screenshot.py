@@ -1,15 +1,18 @@
 """S12 — the UI in headless Chrome against a throwaway server (see scripts/smoke.py).
 
 Clicks through Make CV like a user (and since T20–T23: cover letter, interview prep, a German CV,
-the CVs view and a research report with hostile markdown), then writes the screenshots to
+the CVs view and a research report with hostile markdown; since T25–T28: apply checklist,
+follow-up draft, posting facts and filter, the bookmarklet hand-over, variant groups), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -106,9 +109,12 @@ def run() -> None:
             chrome.wait_for_selector("#posting-text")
             chrome.fill("#posting-text", "Werkstudent (m/w/d) Plattform, 16–20 h/Woche.\nYou build internal tools with Python, "
                                          "Docker and Airflow, run workloads on Kubernetes and write REST APIs with Node.js. "
-                                         "Odoo experience and Claude Code are a plus.")
+                                         "Odoo experience and Claude Code are a plus. Vergütung: 15 € pro Stunde, Start ab sofort.")
             chrome.click("#posting-save")
             chrome.wait_for_selector("#ws-banner")
+            chips = chrome.js("[...document.querySelectorAll('#posting-facts .chip.fact')].map(c => c.textContent)")
+            check(chips == ["⏱ 16–20 h/week", "💶 15 €/h", "▶ start now"], f"posting facts chips: {chips}")
+            check(bool(chrome.js("!!document.querySelector('#posting-paste')")), "no 'Paste from clipboard' button")
             shoot(chrome, "posting")
 
             chrome.js(f"location.hash = '{lead_hash}/fit'")
@@ -129,7 +135,47 @@ def run() -> None:
             chrome.wait_for("!document.querySelector('#cv-applied')", "the applied state")
             chrome.js(f"location.hash = '{lead_hash}/activity'")
             chrome.wait_for_selector(".timeline li")
+            ticked = chrome.js("[...document.querySelectorAll('#checklist li.done .what')].map(e => e.firstChild.textContent.trim())")
+            check(ticked == ["CV saved to applications", "Published to GitHub / Overleaf", "Marked applied", "Follow-up date set"],
+                  f"apply checklist ticks: {ticked}")
+            chrome.click("#followup-write")
+            chrome.wait_for("!!document.querySelector('#followup-text') && document.querySelector('#followup-text').value.length > 80",
+                            "the follow-up draft", timeout=60)
+            check("follow-up" in chrome.js("document.querySelector('#followup-subject').textContent"), "the follow-up has no subject")
+            chrome.js("document.querySelector('#checklist').scrollIntoView()")
             shoot(chrome, "activity")
+            chrome.js("document.querySelector('.timeline').scrollIntoView(false)")
+            shoot(chrome, "activity-timeline")
+
+            chrome.js("location.hash = '#/jobs/all'")
+            chrome.wait_for_selector(".grid .card")
+            chrome.click('[data-f="hideDone"]')                       # the job is applied by now: show it
+            chrome.click('[data-f="max20"]')
+            chrome.wait_for("document.querySelectorAll('.grid .card').length === 1", "the ≤ 20 h filter")
+            check(chrome.js("document.querySelectorAll('.grid .card .chip.fact').length") == 3, "the card shows no fact chips")
+            tallest = chrome.js("Math.max(...[...document.querySelectorAll('.grid .card .chip')].map(c => c.offsetHeight))")
+            check(tallest <= 30, f"a chip on the card is {tallest}px high — a style leaked onto it")
+            shoot(chrome, "jobs-facts")
+            chrome.click('[data-f="max20"]')
+            chrome.click('[data-f="hideDone"]')
+
+            # Posting from the browser: what the bookmarklet opens, for a job in the lists and for an unknown page
+            token = server.get("/api/postings/inbox/bookmarklet")["token"]
+            for url in ("https://www.linkedin.com/jobs/search/?currentJobId=4000000021", "https://careers.unknown.example/jobs/77"):
+                payload = urllib.parse.quote(json.dumps({"token": token, "url": url, "text":
+                    "Working Student (f/m/d) AI agent development. 16-20 hours per week, 15 € pro Stunde, ab sofort."}), safe="")
+                chrome.js(f"location.hash = '#/inbox/{payload}'")
+                if "linkedin" in url:
+                    chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-facts')", "the handed-over posting")
+                    check("Blue Yonder Labs" in chrome.js("document.querySelector('#drawer .dh').innerText"), "the text landed on another lead")
+                    check("AI agent development" in chrome.js("document.querySelector('#posting-text').value"), "the posting text is missing")
+                    shoot(chrome, "inbox-posting")
+                else:
+                    chrome.wait_for_selector("#nj-company")
+                    check(chrome.js("document.querySelector('#nj-url').value") == url, "Add job is not pre-filled with the page")
+                    check("inbox" not in chrome.js("location.href"), "the bookmarklet payload stayed in the address bar")
+                    shoot(chrome, "inbox-add-job", overlay=True)
+                    chrome.click('.modal [data-m="cancel"]')
 
             # Cover letter: written by the fake, the invented sentence removed, then saved next to the CV
             chrome.js(f"location.hash = '{lead_hash}/letter'")
@@ -220,6 +266,12 @@ def run() -> None:
             chrome.wait_for_selector(".settings .rcard")
             chrome.wait_for_selector(".health .hp")
             shoot(chrome, "settings")
+            check(chrome.js("document.querySelector('#bookmarklet').getAttribute('href')").startswith("javascript:"), "no bookmarklet in Settings")
+            chrome.js("(() => { const d = document.querySelector('.variants'); d.open = true; d.scrollIntoView(); })()")
+            check(chrome.js("document.querySelectorAll('.health .hp:first-child .vg').length") == 3, "Settings does not list three variant groups")
+            shoot(chrome, "settings-variants")
+            chrome.js("document.querySelector('#bookmarklet').scrollIntoView({block: 'center'})")
+            shoot(chrome, "settings-bookmarklet")
 
             chrome.resize(430, 900)                                  # the phone layout must not fall apart
             chrome.js("location.hash = '#/jobs/all'")

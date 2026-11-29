@@ -132,6 +132,7 @@ def run() -> None:
         check(german["language"] == "de" and "BERUFSERFAHRUNG" in text and "AUSBILDUNG" in text and "heute" in text,
               "the German CV lacks German section titles or dates")
         check("Working Student Engineering Support" in text, "the German CV translated an entry title")
+        check("Englisch (C1)" in text and "Spanisch (Muttersprache)" in text, "the German CV's languages line is not German")
         step("German CV: v3 with Berufserfahrung / Ausbildung / heute, entry titles untouched, 1 page")
 
         letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"comment": "[fake:invent]", "language": "en"})["cover_letter"]
@@ -148,6 +149,30 @@ def run() -> None:
         check(len(prep["questions"]) >= 3 and all(q["bullets"] for q in prep["questions"]), "prep questions lack bank bullets")
         check(server.get(f"/api/leads/{lead['id']}")["docs"]["interview_prep"] == prep, "the prep sheet is not stored")
         step(f"interview prep: {len(prep['questions'])} questions tied to bank bullets, {len(prep['gaps'])} gap(s), stored")
+
+        checklist = server.get(f"/api/leads/{lead['id']}")["checklist"]
+        done = [s["key"] for s in checklist["steps"] if s["done"]]
+        check(done == ["cv_saved", "cover_letter", "applied", "follow_up"] and checklist["next"] == "pushed",
+              f"apply checklist: done {done}, next {checklist['next']}")
+        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
+        check(COMPANY in mail["text"] and applied["applied_on"] in mail["text"] and mail["subject"] and not mail["findings"],
+              f"odd follow-up draft: {mail}")
+        step(f"apply checklist {len(done)}/6 (next: Commit & push); follow-up e-mail drafted from the day of the application")
+
+        token = server.get("/api/postings/inbox/bookmarklet")["token"]
+        handed = server.call("POST", "/api/postings/inbox", {
+            "token": token, "url": "https://www.linkedin.com/jobs/search/?currentJobId=4000000021",
+            "text": "Working Student AI agent development, 16-20 hours per week, 15 € pro Stunde, ab sofort."})
+        check(handed["matched"] and handed["lead"]["company"] == "Blue Yonder Labs", f"the bookmarklet text did not find its lead: {handed}")
+        facts = next(l for l in server.get("/api/leads")["leads"] if l["id"] == handed["lead"]["id"])["posting_facts"]
+        check((facts["hours"], facts["max_hours"], facts["pay"], facts["start"]) == ("16–20 h/week", 20, "15 €/h", "now"),
+              f"posting facts: {facts}")
+        status, _, raw = server.request("POST", "/api/postings/inbox", {"token": "wrong", "url": "https://x.example/1", "text": "text"})
+        check(status == 403 and b"bad_token" in raw, f"the inbox accepted a wrong token (status {status})")
+        groups = server.get("/api/settings/health")["profiles"][0]["variant_groups"]
+        check(len(groups) == 3 and all(g["source"] == "detected" for g in groups), f"variant groups: {groups}")
+        step("posting from the browser lands on its lead (wrong token refused); chips 16–20 h/week · 15 €/h · start now; "
+             "3 variant groups in the bank")
 
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],

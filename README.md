@@ -4,6 +4,34 @@ Local web app for a working-student job hunt: leads from the CV repo's markdown 
 tailored and fact-checked CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
 test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 
+## Getting started
+
+1. **Start it.** `./run.sh` in this folder, then open <http://127.0.0.1:8765>. You need
+   [`uv`](https://docs.astral.sh/uv/) and `tectonic` (`brew install tectonic`); nothing else to install.
+2. **Connect an AI.** Open **Settings** (bottom of the sidebar) and either choose **Use my Claude
+   subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an Anthropic API
+   key. Press **Test connection**. Without an AI the app still shows leads, the pipeline and your CVs.
+3. **Make a CV.** Click **Make CV** on a job card, paste the posting (or **Fetch from job link** /
+   **Paste from clipboard**), optionally type a comment ("German CV", "emphasize Odoo"), **Generate**.
+   Review *What changed* and *Fact check*, then **Save to applications**. **Commit & push** publishes it
+   to GitHub/Overleaf — only when you click and confirm.
+4. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
+   cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
+
+Good to know:
+
+- **The app pulls your CV repo when it starts** (`git pull --ff-only` in `../cv_auto_edit`, in the
+  background, fast-forward only — it never merges, commits or pushes on its own, and a failed pull
+  changes nothing). Turn it off in **Settings → Sync → "Pull the CV repo from GitHub when JobHunt
+  starts"**; **Sync** in the sidebar then pulls on demand.
+- **LinkedIn postings** are never fetched by the app. Copy the text and use *Paste from clipboard*,
+  or drag the **→ JobHunt** bookmark from **Settings → Posting from the browser** into your bookmarks
+  bar: select the posting text on the job page, click the bookmark, and the text lands on that job.
+- **Same point, two wordings.** A CV shows only one of two bank bullets that say the same thing.
+  Settings lists the groups; overrule them in `master_cv.tex` with a comment line under a bullet:
+  `% variant-of: <first words of the other bullet>` or `% not-a-variant`.
+- What was checked against real postings and a real AI is in `docs/VERIFICATION.md`.
+
 ## Start
 
 ```sh
@@ -39,13 +67,14 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
-inside its temp dir, never a real remote), Posting, Fit, Keywords, Pipeline, Sync, Add job — and writes
-16 PNGs from `home.png` to `jobs-narrow.png`. It fails when the cards do
+inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
+the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
+Settings — and writes 30 PNGs from `home.png` to `letter-narrow.png`. It fails when the cards do
 not render, the page logs an error, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.
