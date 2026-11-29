@@ -107,11 +107,11 @@ Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79�
 | 73 | T73 Put a removed sentence back with one click | T57, T64 | I8 | done (`letters.put_back`; no AI request) |
 | 74 | T74 Smoke, screenshots, statuses, ideas | T69–T73 | I8 | done (1228 tests, smoke, 70 PNGs — two are the letter PDF's page itself; 2 real calls; three faults of the German fact check found in the real run and fixed) |
 | 75 | T75 False-positive audit: true sentences of the real bank are never removed | T57, T64 | I9 | done (170 true sentences: 159 → 170 kept; 42 false: 40 removed before and after — `VERIFICATION.md` §12) |
-| 76 | T76 The letter PDF says when a line runs out of the margin (REVIEW I3-11) | T69, T52 | I9 | todo |
-| 77 | T77 A referral nobody stated (REVIEW I3-10) | T57 | I9 | todo |
-| 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | todo |
-| 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | todo |
-| 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | todo |
+| 76 | T76 The letter PDF says when a line runs out of the margin (REVIEW I3-11) | T69, T52 | I9 | done (`pdf.margin`; real tectonic: a 140-character link, 327 pt) |
+| 77 | T77 A referral nobody stated (REVIEW I3-10) | T57 | I9 | done (rule `contact`; "encouraged me to apply" deliberately not in it) |
+| 78 | T78 Reveal in Finder (IDEAS #86) | T13, T69 | I9 | done (`reveal.py`, `open -R` as an argument list; not yet clicked on the real Mac) |
+| 79 | T79 LinkedIn profile kit (IDEAS #85) | T57, T63 | I9 | done (`linkedin.py`, view "LinkedIn"; fake provider only — no real call was left) |
+| 80 | T80 Real run (business role), smoke, screenshots, statuses, ideas | T75–T79 | I9 | done (1669 tests, smoke, 74 PNGs — 4 new, all read; 2 real calls: one true sentence lost and one Bank wording swapped — both fixed) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -789,3 +789,11 @@ measures that before it adds anything, and then builds the two ideas that need t
 
 ### T80 — Verification gate
 **Build:** one real end-to-end run with the Claude CLI (≤ 2 calls) on a temp copy of the real CV repo for a **business / consulting** job — CV and letter — recorded in `VERIFICATION.md` §12 with every finding; a false positive found there is fixed with a test. `scripts/smoke.py` and `scripts/screenshot.py` cover T76–T79; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md` (I3-10, I3-11), `DESIGN.md`, `SPEC.md`, `USER_GUIDE.md`, README updated.
+
+### Built differently from the ticket text (iteration 9)
+- **T75:** the corpus is larger than asked (170 true, 42 false) because the first 70 sentences found only four rules; the second and third batch found the rest. Two false sentences are **not** removed and are listed as `KNOWN_MISSES` instead of being left out — one of them ("Projektleiter bei <another employer>") is the price of a fix. The fixes are in the same commit as the corpus (the ticket said "fix any rule that fires"); each has a test from the false side. "Führungserfahrung" was added to the same-claim table of IDEAS #90, which stays open for the verbs it names.
+- **T76:** only what TeX can not break is reported: real tectonic hyphenates a compound of 136 letters by itself, so the finding is about links and ids. The letter is still made — a warning, not a refusal.
+- **T77:** narrower than the ticket's list after its own tests: "encouraged me to apply" and "hat mich … aufmerksam gemacht" are true sentences of ordinary letters ("my results encouraged me", "Ihre Stellenanzeige hat mich aufmerksam gemacht") and were taken out of the rule again.
+- **T78:** for a folder the server selects the CV under its upload name inside it (else `cv.pdf`, else the folder) — `open -R <folder>` alone would show the folder closed in its parent. The path may also be one file of the folder (the letter tab sends the letter's PDF). `Deps.reveal` is injected; `JOBHUNT_NO_REVEAL=1` for the two scripts. The Activity checklist did not get the button (the three tabs and the CVs view did).
+- **T79:** the role texts are checked **more** strictly than the ticket said: `guard.misattributed` — a number or a tool the Bank has, but not at that entry, is an `attribution` error (a role text has an entry to compare with; a letter has none). The kit is stored in `app_state` (`linkedin_kit:<language>`), not in `docs` (it belongs to no job). No Auto language: EN or DE, both can be kept. The category button chooses whose Base CV summary the AI reads first. Education entries may get a text too. **Not built:** editing a text in place, "Put back" (→ IDEAS).
+- **T80:** the real run found two faults, fixed in one commit before the gate: a sentence about the company lost to the `term` rule, and a Bank wording the AI chose swapped for one with tools the posting does not ask for (business CVs only). REVIEW I3-12 was cheap after all and is fixed (a failure that may have reached a model stays counted).

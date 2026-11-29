@@ -43,7 +43,9 @@ It disappears after your first CV.
    design (your header, the date, a subject line), and **Download both** gives you
    `Aicha_Ghassen_CV_<Company>.pdf` and `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` in
    English) — your name as the CV's header has it. **Save** puts the same files into the application folder.
-7. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
+7. **Find the files.** **Show in Finder** beside every "Saved: …" opens the application folder with the PDF
+   selected (macOS).
+8. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
    cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
 
 Good to know:
@@ -113,6 +115,16 @@ Good to know:
 - **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
   bottom of Today lists saved jobs whose deadline has passed or that left the lists; **Remove from Saved**
   clears them — nothing is deleted.
+- **Strict, not paranoid.** The fact check is measured on true sentences too: 170 things a good letter says
+  about a copy of your bank ("fluent in French", "since November 2025", "two working-student roles", "four
+  languages", "in my first Master's semester", "Als Projektleiter an der TU Berlin") — none is removed — and
+  42 false ones, of which 40 are (`tests/test_true_facts_corpus.py`, `docs/VERIFICATION.md` §12). A sentence
+  about the company in the posting's own words ("you introduce ERP and CRM systems") stays; "I have used CRM"
+  does not.
+- **LinkedIn** (sidebar): headline, About and a description per role from your bullet bank, EN or DE, with
+  LinkedIn's character limits and a Copy button per block. Fact-checked like a letter; a role's description
+  may only say what that job's bullets say. You paste it yourself — nothing is sent to LinkedIn.
+- **"a line runs out of the margin"** beside a letter's *1 page ✓*: a link or id too long to break.
 - What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
   review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
 
@@ -142,7 +154,10 @@ uv run pytest -q -m "not tectonic"
 ```
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
-This repository contains no personal data.
+`tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
+languages; the two companies renamed) — the corpus of the false-positive audit runs against it. No test reads
+the real CV repo. `JOBHUNT_NO_REVEAL=1` makes "Show in Finder" open nothing (the two scripts below set it).
+This repository contains no personal data beyond those facts.
 
 ## Verify
 
@@ -163,8 +178,9 @@ application facts, a flagged experience claim, the shortlist queue, Today, the r
 the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
 sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
-letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, Settings — and a
-first start without an AI (its own server) for the setup card — and writes 70 PNGs from `home.png` to
+letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
+link past its margin, "Show in Finder" (answered, not opened), the LinkedIn kit with and without findings, Settings — and a
+first start without an AI (its own server) for the setup card — and writes 74 PNGs from `home.png` to
 `first-run-narrow.png`; two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
 rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.

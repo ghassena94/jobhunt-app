@@ -100,7 +100,7 @@ jobhunt-app/
     cv/render.py           render_cv()
     cv/compile.py          Compiler port, TectonicCompiler, FakeCompiler, text_pdf()
     cv/ats.py              ats_check(), read_back(), extract_text() — the PDF as a machine reads it (T40)
-    cv/derived.py          derive(), mask() — spans of time and counts the Bank's dates give (T64); free text only
+    cv/derived.py          derive(), mask() — spans of time and counts the Bank's dates give (T64), the number of languages and the semester of a degree (T75); free text only
     language.py            detect(), resolve(), for_lead(), choices() — the one language rule of every document (T63)
     cv/changes.py          diff_against_base()
     cv/pipeline.py         generate_cv()
@@ -116,6 +116,8 @@ jobhunt-app/
     uploadnames.py         header_name(), upload_names() — `Aicha_Ghassen_CV_Siemens.pdf` / `…_Anschreiben_…` (T69); pure
     letterpdf.py           render_letter(), compile_letter(), ensure_pdf(), posting_address() — the cover letter as a one-page PDF in the CV's design (T69)
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
+    reveal.py              target(), FinderReveal, RecordingReveal — "Show in Finder" for a saved application (T78): `open -R`, argument list
+    linkedin.py            write_profile_kit(), checked_kit(), bank_headline(), bank_skills() — the LinkedIn profile kit (T79)
     library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
     today.py               today_view(), mark_seen() — the Today list of Home (T36)
     setup.py               first_run() — the three first-run steps of Home (T49)
@@ -292,6 +294,22 @@ Pure and deterministic. Rules:
 | `new-capitalised` | A name the Bank does not have. English: every capitalised mid-sentence word not in the vocabulary. German (T60 — every noun is capitalised there): only a word where a name stands — after `bei / für / von`, before `GmbH / AG / SE …`, after `Frau / Herr` (`guard.named`) — that is no ordinary noun (`guard.ordinary_german_noun`: a list of CV nouns, noun endings, compounds ending in one). It can miss a name and can flag a rare noun; that is why it is a warning by default. | warning — **error when `strict_names` is on** (the owner's switch, Settings → Fact check; review 2 R2-5) |
 
 The guard never edits; the pipeline acts on its report (§4.1).
+
+**Strict, not paranoid (iteration 9).** What `check_text` deliberately lets pass, each with the false neighbour
+that stays an error — measured on `tests/test_true_facts_corpus.py` (170 true / 42 false sentences about a copy
+of the real bank, `VERIFICATION.md` §12): counts the Bank gives without stating them (`derived`: years, roles,
+employers, degrees, projects, **languages**, the **semester** of a degree — an ordinal word beyond it is an
+error, `semesters_beyond`); a count of what the sentence itself lists ("two reasons", 2–4, a closed list of
+nouns); everyday abbreviations (IT, CV, EU … — free text only); the German word for a claim the Bank makes in
+English (`_SAME_CLAIM`: Leitung ↔ led, Projektleiter ↔ Project Manager, Führungserfahrung ↔ led / managed a
+team); **a tool the posting names in a sentence about the employer** (`employer=`: the company or "you / Sie"
+before the word, no "I / ich" before it, no word that says whose skill it is — found in a real run, §12.2);
+"use cases" is no use, and a sentence of the Bank's own summary is the user's claim. A rule that is added to
+the guard gets its true sentences into that corpus first.
+
+**`misattributed(text, profile, entry_id, *, language, today)`** (T79) — for a text about ONE entry (a LinkedIn
+role text): a number or a tool the Bank has, but not in that entry's header or bullets → `attribution`. Stricter
+than `check_text`, which has no entry to compare with.
 
 **Free text — `check_text(text, profile, where, *, language, allowed, mention_only, known, strict_names)`** (cover letter, form answers, follow-up, the prep sheet's talking points; review 3). The same vocabulary of rules without a source bullet: `number` (digits **and** number words, against every value the Bank states), `term`, `seniority` (the CV's list against the whole Bank; `lead` / `expert(s)` / `expertise` are only a warning in prose; "B.Sc." covers "Bachelor"), `experience` (T35, warning), `new-capitalised` by context in both languages (warning, or error when strict). `allowed` — texts whose words and numbers are free (the company, the user's name, the comment, the application facts); `mention_only` — texts whose words may be *named* but not claimed (the job title: "the DevOps (Kubernetes) position" passes, "I have used Kubernetes" is a `term` error, a warning when the sentence is about the position); `known` — texts a name may come from (the posting, the pasted questions). `letters.unknown_people` adds the `contact` rule for the greeting: a person nobody named is not greeted. The callers remove a sentence with an error and keep one with a warning.
 
@@ -620,6 +638,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` · `GET /cvs/{name}/ats` → `{name, ats}`: that PDF read back (T40) |
 | `GET /calendar.ics` | `ics.calendar_file(store, today, now, base_url)` (T37): an iCalendar file (attachment `jobhunt.ics`) with one all-day event per deadline of a job that is saved or `to-apply` (not hidden, not applied to, not passed; alarm 09:00 the day before) and one per follow-up date of an open application. UIDs `jobhunt-deadline-<lead>` / `jobhunt-followup-<lead>` are stable, so a newer file updates the events. CRLF, 75-octet folding, TEXT escaping; nothing is sent anywhere |
 | `GET /today` · `POST /today/seen` · `POST /today/unsave-closed` | the Today view (T36) · move the "new since" mark to now, returns the view · remove the saved jobs of the `closed` section from Saved (T45) → the view plus `removed` |
+| `POST /applications/reveal {path}` | **T78** show a saved application in Finder: `path` relative to `application_cvs/` — `<category>/<folder>` (the upload CV inside it is selected) or `<category>/<folder>/<file>`. `reveal.target` confines it like Save (`_confined`; no link, no `..`, no absolute path, the file must exist) → `400 path_not_allowed` / `404`; then `Deps.reveal(path)` = macOS `open -R <abs path>` (argument list, no shell) → `{revealed, dry_run}`; `501 not_supported` off macOS, `500 reveal_failed` — both with the path to copy. `JOBHUNT_NO_REVEAL=1` records instead of running |
+| `GET /linkedin` · `POST /linkedin {language: en\|de, category?, focus?}` | **T79** the stored kits per language + LinkedIn's limits · write the kit for one language (one AI request, counted): `{kit: {language, focus, category, headline, about, roles[{entry_id, section, title, organisation, dates, text}], skills[], findings[], model, made_at}}`; stored in `app_state` under `linkedin_kit:<language>` |
 | `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
 ---
@@ -641,13 +661,21 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 - **AI requests need a click (T51).** Nothing at start-up calls the AI: an unfinished shortlist queue older than 10 minutes waits for "Resume", automatic fit analyses are not kept across a restart (a test pins both), and CV runs found unfinished are failed as `interrupted`. No `GET` starts AI work. Text handed over by the bookmarklet starts at most one automatic analysis per job in ten minutes (`analysis.HAND_OVER_GAP`, REVIEW SEC-9) — the token is readable by the job page (SEC-5), so the hand-over must not be a way to spend requests in a loop.
 - **Privacy.** The app sends CV content + posting text only to the chosen Provider. No telemetry. The app repo contains no personal data: tests use a synthetic persona.
 
+**LinkedIn (T79).** `#/linkedin`: left the kit of the chosen language — Headline, About, one block per role
+(title · organisation · dates from the Bank, the text from the AI), Skills as chips, then the fact check's list;
+every block has its character count against LinkedIn's limit (red when over) and **Copy**. Right: the focus
+line, EN / DE, Business / Hybrid / Technical, **Write kit** / **Write again**. Read-only texts; nothing is sent
+to LinkedIn. **Show in Finder (T78)** is a small button after every "Saved: `application_cvs/…`" (CV studio,
+letter tab, answers tab) and on each tailored card of the CVs view; the letter's PDF panel shows "a line runs
+out of the margin — see below" beside "1 page ✓" when `pdf.margin` is not empty (T76).
+
 ---
 
 ## 8. UX
 
 Keep the dashboard's visual language exactly: background `#191919`, sidebar `#141414`, panels `#222`, lime accent `#9cee69` with ink `#0f1a07`, category colours (technical lime, hybrid `#6ec8ff`, business `#ffb86b`), 14 px radius, pill search, chips, job cards with coloured thumb + initials avatar. `web/app.css` starts as a copy of the `<style>` block of `dashboard/template.html`.
 
-**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new"; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
+**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · LinkedIn (T79) · Research · *(bottom)* Sync status ("Imported 12 min ago · 3 new"; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
 
 **Home:** hero + pill search, the **first-run card** (T49, while `meta.setup.needed`: "Set up JobHunt · 1 of 3 done" — connect an AI → check your CV repo (folder found, the three Profiles parse, tectonic found; says how many bullets the Bank has) → make your first CV (opens the best fresh lead's CV tab); the first undone step has the primary button), **Today** (T36), stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Fresh this week · strong fit", "New from your alerts", "Remote picks".
 

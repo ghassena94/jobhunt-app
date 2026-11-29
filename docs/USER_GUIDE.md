@@ -132,6 +132,9 @@ judge whether the CV is the one you want to send.
 The same PDF is also there under the name a recruiter files it by — `Aicha_Ghassen_CV_Siemens.pdf` (your
 name as it is in the CV's header, then the company). If the job already has a cover letter, this one Save
 takes it along. If you made a cover letter or answers later, their tabs have **Save next to the CV**.
+**Show in Finder** beside the saved path opens a Finder window with the PDF selected — drag it into the
+portal's upload box, or use it to find the folder in the upload dialog. (The same button is on the Cover
+letter and Answers tabs and on each tailored CV of the **CVs** view.)
 
 ### The cover letter as a PDF
 
@@ -144,6 +147,8 @@ A portal wants two PDFs. On the **Cover letter** tab, under the text:
    "Application for …"), your text, room for a signature. Nothing is sent to an AI for it; it takes a
    second or two. You want **1 page ✓** and **text readable ✓** beside the button — a letter that is too
    long is first set a little smaller (10.5 pt, 10 pt) and then says "2 pages — shorten the letter".
+   **"a line runs out of the margin"** means a link or an id in your letter is too long to break: shorten
+   it or put it on a line of its own (the PDF is made anyway).
 3. **Download both** — the CV and the letter, named `Aicha_Ghassen_CV_<Company>.pdf` and
    `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
    ask once whether the page may download two files.
@@ -159,6 +164,11 @@ sentence with a number (also "ten years", "doubled"), a tool, a title or a degre
 state is **removed** and quoted in the list beside the text. If it was true, press **Put back** on it: the
 sentence returns to where it stood and stays marked "You put this sentence back" (the letter is yours from
 then on; no AI request).
+What is **not** removed, although no bullet says it in so many words: what your dates and lists give ("in
+the last two years", "two working-student roles", "I speak four languages", "in my first Master's
+semester"), a count of what the sentence itself lists ("two reasons: …"), "IT" and "CV", and a sentence
+about the **company** in the posting's words ("you introduce ERP and CRM systems") — as long as it does not
+say *you* have used the tool. "Recommended by …" is removed unless your comment says so.
 A sentence marked *read* was kept but may say more than your bank does. A greeting names a person only if
 the posting (or your comment) does. In the **Prep** tab, "⚠ Not in your bullet bank: …" under a talking
 point means the AI wrote something about you that your bank does not show — do not repeat it in the
@@ -180,6 +190,20 @@ When the follow-up date arrives the job appears under **Follow-ups due** on Home
 writes a short, polite follow-up (one request) that you copy into your mail program. Change the status
 on the **Pipeline** board as answers come in (interview, offer, rejected, ghosted).
 **📅 Calendar file** on Home downloads deadlines and follow-up dates for your calendar app.
+
+## LinkedIn profile (once, 10 minutes)
+
+**LinkedIn** in the sidebar writes the texts of your profile from the same bullet bank: a **headline**, the
+**About** text and a **description per role**, in English or German (LinkedIn can keep both). Type what the
+profile should be found for ("business / consulting roles"), choose the category whose summary fits, press
+**Write kit** (one AI request). Each block shows its length against LinkedIn's limit and has a **Copy** button;
+you paste the texts into LinkedIn yourself — the app sends nothing there.
+
+The fact check is the letter's, and one step stricter for the roles: a description may only say what *that*
+job's bullets say — "90 %" under the other employer is removed and listed. Title, company and dates beside
+each description are your bank's; enter them in LinkedIn as they stand. Skills are your bank's skills list,
+most relevant first. Read every text once before you paste it: the list under the skills says what was
+removed and why.
 
 ## 10. Commit & push to Overleaf
 

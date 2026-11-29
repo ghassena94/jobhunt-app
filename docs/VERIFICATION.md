@@ -388,3 +388,136 @@ Not executed — worth a look in the owner's first session:
   tracked there), so Commit & push takes `cv.tex`, `cover_letter.tex`, `cover_letter.md` and `job.md`; the two
   upload PDFs, like `cv.pdf`, are in the folder but not in git. Overleaf compiles `cover_letter.tex` like `cv.tex`.
 - Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
+
+## 12. Iteration 9: strict but not paranoid (T75–T79)
+
+2026-11-29. The fact check grew through three reviews. This section measures what it does to **true**
+sentences, and records one real run for a job type that had never been run: business / consulting.
+
+### 12.1 False-positive audit (T75) — `tests/test_true_facts_corpus.py`
+
+**The corpus.** A Bank that is the owner's real one in every fact the rules read — the dates (M.Sc. since
+Oct 2026, B.Sc. Oct 2023 – Sep 2026, three work entries since Apr 2024, two of them working-student roles),
+the degrees, every tool and number, the four languages (Arabic native; German, English, French C1), the
+thesis, the two projects — in `tests/fixtures/real_bank/`, copied **once by hand** with the person and the
+two company names replaced by names of the same shape. No test reads `../cv_auto_edit`. Against it:
+**170 true sentences** (85 English, 85 German) that a good letter or form answer says — "I am fluent in
+French, German and English", "Ich spreche Französisch auf C1-Niveau", "Since November 2025 …", "two
+working-student roles", "I initiated and led a multidisciplinary student team", "built AI agents with Claude
+Code", the thesis on data quality tools, "more than two years of practical experience", "bei drei
+Arbeitgebern" … — and **42 false ones** ("five years of experience", "fluent in Spanish", "senior", "75 %",
+Terraform, "PhD", "with distinction", "three working-student roles", "over a decade", "C2 level", "As
+discussed on the phone", "Teamleiter", "mit Auszeichnung", "verdoppelt" …). Each sentence goes through what a
+sentence of a letter goes through: `check_text` with the letter's allowances (company, job title, posting,
+the user's comment where the sentence needs one) plus `earlier_contact`. An **error** removes the sentence; a
+warning keeps it.
+
+| | Before (`bab0ca1`) | After |
+|---|---|---|
+| True sentences kept | **159 / 170** (93.5 %) — 11 removed | **170 / 170** |
+| True sentences kept, strict names on | 154 / 170 | 170 / 170 |
+| True sentences with a warning (kept) | 7 | 2 |
+| False sentences removed (recall) | 40 / 42 (95.2 %) | 40 / 42 (95.2 %) |
+| False sentences removed, strict names on | 41 / 42 | 41 / 42 |
+| **Precision of a removal** (removed false ÷ all removed) | 40 / 51 = **78.4 %** | 40 / 40 = **100 %** |
+
+The numbers of the right column are asserted by `test_the_numbers_of_verification_12`; the left column was
+measured by running the same corpus against the code of `bab0ca1`.
+
+**The 11 true sentences that were removed, and the rule that removed them:**
+
+| True sentence | Rule that fired | Fix (the false neighbour stays an error) |
+|---|---|---|
+| "I speak four languages: Arabic, German, English and French." / "Ich spreche vier Sprachen …" | `number`: "four" is in no bullet | the count of the skills list's languages is a derived fact, like roles and employers (`cv.derived`: `languages`, `foreign_languages`); "five languages", "vier Fremdsprachen" stay errors |
+| "I am in my 1st semester of the M.Sc. …" / "Ich bin im 1. Semester des Masterstudiengangs …" | `number` "1" (and `term` "1st") | the semester a degree's dates give is derived, per degree; "1st" is no technology. "2nd semester of my Master's", "7. Semester … Bachelor" stay errors |
+| "Two things draw me to this role: …" / "Zwei Dinge reizen mich an dieser Stelle …" | `number` "two" | a count of what the sentence itself lists (2–4; things, reasons, aspects, sides … / Dinge, Gründe, Aspekte …) is no fact. "two clients", "three points", "nine reasons" stay errors |
+| "As my CV shows, I have worked at the interface between business and IT." (also the German one, and "IT consulting") | `term`: "CV", "IT" are capitals the Bank does not have | everyday abbreviations (IT, CV, EU, USA, UK, OK, PS, KMU, SME, B2B, B2C, DACH) are no technology — in free text only; a CV bullet keeps the strict rule (a test pins that); "SAP" stays an error |
+| "Als Projektleiter an der TU Berlin habe ich ein multidisziplinäres Team koordiniert." | `seniority`: "…leiter" | "Projektleiter(in)" is what a German text calls the Bank's "Project Manager"; "Abteilungsleiter", "Teamleiter" stay errors, and without a "Project Manager" in the Bank so does "Projektleiter" |
+| "Erste Führungserfahrung habe ich durch die Leitung eines studentischen Teams gesammelt." | `seniority`: "Führungs…" | "Führungserfahrung" is what "led / managed a … team" gives (English "leadership experience" never was a finding); "Führungskraft" stays an error |
+
+**New from the other side.** "I am in the third semester of my Master's programme" (begun in October) was not
+seen at all — an ordinal word is no number for the guard. It is an error now (`derived.semesters_beyond`).
+
+**Warnings that went away** (they were errors with strict names on — 5 more true sentences lost there):
+"für Datenanalysen", "für Zahlen", "Für Ihre Mandanten", "von Wirtschaft und Informatik", "bei Analysen,
+Präsentationen und Workshops" were "names nobody named"; they are ordinary nouns now (a few more nouns, and the
+ending -ik).
+
+**The two warnings that are left**, both kept on purpose: "I took the lead in coordinating sprints" ("lead"
+can read as a rank) and "I have hands-on experience with LLM applications and prompting" (the Bank has LLM only
+in the skills list and in "interested in").
+
+**Known misses** (false, not removed — listed in the test as `KNOWN_MISSES` so the 40 / 42 is honest):
+1. "Ich habe bei Siemens und Bosch gearbeitet." — a plain name is a *warning* unless **Strict names** is on
+   (T60's decision; with it on: 41 / 42). Making every unknown name an error by default is the paranoia this
+   iteration is against: it cost five true German sentences of this corpus before the nouns were added.
+2. "Als Projektleiter bei CarOnDeal habe ich ein Team geführt." — true of another employer of the Bank. This is
+   the **price of a fix above**: free text has no source bullet to compare with. (A LinkedIn role text has
+   one — there the same kind of slip *is* caught, T79.)
+
+**Limits of this number.** The corpus is 212 sentences written by the author of the rules, about one Bank.
+100 % precision on it means "none of the constructions I could think of, and none the real runs produced, is
+removed" — not that no true sentence ever will be. The real run below found one the corpus did not have.
+
+### 12.2 One real run for a business / consulting job
+
+**Real Claude CLI calls: 2** (two were allowed) — Claude Code CLI, `claude-fable-5-2`, a temp copy of
+`../cv_auto_edit` without `.git` and without PDFs (in the session's scratch folder, deleted afterwards; the
+real repo was only read), **business** base, real tectonic, through the app's own routes (`TestClient`, the
+real provider behind a cap that sends one `cv_draft` and one `cover_letter` and refuses everything else
+unsent). The script ran once with the fake provider first. The posting was **written for the run**: an
+English ad of a made-up consultancy, "Working Student Business Consulting – Process & Digital Transformation
+(m/f/d)", 16–20 h, ERP / CRM / AI assistants, Excel, PowerPoint, SQL, BPMN, SAP S/4HANA, Microsoft Dynamics,
+"further languages (e.g. French) are welcome", contact "Ms. Laura Brandt" — kept as
+`tests/fixtures/postings/business_consulting_en.txt`. Lead → posting → **Generate → Save to applications →
+Write letter → Make PDF → Save next to the CV**, every language button on Auto.
+
+| Step | Result |
+|---|---|
+| Before generating | "English — the posting is English" |
+| Call 1 — `cv_draft`, 22 s | CV **English**, one page (48 / 48 lines read back, ATS ok), 13 bullets, 0 dropped, guard ok, **no error, nothing reverted**. Summary and skills are the business base's; the AI led with the Odoo migration and the ERP standardisation, swapped the cloud coursework for "Applied Data Analytics and Machine Learning using SQL and Python", dropped the bug-fixing bullets, kept French and Arabic visible "for their France and North Africa projects". Its rationale lists what it left out because the Bank does not have it: Excel, PowerPoint, BPMN, SAP, Microsoft Dynamics. **One `structure` finding — see below** |
+| Save | `business/2026-11_Brightline-Advisory-GmbH_Working-Student-Business-Consulting/` with `Aicha_Ghassen_CV_Brightline_Advisory.pdf` |
+| Call 2 — `cover_letter`, 12 s | letter **English** (like the CV), "Dear Ms. Brandt," (the posting names her), 4 paragraphs, 262 words as written (238 after the removal). True and kept: "from inside two companies", "reduced manual data entry by 90%", "migration from Odoo 16 to Odoo 18", "reduced manual effort by 50%", "I speak German, English and French at C1 level and Arabic as my native language". No Excel, no SAP, no "consulting experience". **One sentence removed — see below**; one `experience` warning |
+| Make PDF | 1 page, 11 pt, 10 / 10 lines read back, no margin finding; rendered to a PNG and read: the CV's header, "Brightline Advisory GmbH", "Berlin, 29 November 2026", the subject in bold over two lines, "Dear Ms. Brandt,", ragged right, room for a signature, the name |
+| Folder | `Aicha_Ghassen_CV_Brightline_Advisory.pdf`, `Aicha_Ghassen_Cover_Letter_Brightline_Advisory.pdf`, `cover_letter.md`, `cover_letter.tex`, `cv.pdf`, `cv.tex`, `job.md` |
+| Requests | 2 sent; nothing else was asked for (no repair was needed) |
+
+**Found and fixed (tests in `tests/test_real_run_business.py`, one commit):**
+
+| Finding | Cause | Fix |
+|---|---|---|
+| **Letter: a true sentence was removed** — "Brightline Advisory redesigns core processes for mid-sized companies and introduces the systems behind them: ERP, CRM and AI assistants in operations and customer service." (`term`: CRM) | The sentence is about the **employer**, in the posting's own words; the term rule asked whether the *candidate's* Bank has CRM. The letter went out 24 words shorter and without its "why this company" sentence. | `check_text(employer=…)`: a tool the posting names is no `term` (and its digits no `number` — "S/4HANA") where the sentence speaks of the company or of "you / Sie" before it, not of "I / ich" before it, and no word says whose skill it is ("hands-on", "experience", "Kenntnisse"). "I have introduced CRM systems", "Hands-on CRM experience is what I would bring", "At Flavora I worked with SAP S/4HANA", a tool the posting does not name: errors as before. Used by letters, edited letters and form answers. |
+| **CV: the Bank wording the AI chose was swapped out** — it took "Managed a multidisciplinary student team across planning, system design, implementation, and milestone tracking" for the consulting job (and said so in its rationale); `normalise` put "Initiated and led … (React-based UIX framework, Node.js, PostgreSQL)" back as "more informative". | `informativeness` counts every capitalised term as concrete — three tools the posting does not ask for outweighed the wording that fits. | In a **business** CV a tool's name counts only when the posting has it; numbers always count. Technical and hybrid CVs are unchanged (T28's real run was the same pair for an AI job, and its test still passes). |
+
+Both were re-checked offline on the saved answers of the run (no third call): the letter keeps all its
+sentences (0 removed), the AI's bullet stays.
+
+**Kept as it is:** the `experience` warning on "I use SQL and Python for data analysis." The sentence stands in
+the paragraph about the current job; the Bank has both only in a bullet of the studies. It is kept and marked
+"read it before you send it" — that is what a warning is for.
+
+### 12.3 What else was checked
+
+| What | How | Result |
+|---|---|---|
+| The letter's margin (T76, REVIEW I3-11) | real tectonic: `tests/test_letterpdf.py` (marker), `scripts/smoke.py`, `letter-margin.png` | a 140-character link sticks 327 pt out → one `margin` finding naming it, "a line runs out of the margin — see below" beside "1 page ✓"; the usual letter has none. A German compound of 136 letters is hyphenated by TeX itself and stays inside (so the finding is about links and ids) |
+| A referral nobody stated (T77, REVIEW I3-10) | `tests/test_referral.py` | "Your colleague Anna Weber recommended this position to me", "auf Empfehlung von Herrn Müller" removed unless the comment speaks of it. Deliberately **not** in the rule: "encouraged me to apply", "hat mich aufmerksam gemacht" — the first version removed "my results encouraged me to apply" and "Ihre Stellenanzeige hat mich aufmerksam gemacht" |
+| Show in Finder (T78) | `tests/test_reveal.py` (28), smoke, `cv-saved.png`, `letter.png` | `["open", "-R", "<abs path>"]`, one argument whatever the name contains; `../..`, `/etc`, a symlinked file or folder, a missing file, `tracker.md`, a path outside `application_cvs/<category>/<folder>` → 400 / 404 and nothing run. **Tests, smoke and screenshots never open Finder** (`RecordingReveal`, `JOBHUNT_NO_REVEAL=1`) |
+| LinkedIn kit (T79) | `tests/test_linkedin.py` (26), smoke, `linkedin.png`, `linkedin-findings.png`, `linkedin-narrow.png` | a kit of the Bank's own sentences has no finding; "8 years", "Kubernetes at Siemens", "fluent in French" (fixture Bank: no French) are removed from About; "90 %" and "Odoo" in the *other* employer's role text are `attribution` errors; an unknown role and a new skill are dropped; headline 220, About 2 600 |
+| A false positive found by T79's fake kit | `test_the_banks_own_summary_has_no_finding_at_all` | "Interested in LLM applications … for real business **use cases**" was flagged as experience with LLM ("use"); a sentence of the Bank's own summary ("Experienced in … working with APIs") was flagged for a skills-list word. Both fixed |
+| The budget and a failing provider (REVIEW I3-12) | `tests/test_budget.py` | a CLI that ran and failed, and a 5xx, stay counted; a missing CLI is given back |
+
+**Found by reading the new PNGs:** `linkedin.png` showed the About text selected (headless Chrome has no
+clipboard, so the Copy button's fallback selected it — the script clears the selection now; in a real browser
+the text is copied and a toast says so). Nothing else: counts beside each tag, Copy buttons right, the
+findings list under the skills, "Show in Finder" as a small button after the path, the margin finding in amber
+above the page.
+
+Not executed — worth a look in the owner's first session:
+- **"Show in Finder" on this Mac.** Every test records the command instead of running it. The first real click
+  should open a Finder window with `Aicha_Ghassen_CV_<Company>.pdf` selected.
+- **A real LinkedIn kit.** No call was left for it. The checks are covered with scripted answers; how good the
+  real About text is, and how often the stricter role rule removes a sentence, is unknown.
+- **Copy in a real browser** (the clipboard is not available to the headless one).
+- **A German business letter by the real AI** — the real German run of §11 was a data role.
+- Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
