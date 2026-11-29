@@ -23,7 +23,7 @@ from .compile import CompileError, Compiler
 from .draft import CvDraft, Finding, normalise, source_text
 from .guard import GuardReport, check
 from .overflow import body_overfull, loosen, margin_findings
-from .render import render_cv
+from .render import item_tex, render_cv
 from ..richtext import rich_to_tex
 
 MAX_FIT_ROUNDS = 8
@@ -345,7 +345,7 @@ def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, p
     wide = body_overfull(tex, compiled.overfull)
     if not wide:
         return tex, compiled, []
-    places = {f"\\item {rich_to_tex(b.text)}": b.source_id for e in draft.entries for b in e.bullets}
+    places = {item_tex(b.text): b.source_id for e in draft.entries for b in e.bullets}
     places[rich_to_tex(draft.summary)] = "summary"
     where_of = lambda line: places.get(line.strip(), "entries")
     before = margin_findings(tex, wide, where_of)

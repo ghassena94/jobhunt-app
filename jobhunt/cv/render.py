@@ -87,6 +87,14 @@ def _language_item(item: str, table: dict) -> str:
                   flags=re.IGNORECASE)
 
 
+def item_tex(text: str) -> str:
+    """One bullet as a line of cv.tex. `\\item` reads a "[" that follows it as its optional argument — the
+    text up to "]" would replace the bullet sign (review 2) — so a bullet that starts with one gets a
+    thin space in front: it ends the search for the argument and is read back as a plain space."""
+    tex = rich_to_tex(text)
+    return "\\item " + ("\\," if tex.lstrip().startswith("[") else "") + tex
+
+
 def _section(title: str, body: str) -> str:
     return f"{RULE}\\begin{{rSection}}{{{rich_to_tex(title)}}}\n{body}\\end{{rSection}}\n\n"
 
@@ -108,7 +116,7 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
         for entry, bullets in entries:
             header = "".join(f"{{{rich_to_tex(v)}}}" for v in
                              (entry.title, _dates(entry.right, i18n), entry.line2_left, entry.line2_right))
-            items = "".join(f"\\item {rich_to_tex(b.text)}\n" for b in bullets)
+            items = "".join(f"{item_tex(b.text)}\n" for b in bullets)
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"
 
