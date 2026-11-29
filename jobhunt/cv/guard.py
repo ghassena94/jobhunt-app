@@ -119,6 +119,15 @@ huggingface streamlit gradio nextjs nuxt tailwind bootstrap webpack vite jest py
 gradle groovy lua dart flutter xamarin ionic electron qt opencv scikit sklearn xgboost lightgbm
 """.split())
 
+# Technology names that are also ordinary English or German words: only these need their capital
+# letter to count as technology. "kubernetes" in lower case is still Kubernetes (review 2).
+_ALSO_A_WORD = frozenset("""
+rust swift ruby spring rails flask helm oracle spark excel unity blender argo vertex bedrock electron dart
+flutter ionic jest bootstrap tailwind vite celery cypress playwright kanban scrum react angular vue svelte
+pandas flink snowflake tableau looker azure confluence airflow rancher elixir selenium redshift llama lua
+groovy maven gradle
+""".split())
+
 _SENIORITY = [re.compile(p, re.IGNORECASE) for p in (
     r"\bsenior\b", r"\bexperts?\b", r"\bexpertise\b", r"\blead\b", r"\bprincipal\b", r"\bseasoned\b",
     r"\bveteran\b", r"\b\d+\+?\s*(?:years?|yrs?|jahren?)\b", r"\bph\.?d\b", r"\bdoctorate\b", r"\bmba\b",
@@ -201,7 +210,7 @@ def tech_shaped(token: str, keywords: frozenset[str] | set[str]) -> bool:
             or any(c in "+#." for c in token)
             or (len(letters) >= 2 and all(c.isupper() for c in letters))
             or bool(re.search(r"[a-zäöüß][A-ZÄÖÜ]", token))
-            or (low in KNOWN_TECH and token[0].isupper())
+            or (low in KNOWN_TECH and (token[0].isupper() or low not in _ALSO_A_WORD))
             or low in keywords)
 
 

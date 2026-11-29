@@ -91,7 +91,8 @@ def test_lower_case_posting_keyword_missing_from_the_bank_is_a_term_error(profil
     text = ("Developed **features and plugins** with terraform and lakehouse tooling for internal and "
             "operational processes, contributing directly to product functionality.")
     reword(draft, ACME, 1, text)
-    assert rules(check(draft, profile), severity="error") == []                 # plain lower-case words
+    # "lakehouse" is a plain lower-case word; "terraform" is a well-known technology in any case (review 2)
+    assert [(f.rule, f.excerpt) for f in check(draft, profile).findings if f.severity == "error"] == [("term", "terraform")]
     report = check(draft, profile, posting_keywords={"terraform", "lakehouse", "python"})
     assert [(f.rule, f.excerpt) for f in report.findings if f.severity == "error"] == [
         ("term", "terraform"), ("term", "lakehouse")]
