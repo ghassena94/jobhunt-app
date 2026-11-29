@@ -183,11 +183,37 @@ def _tidy(raw: str) -> str:
     return "\n".join(line for line in out if line != "-").strip()
 
 
+# Tags that are still in the text after one pass: the markup was (partly) escaped twice, as in
+# db.jobs' "&lt;p&gt;<p>…". Only real HTML tags — "List<String>" and "a < b" are text.
+_LEFTOVER_TAG = re.compile(r"</?(?:p|br|ul|ol|li|div|span|strong|b|i|em|u|h[1-6])\s*/?>", re.IGNORECASE)
+
+
 def html_to_text(markup: str) -> str:
     parser = _Text()
     parser.feed(markup)
     parser.close()
-    return parser.text()
+    text = parser.text()
+    if _LEFTOVER_TAG.search(text):
+        again = _Text()
+        again.feed(text)
+        again.close()
+        text = again.text()
+    return text
+
+
+def pdf_to_text(data: bytes) -> str | None:
+    """The text of a PDF posting (some employers link a PDF). None when it has less than 400
+    characters (a scan) or cannot be read. Untrusted input: at most 10 pages, text only."""
+    import io
+    try:
+        import pypdf
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            return None
+        text = _tidy("\n\n".join((page.extract_text() or "") for page in list(reader.pages)[:10]))
+    except Exception:                                             # a broken file is a blocked posting
+        return None
+    return text if len(text) >= MIN_CHARS else None
 
 
 def _job_posting_description(node: Any, depth: int = 0) -> str | None:
@@ -255,7 +281,7 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
                 if response.status_code != 200:
                     raise PostingBlocked(f"the site answered {response.status_code}")
                 kind = response.headers.get("content-type", "text/html").split(";")[0].strip().lower()
-                if kind not in ("text/html", "application/xhtml+xml"):
+                if kind not in ("text/html", "application/xhtml+xml", "application/pdf"):
                     raise PostingBlocked(f"not a web page ({kind})")
                 declared = response.headers.get("content-length", "")
                 if declared.isdigit() and int(declared) > MAX_BYTES:
@@ -269,9 +295,15 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
                         chunks.append(chunk)
                 except httpx.HTTPError as exc:
                     raise PostingBlocked(f"the site stopped answering ({type(exc).__name__})") from None
-                markup = b"".join(chunks).decode(response.charset_encoding or "utf-8", errors="replace")
+                body = b"".join(chunks)
+                markup = body.decode(response.charset_encoding or "utf-8", errors="replace")
             finally:
                 response.close()
+            if kind == "application/pdf":
+                text = pdf_to_text(body)
+                if text is None:
+                    raise PostingBlocked("the PDF has no readable text (a scan?)")
+                return PostingText(text=text, url=current)
             text = extract_posting(markup)
             if text is None:
                 raise PostingBlocked("the page shows no posting text (a login wall, or it needs JavaScript)")
@@ -332,7 +364,7 @@ def fetch_for_lead(lead: dict, fetch: Callable[[str], PostingText], limit: int =
 
 MAX_HOURS = 20
 _WS = re.compile(r"werkstudent|werkstudierende|working[\s-]*student|student\s+assistant|studentische[rs]?\s+\w+|"
-                 r"student(?:en)?job|studentenjob", re.IGNORECASE)
+                 r"student(?:en)?job|studentenjob|enrolled\s+(?:at|in)\b|immatrikuliert|eingeschrieben", re.IGNORECASE)
 _FULL_TIME = re.compile(r"\bvollzeit|\bfull[\s-]?time\b", re.IGNORECASE)
 _INTERNSHIP = re.compile(r"prakti(?:kum|kant|ka)\w*|\binternships?\b|\binterns?\b", re.IGNORECASE)
 _NUM = r"(\d{1,2}(?:[.,]\d)?)"

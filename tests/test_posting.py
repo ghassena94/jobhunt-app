@@ -189,6 +189,68 @@ def test_name_that_does_not_resolve_is_blocked():
         fetch_posting("https://nowhere.example/job", http=Web().client, resolve=nowhere)
 
 
+# ---- found on real postings (T24, docs/VERIFICATION.md) --------------------------------------------
+
+def test_description_that_is_partly_escaped_twice_leaves_no_tags_in_the_text():
+    # db.jobs: "description": "&lt;p&gt;<p>Zum nächstmöglichen Zeitpunkt …</p>" — the text began with a literal "<p>"
+    web = Web({"https://db.example/job": page(
+        head=json_ld({"@type": "JobPosting", "description": f"&lt;p&gt;<p>{BODY}</p>&lt;/p&gt;<ul><li>Python</li></ul>"}),
+        body="<main>teaser</main>")})
+    assert web.fetch("https://db.example/job").text == f"{BODY}\n\n- Python"
+
+
+def test_text_about_code_keeps_its_angle_brackets():
+    body = BODY + " You know generics like List<String> and write a < b without thinking."
+    web = Web({"https://acme.example/jobs/9": page(body=f"<main><p>{body.replace('<', '&lt;')}</p></main>")})
+    assert web.fetch("https://acme.example/jobs/9").text == body
+
+
+def pdf_with(lines: list[str]) -> bytes:
+    import io
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    writer = PdfWriter()
+    sheet = writer.add_blank_page(595, 842)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject(
+        {NameObject("/F1"): writer._add_object(font)})})
+    stream = DecodedStreamObject()
+    stream.set_data(("BT /F1 11 Tf 14 TL 40 800 Td " + " ".join(
+        "(" + line.replace("\\", "").replace("(", "\\(").replace(")", "\\)") + ") Tj T*" for line in lines)
+        + " ET").encode("latin-1", "replace"))
+    sheet[NameObject("/Contents")] = writer._add_object(stream)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_posting_that_is_a_pdf_is_read():
+    # onboarding-trier.de/…/Wikom_Studentischer_Nebenjob.pdf: "not a web page (application/pdf)"
+    lines = ["Studentischer Nebenjob Softwareentwicklung", *[BODY[i:i + 80] for i in range(0, len(BODY), 80)]]
+    web = Web({"https://acme.example/job.pdf": httpx.Response(200, content=pdf_with(lines),
+                                                             headers={"content-type": "application/pdf"})})
+    text = web.fetch("https://acme.example/job.pdf").text
+    assert text.startswith("Studentischer Nebenjob Softwareentwicklung") and "review" in text and len(text) > 400
+
+
+def test_pdf_without_text_is_blocked():
+    web = Web({"https://acme.example/scan.pdf": httpx.Response(200, content=pdf_with(["scan"]),
+                                                              headers={"content-type": "application/pdf"})})
+    with pytest.raises(PostingBlocked, match="PDF"):
+        web.fetch("https://acme.example/scan.pdf")
+
+
+def test_enrolled_student_with_twenty_hours_is_not_a_full_time_role_because_the_benefits_say_full_time():
+    # 1KOMMA5° (Personio): never says "working student" in the text, but: enrolled, 15-20 hours per week
+    text = ("You are enrolled at a university for at least two more semesters and can support us 15-20 hours per week "
+            "during the semester, with up to 40 hours per week during semester breaks. "
+            "You will enjoy the best chances of entering full-time in one of Europe's most thriving scaleups.")
+    check = working_student_check(text)
+    assert check.to_dict() == {"ok": True, "reasons": [], "hours": "15–20 h/week"}
+    assert working_student_check("Du bist immatrikuliert. Übernahme in Vollzeit möglich.").ok is True
+
+
 # ---- working-student check ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, hours", [
