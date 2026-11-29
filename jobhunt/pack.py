@@ -114,7 +114,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         for sentence in sentences(one_line(raw.answers[n - 1])[:MAX_ANSWER_CHARS]) if n <= len(raw.answers) else []:
             errors, warnings = errors_and_warnings(check_text(sentence, profile, f"answer {n}", language=lang, allowed=allowed,
                                                                 mention_only=job_words(lead), strict_names=strict_names, today=today,
-                                                                known=(posting_text or "", *custom))
+                                                                known=(posting_text or "", *custom), employer=lead.company)
                                                      + earlier_contact(sentence, f"answer {n}", (comment,)))
             findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} The sentence was removed: “{sentence}”"})
                          for f in errors]

@@ -63,6 +63,11 @@ def source_text(profile, source_id: str) -> str:
 VARIANT_MARGIN = 2
 
 
+def _informative(profile, text: str, posting_words) -> int:
+    """`informativeness` for this Profile: in a business CV a tool's name counts only when the posting asks for it."""
+    return informativeness(text, posting_words, any_name=profile.category != "business")
+
+
 def _same(profile, a: BulletDraft, b: BulletDraft) -> bool:
     """Do two bullets of a draft make the same point? A marker in the Bank decides (T27); without
     one, their wording in the draft or in the Bank does."""
@@ -80,7 +85,7 @@ def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[
     bullets is unchanged."""
     def rank(i: int):
         bullet = bullets[i]
-        return (bullet.priority, -informativeness(bullet.text, posting_words),
+        return (bullet.priority, -_informative(profile, bullet.text, posting_words),
                 profile.bullets[bullet.source_id].alternative, i)
 
     kept: list[int] = []
@@ -106,11 +111,11 @@ def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profi
         text = source_text(profile, candidate.id)
         if any(_same(profile, BulletDraft(source_id=candidate.id, text=text, priority=3), other) for other in others):
             continue
-        key = (-informativeness(text, posting_words), candidate.alternative, position)
+        key = (-_informative(profile, text, posting_words), candidate.alternative, position)
         if best is None or key < best[0]:
             best = (key, candidate.id, text)
     mine = bullet.text if english else source
-    if best is None or -best[0][0] < informativeness(mine, posting_words) + VARIANT_MARGIN:
+    if best is None or -best[0][0] < _informative(profile, mine, posting_words) + VARIANT_MARGIN:
         return None
     return best[1], best[2]
 

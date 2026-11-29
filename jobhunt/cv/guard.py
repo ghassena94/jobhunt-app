@@ -661,6 +661,44 @@ _EVERYDAY_ABBREVIATIONS = frozenset({"IT", "CV", "EU", "USA", "UK", "OK", "PS", 
 _ORDINAL_TOKEN = re.compile(r"^\d{1,2}(?:st|nd|rd|th)$", re.IGNORECASE)      # "1st": its digit is the number rule's
 
 
+# Found in a real run (VERIFICATION §12): "Brightline Advisory … introduces the systems behind them: ERP, CRM and
+# AI assistants" lost the letter its sentence about the company — CRM is in the posting, not in the Bank, and the
+# sentence never said the candidate knows it. A tool the posting names is no claim where the sentence speaks of
+# the employer ("you", "your", "Sie", "Ihr", the company's name) before it and of the candidate ("I", "my",
+# "ich", "mein") not before it, and where no word says whose skill it is.
+_ME = re.compile(r"(?<![\w'’])(?:I|me|my|mine|myself|we|us|our|ich|mich|mir|mein\w*|wir|uns|unser\w*)(?![\w])|\bI['’]", re.IGNORECASE)
+_YOU_DE = re.compile(r"(?<!\w)(?:Sie|Ihr|Ihre[nmrs]?|Ihnen)(?!\w)")
+_YOU_EN = re.compile(r"\b(?:you|your|yours)\b", re.IGNORECASE)
+_WHOSE_SKILL = re.compile(
+    r"\b(?:experienced?|hands-on|skills?|skilled|proficien\w+|expertise|knowledge|background|familiar\w*|"
+    r"erfahrung\w*|erfahren\w*|kenntniss?e?n?|\w+kenntniss?e?n?|fundiert\w*|vertraut\w*|praxis\w*|kompetenz\w*)\b", re.IGNORECASE)
+
+
+def _about_the_employer(sentence: str, at: int, employer_words: set[str]) -> bool:
+    """Does `sentence` speak of the employer — and not of the candidate — up to position `at`?"""
+    before = sentence[:at]
+    if _ME.search(before) or _WHOSE_SKILL.search(sentence):
+        return False
+    return bool(_YOU_EN.search(before) or _YOU_DE.search(before)
+                or any(part.casefold() in employer_words for part in _NAME_PART.findall(before)))
+
+
+def _sentences_at(clean: str):
+    """(offset, sentence) for every sentence of a text."""
+    at = 0
+    for m in _SENTENCE_END.finditer(clean):
+        if clean[at:m.start()].strip():
+            yield at, clean[at:m.start()]
+        at = m.end()
+    if clean[at:].strip():
+        yield at, clean[at:]
+
+
+def _tokens(clean: str):
+    """(offset, token) for every word of a text as `words` reads it."""
+    return ((m.start(), m.group(0)) for m in _WORD.finditer(clean))
+
+
 def _blanked(text: str, pattern: re.Pattern, groups: tuple[str, ...]) -> str:
     """`text` with the named groups of every match of `pattern` blanked (same length)."""
     chars = list(text)
@@ -678,7 +716,8 @@ def _without_advice(text: str) -> str:
 
 def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
                allowed: tuple[str, ...] = (), mention_only: tuple[str, ...] = (), known: tuple[str, ...] = (),
-               strict_names: bool = False, today: date | None = None, advice: bool = False) -> list[Finding]:
+               strict_names: bool = False, today: date | None = None, advice: bool = False,
+               employer: str = "") -> list[Finding]:
     """The rules for free text that has no source bullet (a cover letter, a form answer):
     - `number`: a number — in digits or as a word ("ten years", "doubled", "zwanzig") — must be somewhere
       in the Bank, or be a span of time or a count that the Bank's dates and entries give ("in the last two
@@ -696,6 +735,8 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
       `mention_only` and `known` (the posting). A warning; an error when `strict_names` is on.
     `advice` (T71, the prep sheet only): the text tells the user how to answer — "in three sentences",
     "name two examples" are then no numbers to check. A letter or an answer never passes it.
+    `employer` (the company the text is written to): a tool that `known` (the posting) names is no `term`
+    error in a sentence that speaks of that company or of "you" and not of the candidate (a real run, §12).
     Coarser than `check`: a Bank number passes whatever it is attached to."""
     facts = _Facts(profile)
     own_words = {form for a in allowed for w, _ in words(a) for form in forms(w)}
@@ -714,8 +755,23 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
             findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
 
     # what the Bank's dates give is no claim to check (T64): those numbers are blanked for the number rules
+    clean = plain(text)
+    # a tool the posting names, in a sentence about the employer: no term to check, and no number ("S/4HANA")
+    posting_words = {form for text_ in known for w, _ in words(text_ or "") for form in forms(w)}
+    employer_words = {part.casefold() for part in _NAME_PART.findall(employer)
+                      if len(part) >= 4 and part.casefold() not in _GENERIC_ORG_WORDS}
+    theirs: dict[int, int] = {}
+    for start, sentence in _sentences_at(clean):
+        for m in _WORD.finditer(sentence):
+            named_there = [w for w, _ in words(m.group(0)) if tech_shaped(w, frozenset())]
+            if (posting_words and named_there and all(w.casefold() in posting_words for w in named_there)
+                    and _about_the_employer(sentence, m.start(), employer_words)):
+                theirs[start + m.start()] = start + m.end()
     derived = derive(profile, today)
-    stated = _blanked(mask(plain(text), derived, _NUMBER_WORDS), _RHETORIC, ("a",))
+    without_theirs = list(clean)
+    for start, end in theirs.items():
+        without_theirs[start:end] = " " * (end - start)
+    stated = _blanked(mask("".join(without_theirs), derived, _NUMBER_WORDS), _RHETORIC, ("a",))
     if advice:
         stated = _without_advice(stated)
     for excerpt, value, percent in numbers(stated):
@@ -726,11 +782,14 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
             add("number", excerpt, f"The number “{excerpt}” is not in your bullet bank.")
     for excerpt in semesters_beyond(stated, derived):               # "in my third semester" of a degree begun in October
         add("number", excerpt, f"“{excerpt}” is later than the dates of your studies in the bullet bank give.")
-    for word, _ in words(text):
-        if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
-                and word not in _EVERYDAY_ABBREVIATIONS and not _ORDINAL_TOKEN.match(word)
-                and not in_vocabulary(word, facts.vocab, language)):
-            add("term", word, f"“{word}” is not in your bullet bank.")
+    for at, token in _tokens(clean):
+        if at in theirs:
+            continue
+        for word, _ in words(token):
+            if (tech_shaped(word, frozenset()) and word.casefold() not in extra_words
+                    and word not in _EVERYDAY_ABBREVIATIONS and not _ORDINAL_TOKEN.match(word)
+                    and not in_vocabulary(word, facts.vocab, language)):
+                add("term", word, f"“{word}” is not in your bullet bank.")
     for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):      # a job-title word as experience
         if _DENIED.search(sentence) or not (_USED.search(sentence) or _AT_WORK.search(sentence)):
             continue

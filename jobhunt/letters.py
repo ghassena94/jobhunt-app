@@ -200,7 +200,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers
     text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), comment, *facts.values()), name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
-                                  strict_names=strict_names, contact_stated=(comment,))
+                                  strict_names=strict_names, contact_stated=(comment,), employer=lead.company)
     findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
@@ -209,7 +209,7 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
                   findings: list[Finding] | None = None, *, mention_only: tuple[str, ...] = (),
                   people: tuple[str, ...] = (), strict_names: bool = False,
                   today: date | None = None, contact_stated: tuple[str, ...] = (),
-                  mask=lambda text: text) -> tuple[str, list[Finding]]:
+                  mask=lambda text: text, employer: str = "") -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
     the texts a contact person of the greeting must come from (the posting) — a name that is in none
@@ -218,7 +218,7 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     findings = [] if findings is None else findings
     check = lambda text, where: errors_and_warnings(
         check_text(mask(text), profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
-                   strict_names=strict_names, today=today) + earlier_contact(text, where, contact_stated))
+                   strict_names=strict_names, today=today, employer=employer) + earlier_contact(text, where, contact_stated))
 
     def removed(found: list[Finding], what: str, **place: str) -> None:
         findings.extend(LetterFinding(**{**f.model_dump(), "action": "removed", "message": f"{f.message} {what}", **place})
@@ -316,7 +316,7 @@ def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "e
     """The same rules on a text the user edited. Nothing is removed: it is the user's letter. `known`:
     texts a name may come from (the posting)."""
     return check_text(text, profile, "letter", language=language, allowed=allowed_names(profile, lead),
-                      mention_only=job_words(lead), known=known, strict_names=strict_names, today=today)
+                      mention_only=job_words(lead), known=known, strict_names=strict_names, today=today, employer=lead.company)
 
 
 def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str, *,

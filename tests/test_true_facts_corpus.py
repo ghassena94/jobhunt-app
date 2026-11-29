@@ -267,7 +267,7 @@ def findings(profile, text, language, comment="", strict_names=False):
     """What a sentence of a letter gets: the fact check with the letter's own allowances, and the contact rule."""
     return (check_text(text, profile, "paragraph 1", language=language, allowed=(*allowed_names(profile, LEAD), comment),
                        mention_only=job_words(LEAD), known=(LEAD.company, LEAD.title, POSTING, comment),
-                       strict_names=strict_names, today=TODAY)
+                       strict_names=strict_names, today=TODAY, employer=LEAD.company)
             + earlier_contact(text, "paragraph 1", (comment,)))
 
 
