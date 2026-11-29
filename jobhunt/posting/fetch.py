@@ -224,6 +224,13 @@ def candidate_links(lead: dict) -> tuple[list[str], list[str]]:
     return sorted(wanted, key=is_board), list(dict.fromkeys(never))
 
 
+def fetch_outlook(lead: dict, limit: int = MAX_LINKS) -> dict:
+    """Before a request is spent on a job without a posting (T82): would a run find a link it may read?
+    `{fetchable, never: sites never read, hosts: what would be tried, in order}` — no request is made."""
+    links, never = candidate_links(lead)
+    return {"fetchable": bool(links), "never": never, "hosts": [_host(url) for url in links[:limit]]}
+
+
 def fetch_for_lead(lead: dict, fetch: Callable[[str], PostingText], limit: int = MAX_LINKS) -> PostingText:
     """Try the lead's links in order until one gives the posting. PostingBlocked names what was tried."""
     links, never = candidate_links(lead)

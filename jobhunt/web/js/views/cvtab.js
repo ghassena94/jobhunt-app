@@ -7,6 +7,7 @@ import { CATEGORY, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
+import { dialog } from '../dialog.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
@@ -223,6 +224,28 @@ function budgetLine() {
     : ` · ${esc(b.used)} of ${esc(b.limit)} AI requests used today`;
 }
 
+// T82: what is true for this job when it has no posting — can a run read it itself, or is the title all there is?
+const outlook = () => ctx.detail.posting_outlook || { fetchable: true, never: [], hosts: [] };
+function noPostingNote() {
+  const o = outlook(), paste = `<a href="#/lead/${ctx.leadId}/posting">Paste the posting</a>`;
+  if (o.fetchable) return `No posting yet — Generate first tries to read it from ${esc(o.hosts[0] || 'the job link')}; if the site blocks that, the CV is tailored from the title only. ${paste} for a better CV.`;
+  const why = o.never.length ? `${esc(o.never.join(' and '))} is never read by the app` : 'this job has no link the app can read';
+  return `No posting yet, and ${why} — a CV made now is tailored from the job title only. ${paste} first: it takes a minute and decides what the CV says.`;
+}
+
+// Generate / Apply pack on a job with no posting and nothing to fetch: ask before a request is spent.
+async function titleOnlyIsMeant(pack) {
+  if (ctx.detail.posting || outlook().fetchable) return true;
+  const o = outlook();
+  const answer = await dialog({
+    title: 'No posting for this job yet', ok: 'Paste the posting', cancel: 'Cancel', extra: 'Use the title only',
+    body: `<p>${o.never.length ? `${esc(o.never.join(' and '))} is never read by the app, so` : 'This job has no link the app can read, so'} the AI would see only the title: <b>“${esc(ctx.detail.lead.title)}”</b>.</p>
+      <p class="note">${pack ? 'An apply pack is up to three AI requests — a CV, a letter and answers that can not speak about what the posting asks for.' : 'That is one AI request for a CV that can not speak about what the posting asks for.'} Copy the text on the job page and paste it on the Posting tab first.</p>`,
+  });
+  if (answer === true) location.hash = `#/lead/${ctx.leadId}/posting`;
+  return answer === 'extra';
+}
+
 const aiLine = () => { const p = state.meta?.provider || {}; return connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''; };
 document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // T81: the counter is today's, not the last render's
 
@@ -236,7 +259,7 @@ function controls() {
       <a class="btn pri" href="#/settings">Connect AI</a></div>`;
   return `<div class="panel">
     <div class="tag">Make CV</div>
-    ${noPosting ? `<p class="note amber">No posting yet — Generate first tries to read it from the job link; if the site blocks that, the CV is tailored from the title only. <a href="#/lead/${ctx.leadId}/posting">Paste the posting</a> for a better CV.</p>` : ''}
+    ${noPosting ? `<p class="note amber" id="cv-no-posting">${noPostingNote()}</p>` : ''}
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
@@ -361,6 +384,7 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
+  if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await titleOnlyIsMeant(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
   if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');

@@ -862,8 +862,20 @@ def first_session() -> None:
             line = chrome.js("document.querySelector('#cv-lang-line').innerText")
             check("job title is German" in line, f"before a posting the language line should speak of the title: {line!r}")
 
+            # W-02 (T82): no posting and only a LinkedIn link — the note says so, and Apply pack asks before it spends anything
+            note = chrome.js("document.querySelector('#cv-no-posting').innerText")
+            check("LinkedIn is never read by the app" in note and "tries to read" not in note, f"the no-posting note for a LinkedIn job: {note!r}")
+            chrome.click("#cv-pack")
+            chrome.wait_for_selector(".modal [data-m='extra']")
+            asked = chrome.js("document.querySelector('.modal').innerText")
+            check("only the title" in asked and "up to three AI requests" in asked, f"the question before a title-only pack: {asked!r}")
+            shoot(chrome, "no-posting-ask", overlay=True)
+            check(server.get("/api/meta")["ai_budget"]["used"] == 0, "a request was spent before the question was answered")
+            chrome.click('.modal [data-m="ok"]')                      # "Paste the posting"
+            chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-text')", "the Posting tab after 'Paste the posting'")
+            check(server.get("/api/meta")["ai_budget"]["used"] == 0, "'Paste the posting' spent a request")
+
             # W-01 (T81): a posting saved on one tab is known on the next — no reload
-            chrome.click('.tabs a[href$="/posting"]')
             chrome.fill("#posting-text", GERMAN_POSTING)
             chrome.click("#posting-save")
             chrome.wait_for_selector("#ws-banner")

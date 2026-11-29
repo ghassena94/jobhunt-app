@@ -13,6 +13,7 @@ from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
 from ..language import choices, view
+from ..posting import fetch_outlook
 from ..setup import first_run
 from ..leads.view import applied_companies, counts, present, shown
 
@@ -55,6 +56,7 @@ def get_lead(lead_id: int, request: Request):
                                  detail["versions"][-1]["language"] if detail["versions"] else None)
     detail["upload"] = upload_view(request.app.state.deps, detail["lead"], detail["posting"], detail["docs"], detail["versions"])
     detail["auto_analysis"] = auto
+    detail["posting_outlook"] = fetch_outlook(detail["lead"])     # T82: can a run read the posting itself? (no request)
     return detail
 
 
