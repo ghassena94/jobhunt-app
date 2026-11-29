@@ -23,6 +23,9 @@ function pdfPanel(ctx, letter, dirty) {
   const recipient = ctx.recipientDraft ?? (letter.recipient ?? (up.recipient || []).join('\n'));
   const marks = !pdf ? '' : `<span class="ok1 ${pdf.one_page ? '' : 'bad'}" title="${esc(pdf.layout)}">${pdf.one_page ? '1 page ✓' : `${esc(pdf.pages)} pages — shorten the letter`}</span>
       <span class="ok1 ${pdf.ats?.ok ? '' : 'bad'}" title="The PDF's text was read back like a CV's: every line, umlauts and ß, your name at the top, your e-mail address.">${pdf.ats?.ok ? 'text readable ✓' : 'text not readable — see below'}</span>`;
+  const wide = pdf?.margin || [];
+  const marginMark = !wide.length ? '' : `<span class="ok1 bad" title="TeX could not break a word of the letter: it is printed past the right margin.">${wide.length === 1 ? 'a line runs' : `${wide.length} lines run`} out of the margin — see below</span>`;
+  const marginList = !wide.length ? '' : `<ul class="findings" id="letter-margin">${wide.map(f => `<li class="warning"><b>margin</b><div>${esc(f.message)}${f.excerpt ? ` — “${esc(f.excerpt)}”` : ''}</div></li>`).join('')}</ul>`;
   const problems = pdf && !pdf.ats?.ok ? `<ul class="findings">${(pdf.ats.findings || []).filter(f => f.severity === 'error').map(f => `<li class="error"><b>${esc(f.rule)}</b><div>${esc(f.message)}${f.excerpt ? ` — “${esc(f.excerpt)}”` : ''}</div></li>`).join('')}</ul>` : '';
   const both = up.cv_version_id ? '' : 'disabled title="Make a CV for this job first"';
   return `<div class="panel" id="letter-pdf-panel">
@@ -31,11 +34,11 @@ function pdfPanel(ctx, letter, dirty) {
       <textarea id="letter-recipient" class="ta recipient" rows="4" placeholder="Company&#10;Street and number&#10;Postcode Town">${esc(recipient)}</textarea>
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
         <button class="btn ${pdf && !dirty ? '' : 'pri'}" id="letter-pdf" ${ctx.pdfing ? 'disabled' : ''}>${ctx.pdfing ? 'Making…' : pdf ? 'Make PDF again' : 'Make PDF'}</button>
-        ${marks}
+        ${marks}${marginMark}
         <span class="vacts"><button class="btn ${pdf && !dirty && up.cv_version_id ? 'pri' : ''}" id="letter-both" ${both} title="Makes the PDF if the letter has changed, then downloads the CV and the letter under these names.">Download both</button></span>
       </div>
       <p class="note upfiles">Your files: <a href="/api/leads/${lead.id}/cover-letter/pdf?download=1" download><code>${esc(pdf?.filename || up.letter)}</code></a>${up.cv_version_id ? ` · <a href="/api/leads/${lead.id}/upload/cv.pdf" download><code>${esc(up.cv)}</code></a>` : ` · <span class="dim">${esc(up.cv)} — no CV yet</span>`}</p>
-      ${ctx.pdfError ? `<div class="errbox">${esc(ctx.pdfError)}</div>` : ''}${problems}
+      ${ctx.pdfError ? `<div class="errbox">${esc(ctx.pdfError)}</div>` : ''}${problems}${marginList}
       ${pdf ? `<iframe class="pdf letterpdf" title="Cover letter preview" src="/api/leads/${lead.id}/cover-letter/pdf?v=${esc(pdf.digest)}#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>`
         : '<p class="note">Same header and fonts as your CV, the date and a subject line in the letter’s language, one page. Nothing is sent to an AI for it.</p>'}
     </div>`;

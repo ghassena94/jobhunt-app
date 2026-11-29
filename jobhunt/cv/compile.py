@@ -178,7 +178,7 @@ class FakeCompiler:
         limit = self.max_word + (10 if "\\emergencystretch" in tex else 0)
         out, in_body = [], False
         for number, line in enumerate(tex.splitlines(), start=1):
-            in_body = in_body or line.startswith("\\begin{rSection}")
+            in_body = in_body or line.startswith("\\begin{rSection}") or line.strip() == "\\hrule"     # a letter's own part (T76)
             longest = max((len(word) for word in line.split()), default=0)
             if in_body and not line.startswith(("\\begin", "\\end", "%")) and longest > limit:
                 out.append(Overfull(5.0 * (longest - limit), number, number + 1))

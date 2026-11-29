@@ -17,13 +17,15 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from .cv.ats import AtsReport, Expected, ats_check, expected_text
 from .cv.compile import CompileError, Compiler
+from .cv.draft import Finding
+from .cv.overflow import MIN_POINTS, margin_findings
 from .cv.render import document_preamble
 from .leads.markdown import strip_gender
 from .richtext import tex_escape, tex_to_rich
@@ -223,6 +225,7 @@ class LetterPdf:
     pages: int
     layout: Layout
     ats: AtsReport
+    margin: list[Finding] = field(default_factory=list)     # lines that run out of the right margin (T76)
 
     @property
     def one_page(self) -> bool:
@@ -235,8 +238,22 @@ class LetterPdf:
     def summary(self) -> dict[str, Any]:
         """What is stored with the letter and shown beside it (not the bytes)."""
         return {"digest": self.digest, "pages": self.pages, "one_page": self.one_page, "layout": self.layout.label,
+                "margin": [f.model_dump() for f in self.margin],
                 "ats": {"ok": self.ats.ok, "lines_total": self.ats.lines_total, "lines_found": self.ats.lines_found,
                         "findings": [f.model_dump() for f in self.ats.findings]}}
+
+
+def letter_margin(tex: str, overfull) -> list[Finding]:
+    """A warning for every line of the letter's own part (after the rule under the header) that TeX could not
+    keep inside the right margin (T76, REVIEW I3-11): a letter is set ragged right, so this is a word too long
+    to break — a URL, a compound of 60 letters. The header is the CV's own and is not reported (as in T52)."""
+    lines = tex.splitlines()
+    start = next((n for n, line in enumerate(lines, start=1) if line.strip() == "\\hrule"), None)
+    if start is None:
+        return []
+    wide = [o for o in overfull if o.points >= MIN_POINTS and o.first_line > start]
+    without_break = "\n".join(line[: -len("\\newline")] if line.endswith("\\newline") else line for line in lines)
+    return margin_findings(without_break, wide, lambda _source: "letter")
 
 
 def compile_letter(text: str, *, preamble: str, search_path: Path, language: str, title: str = "",
@@ -251,7 +268,8 @@ def compile_letter(text: str, *, preamble: str, search_path: Path, language: str
         if not result.ok or result.pdf is None:
             raise CompileError("The cover letter did not compile", result.log)
         last = LetterPdf(tex=tex, pdf=result.pdf, pages=result.pages, layout=layout,
-                         ats=ats_check(result.pdf, tex, expected=letter_expected(tex)))
+                         ats=ats_check(result.pdf, tex, expected=letter_expected(tex)),
+                         margin=letter_margin(tex, result.overfull))
         if last.one_page:
             break
     assert last is not None

@@ -251,3 +251,48 @@ def test_real_long_letter_gets_a_smaller_layout_or_says_two_pages(profile, tecto
                           recipient=["Acme Motors"], today=DAY, compiler=tectonic)
     assert made.layout != LAYOUTS[0]
     assert made.one_page or made.layout == LAYOUTS[-1]
+
+
+# ---- T76: a line that runs out of the margin is reported (REVIEW I3-11) ------------------------------
+
+# TeX hyphenates a long word of letters by itself (checked with real tectonic: a German compound of 136 letters
+# stays inside the margin); what it can not break is a link or an id.
+LONG_WORD = "https://example.com/" + "a1b2c3d4e5" * 14
+
+
+def with_long_word(text=ENGLISH):
+    return text.replace("I would like", f"My project {LONG_WORD} taught me a lot. I would like")
+
+
+def test_a_usual_letter_has_no_margin_finding(profile):
+    made = compile_letter(ENGLISH, preamble=profile.preamble, search_path=profile.cv_repo, language="en", title="Working Student",
+                          recipient=["Acme Motors"], today=DAY, compiler=FakeCompiler(max_word=60))
+    assert made.margin == [] and made.summary()["margin"] == []
+
+
+def test_a_word_too_long_to_break_is_reported_with_the_word(profile):
+    made = compile_letter(with_long_word(), preamble=profile.preamble, search_path=profile.cv_repo, language="en",
+                          title="Working Student", recipient=["Acme Motors"], today=DAY, compiler=FakeCompiler(max_word=60))
+    assert [(f.rule, f.severity, f.where) for f in made.margin] == [("margin", "warning", "letter")]
+    assert made.margin[0].excerpt.startswith("https://example.com/a1b2") and "out of the right margin" in made.margin[0].message
+    assert made.summary()["margin"][0]["rule"] == "margin"
+
+
+def test_the_headers_own_lines_are_not_the_letters(profile):
+    """What the CV's header does is the owner's class and preamble (as for a CV, T52)."""
+    from jobhunt.cv.compile import Overfull
+    from jobhunt.letterpdf import letter_margin
+    tex = render(profile)
+    rule = next(n for n, line in enumerate(tex.splitlines(), start=1) if line.strip() == "\\hrule")
+    assert letter_margin(tex, [Overfull(30.0, 3, 4), Overfull(0.4, rule + 5, rule + 6)]) == []
+    assert len(letter_margin(tex, [Overfull(30.0, rule + 5, rule + 6)])) == 1
+
+
+@pytest.mark.tectonic
+def test_real_long_word_is_reported_and_a_real_usual_letter_is_not(profile, tectonic):
+    usual = compile_letter(GERMAN, preamble=profile.preamble, search_path=profile.cv_repo, language="de", title="Werkstudent",
+                           recipient=["Siemens AG"], today=DAY, compiler=tectonic)
+    assert usual.margin == []
+    made = compile_letter(with_long_word(), preamble=profile.preamble, search_path=profile.cv_repo, language="en",
+                          title="Working Student", recipient=["Acme Motors"], today=DAY, compiler=tectonic)
+    assert len(made.margin) == 1 and made.margin[0].excerpt.startswith("https://example.com/a1b2")

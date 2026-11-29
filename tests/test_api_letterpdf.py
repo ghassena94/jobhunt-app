@@ -237,3 +237,15 @@ def test_publish_takes_the_named_files_with_the_application_folder(client, deps,
     from jobhunt.applications import _own_paths
     saved_cv(client, mueller["id"])
     assert f"application_cvs/{FOLDER}" in _own_paths(deps.store, deps.paths.cv_repo)       # the folder as a whole: every file in it
+
+
+# ---- T76: the margin (REVIEW I3-11) ---------------------------------------------------------------
+
+def test_the_pdf_of_a_letter_with_an_unbreakable_word_says_so(paths, clock, mueller):
+    deps = make_deps(paths, clock, compiler=FakeCompiler(max_word=60))
+    client = make_client(deps)
+    text = "Dear Hiring Team,\n\nMy project " + "Supercalifragilistic" * 5 + " taught me a lot.\n\nKind regards,\nAlex Example"
+    assert client.put(f"/api/leads/{mueller['id']}/cover-letter", json={"text": text}).status_code == 200
+    pdf = client.post(f"/api/leads/{mueller['id']}/cover-letter/pdf").json()["cover_letter"]["pdf"]
+    assert [f["rule"] for f in pdf["margin"]] == ["margin"] and pdf["margin"][0]["excerpt"].startswith("Supercalifragilistic")
+    assert pdf["one_page"] is True                      # still a PDF: the finding is a warning, not a refusal
