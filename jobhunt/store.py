@@ -87,6 +87,17 @@ MIGRATIONS: list[str] = [
     ALTER TABLE cv_versions ADD COLUMN layout TEXT;
     ALTER TABLE cv_versions ADD COLUMN outcome TEXT;
     """,
+    """
+    CREATE TABLE project_ideas(
+        id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES leads(id), data TEXT NOT NULL,
+        model TEXT, created_at TEXT NOT NULL);
+    CREATE INDEX project_ideas_lead ON project_ideas(lead_id);
+    CREATE TABLE project_drafts(
+        id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES leads(id),
+        idea_id INTEGER REFERENCES project_ideas(id), data TEXT NOT NULL, model TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE INDEX project_drafts_lead ON project_drafts(lead_id);
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -516,6 +527,54 @@ class Store:
                 if proposed.get("bullet_id") == proposed_id:
                     proposed["added_as"] = bank_id
             db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
+
+    # ---- projects for a job (T111): ideas to do, and drafts of the user's own project ---------------------
+    @staticmethod
+    def _project(row: sqlite3.Row) -> dict[str, Any]:
+        return {**json.loads(row["data"]), **{k: row[k] for k in row.keys() if k != "data"}}
+
+    def add_project_ideas(self, lead_id: int, ideas: Iterable[dict], model: str | None, now: str) -> None:
+        with self._tx() as db:
+            db.executemany("INSERT INTO project_ideas(lead_id, data, model, created_at) VALUES (?,?,?,?)",
+                           [(lead_id, json.dumps(idea, ensure_ascii=False), model, now) for idea in ideas])
+
+    def list_project_ideas(self, lead_id: int) -> list[dict[str, Any]]:
+        """The ideas suggested for the lead, oldest first: their fields plus id, lead_id, model, created_at."""
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM project_ideas WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
+        return [self._project(r) for r in rows]
+
+    def get_project_idea(self, idea_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
+        return self._project(row) if row else None
+
+    def add_project_draft(self, lead_id: int, data: dict, model: str | None, now: str, idea_id: int | None = None) -> int:
+        with self._tx() as db:
+            return db.execute("INSERT INTO project_drafts(lead_id, idea_id, data, model, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                              (lead_id, idea_id, json.dumps(data, ensure_ascii=False), model, now, now)).lastrowid
+
+    def get_project_draft(self, draft_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM project_drafts WHERE id=?", (draft_id,)).fetchone()
+        return self._project(row) if row else None
+
+    def list_project_drafts(self, lead_id: int) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM project_drafts WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
+        return [self._project(r) for r in rows]
+
+    def update_project_draft(self, draft_id: int, now: str, **changes: Any) -> None:
+        """Merge fields into a stored draft."""
+        with self._tx() as db:
+            row = db.execute("SELECT data FROM project_drafts WHERE id=?", (draft_id,)).fetchone()
+            if row is not None:
+                db.execute("UPDATE project_drafts SET data=?, updated_at=? WHERE id=?",
+                           (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), now, draft_id))
+
+    def delete_project_draft(self, draft_id: int) -> None:
+        with self._tx() as db:
+            db.execute("DELETE FROM project_drafts WHERE id=?", (draft_id,))
 
     def set_version_saved(self, version_id: int, folder: str) -> None:
         with self._tx() as db:

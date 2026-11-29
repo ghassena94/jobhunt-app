@@ -80,6 +80,12 @@ def entries(cv_repo: Path) -> list[dict]:
     return [{"id": e.id, "title": e.title, "subtitle": e.line2_left, "section": e.section} for e in bank.entries]
 
 
+def project_sections(cv_repo: Path) -> list[str]:
+    """The titles of the Bank's project sections, in its order — where a new project entry can go."""
+    _, _, bank = _read(cv_repo)
+    return list(dict.fromkeys(e.section_title for e in bank.entries if e.section == "projects"))
+
+
 def clean(text: str) -> str:
     """The bullet as it is stored: one line, single spaces. Raises InvalidBullet."""
     if not isinstance(text, str) or re.search(r"[\r\n]", text.strip()):

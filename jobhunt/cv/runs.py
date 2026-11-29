@@ -19,12 +19,14 @@ from ..store import Store
 from .ats import ats_check
 from .commentfacts import CommentBullet
 from .compile import CompileError, Compiler
-from .draft import CvDraft, Finding
+from .changes import diff_against_base
+from .draft import BulletDraft, CvDraft, EntryDraft, Finding
+from .guard import GuardReport, check
 from .layout import Layout, LayoutRequest, describe, resolve
 from .render import render_cv
 from ..pack import make_documents
 from ..prompts import LeadInfo
-from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
+from .pipeline import MAX_FIT_ROUNDS, CannotFitOnePage, CvRequest, Previous, _tighten_once, generate_cv
 from ..clock import local_day, stamp
 from ..language import for_lead, view as language_view
 
@@ -49,6 +51,10 @@ class LayoutRefused(ValueError):
     def __init__(self, reasons: list[str]):
         super().__init__(" ".join(reasons))
         self.reasons = reasons
+
+
+class EntryRefused(ValueError):
+    """Bullets of the Bank can not be put into a CV version as asked; the message says why, for the user."""
 
 
 class InlineExecutor:
@@ -166,31 +172,134 @@ class RunService:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])
         if compiled.pages != 1:
             raise CannotFitOnePage(f"With these titles the CV has {compiled.pages} pages.")
+        outcome = {**version["outcome"], "applied": describe(own, profile),
+                   # what the app itself refused about the layout is settled by the user's own choice; the rest stays
+                   "not_done": [n_ for n_ in version["outcome"]["not_done"]
+                                if not (n_.get("kind") == "layout" and n_.get("source") == "app")]}
+        return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=own.model_dump(), outcome=outcome,
+                            failure="The layout could not be applied — see the server log.")
+
+    def _derive(self, version: dict[str, Any], *, tex: str, pdf: bytes, layout: dict, outcome: dict, failure: str,
+                draft: dict | None = None, guard: dict | None = None, changes: dict | None = None,
+                dropped: list | None = None) -> int:
+        """Store a version the app made from `version` without the AI (T99, T112): what is not given is that
+        version's. Its run has an empty comment and `version` as its parent, so a feedback chain passes through."""
         lead_id = version["lead_id"]
-        run_id = self._create(lead_id, "", version["language"], version["category"], version_id, pack=False, questions=None)
+        run_id = self._create(lead_id, "", version["language"], version["category"], version["id"], pack=False, questions=None)
         try:
             n = self.store.next_version_n(lead_id)
             relative = Path("cv") / str(lead_id) / f"{n}.pdf"
             target = self.data_dir / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(compiled.pdf or b"")
-            outcome = {**version["outcome"], "applied": describe(own, profile),
-                       # what the app itself refused about the layout is settled by the user's own choice; the rest stays
-                       "not_done": [n_ for n_ in version["outcome"]["not_done"]
-                                    if not (n_.get("kind") == "layout" and n_.get("source") == "app")]}
+            target.write_bytes(pdf)
             keywords = (self.store.latest_analysis(lead_id) or {}).get("keywords", [])
-            ats = ats_check(compiled.pdf or b"", tex, keywords)
+            ats = ats_check(pdf, tex, keywords)
             new_id = self.store.add_version(
                 lead_id=lead_id, run_id=run_id, n=n, category=version["category"], language=version["language"],
-                draft=version["draft"], tex=tex, pdf_path=str(relative), guard=version["guard"], changes=version["changes"],
-                dropped=version["dropped"], model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
-                ats=ats.model_dump() if ats else None, layout=own.model_dump(), outcome=outcome)
+                draft=draft or version["draft"], tex=tex, pdf_path=str(relative), guard=guard or version["guard"],
+                changes=changes or version["changes"], dropped=version["dropped"] if dropped is None else dropped,
+                model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
+                ats=ats.model_dump() if ats else None, layout=layout, outcome=outcome)
             self.store.update_run(run_id, status="done", stage="done", finished_at=self._now(), provider="app",
                                   model=version["model"])
             return new_id
         except Exception:
-            self._fail(run_id, "internal", "The layout could not be applied — see the server log.")
+            self._fail(run_id, "internal", failure)
             raise
+
+    # ---- bullets of the Bank into one CV, without the AI (T112) ------------------------------
+    def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = ()) -> int:
+        """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
+        their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
+        out (a fact of a comment that was moved into the project). The fact-guard checks the result; when the
+        page overflows, other bullets are dropped as in a run (highest priority number first) — never the new
+        ones. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
+        ProfileError, CompileError, CannotFitOnePage."""
+        version = self.store.get_version(version_id)
+        if version is None:
+            raise UnknownVersion(version_id)
+        profile = self._profile_of(version)
+        if any(i not in profile.bullets or profile.bullets[i].origin != "bank" for i in bullet_ids):
+            raise EntryRefused("Your bullet bank does not have this project (any more) — add it to the bank first.")
+        draft = CvDraft.model_validate(version["draft"])
+        used = {b.source_id for e in draft.entries for b in e.bullets}
+        new = [i for i in dict.fromkeys(bullet_ids) if i not in used]
+        if not new:
+            raise EntryRefused("This CV version already has it.")
+        gone = set(replaces) & used
+        base = {e.entry_id: e for e in profile.base_draft.entries}
+        for entry_draft in draft.entries:
+            kept = [b for b in entry_draft.bullets if b.source_id not in gone]
+            entry = profile.entry(entry_draft.entry_id)
+            if not kept and entry is not None and entry.section in ("education", "work"):     # such an entry keeps a bullet
+                kept = [b.model_copy() for b in (base[entry.id].bullets if entry.id in base else [])
+                        if b.source_id not in used][:1] or entry_draft.bullets[:0]
+                if not kept:
+                    kept, gone = list(entry_draft.bullets), gone - {b.source_id for b in entry_draft.bullets}
+            entry_draft.bullets = kept
+        draft.entries = [e for e in draft.entries if e.bullets]
+        for bullet_id in new:
+            bullet = profile.bullets[bullet_id]
+            home = next((e for e in draft.entries if e.entry_id == bullet.entry_id), None)
+            if home is None:
+                entry = profile.entry(bullet.entry_id)
+                home = EntryDraft(entry_id=entry.id, bullets=[])
+                same = [i for i, e in enumerate(draft.entries) if (other := profile.entry(e.entry_id)) is not None
+                        and (other.section, other.section_title) == (entry.section, entry.section_title)]
+                draft.entries.insert(same[-1] + 1 if same else len(draft.entries), home)
+            home.bullets.append(BulletDraft(source_id=bullet_id, text=bullet.text, priority=1))
+        keywords = (self.store.latest_analysis(version["lead_id"]) or {}).get("keywords", [])
+        report = check(draft, profile, {k.casefold() for k in keywords}, strict_names=self.strict_names())
+        if report.errors:
+            raise EntryRefused("With this project the CV no longer passes the fact check ("
+                               + "; ".join(dict.fromkeys(f.message for f in report.errors[:2]))
+                               + ") — regenerate the CV instead: the project is in your bank now.")
+        layout = _stored_layout(version)
+        printed = self.default_layout().merged(layout)
+        tex = render_cv(profile, draft, printed)
+        compiled = self.compiler.compile(tex, profile.cv_repo)
+        if not compiled.ok:
+            raise CompileError("The CV did not compile.", compiled.log[-2000:])
+        dropped: list[str] = []
+        while compiled.pages > 1:
+            step = _tighten_once(draft, profile) if len(dropped) < MAX_FIT_ROUNDS + len(new) else None
+            if step is None or step[1] in new:
+                raise CannotFitOnePage("With this project the CV does not fit on one page.")
+            draft, source_id = step
+            dropped.append(source_id)
+            tex = render_cv(profile, draft, printed)
+            compiled = self.compiler.compile(tex, profile.cv_repo)
+            if not compiled.ok:
+                raise CompileError("The CV did not compile.", compiled.log[-2000:])
+        present = {b.source_id for e in draft.entries for b in e.bullets} | {"summary"}
+        before = version["changes"]
+        findings = [f for f in version["guard"]["findings"]
+                    if f.get("action") != "flagged" or f.get("where") in present or f.get("rule") == "structure"]
+        if draft.language == "de":                              # the Bank is English: said, not translated by the app
+            findings += [Finding(rule="language", severity="warning", where=bullet_id, excerpt=profile.bullets[bullet_id].text[:120],
+                                 message="This bullet is in English: it was put in from your bullet bank as it is. Translate it "
+                                         "by hand or regenerate.").model_dump() for bullet_id in new[:1]]
+        reverted = {b["source_id"]: b["before"] for e in before["entries"] for b in e["bullets"]
+                    if b["status"] == "reverted" and b["source_id"] in present}
+        if before["summary"]["status"] == "reverted":
+            reverted["summary"] = before["summary"]["before"]
+        changes = diff_against_base(profile, draft, [*version["dropped"], *dropped], reverted,
+                                    from_comment={b["source_id"] for e in before["entries"] for b in e["bullets"] if b.get("from_comment")})
+        titles = list(dict.fromkeys(profile.entry(profile.bullets[i].entry_id).title for i in new))
+        from ..projects import about_projects
+        outcome = {**version["outcome"],
+                   "applied": [f"Added “{title}” from your bullet bank ({sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new)} "
+                               f"bullet{'s' if sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new) != 1 else ''}, word for word) — no AI request."
+                               for title in titles]
+                              + ([f"{len(dropped)} other bullet{'s were' if len(dropped) != 1 else ' was'} dropped to keep the CV on one page."] if dropped else []),
+                   "proposed": [{**p, "used": p["bullet_id"] in present} for p in version["outcome"]["proposed"]],
+                   # a request to find or add projects is settled by the project the user added themselves
+                   "not_done": [n_ for n_ in version["outcome"]["not_done"]
+                                if not (n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}
+        return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
+                            draft=draft.content(), guard=GuardReport(findings=[Finding.model_validate(f) for f in findings]).model_dump(),
+                            changes=changes.model_dump(), dropped=[*version["dropped"], *dropped],
+                            failure="The project could not be put into the CV — see the server log.")
 
     def _profile_of(self, version: dict[str, Any]):
         """The Profile a stored version is rendered with: the Bank as it is now, plus the facts of its comments
