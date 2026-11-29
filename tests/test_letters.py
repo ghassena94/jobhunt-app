@@ -161,7 +161,7 @@ def test_letter_is_written_into_the_application_folder(client, deps, mueller):
                              cv_repo=deps.paths.cv_repo, clock=deps.clock)
     assert path == deps.paths.cv_repo / "application_cvs" / FOLDER / "cover_letter.md"
     assert path.read_text(encoding="utf-8") == "Dear team,\n\nHello.\n\nBest,\nAlex\n"
-    assert sorted(p.name for p in path.parent.iterdir()) == ["cover_letter.md", "cv.pdf", "cv.tex", "job.md"]
+    assert sorted(p.name for p in path.parent.iterdir()) == ["Example_Alex_CV_Mueller_Soehne.pdf", "cover_letter.md", "cv.pdf", "cv.tex", "job.md"]
     assert deps.store.list_events(mueller["id"])[-1]["kind"] == "letter_saved"
 
 

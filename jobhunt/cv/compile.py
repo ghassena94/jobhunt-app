@@ -148,6 +148,7 @@ class FakeCompiler:
     letter; a loosened tex (`\\emergencystretch`) fits ten letters more."""
 
     lines_per_page: int = 18
+    letter_chars_per_page: int = 3200       # a cover letter (T69) at 11 pt; a smaller font fits more
     fail_with: str | None = None
     calls: list[str] = field(default_factory=list)
     garble: Callable[[str], str] | None = None
@@ -160,6 +161,10 @@ class FakeCompiler:
         lines = sum(1 for line in tex.splitlines() if line.startswith("\\item"))
         pages = max(1, math.ceil(lines / self.lines_per_page))
         printed = _printed_lines(tex)
+        size = re.search(r"\\fontsize\{([\d.]+)pt\}", tex)
+        if _is_letter(tex) and size:
+            fits = self.letter_chars_per_page * (11 / float(size.group(1))) ** 2
+            pages = max(1, math.ceil(sum(len(line) for line in printed) / fits))
         wide = self._overfull(tex)
         if not printed:
             return CompileResult(blank_pdf(pages), pages, True, "", wide)
@@ -180,9 +185,18 @@ class FakeCompiler:
         return out
 
 
+def _is_letter(tex: str) -> bool:
+    from ..letterpdf import is_letter
+    return is_letter(tex)
+
+
 def _printed_lines(tex: str) -> list[str]:
-    """What a typesetter would print for this cv.tex, line by line: name, e-mail, then the body."""
+    """What a typesetter would print for this cv.tex (or cover_letter.tex), line by line: name, e-mail, then the body."""
     from .ats import expected_text
-    expected = expected_text(tex)
+    if _is_letter(tex):
+        from ..letterpdf import letter_expected
+        expected = letter_expected(tex)
+    else:
+        expected = expected_text(tex)
     head = [line for line in (expected.name, " ".join(expected.emails)) if line]
     return head + [text for _, text in expected.lines] if expected.lines else []

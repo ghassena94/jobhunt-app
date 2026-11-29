@@ -99,14 +99,23 @@ def _section(title: str, body: str) -> str:
     return f"{RULE}\\begin{{rSection}}{{{rich_to_tex(title)}}}\n{body}\\end{{rSection}}\n\n"
 
 
+def document_preamble(preamble: str, language: str, extra: str = "") -> str:
+    """The Base CV's preamble (class, fonts, the name and address header) for a document in `language`:
+    German hyphenation for a German one, no ligature signs in the PDF text, and `extra` — lines of the
+    app — last before the document begins. The CV and the cover letter (T69) both start with it."""
+    if language == "de":
+        preamble = preamble.replace("[english]{babel}", "[ngerman]{babel}")
+    if _BEGIN not in preamble:
+        return preamble
+    at = preamble.rindex(_BEGIN)
+    added = "" if NO_LIGATURES in preamble else \
+        "% ATS: no fi/fl/ff ligature signs in the PDF text (XeTeX / tectonic only)\n" + NO_LIGATURES
+    return preamble[:at] + added + extra + preamble[at:]
+
+
 def render_cv(profile: Profile, draft: CvDraft) -> str:
     i18n = I18N.get(draft.language, I18N["en"])
-    preamble = profile.preamble
-    if draft.language == "de":
-        preamble = preamble.replace("[english]{babel}", "[ngerman]{babel}")
-    if NO_LIGATURES not in preamble and _BEGIN in preamble:
-        at = preamble.rindex(_BEGIN)
-        preamble = preamble[:at] + "% ATS: no fi/fl/ff ligature signs in the PDF text (XeTeX / tectonic only)\n" + NO_LIGATURES + preamble[at:]
+    preamble = document_preamble(profile.preamble, draft.language)
 
     def title(text: str) -> str:
         return i18n["titles"].get(text, text)

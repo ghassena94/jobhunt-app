@@ -42,7 +42,23 @@ def save(version_id: int, request: Request):
         raise ApiError(409, "cannot_save", str(exc)) from None
     version = deps.store.get_version(version_id)
     return {"folder": version["saved_folder"], "path": str(folder),
-            "application": deps.store.get_application(version["lead_id"])}
+            "application": deps.store.get_application(version["lead_id"]), "letter": _letter_along(deps, version["lead_id"])}
+
+
+def _letter_along(deps, lead_id: int) -> dict | None:
+    """One Save for the application (T69): a letter the job already has goes into the folder with the CV —
+    text, tex and the named PDF. None when there is no letter; a problem with it never fails the CV's save."""
+    from ..applications import NoApplication
+    from .docs import save_letter_files
+    doc = deps.store.latest_doc(lead_id, "cover_letter")
+    if doc is None:
+        return None
+    try:
+        saved = save_letter_files(deps, deps.store.get_lead(lead_id), doc)
+    except (NoApplication, PathNotAllowed) as exc:
+        return {"saved_path": None, "saved_pdf": None, "pdf_error": f"The letter was not saved: {type(exc).__name__}"}
+    return {"saved_path": saved["cover_letter"]["saved_path"], "saved_pdf": saved["cover_letter"]["saved_pdf"],
+            "pdf_error": saved["pdf_error"]}
 
 
 @router.put("/leads/{lead_id}/application")

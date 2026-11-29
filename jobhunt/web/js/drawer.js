@@ -172,7 +172,7 @@ export function openDrawer(id, tab, backHash) {
                        comment: '', feedback: '', category: lead.category, published: null,
                        postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
-                       letterError: '', prepping: false, prepError: '', following: false, followError: '',
+                       letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
                        answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
                        packResult: null });
   drawer.innerHTML = header(lead, active, backHash);

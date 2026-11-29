@@ -455,3 +455,11 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 button.chip{font:inherit;font-size:11.5px;border:0;cursor:pointer}
 button.chip.use:hover{background:#6ec8ff38}
 .ta.flash{outline:2px solid var(--hyb);outline-offset:1px;transition:outline-color .6s}
+
+/* ---- T69: the cover letter as a PDF ---- */
+.ta.recipient{min-height:66px;font-size:13px;line-height:1.5}
+iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:var(--r);background:#fff;margin-top:10px}
+#letter-pdf-panel .vacts{margin-left:auto}
+#letter-pdf-panel .files code{font-size:12px}
+.ok1.bad{color:var(--bus)}
+.dim{opacity:.6}

@@ -19,6 +19,7 @@ from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
 from .store import Store
 from .clock import local_day, stamp
+from .uploadnames import header_name, is_upload_name, upload_names
 
 MAX_SLUG = 40
 NOTES_HEADING = "## Notes / interview log"
@@ -147,6 +148,26 @@ def _own_file(folder: Path, name: str) -> Path:
     return path
 
 
+_EXTRA_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]*\.(?:pdf|tex)$")
+_RESERVED = ("cv.tex", "cv.pdf")
+
+
+def _extra_file(folder: Path, name: str) -> Path:
+    """A further file of the app in an Application folder (the recruiter-named PDFs, `cover_letter.tex`, T69):
+    a plain name of letters, digits and "_" ending in .pdf or .tex — never a path, never `cv.tex` / `cv.pdf`."""
+    if not _EXTRA_NAME.match(name) or name.casefold() in _RESERVED:
+        raise PathNotAllowed(f"{folder.name}/{name}")
+    return _own_file(folder, name)
+
+
+def _drop_older_names(folder: Path, kind: str, keep: str) -> None:
+    """Remove the upload file of this kind ("cv" | "letter") that an earlier save wrote under another name
+    (a German letter after an English one, a renamed company). Only names `uploadnames` makes; never a link's target."""
+    for path in folder.iterdir():
+        if path.name != keep and is_upload_name(path.name, kind) and (path.is_file() or path.is_symlink()):
+            path.unlink()
+
+
 def _users(store: Store, relative: str) -> set[int]:
     """The leads whose Application names this folder. tracker.md is written by hand too, so it can be
     more than one (a row copied and not finished)."""
@@ -261,8 +282,15 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
         raise FileNotFoundError("The PDF of this CV version is missing")
     folder.mkdir(parents=True, exist_ok=True)
     targets = {name: _own_file(folder, name) for name in ("cv.tex", "cv.pdf", "job.md")}     # all checked before one is written
+    # T69: the same PDF under the name a recruiter files it by (`Aicha_Ghassen_CV_Siemens.pdf`) — `cv.pdf` stays,
+    # Overleaf and the tracker know it. The name is the one in this CV's header.
+    upload = upload_names(header_name(version["tex"]), lead["company"], version.get("language") or "en").cv
+    named = _extra_file(folder, upload) if upload.casefold() != "cv.pdf" else None
     targets["cv.tex"].write_text(version["tex"], encoding="utf-8")
     shutil.copyfile(pdf, targets["cv.pdf"])
+    if named is not None:
+        shutil.copyfile(pdf, named)
+        _drop_older_names(folder, "cv", upload)
     job = targets["job.md"]
     existing = job.read_text(encoding="utf-8") if job.exists() else ""
     job.write_text(render_job_md(lead, store.get_posting(lead["id"]), version, application, existing), encoding="utf-8")
@@ -288,8 +316,9 @@ def record_portal_opened(lead_id: int, *, store: Store, clock: Callable[[], date
 
 @one_at_a_time
 def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: Store, cv_repo: Path,
-                      clock: Callable[[], datetime]) -> Path:
-    """Write a text file into the lead's Application folder and note it in the timeline."""
+                      clock: Callable[[], datetime], files: dict[str, bytes] | None = None) -> Path:
+    """Write a text file into the lead's Application folder and note it in the timeline. `files`: further
+    files of the app for the same folder (name → bytes, `_extra_file`); every target is checked before one is written."""
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)
     application = store.get_application(lead_id)
@@ -299,15 +328,25 @@ def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: 
     clean = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch >= " " or ch == "\n")
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
     path = _own_file(folder, name)
+    extra = {_extra_file(folder, extra_name): data for extra_name, data in (files or {}).items()}
     path.write_text(clean + "\n", encoding="utf-8")
+    for target, data in extra.items():
+        target.write_bytes(data)
     store.add_event(lead_id, stamp(clock()), event, f"{application['folder']}/{name}")
     return path
 
 
-def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:
-    """Write the letter as `cover_letter.md` next to the saved CV. Nothing is committed.
-    Raises UnknownLead, NoApplication (save a CV first), PathNotAllowed."""
-    return _write_next_to_cv(lead_id, "cover_letter.md", text, "letter_saved", store=store, cv_repo=cv_repo, clock=clock)
+def save_cover_letter(lead_id: int, text: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime],
+                      files: dict[str, bytes] | None = None) -> Path:
+    """Write the letter as `cover_letter.md` next to the saved CV — and, with `files`, what was made from it
+    (T69: `cover_letter.tex` and the PDF under its recruiter name; an older PDF of the letter under another
+    name is removed). Nothing is committed. Raises UnknownLead, NoApplication (save a CV first), PathNotAllowed."""
+    path = _write_next_to_cv(lead_id, "cover_letter.md", text, "letter_saved", store=store, cv_repo=cv_repo, clock=clock,
+                             files=files)
+    for name in files or {}:
+        if is_upload_name(name, "letter"):
+            _drop_older_names(path.parent, "letter", name)
+    return path
 
 
 def save_form_answers(lead_id: int, markdown: str, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> Path:

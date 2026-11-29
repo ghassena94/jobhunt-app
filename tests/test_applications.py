@@ -71,7 +71,7 @@ def test_saving_v1_writes_the_application_folder(client, deps, cv_repo, mueller)
     lead, version = mueller
     folder = save_version(version["id"], **kw(deps))
     assert folder == cv_repo / "application_cvs" / FOLDER
-    assert sorted(p.name for p in folder.iterdir()) == ["cv.pdf", "cv.tex", "job.md"]
+    assert sorted(p.name for p in folder.iterdir()) == ["Example_Alex_CV_Mueller_Soehne.pdf", "cv.pdf", "cv.tex", "job.md"]   # T69
     assert (folder / "cv.tex").read_text() == client.get(f"/api/cv-versions/{version['id']}/tex").text
     assert (folder / "cv.pdf").read_bytes() == client.get(f"/api/cv-versions/{version['id']}/pdf").content
     job = (folder / "job.md").read_text()

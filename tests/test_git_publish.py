@@ -13,7 +13,8 @@ from tests.test_api_leads import lead_of
 from tests.test_applications import FOLDER, MUELLER
 
 MESSAGE = "Add CV: Müller & Söhne GmbH – Werkstudent (m/w/d) KI/Agenten"
-SAVED_FILES = [f"application_cvs/{FOLDER}/cv.pdf", f"application_cvs/{FOLDER}/cv.tex",
+SAVED_FILES = [f"application_cvs/{FOLDER}/Example_Alex_CV_Mueller_Soehne.pdf", f"application_cvs/{FOLDER}/cv.pdf",   # T69: the recruiter-named copy
+               f"application_cvs/{FOLDER}/cv.tex",
                f"application_cvs/{FOLDER}/job.md", "application_cvs/tracker.md"]
 
 

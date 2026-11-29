@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
 from ..applications import UnknownLead, apply_checklist, record_portal_opened
-from .docs import shown_prep
+from .docs import shown_prep, upload_view
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
@@ -52,6 +52,7 @@ def get_lead(lead_id: int, request: Request):
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
     # what each language button gives for this job — shown before a request is spent (T63)
     detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language())
+    detail["upload"] = upload_view(request.app.state.deps, detail["lead"], detail["posting"], detail["docs"], detail["versions"])
     detail["auto_analysis"] = auto
     return detail
 

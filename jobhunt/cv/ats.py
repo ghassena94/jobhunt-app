@@ -208,9 +208,10 @@ def _special(word: str) -> bool:
     return any(ord(ch) > 127 or ch in "\"'`" for ch in word)
 
 
-def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
-    """The check on text that was already extracted. `text` is what the machine read, `tex` what the page says."""
-    expected = expected_text(tex)
+def read_back(text: str, tex: str, keywords: Iterable[str] = (), *, expected: Expected | None = None) -> AtsReport:
+    """The check on text that was already extracted. `text` is what the machine read, `tex` what the page says.
+    `expected`: the lines of the page when the tex is not a CV (the cover letter, `letterpdf.letter_expected`)."""
+    expected = expected if expected is not None else expected_text(tex)
     raw = text.strip()
     squashed = _squash(raw)
     findings: list[AtsFinding] = []
@@ -330,15 +331,16 @@ def _keyword_list(keywords: Iterable[str]) -> list[str]:
     return out
 
 
-def ats_check(pdf: bytes, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
+def ats_check(pdf: bytes, tex: str, keywords: Iterable[str] = (), *, expected: Expected | None = None) -> AtsReport:
     """Read the PDF back and compare it with its `cv.tex`. Never raises for a bad PDF."""
     try:
         text = extract_text(pdf)
     except ValueError:
-        return AtsReport(ok=False, chars=0, lines_total=len(expected_text(tex).lines), lines_found=0, keywords=[], text="",
+        lines = (expected if expected is not None else expected_text(tex)).lines
+        return AtsReport(ok=False, chars=0, lines_total=len(lines), lines_found=0, keywords=[], text="",
                          findings=[AtsFinding(rule="text", severity="error",
                                               message="The PDF could not be read at all — an ATS would reject the file.")])
-    return read_back(text, tex, keywords)
+    return read_back(text, tex, keywords, expected=expected)
 
 
 def version_report(version: dict[str, Any], data_dir: Path, keywords: Iterable[str] = ()) -> dict[str, Any] | None:

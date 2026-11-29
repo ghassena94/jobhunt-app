@@ -6,13 +6,17 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
 from ..applications import NoApplication, PathNotAllowed, save_cover_letter, save_form_answers
+from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
-from ..letters import keep_edit, letter_doc, write_cover_letter, write_follow_up
+from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
+from ..letters import candidate_name, keep_edit, letter_doc, write_cover_letter, write_follow_up
+from ..uploadnames import header_name, upload_names
 from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
 from ..prep import interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
@@ -94,24 +98,141 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
                                       strict_names=_strict(deps), today=deps.today())}
 
 
-@router.post("/leads/{lead_id}/cover-letter/save")
-def save_letter(lead_id: int, request: Request):
-    """Write cover_letter.md next to the saved CV."""
-    deps = request.app.state.deps
-    _lead(deps, lead_id)
+def _letter(deps, lead_id: int) -> dict:
     doc = deps.store.latest_doc(lead_id, "cover_letter")
     if doc is None:
         raise ApiError(409, "no_cover_letter", "There is no cover letter yet — generate or write one first.")
+    return doc
+
+
+def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:
+    """The PDF of the stored letter (T69), compiled if it has to be; the letter's doc then carries what
+    came out (`pdf`). Returns (doc, files). Raises ApiError (the Bank can not be read) and CompileError."""
+    profile = _profile(deps, lead)
+    names = upload_names(candidate_name(profile), lead["company"], doc.get("language") or "en")
+    stored = ensure_pdf(doc, lead, deps.store.get_posting(lead["id"]), preamble=profile.preamble, search_path=profile.cv_repo,
+                        data_dir=deps.paths.data_dir, filename=names.letter, compiler=deps.compiler, today=deps.today(),
+                        force=force)
+    if doc.get("pdf") != stored.info:
+        deps.store.update_doc(doc["id"], pdf=stored.info)
+    return deps.store.latest_doc(lead["id"], "cover_letter"), stored
+
+
+def _compile_failed(exc: CompileError) -> ApiError:
+    tail = " ".join((exc.log_tail or "").split())[-300:]
+    return ApiError(409, "compile_failed", f"The letter could not be made into a PDF — {exc}{': ' + tail if tail else ''}")
+
+
+@router.post("/leads/{lead_id}/cover-letter/pdf")
+def make_letter_pdf(lead_id: int, request: Request):
+    """Compile the letter to a PDF in the CV's design: one page if it fits, read back like a CV."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
     try:
-        path = save_cover_letter(lead_id, doc["text"], store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
+        doc, _ = letter_pdf(deps, lead, _letter(deps, lead_id), force=True)
+    except CompileError as exc:
+        raise _compile_failed(exc) from None
+    return {"cover_letter": doc}
+
+
+@router.get("/leads/{lead_id}/cover-letter/pdf")
+def get_letter_pdf(lead_id: int, request: Request, download: bool = False):
+    """The letter's PDF under the name a recruiter expects; made now if the letter has changed since."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    try:
+        doc, stored = letter_pdf(deps, lead, _letter(deps, lead_id))
+    except CompileError as exc:
+        raise _compile_failed(exc) from None
+    kind = "attachment" if download else "inline"
+    return FileResponse(stored.pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'{kind}; filename="{doc["pdf"]["filename"]}"', "Cache-Control": "no-store"})
+
+
+class RecipientBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=MAX_RECIPIENT_CHARS + 200)
+
+
+@router.put("/leads/{lead_id}/cover-letter/recipient")
+def put_recipient(lead_id: int, body: RecipientBody, request: Request):
+    """Who the letter's PDF is addressed to (company and address, line by line). Empty: the company and
+    the address the posting states."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    doc = _letter(deps, lead_id)
+    lines = clean_recipient(body.text)
+    deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None, saved_pdf=None)
+    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
+
+
+def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: list[dict]) -> dict:
+    """What the lead detail says about the files to upload: their names, the CV version a download gives,
+    and who the letter would go to. The name is the one in the CV header; "" when the Bank can not be read."""
+    try:
+        name = candidate_name(load_profile(deps.cv_repo(), lead["category"]))
+    except (ProfileError, OSError):
+        name = ""
+    letter = docs.get("cover_letter") or {}
+    names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting).language)
+    saved = [v for v in versions if v.get("saved_folder")]
+    chosen = (saved or versions or [None])[-1]
+    return {"cv": names.cv, "letter": names.letter, "cv_version_id": chosen["id"] if chosen else None,
+            "recipient": clean_recipient(letter.get("recipient")) or default_recipient(lead["company"], (posting or {}).get("text"))}
+
+
+@router.get("/leads/{lead_id}/upload/cv.pdf")
+def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None):
+    """The CV as a download under its recruiter name: the version given, else the saved one, else the newest."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    versions = deps.store.list_versions(lead_id)
+    if version_id is not None:
+        versions = [v for v in versions if v["id"] == version_id]
+    chosen = ([v for v in versions if v.get("saved_folder")] or versions or [None])[-1]
+    version = deps.store.get_version(chosen["id"]) if chosen else None
+    if version is None:
+        raise not_found("CV")
+    data_dir = deps.paths.data_dir.resolve()
+    path = (data_dir / version["pdf_path"]).resolve()
+    if not path.is_relative_to(data_dir) or not path.is_file():
+        raise not_found("PDF")
+    name = upload_names(header_name(version["tex"]), lead["company"], version.get("language") or "en").cv
+    return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def save_letter_files(deps, lead: dict, doc: dict) -> dict:
+    """Write the letter into the application folder: `cover_letter.md`, and — when it compiles —
+    `cover_letter.tex` and the PDF under its recruiter name. Returns {cover_letter, path, pdf_error}.
+    Raises NoApplication, PathNotAllowed; a letter that does not compile is still saved as text."""
+    files, pdf_name, pdf_error = {}, None, None
+    try:
+        doc, stored = letter_pdf(deps, lead, doc)
+        pdf_name = doc["pdf"]["filename"]
+        files = {"cover_letter.tex": stored.tex.read_bytes(), pdf_name: stored.pdf.read_bytes()}
+    except CompileError as exc:
+        pdf_error = _compile_failed(exc).message
+    except ApiError as exc:                                   # the Bank can not be read: the text is still the user's
+        pdf_error = exc.message
+    path = save_cover_letter(lead["id"], doc["text"], store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock, files=files)
+    folder = deps.store.get_application(lead["id"])["folder"]
+    deps.store.update_doc(doc["id"], saved_path=f"{folder}/{path.name}", saved_pdf=f"{folder}/{pdf_name}" if pdf_name else None)
+    return {"cover_letter": deps.store.latest_doc(lead["id"], "cover_letter"), "path": str(path), "pdf_error": pdf_error}
+
+
+@router.post("/leads/{lead_id}/cover-letter/save")
+def save_letter(lead_id: int, request: Request):
+    """Write the letter next to the saved CV: the text, its tex and the PDF a portal wants (T69)."""
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    doc = _letter(deps, lead_id)
+    try:
+        return save_letter_files(deps, lead, doc)
     except NoApplication:
         raise ApiError(409, "no_application", "Save a CV to applications first — the letter is stored in the "
                        "same folder, next to cv.pdf.") from None
     except PathNotAllowed:
         raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
-    relative = f"{deps.store.get_application(lead_id)['folder']}/{path.name}"
-    deps.store.update_doc(doc["id"], saved_path=relative)
-    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter"), "path": str(path)}
 
 
 Question = Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
