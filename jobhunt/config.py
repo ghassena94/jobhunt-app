@@ -68,6 +68,16 @@ MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
 
 
+class WorkspaceConfig(BaseModel):
+    """Where the CV repo comes from (T89). `url` is the address git clones — never with a token in it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["overleaf", "github", "local"]
+    url: str | None = None
+    main_tex: str | None = None             # the user's own CV file the bullet bank was imported from
+
+
 class Config(BaseModel):
     """The content of ~/.jobhunt/config.json. The key never appears in repr/str."""
 
@@ -77,6 +87,7 @@ class Config(BaseModel):
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
+    workspace: WorkspaceConfig | None = None    # None: a local folder — `cv_repo` or the default (T89)
     pull_on_start: bool = True
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
@@ -124,7 +135,7 @@ class Config(BaseModel):
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
-                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
+                f"cv_repo={self.cv_repo!r}, workspace={self.workspace!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
                 f"strict_names={self.strict_names!r}, default_language={self.default_language!r})")
 

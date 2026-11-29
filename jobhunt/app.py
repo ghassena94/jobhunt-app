@@ -46,6 +46,7 @@ class Deps:
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
+    workspaces: Any = None               # workspace.Workspaces — where the CV repo comes from (T89)
     reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
     import_on_start: bool = True
 
@@ -75,11 +76,10 @@ class Deps:
                         cv_language=self.cv_language(lead["id"]) if follow_cv else None)
 
     def cv_repo(self) -> Path:
-        """The CV repo in use: JOBHUNT_CV_REPO if given, else the Settings path, else the default."""
-        if not self.paths.cv_repo_pinned and self.config is not None:
-            chosen = self.config.load().cv_repo
-            if chosen:
-                return Path(chosen)
+        """The CV repo in use: the folder of the CV workspace (`workspace.Workspaces.folder`) — JOBHUNT_CV_REPO
+        if given, else a connected Overleaf / GitHub clone, else the Settings path, else the default."""
+        if self.workspaces is not None:
+            return self.workspaces.folder()
         return self.paths.cv_repo
 
     @classmethod
@@ -95,8 +95,10 @@ class Deps:
         from .store import Store
         from .gitrepo import SubprocessGitRepo
         override = provider_override or paths.provider_override
+        from .workspace import Workspaces
         config = ConfigStore(paths.home, env)
         deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
+                   workspaces=Workspaces(paths, config),
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor, git=git)
