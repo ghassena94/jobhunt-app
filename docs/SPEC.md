@@ -92,6 +92,12 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 56. As the candidate, the letter and the answers for a job are in the language of the CV I made for it, without my choosing it again. (T70)
 57. As the candidate, a sentence the fact check wrongly removed from my letter comes back with one click, where it stood. (T73)
 
+### Iteration 11 — any user connects their own Overleaf CV
+- As a new user I paste my Overleaf project's Git address and a token, and the app works on my CV — without GitHub in between, and without my token ending up in a file of the project, a log or a URL.
+- As a new user whose CV is not in the app's format I get my CV proposed as a bullet bank, see every word the proposal has that my CV does not, and nothing is written until I agree.
+- As the owner my existing folder keeps working without a single setting changed.
+- As a user I am told in plain words when Overleaf refuses: wrong token, a plan without Git access, wrong address, offline.
+
 ## 4. Implementation decisions
 
 (Full detail in DESIGN; ids match.)

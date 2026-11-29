@@ -574,3 +574,47 @@ connection with the real CLI through the new "chosen — not tested yet" badge (
 `claude`); a real fetch of a job page through `postingFirst` (the harness switches fetching off — the route
 itself is §2).
 
+
+## 14. Iteration 11: any user connects their own Overleaf CV (T89–T97)
+
+2026-11-29. Rules of the iteration: no push to any remote, no network in tests, `../jobHunt` read-only, at most
+two real Claude CLI calls — on temp copies.
+
+**What was verified, and how.**
+
+| Claim | How it was checked |
+|---|---|
+| The owner's setup needs no migration | Read-only, with the real `~/.jobhunt/config.json` (no `workspace`, no `cv_repo`): `Workspaces.status()` → `local`, `ready`, folder `…/JobHunting/jobHunt`; `load_profile` reads 25 bullets / 7 entries for each category. The running app answers `GET /api/workspace` the same. `git -C ../jobHunt status` is clean; no file there was written. |
+| The token reaches the server and nothing else | `tests/test_git_token.py` against a git HTTP server on 127.0.0.1 that demands Basic auth (`git http-backend`): clone, pull, commit, push with the token; the server saw `git:<token>`; the token is in no argv, no file of the clone, not in `git config --list`; a helper of the user's git config (`store`) is not called; a wrong / missing token gives the Overleaf sentence and leaves no folder. |
+| The Keychain adapter works on a real Mac | Once, by hand: `security -i` ← `add-generic-password -U -s jobhunt-selftest -a probe -w <dummy>`, read back with `find-generic-password -w`, deleted, read again → "could not be found". A dummy value under a test service name; the entry is gone. Everything automated uses `tests/fake_bin/security`. |
+| Connect → import → CV → push, end to end | `scripts/smoke.py` (new last part, a fresh install; Overleaf = a bare repository on `master` holding the moderncv fixture): checked, cloned into `data/workspace/`, read without AI, an invented bullet refused, bank written, **a CV made with the real tectonic (1 page, fact check ok)**, saved, pushed — the log of the "Overleaf project" has both commits. The token is in `home/config.json` (0600) and in no other file of the temp tree, no log line, no API answer. |
+| The wizard as a user sees it | `scripts/screenshot.py` (`--connect` for these alone): `connect-1-choose` … `connect-9-docx-added`, ten PNGs, each one read. A new install lands on the wizard; connecting without a token is explained; **Test the connection** saves nothing; the token is a password field and afterwards only `olp_…1234`; the added words "Led team 40 Rust" are marked and the write refused; after the edit the bank is written and pushed; Home then says "6 bullets in your bank"; Settings → CV workspace names Overleaf, the token hint, **Change source**. A Word file goes through the (fake) AI once and what it added is listed. |
+| An imported CV compiles with any class | `tectonic` on the bank written from the moderncv fixture — with the bundled `resume.cls` and with a copy of the owner's own class: 1 page each, the degree without bullets printed as a heading. Before the follow-up of T94 this failed with "perhaps a missing \item". |
+
+**The two real calls** (Claude CLI, `claude-fable-5-2`, effort low; a wrapper refused a third call; temp copies in
+the session's scratch folder, nothing written to a repository):
+
+| Source | Read as | Seconds | Proposal | added | not word for word | left out |
+|---|---|---|---|---|---|---|
+| `tests/fixtures/import/article.tex` (plain `article`, its own `\entry` macro) | LaTeX · article, 781 characters | 6 | 2 work + 1 education entries, 3 bullets, 2 skill groups, 4 contact items, the summary | 0 | 0 | 0 |
+| a copy of the owner's `main.pdf` (the CV as Overleaf prints it) | PDF, 3 185 characters | 15 | 7 entries (2 education, 3 work, 2 projects), 14 bullets, 6 skill groups, 5 contact items, the summary | 0 | 0 | 0 |
+
+The PDF import gives exactly the 7 entries and 14 bullets the owner's `main.tex` has — titles, dates, employers
+and places in the right fields. Both proposals were written with `write_bank`, load as a Profile, and compile.
+Two things to know: the bank from the PDF fills **two pages** with the bundled class (the owner's own class and
+spacing fit one) — a base CV is a starting point and Tighten brings a tailored CV to one page; and bold is lost
+(a PDF has none to read; IDEAS #117).
+
+**Not verified — the owner's to do.**
+- **The real `git.overleaf.com`.** No test or script contacted it. First real use: Settings → CV workspace →
+  Change source → Overleaf, with a project that is *not* the CV (a scratch project) first if you want to see
+  it work before trusting it. What can differ from the stand-in: Overleaf's exact error text for a plan without
+  Git access (the app matches "403", "Authentication failed", "could not read Username").
+- **The Keychain through the app.** The adapter was proven with a dummy entry by hand and with the stand-in
+  binary in tests; the first real token is stored when the owner connects. `security find-generic-password -s
+  JobHunt` shows it is there; **Forget token** deletes it.
+- **A real moderncv / Awesome-CV file of somebody else.** The fixtures are synthetic and follow the classes'
+  documented macros; a CV with home-made macros falls back to "needs the AI", which is the safe side.
+
+**Numbers.** 1 834 tests (1 701 before; +133: workspace 29, secrets 13, git token 16, connect 12, source 23,
+bank 27, import routes 10, compiler 2, setup 1), about 85 s. Smoke green, 93 PNGs (10 new).

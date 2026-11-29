@@ -11,13 +11,21 @@ Overleaf" in ten short steps, and the two checks only you can do. The guide was 
 first-time user before the first real session; what that found and what was changed is in
 [`docs/UX_WALKTHROUGH.md`](docs/UX_WALKTHROUGH.md).
 
-> **The CV repo's GitHub repository was renamed to `ghassena94/jobHunt`** (29 November 2026). The local folder
-> is still `../cv_auto_edit`; the app does not care about either name and reads the address from the folder's
-> own `origin`. **Settings → CV repo**, the **Sync** dialog and the **Commit & push** dialog show it
-> (`github.com/ghassena94/jobHunt`). If one of them shows the old name:
-> `git -C ../cv_auto_edit remote set-url origin https://github.com/ghassena94/jobHunt.git`.
+> **The CV repo was renamed** (29 November 2026): on GitHub `ghassena94/jobHunt`, on this Mac the folder
+> `../jobHunt` — the app's default, nothing to set. **Settings → CV workspace**, the **Sync** dialog and the
+> **Commit & push** dialog show where git goes (`github.com/ghassena94/jobHunt`). If one of them shows the old name:
+> `git -C ../jobHunt remote set-url origin https://github.com/ghassena94/jobHunt.git`.
 > **Overleaf** has its own link to GitHub and may need it made again (Menu → GitHub → unlink, then link the
 > project to `ghassena94/jobHunt`).
+
+**A new setup — your CV is an Overleaf project?** The app opens **Connect your CV** by itself:
+1. In Overleaf copy the project's Git address (**Menu → Git**, `https://git.overleaf.com/<project id>`) and
+   make a token (**Account settings → Git integration**).
+2. In JobHunt choose **Overleaf**, paste both, **Connect**.
+3. **Import your CV** → read the proposed bullet bank → **Write the bullet bank** → **Commit & push to Overleaf**.
+
+Details: [`docs/USER_GUIDE.md` → Connect your Overleaf CV](docs/USER_GUIDE.md#connect-your-overleaf-cv-a-new-setup--5-minutes) and
+[Connect your CV](#connect-your-cv) below.
 
 On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
 It disappears after your first CV.
@@ -66,7 +74,7 @@ It disappears after your first CV.
 
 Good to know:
 
-- **The app pulls your CV repo when it starts** (`git pull --ff-only` in `../cv_auto_edit`, in the
+- **The app pulls your CV repo when it starts** (`git pull --ff-only` in the CV workspace — `../jobHunt`, or the app's copy of a connected Overleaf project, in the
   background, fast-forward only — it never merges, commits or pushes on its own, and a failed pull
   changes nothing). Turn it off in **Settings → Sync → "Pull the CV repo from GitHub when JobHunt
   starts"**; **Sync** at the bottom of the sidebar ("Sync · 4 min ago · 0 new") then pulls on demand and names the
@@ -154,7 +162,7 @@ Good to know:
 JOBHUNT_PORT=9000 ./run.sh    # another port
 ```
 
-The server binds `127.0.0.1` only. It reads the CV repo next to this folder (`../cv_auto_edit`,
+The server binds `127.0.0.1` only. It reads the CV repo next to this folder (`../jobHunt`,
 override with `JOBHUNT_CV_REPO`) and keeps its state in `data/` (gitignored, `JOBHUNT_DATA_DIR`).
 Try it without touching real files or an AI account:
 
@@ -175,7 +183,9 @@ uv run pytest -q -m "not tectonic"
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
 `tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
 languages; the two companies renamed) — the corpus of the false-positive audit runs against it. No test reads
-the real CV repo. `JOBHUNT_NO_REVEAL=1` makes "Show in Finder" open nothing (the two scripts below set it).
+the real CV repo. Overleaf is a local bare repository in the tests; the token path runs against a git HTTP server on
+127.0.0.1 inside the test process (`tests/git_http.py`) — nothing leaves the machine — and the Keychain is a
+stand-in binary (`tests/fake_bin/security`). `JOBHUNT_NO_REVEAL=1` makes "Show in Finder" open nothing (the two scripts below set it).
 This repository contains no personal data beyond those facts.
 
 ## Verify
@@ -203,11 +213,38 @@ first start without an AI (its own server) for the setup card, and — on a thir
 the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
 question before a title-only pack, the strip after Save, the letter, the checklist that knows about it, Commit &
 push from the checklist with the repository named, Sync, the announced fit analysis; each check is a finding of
-`docs/UX_WALKTHROUGH.md`) — and writes 83 PNGs from `home.png` to `session-posting-auto.png`; two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
+`docs/UX_WALKTHROUGH.md`) — and writes 93 PNGs from `home.png` to `connect-9-docx-added.png` (the last ten are the **Connect your CV** wizard on a fresh install — `scripts/screenshot.py --connect` runs only those); two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
 rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.
+
+## Connect your CV
+
+The **CV workspace** is where the CV repo comes from — one of three sources (**Settings → CV workspace →
+Change source**, or `#/connect`):
+
+| Source | What happens | Access |
+|---|---|---|
+| **Overleaf** (default for a new setup) | `https://git.overleaf.com/<project id>` is cloned into `data/workspace/`; pulled on start; **Commit & push** goes straight to the Overleaf project | an Overleaf **Git authentication token** (user name `git`); needs an Overleaf plan with Git access |
+| **GitHub repository** | cloned into `data/workspace/` the same way | the access your Mac's git already has (optionally a token) |
+| **A folder on this Mac** | used as it is — the owner's `../jobHunt`; an install without a workspace in its config is this, with no migration | — |
+
+**The token** is kept in the macOS Keychain (`security`, service "JobHunt"; it is handed over on standard
+input, never as an argument) or, when the Keychain is not there or refuses, in `~/.jobhunt/config.json` (0600).
+It reaches git through the environment of the one process that talks to the server and an inline credential
+helper — it is never part of a URL, of `.git/config`, of an argument, a log line or an API answer, and the
+Mac's own credential helpers are switched off for these calls so it is not copied into a second store.
+`JOBHUNT_KEYCHAIN=0` keeps it out of the Keychain.
+
+**Import any CV.** A workspace without `master_cv.tex` is one import away: the wizard reads the user's `.tex`
+(resume.cls in the app's format — exactly; moderncv and Awesome-CV — by their macros, with the files they
+`\input`; any other class — as text), a PDF or a `.docx`, and proposes a bullet bank. Formats the app reads
+itself cost no AI request; the others cost one. The file that was read is the truth: every word and number
+of the proposal must stand in it (`cvimport/check.py`) — added words block the write until the user states
+them as their own; words put together anew are listed; lines that were dropped are listed. The bank is written
+in the app's format beside the user's file (never over it, never over an existing bank). Tailored CVs are
+typeset with the workspace's `resume.cls`, else with the app's bundled one (`jobhunt/assets/resume.cls`).
 
 ## Connect an AI
 

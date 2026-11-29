@@ -17,13 +17,53 @@ is missing: `brew install tectonic`.
 On the first start Home shows a card **Set up JobHunt** with three steps. The next three sections are
 those steps.
 
-> **The CV repo was renamed on GitHub (29 November 2026).** It is now `ghassena94/jobHunt`; the folder on
-> this Mac is still `cv_auto_edit` and nothing in the app depends on the name. The local copy already points
-> at the new address — **Settings → CV repo** shows it: *Pulls from and pushes to github.com/ghassena94/jobHunt*.
-> If it shows the old name, run `git remote set-url origin https://github.com/ghassena94/jobHunt.git` in
-> `cv_auto_edit` (GitHub forwards the old address for a while, so nothing breaks before you do).
+> **The CV repo was renamed (29 November 2026).** On GitHub it is `ghassena94/jobHunt`, and the folder on this
+> Mac is now `jobHunt` (beside `jobhunt-app`); the app finds it there by itself — nothing to set. **Settings →
+> CV workspace** shows it: *Pulls from and pushes to github.com/ghassena94/jobHunt*. If it shows the old name,
+> run `git remote set-url origin https://github.com/ghassena94/jobHunt.git` in `jobHunt`.
 > **Overleaf** keeps its own link to GitHub: if *Menu → GitHub → Pull GitHub changes* fails or shows the old
 > repository, unlink GitHub in that menu and link the project to `ghassena94/jobHunt` again — see §10.
+
+**Your CV is already in the folder `jobHunt` beside the app?** Then skip the next section — nothing changed for you.
+
+## Connect your Overleaf CV (a new setup — 5 minutes)
+
+For anyone whose CV is an Overleaf project. A new install opens this page by itself (**Connect your CV**); later
+it is under **Settings → CV workspace → Change source**. Three steps:
+
+1. **Get the two things Overleaf gives you.** In Overleaf, open your CV project → **Menu → Git** (under *Sync*):
+   copy the address, `https://git.overleaf.com/<project id>`. Then **Account → Account settings → Git
+   integration → Create token** and copy the token (`olp_…`) — Overleaf shows it once.
+   *Git access is part of Overleaf's paid plans and of the plans universities give their members (TU Berlin's
+   Commons plan has it); the free plan has none.*
+2. **Paste them and press Connect.** Choose **Overleaf**, paste the address and the token. **Test the
+   connection** checks them and saves nothing; **Connect** makes JobHunt's own copy of the project (in the app's
+   `data/workspace/` folder) and shows what it found. A wrong token, a plan without Git access or a wrong
+   address is said in those words.
+3. **Import your CV.** If the project has no bullet bank yet, press **Import your CV**, pick your CV's `.tex`
+   (or upload a PDF / Word file) and **Propose a bullet bank**. You get your CV as entries, bullets and skills
+   to read and correct. **Write the bullet bank**, then **Commit & push these files to Overleaf**.
+
+What to know:
+
+- **The token.** It is kept in the macOS Keychain (item "JobHunt"), or — when the Keychain is not available —
+  in `~/.jobhunt/config.json`, readable only by you. It is never written into the project's files or its git
+  configuration, never logged, and the app shows only its first and last four signs. **Settings → CV workspace →
+  Forget token** removes it.
+- **Your own file is not changed.** The import writes new files beside it: `master_cv.tex` (the bullet bank),
+  three `application_cvs/<category>/base_cv.tex` (the starting CV per job category — the same content at first),
+  `application_cvs/tracker.md` and `resume.cls`. It never overwrites a bullet bank that is there.
+- **Nothing is added to your CV.** The file you chose is the truth. A CV in moderncv or Awesome-CV is read by the
+  app itself (no AI request); a plain LaTeX file, a PDF or a Word file is sorted by the AI — one request — which
+  is told to copy, not to write. Either way every word and number of the proposal is compared with your file:
+  *"1 item says something your CV does not"* lists the words that stand nowhere in it, and the bank is not
+  written until you changed them — or ticked **These words are true and mine**. Only you may add to your CV.
+- **How the tailored CVs look.** They are typeset with the app's own one-column class (`resume.cls`), not with
+  your original template. Your original stays in the project as it is.
+- **From then on:** the copy is pulled when the app starts (Settings → Sync), and **Commit & push** (§10) goes
+  straight into the Overleaf project — no GitHub in between, no "Pull GitHub changes".
+- **GitHub or a folder instead.** *GitHub repository* clones `owner/repository` with the access your Mac's git
+  already has. *A folder on this Mac* uses a folder as it is (what the owner's setup does).
 
 ## 2. Connect your Claude Code subscription (2 minutes)
 
@@ -55,9 +95,9 @@ you press **Resume** the next day or after raising the limit.
 
 ## 3. Check your CV repo (1 minute)
 
-Step 2 of the card should be green: *Found at …/cv_auto_edit · N bullets in your bank · 3 base CVs
+Step 2 of the card should be green: *Found at …/jobHunt · N bullets in your bank · 3 base CVs
 read · tectonic ready*. If it is not, it says what is wrong (folder not found, a line of
-`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV repo* — also which GitHub
+`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV workspace* — also which GitHub
 repository the folder pulls from and pushes to.
 
 The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It only ever writes inside
@@ -247,7 +287,8 @@ the commit message and **the repository it pushes to** — expect `github.com/gh
 happens until you confirm. Then: `git pull --ff-only`, add exactly those files, commit, push.
 
 In Overleaf: **Menu → GitHub → Pull GitHub changes**. Your tailored `cv.tex` is then in
-the project.
+the project. (Connected to Overleaf directly — the section *Connect your Overleaf CV* — the dialog names
+`git.overleaf.com/<project id>` and the files are in the project as soon as the push is done.)
 
 **After the rename.** Overleaf remembers the repository it was linked to. If the pull there fails, or the
 GitHub menu still names the old repository: **Menu → GitHub → unlink**, then link the project to

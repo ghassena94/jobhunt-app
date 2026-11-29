@@ -121,6 +121,16 @@ Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T
 | 86 | T86 Settings says what is true about the AI connection (UX W-10, W-11) | T11, T49 | I10 | done (`ai_tested` in the config; `meta.auto_analyse`) |
 | 87 | T87 User guide and README after the walkthrough; the repo rename (UX W-08, W-11, W-12) | T55 | I10 | done |
 | 88 | T88 Smoke, screenshots, statuses, ideas | T81–T87 | I10 | done (1701 tests, smoke, 83 PNGs — 9 new, all read; no real AI call; the guide walked twice on a copy of the real CV repo → `UX_WALKTHROUGH.md`, `VERIFICATION.md` §13) |
+| 89 | T89 CV workspace: one seam, three sources | T15, T85 | I11 | done (`workspace.Workspaces`; no workspace in the config = the folder it always was) |
+| 90 | T90 The Overleaf token: one place | T11 | I11 | done (`secrets.py`; Keychain over `security -i` stdin, else config.json 0600; the real Keychain probed once by hand with a dummy entry, deleted) |
+| 91 | T91 git with a token at call time | T89, T90 | I11 | done (inline credential helper + env; tested against a Basic-auth git server on 127.0.0.1) |
+| 92 | T92 Connect: validate, clone, remember | T91 | I11 | done (`/api/workspace` + `/check`, `/connect`, `DELETE /token`) |
+| 93 | T93 Read any CV | T04 | I11 | done (`cvimport/tex.py`, `source.py`; resume / moderncv / awesome-cv outlines, article as text, PDF, .docx) |
+| 94 | T94 Propose a bullet bank, prove nothing was added | T93, T06 | I11 | done (`propose`, `check`, `write`; + follow-up: entries without bullets) |
+| 95 | T95 Import routes | T92, T94 | I11 | done (`cvimport/service.py`; read / propose / check / write / publish) |
+| 96 | T96 The renderer works on any workspace | T05, T94 | I11 | done (search path: workspace, then `jobhunt/assets/`) |
+| 97 | T97 The wizard | T92, T95 | I11 | done (`views/connect.js`; a new install opens it; Settings → CV workspace) |
+| 98 | T98 Smoke, screenshots, real calls, guide, README | T89–T97 | I11 | done (1834 tests, smoke, 93 PNGs — 10 new, all read; 2 real Claude CLI calls on temp copies) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -910,3 +920,16 @@ Owner's product decision (2026-11-29): the app moves toward a product where **an
 
 ### T98 — Verification gate
 **Build:** smoke + screenshots extended; ≤ 2 real Claude CLI calls for the import of a temp copy (VERIFICATION §14); `USER_GUIDE.md` "Connect your Overleaf CV"; README; DESIGN / SPEC as built; IDEAS.
+
+
+### Built differently from the ticket text (iteration 11)
+- **T89:** `Config.workspace` holds `kind`, `url`, `main_tex` only; the token is `Config.git_token` (file adapter) or the Keychain — never inside `workspace`. A self-hosted Overleaf (any https host) and a local bare repository path are accepted as addresses (the second is how tests and the scripts stand in for Overleaf).
+- **T90:** one token, not a named-secret store (`get` / `set` / `delete` / `where`) — there is one workspace. A token with signs a `security -i` line cannot carry goes to the file instead of being quoted.
+- **T91:** the helper is an inline `-c credential.helper=!f(){…};f`, not `GIT_ASKPASS` (no script file whose mode can be lost) and not `http.extraHeader` (that would be an argument). `GIT_ASKPASS` / `SSH_ASKPASS` of the environment are removed for the app's git calls.
+- **T92:** switching to a local folder forgets the token. The old Settings path field still works and makes the workspace `local` again.
+- **T93:** `\input` files are resolved (Awesome-CV keeps its sections in files) — not in the ticket. Plain `article` gets no outline on purpose: its macros do not say what is what.
+- **T94:** two kinds of finding instead of one: `added` blocks, `reworded` is listed (restructuring is allowed; a recombination is for the user to read). `left_out` was added. An empty summary is a `problem` — the pipeline needs one and the app will not write it. **Follow-up commit:** a degree without bullets made LaTeX fail ("perhaps a missing \item") and was skipped by the renderer; found by compiling the imported moderncv fixture with the real tectonic.
+- **T95:** what was read is kept in memory on the server under a `source_id` (the browser never supplies the "truth"); a restart forgets it and the wizard says so. `/import/check` was added for the live re-check of edits.
+- **T96:** `write_bank` copies the bundled class into a workspace that has none (Overleaf must compile the files too); the compiler fallback covers a folder where it was deleted.
+- **T97:** the first-run redirect happens only for `not_found` + nothing configured — the owner's install never sees it. The wizard screenshots are their own function (`scripts/screenshot.py --connect` runs them alone).
+- **Not built:** reproducing the look of the user's original class; several workspaces side by side; a per-workspace store; trimming the three base CVs differently per category at import; OAuth with Overleaf (it has none for Git); Windows/Linux secret stores → IDEAS #114–#122.

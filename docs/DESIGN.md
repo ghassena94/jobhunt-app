@@ -10,7 +10,7 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 
 | Term | Meaning |
 |---|---|
-| **CV repo** | The existing private git repo `cv_auto_edit/` (synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md`. |
+| **CV repo** | The folder of the **CV workspace** — for the owner the private git repo `jobHunt/` (renamed from `cv_auto_edit/`; synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md`. |
 | **CV workspace** | Where the CV repo comes from (iteration 11): `overleaf` (cloned from `git.overleaf.com` into `<data dir>/workspace/`), `github` (cloned the same way) or `local` (a folder on this Mac — the owner's `../jobHunt`). One seam: `workspace.Workspaces`. |
 | **Bank** | `master_cv.tex` — every true bullet, bullet alternative, summary and skill. The only source of facts. |
 | **Base CV** | `application_cvs/<category>/base_cv.tex` — the default 1-page selection for a Category. Starting point and diff baseline for every tailored CV. |
@@ -66,7 +66,7 @@ Browser (vanilla JS SPA, dashboard look)        127.0.0.1:8765 only
 ├────────┴────┬─────┴──┴───────┴───────────┴──────────┴─────────────┤
 │ store (SQLite)        config (~/.jobhunt/config.json)   profile     │
 └──────┬───────────────────────┬──────────────────────────┬──────────┘
-   data/jobhunt.db         ~/.jobhunt/               cv_auto_edit/ (files, git)
+   data/jobhunt.db         ~/.jobhunt/               jobHunt/ (files, git)   
    data/cv/<lead>/<n>.pdf                            tectonic, claude (subprocess)
 ```
 
@@ -136,7 +136,7 @@ jobhunt-app/
 |---|---|---|
 | App home (secrets) | `~/.jobhunt/` (0700) with `config.json` (0600) | `JOBHUNT_HOME` |
 | Data dir | `<app root>/data/` | `JOBHUNT_DATA_DIR` |
-| CV repo | `<app root>/../cv_auto_edit` | `config.cv_repo`, `JOBHUNT_CV_REPO` |
+| CV repo | `<app root>/../jobHunt` | `config.workspace` (a connected Overleaf / GitHub clone under `<data dir>/workspace/`), `config.cv_repo`, `JOBHUNT_CV_REPO` (wins) |
 | Reports dir | `<app root>/../reports` | `JOBHUNT_REPORTS_DIR` |
 | Port | `8765` | `JOBHUNT_PORT` |
 | Binaries | `claude`, `tectonic` on PATH | `JOBHUNT_CLAUDE_BIN`, `JOBHUNT_TECTONIC_BIN` |
@@ -527,6 +527,44 @@ def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResul
 
 ---
 
+### 3.15 `workspace`, `secrets`, `gitrepo` — where the CV repo comes from (iteration 11)
+
+**Seam: the CV workspace.** `workspace.Workspaces(paths, config, tokens)` answers one question for the rest of the app — *which folder is the CV repo?* (`folder()`, behind `Deps.cv_repo()`) — and owns how it got there.
+
+| Kind | Folder | Remote access |
+|---|---|---|
+| `overleaf` (default of the wizard) | `<data dir>/workspace/<name>-<hash of the address>` — a clone of `https://git.overleaf.com/<project id>` | the Overleaf Git token, user `git` |
+| `github` | a clone, same place | the Mac's own git access; optionally a token (user `x-access-token`) |
+| `local` | `config.cv_repo` or `<app root>/../jobHunt` — used as it is | whatever the folder's git has |
+
+- No `workspace` in the config = `local`: an install from before iteration 11 resolves to the folder it always used. Nothing is migrated, nothing is written on read.
+- `clean_remote(kind, pasted)` is the only place an address is accepted: `git clone …` and `git@` of Overleaf's own snippet are stripped, the project page address becomes the Git address, `owner/repo` becomes a GitHub address; anything that starts with `-`, contains `::` (git's `ext::` transport), carries a password or a token, or is plain `http` to a host that is not loopback is refused — without repeating it.
+- `connect()` is ordered so that a failure changes nothing: validate → `check_remote` with the token → clone beside the target and rename (or `pull --ff-only` when the clone is there) → set a commit identity in the clone when git has none → **then** store the token and the workspace. A folder in the way that is not a clone is never overwritten.
+- `state()`: `not_found` | `not_cloned` | `needs_import` (a folder without `master_cv.tex` + three base CVs) | `ready`.
+
+**Seam: the token (`secrets.TokenStore`).** One secret, two adapters: `KeychainTokens` (`security -i` with the command on stdin; `find-generic-password -w` to read) and `FileTokens` (`config.git_token`, 0600). `PreferKeychain` writes to the Keychain and falls back to the file when it refuses or the token has signs one `security` line cannot carry; a token is only ever in one of the two. `Paths.keychain` is on for macOS (`JOBHUNT_KEYCHAIN=0` switches it off; tests and both scripts run with it off or against `tests/fake_bin/security`).
+
+**git with a token (`gitrepo.SubprocessGitRepo(credentials=…)`).** For `clone`, `pull`, `push`, `ls-remote` the command gets `-c credential.helper=` (resets the list: the Mac's `osxkeychain` helper would copy the token into a second store) and `-c credential.helper=!f() { … }; f` — an inline helper that answers `get` from `JOBHUNT_GIT_USER` / `JOBHUNT_GIT_PASSWORD`, set in the environment of that one process. The token is in no URL, no `.git/config`, no argv; `GitError.output` is masked; `config.redact` and the log-record factory mask `olp_…` and every token the store has handed out. `explain(GitError, kind)` turns git's output into the user's words: token wrong / expired / plan without Git access, no project at that address, offline, changed in both places.
+
+### 3.16 `cvimport` — import any CV (iteration 11)
+
+`read_source(name, bytes, resolve)` → `CvSource(kind, text, tex_class, outline)`:
+- **`.tex`** — `cvimport/tex.py`, a small parser (commands, groups, environments; comments, accents, symbol macros, `\href`, `\input` of workspace files up to three levels) that never runs LaTeX. `plain()` is the text a reader sees: sections as `## Title`, `\item` as `- …`, the arguments of an unknown macro on one line separated by ` | `. Nothing that could be content is dropped — a macro the parser does not know keeps its arguments as text. `outline()` reads structure where the class's macros name it: `moderncv` (`\cventry{dates}{title}{employer}{city}{grade}{description}`, `\cvitem`, `\cvitemwithcomment`, …) and `awesome-cv` (`\cventry{position}{organisation}{location}{dates}{cvitems}`, `\cvskill`, `\cvhonor`). A file in the app's own format goes through `profile.parse_cv_tex` (exact, bold kept).
+- **`.pdf`** — pypdf text (ligatures undone; an encrypted, scanned or 12+-page file is refused with what to upload instead). **`.docx`** — `word/document.xml` out of the zip with the standard library (a DOCTYPE or an entity is refused; size limits before and after unzipping). **`.txt` / `.md`** — as they are.
+
+`propose(source, provider, use_ai)` → (`ImportProposal`, how): `exact` (the app's format), `outline` (no request), or `ai` — task `cv_import`, one request, "copy, never write". `ImportProposal`: name, contact items, summary, sections (kind `education` | `work` | `projects`, entries with title / dates / subtitle / place / bullets), skills title and groups.
+
+**The diff check (`check.findings`)** is what makes the import safe whoever made the proposal. Words are compared after NFKC, case-folding and dropping punctuation; a number keeps its separators (`3.5` is not `35`).
+- `added` — a word or number of a proposed string that stands nowhere in the source (or, for the title of a projects section or a skill label, in a short list of structure words). **Blocks the write** until the user changes it or states it (`allow_added`).
+- `reworded` — every word is there, but the string is not one passage of the source nor up to three passages of three words or more. Listed, not blocking: restructuring is the job.
+- `left_out(…)` — source lines of four words or more of which less than half is in the proposal.
+
+`write_bank(folder, proposal)` renders `master_cv.tex` and three identical `base_cv.tex` through `richtext.rich_to_tex` (so nothing of the CV can be TeX code), loads them with `load_profile` in a temp dir before anything is kept, writes `tracker.md` and the bundled `resume.cls` only when missing, and refuses an existing bank. `problems()` says what the format needs first (a name, a summary, unique entry titles).
+
+**An entry without bullets** (a degree with nothing under it) is written with the line `profile.HEADER_ONLY` as its body — LaTeX refuses a list without an `\item`, with any `resume.cls`; the line switches that one error off inside the entry. The parser skips it, and `render._drafted` prints such an entry of the Base CV whatever the draft says (there is nothing to choose), at its place in the Bank's order. An entry whose bullets a draft dropped is left out as before.
+
+**The class.** `TectonicCompiler` searches the workspace first and `jobhunt/assets/` second: a workspace's own `resume.cls` wins, the bundled one is the fallback.
+
 ## 4. Flows
 
 ### 4.1 Make CV (core)
@@ -610,6 +648,12 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | Method & path | Purpose |
 |---|---|
 | `GET /health` | `{ok, version}` |
+| `GET /workspace` | the CV workspace: kind, state, folder, remote (host and path), `.tex` files found, token `{stored, hint, where}` — never the token |
+| `POST /workspace/check` | `{kind, address, token}` → reachable? branches. Saves nothing |
+| `POST /workspace/connect` | validate → check → clone / pull → remember; 409 `workspace_failed` with the reason |
+| `DELETE /workspace/token` | forget the token |
+| `POST /workspace/import/read` | `{file}` (a workspace `.tex`) or the file as the body (`?name=`) → what was read, under a `source_id` |
+| `POST /workspace/import/propose` · `/check` · `/write` · `/publish` | proposal + findings · findings of an edited proposal · write the bank (409 `import_refused`) · commit & push the bank's files |
 | `GET /meta` | counts, provider status (`connected`, name, model), last import, CV repo path/health, tool checks (tectonic, claude), `setup` (T49: `setup.first_run` → `{needed, done, steps: [{key ai \| cv_repo \| first_cv, title, done, detail, action {label, href} \| null}]}`; `needed` until an AI is connected and one CV version exists — then `steps` is empty and nothing is computed) |
 | `GET /leads` | all non-gone leads (client filters/sorts, as today) with flags, Freshness, scopes, application status, `has_cv` |
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs; `posting_outlook` (T82): `posting.fetch_outlook(lead)` → `{fetchable, never, hosts}` — could a run read the posting from the job's own links (no request is made) |
@@ -649,6 +693,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 
 - **Network surface.** Bind `127.0.0.1` only. Middleware rejects requests whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>` (DNS-rebinding) and any non-GET without header `X-JobHunt: 1` or with an `Origin` other than the app's own (CSRF from other sites). No CORS headers. Response header `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'` (no inline scripts, no third-party hosts), plus `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: no-referrer` on every response: no other site can show the app in a frame and have a click land on "Make CV" or "Commit & push" (review 2); the app frames its own PDFs.
 - **Secrets.** API key only in `~/.jobhunt/config.json` (0600, dir 0700), written atomically. Never returned by any endpoint (only `has_key` + `key_hint` = first 7 and last 4 chars), never logged (logging filter replaces `sk-ant-[A-Za-z0-9_-]+` with `sk-ant-***`; request bodies of `/settings` are not logged), never passed to subprocesses (the CLI adapter strips it from the env). The subscription path stores nothing: credentials stay inside Claude Code.
+- **Git token (iteration 11).** One place — Keychain or `config.json` 0600 (§3.15). Write-only through the API (`Connection.__repr__` hides it, a 422 never echoes input); reaches git through the environment of one process; the user's credential helpers are off for those calls; masked in `GitError`, in logs and in `redact`. An address with a secret in it is refused before anything is run. `clean_remote` also refuses `-…` and `ext::` addresses (option and transport injection); every git call is an argument list with `--` before the address.
+- **Imported files.** A CV file is data: `.tex` is parsed, never compiled; `\input` only resolves files inside the workspace folder (`service._inside`: resolved path under the resolved root, `.tex`/`.sty`/`.cls`, ≤ 1 MB); uploads ≤ 10 MB, text ≤ 60 000 characters, `.docx` XML ≤ 8 MB without DOCTYPE/entities, nesting of TeX groups capped. What is written back goes through `rich_to_tex`, so a bullet that reads `\input{/etc/passwd}` is printed, not executed. The CV text sent to the AI cannot close the prompt's `<cv>` delimiter.
 - **Untrusted text → AI.** Lead fields and Postings are attacker-controllable. They are delimited and declared data in the prompt, but safety does not rely on that: the AI can only return a schema-bound draft whose facts are checked against the Bank, whose markup is escaped, and whose headers are not AI-written. Worst case of a prompt injection = odd wording, visible in the Change report.
 - **Untrusted text → LaTeX.** All AI and lead text goes through `rich_to_tex`/`tex_escape`; tectonic runs without shell-escape, with a timeout, in a throwaway dir. The cover letter's PDF (T69) is the same: letter text (the AI's or the user's), job title, company and the recipient lines — which may come from the posting — are escaped character by character, line breaks are `\newline`, and a test pins the set of commands a letter body may contain. Only the preamble is copied as it is: it is the user's own Base CV.
 - **Untrusted text → file names (T69).** The upload names are built by `uploadnames` from the CV header's name and the lead's company: ASCII letters and digits joined by `_`, nothing else. `applications._extra_file` accepts only such a name ending in `.pdf` / `.tex`, never `cv.tex` / `cv.pdf`, never through a symbolic link, and every target of a save is checked before the first file is written. The `Content-Disposition` of the downloads carries the same names.
@@ -721,6 +767,8 @@ Toasts as today (lime pill, bottom centre). Responsive rules of the dashboard ar
 1. **Anthropic SDK surface** — exact kwarg names for `output_config.format` + `fallbacks="default"` on `client.beta.messages.stream`, and which models accept `fallbacks`, are taken from the `claude-api` skill docs, not from a live call. The adapter isolates this in one function with a request-shape test; the implementer verifies with one real call (ticket T11).
 2. **Guard heuristics** — the `experience` rule (T35) judges a sentence by word lists (usage, work, studying, denial) in two languages: it can miss a claim worded differently and flag an honest one (two such cases from the first real run are fixed, VERIFICATION §6); it is a warning for that reason and never removes anything. The `term` rule can false-positive (e.g. a hyphenated compound) or miss lower-case tools. Errors only cause a revert to the user's own bullet, so the failure mode is "less tailored", never "false claim".
 3. **German CVs** — entry titles stay in the Bank's language; `drift` is off for `de`, `new-capitalised` works there by context only (T60, §3.7); a reverted bullet falls back to English with a `language` warning in Fact check; a weaker variant is replaced by the better Bank wording only through one extra AI call (repair round) that translates it, otherwise it stays with a `variant` warning. Acceptable for v1; a bilingual Bank is the real fix (out of scope).
+3a. **Import heuristics (iteration 11)** — the TeX reader is not TeX: a CV built on its own macros (`\newcommand{\entry}…`) is read as text and needs the AI; a two-column PDF may come out interleaved (then many items are "not word for word" — listed, not blocking). The diff check proves that no *word* was added; it cannot prove that words were not attached to the wrong entry — the review screen is for that. Tailored CVs do not look like a moderncv / Awesome-CV original (D-32).
+3b. **Overleaf** — the real `git.overleaf.com` was not contacted by any test or script (rule of the iteration); the token path is proven against a Basic-auth git server on loopback. Overleaf's branch is `master` and it refuses force pushes and some file names; the app never forces. One workspace at a time; the store (`jobhunt.db`) is not keyed by workspace, so leads of a former workspace stay listed.
 4. **Posting fetch** — LinkedIn and several boards block automated reads; paste is the dependable path.
 5. **Tectonic** needs network on its very first run to fetch its bundle (already primed on this machine).
 6. **Subscription limits** — `claude -p` shares the user's plan limits and its output shape may change between CLI versions; the adapter checks `--version` and fails with a clear message.
