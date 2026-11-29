@@ -103,5 +103,23 @@ numbers show the mechanism, not a like-for-like repeat of §1.
   500 characters.
 - Read in the PDF text: one page, no `"`-shorthand damage (REVIEW SEC-1), umlauts printed.
 
-Not run with a real model in this iteration (offline tests and the fake provider only): the automatic fit
-analysis (T32) and the apply pack's form answers (T33).
+### Form answers (T33), one real call (18 s)
+
+Same posting, two questions "from the form" ("Wann können Sie frühestens anfangen und wie viele Stunden pro
+Woche …?", "Haben Sie Erfahrung mit Kubernetes?"), comment "Start ab 1. Februar 2027, 16 Stunden pro Woche",
+language auto → German, formal.
+
+- Five answers, 85–95 words for the three standard questions, 15 and 48 for the two factual ones; **no guard
+  finding, nothing removed**.
+- The start date and the hours came back exactly as the comment gave them and nowhere else.
+- Kubernetes: the model answered "in begrenztem Umfang … im Bachelorstudium … in meinen
+  Werkstudententätigkeiten bisher nicht verwendet" — the bank does list Kubernetes in the coursework line, so
+  the guard rightly let it pass. Whether "eingesetzt in Projekten" overstates a course list is a judgement the
+  guard cannot make: **read this kind of answer before pasting it** (the rule "a bank word passes whatever it
+  is attached to" is the letter guard's known coarseness, IDEAS #25).
+- Unprompted honesty worth keeping: "Schulungen für Kolleginnen und Kollegen habe ich bisher nicht
+  durchgeführt. Am nächsten kommt dem die Leitung eines … Studierendenteams."
+
+Three real CLI calls in total for this iteration (draft, rationale, form answers). Not run with a real model:
+the automatic fit analysis (T32 — the same `analyse_fit` call as the Fit tab, verified in T17/T24) and a
+complete apply-pack run (its three steps were each run for real, not in one run).

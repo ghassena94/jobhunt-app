@@ -2,7 +2,9 @@
 
 Clicks through Make CV like a user (and since T20–T23: cover letter, interview prep, a German CV,
 the CVs view and a research report with hostile markdown; since T25–T28: apply checklist,
-follow-up draft, posting facts and filter, the bookmarklet hand-over, variant groups), then writes the screenshots to
+follow-up draft, posting facts and filter, the bookmarklet hand-over, variant groups; since T29–T33: the
+deadline chip and Home's "Closing soon", a fit score that arrives without a click, the apply pack and the
+Answers tab), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """
@@ -13,6 +15,7 @@ import shutil
 import sys
 import time
 import urllib.parse
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -236,9 +239,56 @@ def run() -> None:
             chrome.wait_for("location.hash.endsWith('/posting') && !!document.querySelector('#posting-text')", "the new job's posting tab")
             check("Alpine Ski House" in chrome.js("document.querySelector('#drawer .dh').innerText"), "the added job did not open")
 
+            # Iteration 2 (T31–T33) on a second job: deadline chip, automatic fit analysis, apply pack, answers
+            blue = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Blue Yonder Labs")["id"]
+            closes = date.today() + timedelta(days=3)
+            server.call("PUT", f"/api/leads/{blue}/posting", {"text": (
+                "Working Student (f/m/d) AI agent development. You build internal tools with Python and Claude Code. "
+                f"16-20 hours per week, 15 € pro Stunde, ab sofort. Bewerbungsfrist: {closes:%d.%m.%Y}")})
+            chrome.js("location.hash = '#/jobs/all'")
+            chrome.wait_for_selector(f'[data-save="{blue}"]')
+            chrome.click(f'[data-save="{blue}"]')                     # bookmarking a job with a posting analyses its fit
+            chrome.wait_for(f"!!document.querySelector('.card[data-lead=\"{blue}\"] .chip.fitscore')", "the automatic fit score", timeout=60)
+            chrome.js("location.hash = '#/saved'")
+            chrome.wait_for_selector(".grid .card .chip.fitscore")
+            check(chrome.js("document.querySelector('#sort').value") == "score", "Saved is not sorted by the analysed fit score")
+            due = chrome.js("[...document.querySelectorAll('.grid .card .chip.due')].map(c => c.textContent)")
+            check(due == ["⏳ closes in 3 days"], f"deadline chip on the saved card: {due}")
+            shoot(chrome, "saved")
+
+            chrome.js(f"location.hash = '#/lead/{blue}/answers'")
+            chrome.wait_for_selector("#answers-questions")
+            shoot(chrome, "answers-empty")
+            chrome.fill("#answers-questions", "When can you start?\nHow many hours per week can you work?")
+            chrome.fill("#answers-comment", "start 1 February, 16 hours per week")
+            chrome.js(f"location.hash = '#/lead/{blue}/cv'")
+            chrome.wait_for_selector("#cv-pack")
+            chrome.click("#cv-pack")
+            chrome.wait_for_selector("#pack-result", timeout=180)
+            chrome.wait_for_selector("iframe.pdf")
+            lines = chrome.js("[...document.querySelectorAll('#pack-result li')].map(li => li.innerText)")
+            check(len(lines) == 3 and "written" in lines[1] and "written" in lines[2], f"apply pack result: {lines}")
+            time.sleep(2.0)                                          # the PDF viewer paints
+            shoot(chrome, "apply-pack")
+            chrome.js(f"location.hash = '#/lead/{blue}/answers'")
+            chrome.wait_for_selector(".qa")
+            asked = chrome.js("[...document.querySelectorAll('.qa .q b')].map(b => b.textContent)")
+            check(len(asked) == 5 and asked[3] == "When can you start?", f"form answers: {asked}")
+            check(chrome.js("document.querySelectorAll('.qa .a').length") == 5, "an answer is missing")
+            shoot(chrome, "answers")
+            chrome.js(f"location.hash = '#/lead/{blue}/letter'")
+            chrome.wait_for("document.querySelector('#letter-text') && document.querySelector('#letter-text').value.includes('Blue Yonder Labs')",
+                            "the pack's cover letter")
+
             chrome.js("location.hash = '#/home'")
             chrome.wait_for_selector(".hero")
             shoot(chrome, "home-after")
+            chrome.wait_for_selector("#closing-soon")
+            chrome.js("document.querySelector('#closing-soon').scrollIntoView({block: 'center'})")
+            time.sleep(0.3)
+            scrolled, side_top = chrome.js("window.scrollY"), chrome.js("document.querySelector('.side').getBoundingClientRect().top")
+            check(abs(side_top) < 1, f"the sidebar scrolled away with the page (top {side_top} at scroll {scrolled})")
+            shoot(chrome, "home-closing")
 
             chrome.js("location.hash = '#/cvs'")
             chrome.wait_for("document.querySelectorAll('.cv iframe').length >= 6", "the CV preview cards")
@@ -267,6 +317,7 @@ def run() -> None:
             chrome.wait_for_selector(".health .hp")
             shoot(chrome, "settings")
             check(chrome.js("document.querySelector('#bookmarklet').getAttribute('href')").startswith("javascript:"), "no bookmarklet in Settings")
+            check(chrome.js("document.querySelector('#set-auto').checked") is True, "the automatic-analysis toggle is missing or off")
             chrome.js("(() => { const d = document.querySelector('.variants'); d.open = true; d.scrollIntoView(); })()")
             check(chrome.js("document.querySelectorAll('.health .hp:first-child .vg').length") == 3, "Settings does not list three variant groups")
             shoot(chrome, "settings-variants")
@@ -276,6 +327,7 @@ def run() -> None:
             chrome.resize(430, 900)                                  # the phone layout must not fall apart
             chrome.js("location.hash = '#/jobs/all'")
             chrome.wait_for_selector(".grid .card")
+            chrome.js("window.scrollTo(0, 0)")
             chrome.js("document.querySelector('#toast').classList.remove('show')")
             time.sleep(0.5)
             png = chrome.screenshot(SCREENS / "jobs-narrow.png")
@@ -284,7 +336,9 @@ def run() -> None:
             check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), "the narrow layout scrolls sideways")
             step("jobs-narrow.png  (430 px wide)")
             for name, hash_, selector in (("research-narrow", "#/research", ".report h1"),
-                                          ("letter-narrow", f"{lead_hash}/letter", "#letter-text")):
+                                          ("letter-narrow", f"{lead_hash}/letter", "#letter-text"),
+                                          ("answers-narrow", f"#/lead/{blue}/answers", ".qa"),
+                                          ("cv-narrow", f"#/lead/{blue}/cv", "#cv-pack")):
                 chrome.js(f"location.hash = '{hash_}'")
                 chrome.wait_for_selector(selector)
                 chrome.js("document.querySelector('#toast').classList.remove('show')")

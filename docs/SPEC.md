@@ -17,7 +17,7 @@ A local web app (`./run.sh` → `http://127.0.0.1:8765`) that looks like the cur
 
 ## 3. User stories
 
-MVP = stories 1–24. Enhancements = 25–42.
+MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47.
 
 **Start and browse**
 1. As the candidate, I start the app with one command and it opens on my leads, so that I do not rebuild a static page.
@@ -71,6 +71,13 @@ MVP = stories 1–24. Enhancements = 25–42.
 41. As the candidate, I override the category for a job before generating.
 42. As the candidate, Settings shows whether my bullet bank parses cleanly and whether tectonic and the Claude CLI are installed.
 
+**Iteration 2 — applying this week**
+43. As the candidate, a German CV is written to the length a German page holds, so that the AI decides what to leave out and not the page-fitting step. (T29)
+44. As the candidate, the "why" I read next to a CV describes the CV as it finally is, also after bullets were dropped or reverted. (T30)
+45. As the candidate, I see on the card and on Home when a job I saved closes within a week. (T31)
+46. As the candidate, a job I saved gets its fit score without a click once it has a posting, and my saved jobs are sorted by it. (T32)
+47. As the candidate, one click gives me the CV, a cover letter and true answers to the application form's questions, and I can paste the form's own questions. (T33)
+
 ## 4. Implementation decisions
 
 (Full detail in DESIGN; ids match.)
@@ -117,8 +124,8 @@ Rules (from `.claude/skills/tdd`): tests go only at the seams below, through the
 | S8 | `ConfigStore` in a temp home | File mode 0600, atomic update, `public_view` never leaks the key, env fallback | — |
 | S9 | `applications.save_version` / `set_status` with a temp CV repo and fake `GitRepo` | Folder naming, slug safety, file contents, `job.md` notes preserved, tracker rows, path confinement, git command sequence | Real GitHub/Overleaf |
 | S10 | `posting.fetch_posting` with `httpx.MockTransport`; `working_student_check`; `analysis.keyword_coverage` (pure) | JSON-LD/HTML extraction, SSRF refusals, size cap, hour/contract warnings, coverage classes | Real sites' anti-bot behaviour |
-| S11 | `scripts/smoke.py` — boots `./run.sh` on a free port with `JOBHUNT_PROVIDER=fake`, temp data dir, fixture CV repo, **real tectonic**; drives the HTTP API: import → Make CV → poll → PDF is 1 page → save → files exist → mark applied → working-student check, offline fetch refusal, fit analysis, keyword coverage → pipeline move and timeline → add a job by hand, Sync without duplicates → v2 → German v3 → cover letter (guard, edit, save) → interview prep → CVs list + bank PDF cached → report as data | Wiring of the real process end-to-end | Real providers |
-| S12 | `scripts/screenshot.py` — headless Chrome against the smoke server: boots its own throwaway server and drives Chrome over the DevTools pipe (`scripts/_chrome.py`, stdlib only): clicks through Make CV, the DOM contains ≥10 `.card` and the brand, no page errors; screenshots of Home, Jobs, the CV tab (+ fact check, saved) and Settings are real 1440×900 PNGs whose top-right pixel is `#191919` (±4) — the top-left one is the sidebar (`#141414`); a 430 px shot checks the narrow layout; since T15–T19 also: Commit & push through the dialog against a local bare remote inside the temp dir (the commit is checked in that remote), Posting, Fit, Keywords, Activity, Pipeline (a card is moved), the Sync dialog with a pull, Add job; since T20–T23: a cover letter (invented sentence removed, saved next to the CV), interview prep, a German CV made with the DE toggle, the CVs view (five base documents compiled on demand) and a research report whose `<script>` and `javascript:` link must stay text; 430 px shots of Research and the letter tab; saved to `data/screens/` | Blank page, broken JS, lost theme | Pixel-perfect layout |
+| S11 | `scripts/smoke.py` — boots `./run.sh` on a free port with `JOBHUNT_PROVIDER=fake`, temp data dir, fixture CV repo, **real tectonic**; drives the HTTP API: import → Make CV → poll → PDF is 1 page → save → files exist → mark applied → working-student check, offline fetch refusal, fit analysis, keyword coverage → pipeline move and timeline → add a job by hand, Sync without duplicates → v2 → German v3 → cover letter (guard, edit, save) → interview prep → CVs list + bank PDF cached → report as data; since T29–T33: the rationale is the one written after fitting, a bookmarked job with a posting is analysed without a click (once), a deadline in the posting makes the job "closing soon", an apply-pack run leaves CV + letter + four answers and a second one keeps CV and letter | Wiring of the real process end-to-end | Real providers |
+| S12 | `scripts/screenshot.py` — headless Chrome against the smoke server: boots its own throwaway server and drives Chrome over the DevTools pipe (`scripts/_chrome.py`, stdlib only): clicks through Make CV, the DOM contains ≥10 `.card` and the brand, no page errors; screenshots of Home, Jobs, the CV tab (+ fact check, saved) and Settings are real 1440×900 PNGs whose top-right pixel is `#191919` (±4) — the top-left one is the sidebar (`#141414`); a 430 px shot checks the narrow layout; since T15–T19 also: Commit & push through the dialog against a local bare remote inside the temp dir (the commit is checked in that remote), Posting, Fit, Keywords, Activity, Pipeline (a card is moved), the Sync dialog with a pull, Add job; since T20–T23: a cover letter (invented sentence removed, saved next to the CV), interview prep, a German CV made with the DE toggle, the CVs view (five base documents compiled on demand) and a research report whose `<script>` and `javascript:` link must stay text; 430 px shots of Research and the letter tab; since T31–T33: the Saved view (fit score arrived by itself, sorted by it, deadline chip), Apply pack from the CV tab, the Answers tab, Home's "Closing soon", the sidebar still in place after scrolling, 430 px shots of the Answers and CV tabs; saved to `data/screens/` | Blank page, broken JS, lost theme | Pixel-perfect layout |
 
 Not tested (accepted): front-end unit tests (no JS test runner; covered by S2 + S12), live Anthropic/CLI calls in CI, Overleaf sync.
 
@@ -128,7 +135,7 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 
 - claude.ai OAuth / any in-app login to Anthropic; other AI vendors.
 - Multi-user, remote hosting, authentication, mobile app.
-- Automatic applying, form filling, sending emails, LinkedIn automation or crawling job boards.
+- Automatic applying, filling a portal's form (the app writes answers to copy, T33), sending emails, LinkedIn automation or crawling job boards.
 - Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
 - Editing `master_cv.tex`, base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles.
 - Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.

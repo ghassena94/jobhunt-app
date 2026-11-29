@@ -15,6 +15,9 @@ test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
    **Paste from clipboard**), optionally type a comment ("German CV", "emphasize Odoo"), **Generate**.
    Review *What changed* and *Fact check*, then **Save to applications**. **Commit & push** publishes it
    to GitHub/Overleaf — only when you click and confirm.
+   Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
+   and short answers to the usual form questions; paste the form's own questions into the **Answers**
+   tab first. Start date, hours and pay are only written when you put them into the comment.
 4. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
    cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
 
@@ -30,7 +33,12 @@ Good to know:
 - **Same point, two wordings.** A CV shows only one of two bank bullets that say the same thing.
   Settings lists the groups; overrule them in `master_cv.tex` with a comment line under a bullet:
   `% variant-of: <first words of the other bullet>` or `% not-a-variant`.
-- What was checked against real postings and a real AI is in `docs/VERIFICATION.md`.
+- **Saved jobs** get their fit analysis by themselves once they have a posting (one AI call per posting;
+  switch it off in **Settings → Sync**), and the Saved view is sorted by that score. A deadline named in
+  the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
+  **Closing soon** on Home.
+- What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
+  review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
 
 ## Start
 
@@ -67,15 +75,16 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
 inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
-Settings — and writes 30 PNGs from `home.png` to `letter-narrow.png`. It fails when the cards do
-not render, the page logs an error, or the background is not the dashboard's `#191919`.
+the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
+Settings — and writes 37 PNGs from `home.png` to `cv-narrow.png`. It fails when the cards do
+not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.
 
