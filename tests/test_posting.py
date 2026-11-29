@@ -182,6 +182,13 @@ def test_network_failure_is_blocked_not_a_crash():
         fetch_posting("https://slow.example/job", http=client, resolve=lambda host: [PUBLIC_IP])
 
 
+def test_page_that_declares_an_unknown_charset_is_still_read():
+    # review finding: `charset=x-bogus` raised LookupError (a 500 on the fetch route)
+    body = page(body="<main>" + "Werkstudent Datenanalyse für größere Projekte. " * 12 + "</main>").encode("utf-8")
+    web = Web({"https://odd.example/job": httpx.Response(200, content=body, headers={"content-type": "text/html; charset=x-bogus"})})
+    assert "größere Projekte" in web.fetch("https://odd.example/job").text
+
+
 def test_name_that_does_not_resolve_is_blocked():
     def nowhere(host):
         raise OSError("no such host")

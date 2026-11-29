@@ -362,7 +362,10 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
                 except httpx.HTTPError as exc:
                     raise PostingBlocked(f"the site stopped answering ({type(exc).__name__})") from None
                 body = b"".join(chunks)
-                markup = body.decode(response.charset_encoding or "utf-8", errors="replace")
+                try:
+                    markup = body.decode(response.charset_encoding or "utf-8", errors="replace")
+                except LookupError:                               # a charset Python does not know
+                    markup = body.decode("utf-8", errors="replace")
             finally:
                 response.close()
             if kind == "application/pdf":
