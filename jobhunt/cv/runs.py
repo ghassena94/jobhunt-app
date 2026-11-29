@@ -157,6 +157,8 @@ class RunService:
                                    for title, new in layout.section_titles.items()], profile)
         if rejected:
             raise LayoutRefused([r.reason for r in rejected])
+        if own == _stored_layout(version):
+            raise LayoutRefused(["Nothing would change: this CV already prints exactly that."])
         draft = CvDraft.model_validate(version["draft"])
         tex = render_cv(profile, draft, self.default_layout().merged(own))
         compiled = self.compiler.compile(tex, profile.cv_repo)
@@ -173,7 +175,9 @@ class RunService:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(compiled.pdf or b"")
             outcome = {**version["outcome"], "applied": describe(own, profile),
-                       "not_done": [n_ for n_ in version["outcome"]["not_done"] if n_.get("kind") != "layout"]}
+                       # what the app itself refused about the layout is settled by the user's own choice; the rest stays
+                       "not_done": [n_ for n_ in version["outcome"]["not_done"]
+                                    if not (n_.get("kind") == "layout" and n_.get("source") == "app")]}
             keywords = (self.store.latest_analysis(lead_id) or {}).get("keywords", [])
             ats = ats_check(compiled.pdf or b"", tex, keywords)
             new_id = self.store.add_version(
@@ -192,7 +196,9 @@ class RunService:
         """The Profile a stored version is rendered with: the Bank as it is now, plus the facts of its comments
         that are not in the Bank (yet)."""
         profile = load_profile(self.cv_repo(), version["category"])
-        return profile.with_bullets([(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"]])
+        return profile.with_bullets([(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"]
+                                     if p.get("added_as") not in profile.bullets or p["bullet_id"] in
+                                     {b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]}])
 
     # ---- the job -------------------------------------------------------------------------
     def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None]:
@@ -247,9 +253,12 @@ class RunService:
                 layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
                 # T101 / T102: on a regenerate the facts of earlier comments (not in the Bank yet) and what was left undone
                 carried = [CommentBullet(bullet_id=p["bullet_id"], entry_id=p["entry_id"], text=p["text"])
-                           for p in (parent["outcome"]["proposed"] if parent else []) if p["bullet_id"] not in profile.bullets]
+                           for p in (parent["outcome"]["proposed"] if parent else [])
+                           if p["bullet_id"] not in profile.bullets and p.get("added_as") not in profile.bullets]
+                before = parent["outcome"] if parent else {}
+                added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
                 request = CvRequest(
-                    lead=info, posting_text=posting_text, category=category, comment=comment,
+                    added=added, lead=info, posting_text=posting_text, category=category, comment=comment,
                     language=language, previous=previous,
                     keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                     strict_names=self.strict_names(), default_layout=self.default_layout(),

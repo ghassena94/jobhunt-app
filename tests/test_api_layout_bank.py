@@ -256,3 +256,57 @@ def test_the_cover_letter_has_the_header_of_the_cv(client, deps):
     letter = deps.compiler.calls[-1]
     assert "\\href{https://www.linkedin.com/in/alex-example}{LinkedIn}" in letter
     assert "\\href{https://github.com/alex-example}{GitHub}" in letter and "\\begin{rSection}" not in letter
+
+
+# ---- found by the review of iteration 12 -------------------------------------------------------------
+
+def test_a_file_with_windows_line_ends_gets_one_line_more_and_keeps_the_others(client, cv_repo):
+    path = cv_repo / "master_cv.tex"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    before = path.read_bytes()
+    preview = client.post("/api/bank/bullets/preview", json={"entry_id": ACME, "text": FACT}).json()
+    assert sum(1 for l in preview["diff"].splitlines() if l.startswith("+") and not l.startswith("+++")) == 1
+    assert client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT}).status_code == 200
+    after = path.read_bytes()
+    assert after.count(b"\r\n") == before.count(b"\r\n") + 1 and after.count(b"\n") == after.count(b"\r\n")
+
+
+def test_a_linked_bank_file_stays_a_link(client, cv_repo, tmp_path):
+    real = tmp_path / "elsewhere.tex"
+    (cv_repo / "master_cv.tex").rename(real)
+    (cv_repo / "master_cv.tex").symlink_to(real)
+    assert client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT}).status_code == 200
+    assert (cv_repo / "master_cv.tex").is_symlink() and "\\item " + FACT in real.read_text()
+
+
+def test_a_proposal_added_in_other_words_counts_as_added_and_is_not_carried_twice(client, deps):
+    text = "Built an end to end pipeline to test data cleaning."
+    scripted(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
+    edited = "Built an **end-to-end pipeline** to test data cleaning."
+    r = client.post("/api/bank/bullets", json={"entry_id": BSC, "text": edited, "version_id": v1["id"],
+                                               "proposed_id": v1["outcome"]["proposed"][0]["bullet_id"]})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"][0]["in_bank"] is True
+    provider = scripted(deps)
+    v2 = make_cv(client, lead_id, comment="shorter", parent_version_id=v1["id"])
+    assert "<comment_bullets>" not in provider.requests[-1].user
+    assert [p for p in v2["outcome"]["proposed"] if not p["in_bank"]] == []
+
+
+def test_only_a_bank_the_app_wrote_is_offered_for_the_push(app, cv_repo, remote):
+    deps, client = app
+    client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT})
+    (cv_repo / "master_cv.tex").write_text("% my own edit\n" + (cv_repo / "master_cv.tex").read_text())
+    assert client.get("/api/git/status").json()["files"] == []            # no longer the file the app wrote: the user's to commit
+
+
+def test_a_layout_change_that_changes_nothing_makes_no_version_and_keeps_what_was_not_done(client, deps):
+    scripted(deps, not_done=[{"request": "bigger font", "reason": "The font is fixed.", "how_to_fix": "Change resume.cls.", "kind": "layout"}])
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="bigger font")
+    r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "linkedin.com/in/alex-example"}})
+    assert r.status_code == 422 and "nothing" in r.json()["error"]["message"].lower()
+    v2_id = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "LinkedIn"}}).json()["version_id"]
+    assert [n["request"] for n in client.get(f"/api/cv-versions/{v2_id}").json()["outcome"]["not_done"]] == ["bigger font"]

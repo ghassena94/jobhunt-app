@@ -444,7 +444,9 @@ def _own_paths(store: Store, cv_repo: Path) -> dict[str, int | None]:
     """The only paths the app may publish → the lead they belong to: tracker.md, job_leads_app.md
     and every Application folder (a stored folder that is not `<category>/<name>` is left out)."""
     paths: dict[str, int | None] = dict.fromkeys(APP_FILES)
-    if store.get_state(BANK_EDITED):                      # T104: a bullet added with "Add to bank" — never an edit by hand
+    from .bank import fingerprint
+    written = store.get_state(BANK_EDITED)                # T104: the file as "Add to bank" left it — never an edit by hand
+    if written and written == fingerprint(cv_repo):
         paths[BANK_FILE] = None
     for app in store.list_applications():
         if not app["folder"]:

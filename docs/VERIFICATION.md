@@ -618,3 +618,89 @@ spacing fit one) — a base CV is a starting point and Tighten brings a tailored
 
 **Numbers.** 1 834 tests (1 701 before; +133: workspace 29, secrets 13, git token 16, connect 12, source 23,
 bank 27, import routes 10, compiler 2, setup 1), about 85 s. Smoke green, 93 PNGs (10 new).
+
+## 15. Iteration 12: a comment that is carried out, or said to be not (T99–T107)
+
+2026-11-29. Rules of the iteration: the owner's Anthropic API key is not spent; at most three real requests,
+through the Claude CLI, on a temp copy; `../jobHunt`, `data/jobhunt.db` and `~/.jobhunt` are read at most
+(the database read-only, for the comments and the posting of lead 3); nothing is pushed.
+
+**Where it came from.** `data/jobhunt.db`, lead 3 (Siemens, "Data Quality Management"), CV runs 1–6, read with
+`sqlite3 -readonly`. Run 3 asked for short link texts → "part of the CV header, which I cannot edit from
+here". Run 4 asked to drop "AI" from "AI Projects" and to add the thesis pipeline → both refused. Run 5
+repeated it ("I have told you explicitly …") → the pipeline was folded into the thesis bullet, and **both
+project entries were deleted** (`cv_versions.draft` of v5 has no `projects-…` entry; v4 had one, v2 two).
+The refusals were all in `draft.rationale`. Run 1 is German (`language='auto'`, a German posting).
+
+**What was verified, and how.**
+
+| Claim | How it was checked |
+|---|---|
+| The exact session now comes out right | `tests/test_real_run_siemens.py`: runs 3, 4, 5 with the comments copied character for character, the fake provider, over HTTP. Link texts "LinkedIn" / "GitHub" with the `\href` addresses unchanged; `\begin{rSection}{Projects}` with both project entries in runs 4 **and 5**; the pipeline fact proposed for the bank (`in_bank: false`, `used: true`), in the tex, `from_comment` in the change report, guard ok; `not_done` is `[]` in runs 4 and 5 and holds only the web search in run 3; run 5's prompt carries the first comment, all three feedbacks, the layout as printed and the fact of run 4. |
+| The app, not the AI, changes the page | `tests/test_layout.py` (16) and `tests/test_comment_requests.py`: a label with `\input{…}`, braces or `$` is refused, what passes is escaped; "Senior Engineer at Google" as a link text is refused; the mail address cannot be relabelled; a rename to a title with a number or a brace is refused; `render_cv` without a layout is byte-identical to before. |
+| A rename never costs entries | `test_a_rename_never_costs_the_entries_of_the_section`: the answer of run 5 (rename requested, both projects deleted) → both entries back, a `structure` / `repaired` finding says why; without a rename request the AI may still leave the section out. |
+| A fact of the comment is checked, not trusted | Same file: the pipeline bullet passes; "… on Kubernetes", "… for 40 datasets", "As senior researcher, …", "… award-winning research" are refused with the word named and are not in the CV; nothing can be proposed without a comment; an entry the bank does not have is refused; the comment's typos ("exteneded", "bechmark") may be corrected. |
+| The bank is written on the click only | `tests/test_api_layout_bank.py` (20): a CV run leaves `master_cv.tex` byte-identical; `/bank/bullets/preview` returns the diff and leaves it byte-identical; `/bank/bullets` adds exactly one line, before `% --- alternatives ---`; `\input{/etc/passwd}` typed into the bullet arrives as `\textbackslash{}input\{…\}` and reads back as the same text; duplicate / unknown entry / two lines / 301 characters → refused, file untouched. Against a real git repository with a bare remote: the next Commit & push lists and pushes `master_cv.tex`; an edit by hand afterwards is not listed. |
+| It works with the real typesetter | `scripts/smoke.py` (new last part, also alone: `--requests`): the same session with tectonic — the PDF's text has "LinkedIn" and not the address, still has the mail address, **ATS-readable**; one page with the added bullet; the bank parses with 24 bullets after the addition and is pushed to the bare remote; a layout version costs no AI request; a German CV with the Settings default prints "Projekte" and says "German — the posting is German". |
+| The UI says it | `scripts/screenshot.py` (also alone: `--requests`), 8 new PNGs, each read: `requests-not-done` (the yellow box above the rationale — checked: its border is `rgba(255, 210, 74, …)` and it stands above `.rationale` — with *Why*, *What you can do*, **Add to bank…**; green "Changed by the app"), `requests-proposed` (blue "New from your comment", *from your comment* in What changed), `requests-cv-page` (the PDF itself: "LinkedIn – GitHub", "PROJECTS", the new bullet under the B.Sc.), `requests-bank-edit` / `requests-bank-diff` (the file is byte-identical until the second click), `requests-layout-panel`, `requests-language-why`, `requests-settings-layout`. |
+| Old data still reads | A version with `layout` / `outcome` NULL reads as "nothing changed, nothing to tell"; a database at migration 8 is migrated (`test_the_store_migrates_a_database_of_the_version_before`). The real database is at `user_version` 8 and was **not** opened by the new code. |
+
+**The three real requests** (Claude CLI, `claude-fable-5-2`, the owner's subscription; a wrapper refuses a
+fourth; a copy of `../jobHunt` without `.git` in the session's scratch folder; real tectonic). One CV for the
+Siemens posting with the comments of runs 2, 3 and 4 as one comment — everything the session asked for, at once.
+
+| Run | Requests | What came back | What the app made of it |
+|---|---|---|---|
+| A | `cv_draft`, `cv_repair` | `layout_requests`: linkedin → "LinkedIn", github → "GitHub", "AI Projects" → "Projects". `proposed_bank_bullets`: "Extended the **REIN benchmark** of data cleaning tools and built an **end-to-end data quality and management pipeline** to test data cleaning on downstream machine learning algorithms." (the typos of the comment corrected, nothing added — accepted). `not_done`: one item, kind `bank`: "Search for and add other projects that suit the position better — the bank holds only the two OpenClaw projects…". Both projects kept. | Header `\href{https://www.linkedin.com/in/…}{LinkedIn} -- \href{https://github.com/…}{GitHub}`, section "Projects", 1 page, guard ok, ATS-readable. **Two faults found:** (1) the stated bullet was *removed* — `normalise` took it for another wording of the thesis bullet ("benchmark of data … tools", REIN) while the rationale said it was added; (2) the repair request was spent on "bachelor's" in the summary, which the bank states as "B.Sc.". |
+| B (after both fixes) | `cv_draft` | The same three layout requests, the same single `not_done`. This time the model proposed only what the thesis bullet does not already say: "Built an **end-to-end data quality and management pipeline** to test data cleaning on downstream machine learning algorithms." | Accepted, **in the CV** under the B.Sc. beside the thesis bullet, `from_comment: true`, `used: true`; no finding at all, so no repair request; 1 page (one bullet dropped to fit), ATS-readable. The rationale: "The header links now read LinkedIn and GitHub, the section is called Projects, and both projects stay." |
+
+Both faults have tests (`test_a_fact_of_the_comment_is_not_dropped_as_another_wording_of_a_bank_bullet`,
+`test_the_bachelors_thesis_of_someone_with_a_bsc_is_not_a_new_degree`) that failed before the fix. Compared
+with the session in the database: five requests, one done → five requests, four done and the fifth (the web
+search) said in yellow with its reason.
+
+**Not verified — the owner's to do.**
+- **The Anthropic API adapter with the new schema.** By the rule of the iteration no request went through the
+  API key. The adapter sends `strict_schema(CvDraft)` as before; the schema is tested
+  (`test_the_requests_of_a_cv_draft_are_structured_data_in_the_schema_every_adapter_sends`) and the CLI
+  accepted it. The first real API run will show whether the API's structured output accepts three more
+  array properties — if a run fails with `provider_bad_request`, that is where to look.
+- **The first "Add to bank" on the real `master_cv.tex`.** Tested on the fixture, on a copy of the real file's
+  format (the smoke test's fixture has the same dialect), never on the file itself. The diff in the dialog is
+  the check: one `+` line. `git -C ../jobHunt diff master_cv.tex` shows the same afterwards.
+- **The real database's migration** happens when the owner starts the app the next time (two `ALTER TABLE …
+  ADD COLUMN` on `cv_versions`; versions 1–6 of lead 3 then read as "nothing to tell").
+- **A German comment that states a fact.** The proposed bullet is then German (the comment's words); the bank
+  is English. The dialog is where it is translated (IDEAS #128).
+
+**Known limits.**
+- A fact folded into an existing bullet in ordinary words (what run 5 did) cannot be told from a rewording by
+  a deterministic check. It is marked (`comment-fact`, "from your comment") when at least two content words
+  of the comment are new to the bullet and its entry; the prompt asks for the one door.
+- "Add to bank" adds a bullet to an entry the bank has. The model asked twice for "a thesis project entry of
+  its own" — that is still an edit of `master_cv.tex` by hand (IDEAS #123).
+- A link text is checked by the words of its address: "in" or "com" pass as words of
+  `linkedin.com/in/…`. Nothing that reads as a claim does.
+
+**Independent review of the diff** (a second agent with a fresh context, read-only, experiments on temp copies;
+its ten verified findings each got a test that failed first). Fixed: a proposed bullet needed no word of the
+comment — a bullet of another employer passed as "from your comment" (now: every content word is in the
+comment or in *that entry*, a number or tool of another entry is refused, at least two words are the
+comment's); a posting keyword clicked into the feedback ("work in: Kubernetes") counted as the candidate's
+statement; typo tolerance turned "funded" into "Founded" and "patient" into "Patented" (now only towards a
+word the Bank has, from a word it does not), and "I did not lead the team" allowed "Led the team" (a clause
+that denies is not a statement); a proposal added to the bank in edited words stayed "not in your bank" and
+was printed twice in the next CV (`added_as`, carried through the chain); `add_bullet` rewrote every line of a
+CRLF file and replaced a symlink by a file; a `\href` in a comment line of the header took the link's name; the
+changed bank was offered for the push also after an edit by hand (now only while the file is byte for byte what
+the app wrote); entries put back after a rename came back English into a German CV without a word; a layout
+change dropped "not done" items it had not resolved, and one that changed nothing made a version. Left as it
+is, and listed: the refused text of a bullet is no longer pre-filled into "Add to bank" (the entry is); more
+than six proposals in one answer are cut; a comment fact whose entry is not in the Profile of another
+category is not carried.
+
+**Numbers.** 1 905 tests (1 834 before; +71: layout 17, comment requests 28, layout / bank routes 24,
+the Siemens session 3, schema 1; 2 changed for the new config field), about 95 s. Smoke green (4 new steps).
+Screenshots green, 101 PNGs (8 new). One screenshot run in three stopped at `/api/cvs/general/pdf answered
+500` (the general CV compiled on demand — a path this iteration does not touch); the next run passed. Not
+reproduced, not explained: worth a look if it shows again.

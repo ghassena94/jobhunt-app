@@ -10,7 +10,9 @@ the file.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import os
+import threading
 import re
 import tempfile
 from dataclasses import dataclass
@@ -55,7 +57,8 @@ def _read(cv_repo: Path) -> tuple[Path, str, ParsedCv]:
     if not path.is_file():
         raise ProfileError(str(path), 0, "file not found")
     try:
-        text = path.read_text(encoding="utf-8")
+        with open(path, encoding="utf-8", newline="") as f:      # the file's own line ends: one line is added, none changed
+            text = f.read()
     except (OSError, UnicodeDecodeError) as exc:
         raise ProfileError(str(path), 0, f"can not be read ({type(exc).__name__}: {exc})") from None
     return path, text, parse_cv_tex(text, str(path))
@@ -154,17 +157,34 @@ def preview(cv_repo: Path, entry_id: str, text: str) -> Addition:
     return Addition(bullet_id=new_id, entry_id=entry_id, entry=_label(entry), text=added.text, line=line, diff=diff, new_text=new)
 
 
+_WRITING = threading.Lock()
+
+
 def add_bullet(cv_repo: Path, entry_id: str, text: str) -> Addition:
-    """Write the bullet into master_cv.tex (atomically; the file's mode is kept). Raises like `preview`."""
-    addition = preview(cv_repo, entry_id, text)
+    """Write the bullet into master_cv.tex (atomically; the file's mode is kept; a link to the file stays a
+    link; one write at a time). Raises like `preview`."""
+    with _WRITING:
+        addition = preview(cv_repo, entry_id, text)
+        path = (Path(cv_repo) / BANK_FILE).resolve()
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".master_cv-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                f.write(addition.new_text)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return addition
+
+
+def fingerprint(cv_repo: Path) -> str:
+    """The Bank file as it is now — which folder, which bytes. Stored after "Add to bank": Commit & push offers
+    master_cv.tex only while it is still exactly the file the app wrote (an edit by hand is the user's to commit)."""
     path = Path(cv_repo) / BANK_FILE
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".master_cv-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(addition.new_text)
-        os.chmod(tmp, path.stat().st_mode & 0o777)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-    return addition
+        return f"{path.resolve()}:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+    except OSError:
+        return ""

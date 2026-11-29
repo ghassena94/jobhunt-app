@@ -62,6 +62,7 @@ class CvRequest:
     own_layout: Layout = Layout()         # what this job's CV changed before (the version revised, or the newest)
     comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank (T101)
     previous_not_done: Sequence[str] = ()           # what the version being revised left undone (T102)
+    added: dict = field(default_factory=dict)       # comment fact (its id) → the Bank bullet it was added as, maybe reworded
 
 
 class Undone(BaseModel):
@@ -84,6 +85,7 @@ class Outcome(BaseModel):
     proposed: list[Proposal] = []         # facts of the comments of this chain that the Bank does not have yet
     applied: list[str] = []               # what the app changed in the layout for this version, in sentences
     language: dict | None = None          # {"language", "reason", "text"} — why the CV is in this language (RunService)
+    added: dict[str, str] = {}            # facts of this chain the user added to the Bank in other words: old id → Bank id
 
 
 @dataclass
@@ -473,6 +475,10 @@ def _keep_renamed(draft: CvDraft, renamed: Layout, reference: CvDraft, profile: 
                              excerpt=profile.entry(e.entry_id).title[:120],
                              message=f"You asked to rename the section “{title}” — a rename is not a request to remove "
                                      "its entries, so this entry was kept.") for e in back]
+        if draft.language != reference.language:              # put back as they were: in the other language
+            findings += [Finding(rule="language", severity="warning", where=e.entry_id, excerpt=e.bullets[0].text[:120],
+                                 message="The bullets of this entry are in English: the entry was put back as it was, and "
+                                         "your bullet bank is English. Translate them by hand or regenerate.") for e in back]
     return out, findings
 
 
@@ -543,7 +549,8 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     on_stage("checking")
     # T101: facts of the comments are bullets of THIS CV's Profile — the earlier ones of the chain, then the new ones
     profile = profile.with_bullets([(b.entry_id, b.text) for b in req.comment_bullets])
-    ids, accepted, refused = adopt(raw.proposed_bank_bullets[:MAX_PROPOSED], profile, said)
+    in_bank = {old: new for old, new in req.added.items() if new in profile.bullets}
+    ids, accepted, refused = adopt(raw.proposed_bank_bullets[:MAX_PROPOSED], profile, said, in_bank)
     profile = profile.with_bullets([(b.entry_id, b.text) for b in accepted])
     # T99: what the comment asked of the page — validated here, applied by render
     asked_layout, rejected_layout = resolve(raw.layout_requests, profile)
@@ -658,7 +665,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     changes = diff_against_base(profile, draft, dropped, reverted,
                                 from_comment={f.where for f in guard.findings if f.rule == "comment-fact" and f.where in in_cv})
     outcome = Outcome(
-        not_done=not_done, applied=describe(asked_layout, profile),
+        not_done=not_done, applied=describe(asked_layout, profile), added=in_bank,
         proposed=[Proposal(bullet_id=b.id, entry_id=b.entry_id, text=b.text, used=b.id in in_cv)
                   for b in profile.bullets.values() if b.origin == "comment"])
     pdf = compiled.pdf or b""

@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from ..profile import Profile, bullet_id
 from ..words import _STOP as _WORD_STOP
 from .draft import MAX_BULLET, ProposedBullet
-from .guard import _STOP as _GUARD_STOP, check_text, content_words
+from .guard import _STOP as _GUARD_STOP, check_text, content_words, misattributed
 
 TYPO = 0.8              # how close a word must be to a word of the comment to count as its corrected spelling
 # Words that state nothing: a bullet may use them whether the comment did or not.
@@ -45,22 +45,48 @@ class Proposal(CommentBullet):
     used: bool = False              # is it a bullet of this CV version?
 
 
+MIN_STATED = 2          # a fact of the comment has at least this many content words of the comment
+_DENIES = re.compile(r"\b(?:not|never|no|don't|dont|didn't|didnt|do not|did not|nicht|nie|kein\w*)\b", re.IGNORECASE)
+_KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the "+ keyword" chip: the posting's words (T67)
+
+
+def stated(said: Sequence[str]) -> list[str]:
+    """What of the comments counts as the candidate's own statement: not the lines the "+ keyword" chip wrote
+    (they are the posting's words), and no clause that denies something ("I did not lead the team")."""
+    out = []
+    for text in said:
+        for line in (text or "").splitlines():
+            if _KEYWORD_LINE.match(line):
+                continue
+            out += [clause for clause in re.split(r"(?<=[.;!?])\s+", line) if clause.strip() and not _DENIES.search(clause)]
+    return out
+
+
 def _stems(text: str) -> set[str]:
     return {word for word in content_words(text) if word not in _FUNCTION}
 
 
-def unknown_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
-    """The words of `text` (as written) that are neither in what the candidate said nor in the Bank."""
+def _entry_stems(profile: Profile, entry_id: str) -> set[str]:
+    entry = profile.entry(entry_id)
+    if entry is None:
+        return set()
+    return _stems(" ".join([entry.title, entry.line2_left, *(b.text for b in entry.bullets if b.origin != "comment")]))
+
+
+def unknown_words(text: str, said: Sequence[str], profile: Profile, entry_id: str = "") -> list[str]:
+    """The words of `text` (as written) that the candidate did not state: in neither the comments nor the
+    entry the bullet is for. A word of the Bank passes elsewhere only as the corrected spelling of a word of
+    the comment ("exteneded" → "extended") — never as a different word the comment merely resembles."""
     theirs = _stems(" ".join(said))
+    own = _entry_stems(profile, entry_id)
     bank = _stems(" ".join(profile.vocabulary))
     out = []
     for raw in re.findall(r"[^\W\d_]+", text.replace("**", "")):
         if raw.casefold() in _FUNCTION:
             continue
-        stems = _stems(raw)
-        if stems and not stems <= theirs | bank and not all(
-                s in bank or difflib.get_close_matches(s, theirs, n=1, cutoff=TYPO) for s in stems):
-            if raw not in out:
+        for stem in _stems(raw):
+            typo_of = stem in bank and any(w not in bank and w[0] == stem[0] for w in difflib.get_close_matches(stem, theirs, n=3, cutoff=TYPO))
+            if stem not in theirs and stem not in own and not typo_of and raw not in out:
                 out.append(raw)
     return out
 
@@ -72,29 +98,44 @@ def refusal(text: str, entry_id: str, profile: Profile, said: Sequence[str]) -> 
         return "It names an entry your bullet bank does not have — a new job, degree or project is added in master_cv.tex itself."
     if not text or len(text) > MAX_BULLET or "\n" in text:
         return f"A bullet is one line of at most {MAX_BULLET} characters."
-    if not any(s.strip() for s in said):
+    said = stated(said)
+    if not said:
         return "You stated nothing new in a comment, so nothing can be added from one."
     errors = [f for f in check_text(text, profile, entry_id, allowed=tuple(said), strict_names=True) if f.severity == "error"]
     if errors:
         named = ", ".join(dict.fromkeys(f"“{f.excerpt}”" for f in errors))
         return f"{named} {'is' if len(errors) == 1 else 'are'} neither in your comment nor in your bullet bank."
-    unknown = unknown_words(text, said, profile)
+    told = {form.casefold() for s in said for token in re.findall(r"[\w+#.%/-]+", s) for form in (token, *re.split(r"[/-]", token))}
+    elsewhere = [excerpt for excerpt, _ in misattributed(text, profile, entry_id) if excerpt.casefold().strip(".") not in told]
+    if elsewhere:                             # a number or a tool of another entry of the Bank, which the comment does not state
+        named = ", ".join(dict.fromkeys(f"“{w}”" for w in elsewhere))
+        return f"{named} {'is' if len(elsewhere) == 1 else 'are'} in your bullet bank at another entry, and your comment does not say it of this one."
+    unknown = unknown_words(text, said, profile, entry_id)
     if unknown:
         named = ", ".join(f"“{w}”" for w in unknown[:6])
-        return f"{named} {'is' if len(unknown) == 1 else 'are'} neither in your comment nor in your bullet bank — the bullet says more than you wrote."
+        return f"{named} {'is' if len(unknown) == 1 else 'are'} neither in your comment nor in this entry of your bullet bank — the bullet says more than you wrote."
+    if len(_stems(text) & _stems(" ".join(said))) < MIN_STATED and len(_stems(text) - _entry_stems(profile, entry_id)) < MIN_STATED:
+        return "It states nothing that you wrote in a comment."
     return None
 
 
-def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[str]
+def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[str], added: dict[str, str] | None = None
           ) -> tuple[dict[str, str], list[CommentBullet], list[tuple[ProposedBullet, str]]]:
     """(the AI's handle → the bullet's id, the accepted bullets that are new to `profile`, the refused ones each
-    with its reason). A proposal that is word for word a bullet `profile` has is that bullet."""
+    with its reason). A proposal that is word for word a bullet `profile` has is that bullet; one the user
+    already added to the Bank in other words (`added`: its id → the Bank bullet's) is that Bank bullet."""
+    added = added or {}
     ids: dict[str, str] = {}
     accepted: list[CommentBullet] = []
     refused: list[tuple[ProposedBullet, str]] = []
     for proposal in proposals:
         text = re.sub(r"\s+", " ", proposal.text).strip()
+        if proposal.id in profile.bullets:    # a handle is the AI's own name for a new bullet, never an id of the Bank
+            continue
         real_id = bullet_id(proposal.entry_id, text)
+        if real_id in added:
+            ids[proposal.id] = added[real_id]
+            continue
         if real_id in profile.bullets or any(b.bullet_id == real_id for b in accepted):
             ids[proposal.id] = real_id
             continue

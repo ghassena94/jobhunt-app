@@ -41,7 +41,7 @@ export async function bankDialog(start = {}) {
     });
     if (second === 'extra') continue;
     if (!second) return null;
-    const added = await act(api('POST', '/bank/bullets', draft));
+    const added = await act(api('POST', '/bank/bullets', start.version_id ? { ...draft, version_id: start.version_id, proposed_id: start.proposed_id } : draft));
     if (!added) return null;
     toast('Added to your bullet bank — every CV from now on can use it');
     return added;

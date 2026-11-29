@@ -157,11 +157,21 @@ def _host(url: str) -> str:
     return host.split(":")[0].casefold().removeprefix("www.")
 
 
+def _comment_at(line: str) -> int:
+    """Where the comment of a TeX line starts (an unescaped %); its length when it has none."""
+    m = re.search(r"(?<!\\)%", line)
+    return m.start() if m else len(line)
+
+
+def _without_comments(text: str) -> str:
+    return "\n".join(line[:_comment_at(line)] for line in text.splitlines())
+
+
 def links(preamble: str) -> list[Link]:
     """The links of the CV's header whose text may be changed, in their order. The mail address is not one
     of them: an applicant-tracking system and a recruiter must be able to read it."""
     out: list[Link] = []
-    for url, text in _HREF.findall(preamble or ""):
+    for url, text in _HREF.findall(_without_comments(preamble or "")):
         if url.strip().casefold().startswith(("mailto:", "tel:")):
             continue
         host = _host(url)
@@ -184,7 +194,12 @@ def apply_links(preamble: str, labels: dict[str, str]) -> str:
         label = by_url.get(m.group(1).strip())
         return m.group(0) if label is None else f"\\href{{{m.group(1)}}}{{{tex_escape(label)}}}"
 
-    return _HREF.sub(swap, preamble)
+    # line by line, and only before a "%": a link in a comment is not printed and is not touched
+    out = []
+    for line in preamble.splitlines(keepends=True):
+        cut = _comment_at(line)
+        out.append(_HREF.sub(swap, line[:cut]) + line[cut:])
+    return "".join(out)
 
 
 def section_titles(profile) -> list[str]:

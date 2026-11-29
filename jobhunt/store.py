@@ -505,6 +505,18 @@ class Store:
                 "comment", "parent_version_id")
         return [{k: v for k, v in self._version(r).items() if k in keep} for r in rows]
 
+    def mark_proposal_added(self, version_id: int, proposed_id: str, bank_id: str) -> None:
+        """T104: the proposed bullet of a version was added to the Bank — maybe in other words — as `bank_id`."""
+        with self._tx() as db:
+            row = db.execute("SELECT outcome FROM cv_versions WHERE id=?", (version_id,)).fetchone()
+            if row is None or not row["outcome"]:
+                return
+            outcome = json.loads(row["outcome"])
+            for proposed in outcome.get("proposed", []):
+                if proposed.get("bullet_id") == proposed_id:
+                    proposed["added_as"] = bank_id
+            db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
+
     def set_version_saved(self, version_id: int, folder: str) -> None:
         with self._tx() as db:
             db.execute("UPDATE cv_versions SET saved_folder=? WHERE id=?", (folder, version_id))

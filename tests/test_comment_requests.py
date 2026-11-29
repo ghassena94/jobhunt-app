@@ -271,3 +271,44 @@ def test_the_bachelors_thesis_of_someone_with_a_bsc_is_not_a_new_degree(profile)
     assert [f for f in check(draft, profile).findings if f.rule == "seniority"] == []
     draft.summary = "Computer Science student with a PhD thesis on data validation tools."      # a degree the bank does not have
     assert [f.excerpt for f in check(draft, profile).findings if f.rule == "seniority"] == ["PhD"]
+
+
+# ---- found by the review of iteration 12 -------------------------------------------------------------
+
+def test_a_bullet_of_another_employer_is_not_a_fact_of_the_comment(profile):
+    from tests.test_profile import INITECH
+    stolen = profile.entry(INITECH).bullets[0].text.replace("**", "")
+    result, _ = run(profile, proposing(profile, stolen, entry_id=ACME), comment="shorter summary please")
+    assert result.outcome.proposed == [] and stolen not in bullets(result.draft, ACME)
+    assert result.outcome.not_done[0].kind == "bank"
+
+
+def test_a_keyword_of_the_posting_clicked_into_the_feedback_is_not_the_candidates_statement(profile):
+    text = "Built AI agents on Kubernetes to automate support workflows."
+    result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment="work in: Kubernetes\nadd that i built AI agents to automate support workflows")
+    assert result.outcome.proposed == [] and "Kubernetes" not in result.tex
+
+
+def test_a_corrected_typo_is_not_another_word_and_a_denial_is_not_a_statement(profile):
+    for said, text in (("add that the support tooling project was funded by the department", "Founded the support tooling project."),
+                       ("add that i was patient with the triage method for support", "Patented a triage method for support."),
+                       ("i did not lead the engineering team, do not say that", "Led the engineering team.")):
+        result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment=said)
+        assert result.outcome.proposed == [], text
+
+
+def test_a_handle_that_is_a_bank_id_replaces_nothing(profile):
+    real = profile.entry(ACME).bullets[0]
+    response = answer(profile, proposed_bank_bullets=[{"id": real.id, "entry_id": BSC, "text": PIPELINE}])
+    result, _ = run(profile, response, comment=SAID)
+    assert bullets(result.draft, ACME)[0] == real.text
+
+
+def test_entries_put_back_into_a_german_cv_are_said_to_be_english(profile):
+    def delete_projects(draft):
+        draft.language = "de"
+        draft.entries = [e for e in draft.entries if not e.entry_id.startswith("projects-")]
+
+    result, _ = run(profile, answer(profile, delete_projects, layout_requests=[
+        {"kind": "section_title", "target": "AI Projects", "label": "Projects"}]), comment="rename it", language="de")
+    assert {f.where for f in result.guard.findings if f.rule == "language"} >= {TRIAGE, HABIT}

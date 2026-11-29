@@ -134,3 +134,10 @@ def test_the_view_says_what_is_printed_and_where_it_comes_from(profile):
          "source": "cv_file"}]
     assert {"title": "AI Projects", "printed": "Projects", "inherited": "AI Projects", "source": "this_cv"} in shown["sections"]
     assert {"title": "Education", "printed": "Education", "inherited": "Education", "source": "cv_file"} in shown["sections"]
+
+
+def test_a_link_in_a_comment_line_of_the_header_is_not_a_link_of_the_cv(profile):
+    preamble = profile.preamble.replace("\\address{\\href{https://www.linkedin", "% \\href{https://linkedin.com/in/old}{old}\n\\address{\\href{https://www.linkedin")
+    assert [l.target for l in links(preamble)] == ["linkedin", "github"]
+    out = apply_links(preamble, {"linkedin": "LinkedIn"})
+    assert LINKEDIN + "{LinkedIn}" in out and "% \\href{https://linkedin.com/in/old}{old}" in out

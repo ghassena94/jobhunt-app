@@ -441,8 +441,10 @@ $('#drawer').addEventListener('click', async e => {
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
-    const from = t.dataset.bankProposed !== undefined ? o.proposed[Number(t.dataset.bankProposed)] : o.not_done[Number(t.dataset.bankAdd)];
-    const added = await bankDialog({ entry_id: from?.entry_id, text: from?.text || '' });
+    const proposed = t.dataset.bankProposed !== undefined ? o.proposed[Number(t.dataset.bankProposed)] : null;
+    // a bullet the app refused says more than you wrote: the dialog starts with the entry only, the words are yours
+    const added = await bankDialog(proposed ? { entry_id: proposed.entry_id, text: proposed.text, version_id: ctx.versionId, proposed_id: proposed.bullet_id }
+      : { entry_id: o.not_done[Number(t.dataset.bankAdd)]?.entry_id, text: '' });
     if (!added) return;
     await act(selectVersion(ctx.versionId));
     return render();

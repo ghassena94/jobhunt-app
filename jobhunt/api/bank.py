@@ -16,6 +16,8 @@ class BulletBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entry_id: str = Field(min_length=1, max_length=300)
     text: str = Field(max_length=2000)
+    version_id: int | None = None          # the CV version whose proposed bullet this is (edited or not) …
+    proposed_id: str | None = Field(default=None, max_length=400)   # … and which one: it then counts as added
 
 
 def _do(action, request: Request, body: BulletBody) -> bank.Addition:
@@ -53,6 +55,9 @@ def preview_bullet(body: BulletBody, request: Request):
 @router.post("/bank/bullets")
 def add_bullet(body: BulletBody, request: Request):
     """The user clicked "Add to bank": one \\item is written into master_cv.tex. Not committed."""
+    deps = request.app.state.deps
     addition = _do(bank.add_bullet, request, body)
-    request.app.state.deps.store.set_state(bank.EDITED, "1")       # the next Commit & push offers master_cv.tex
+    deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
+    if body.version_id is not None and body.proposed_id:
+        deps.store.mark_proposal_added(body.version_id, body.proposed_id, addition.bullet_id)
     return _view(addition)

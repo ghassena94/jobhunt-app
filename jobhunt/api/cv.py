@@ -166,7 +166,7 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
     for proposed in version["outcome"]["proposed"]:
         entry = profile.entry(proposed["entry_id"])
-        proposed["in_bank"] = proposed["bullet_id"] in profile.bullets
+        proposed["in_bank"] = proposed["bullet_id"] in profile.bullets or proposed.get("added_as") in profile.bullets
         proposed["entry"] = " · ".join(p for p in (entry.title, entry.line2_left) if p) if entry else proposed["entry_id"]
 
 
