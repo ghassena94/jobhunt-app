@@ -127,7 +127,7 @@ def letter_with(profile, sentence, strict, language="en", posting="We are Northw
 @pytest.mark.parametrize("language, sentence, found", [
     ("en", "Previously I worked at Siemens and Deutsche Bank on similar agents.", {"Siemens", "Deutsche", "Bank"}),
     ("de", "Zuvor habe ich bei Siemens und Globex an ähnlichen Agenten gearbeitet.", {"Siemens", "Globex"}),
-    ("en", "As discussed with Ms. Weber, I can start soon.", {"Weber"}),
+    ("en", "I would support Ms. Weber and her team.", {"Weber"}),      # an invented talk is its own rule (independent review 3)
 ])
 def test_a_letter_that_names_an_employer_or_person_nobody_named(profile, language, sentence, found):
     off = letter_with(profile, sentence, False, language)

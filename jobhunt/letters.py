@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
-from .cv.guard import check_text, errors_and_warnings
+from .cv.guard import check_text, errors_and_warnings, visible
 from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 from .uploadnames import header_name
@@ -80,6 +80,11 @@ _NO_SENTENCE_END = {"etc", "bzw", "ca", "dr", "mr", "ms", "mrs", "nr", "vs", "in
 _BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[\"„“(]?[A-ZÄÖÜ0-9])")
 
 
+# "am 2. November", "im 3. Semester": a German ordinal, not the end of a sentence (independent review 3)
+_AFTER_ORDINAL = re.compile(r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|"
+                            r"Semester|Fachsemester|Quartal|Lebensjahr|Jahrhundert|Mal|Platz|Preis|Klasse|Studienjahr)\b")
+
+
 def candidate_name(profile: Profile) -> str:
     """The name in the CV's header, in normal case ("ALEX EXAMPLE" → "Alex Example")."""
     return header_name(profile.preamble)
@@ -94,7 +99,8 @@ def sentences(paragraph: str) -> list[str]:
     out: list[str] = []
     for part in _BOUNDARY.split(paragraph.strip()):
         last = out[-1].rstrip(".!?").rsplit(None, 1)[-1].casefold() if out else ""
-        if out and out[-1].endswith(".") and ("." in last or last in _NO_SENTENCE_END):
+        if out and out[-1].endswith(".") and ("." in last or last in _NO_SENTENCE_END
+                                              or (last.isdigit() and len(last) <= 2 and _AFTER_ORDINAL.match(part))):
             out[-1] += " " + part
         elif part:
             out.append(part)
@@ -130,8 +136,44 @@ def unknown_people(greeting: str, known: tuple[str, ...]) -> list[str]:
                               if w[0].isupper() and w.casefold() not in _GREETING_WORDS and w.casefold() not in stated))
 
 
+# An interview, a call or an exchange that has already taken place (independent review 3). A wish for one
+# ("glad to tell you more in an interview", "über ein Gespräch würde ich mich freuen") is none.
+_TALK = r"(?:phone\s+)?(?:calls?|conversations?|interviews?|meetings?|talks?|chats?|discussions?|exchange|correspondence|e-?mails?)"
+_GESPRAECH = r"(?:gespräch\w*|telefonat\w*|vorstellungsgespräch\w*|interview\w*|termin\w*|austausch\w*|treffen|e-?mail\w*|kennenlernen)"
+_EARLIER_CONTACT = re.compile(
+    rf"\bas\s+(?:discussed|agreed|mentioned|promised|arranged)\b|\b(?:we|i)\s+(?:\w+\s+)?(?:spoke|talked|met|discussed|agreed)\b|"
+    rf"\b(?:our|my)\s+(?:\w+\s+)?{_TALK}\b|\bthe\s+(?:recent|last|previous|first|second)\s+{_TALK}\b|"
+    rf"\b(?:after|following|since)\s+(?:\w+\s+){{0,3}}{_TALK}\b|\byou\s+(?:told|promised|mentioned|said|asked)\b|"
+    rf"\bthank(?:s|\s+you)\s+for\s+(?:the|your)\s+(?:\w+\s+)?(?:{_TALK}|time|invitation)\b|"
+    rf"\bwie\s+(?:\w+\s+)?(?:besprochen|vereinbart|erwähnt|angekündigt|abgesprochen)\b|"
+    rf"\b(?:unser\w*|mein\w*)\s+(?:\w+\s+)?{_GESPRAECH}\b|\bnach\s+(?:dem|unserem|meinem|den|unseren)\s+(?:\w+\s+)?{_GESPRAECH}\b|"
+    rf"\b(?:haben|hatten)\s+wir\b|\bwir\s+(?:haben|hatten)\s+(?:\w+\s+){{0,4}}(?:gesprochen|telefoniert|besprochen|vereinbart)\b|"
+    rf"\b(?:vielen\s+dank|danke)\s+für\s+(?:das|ihr|ihre|die)\s+(?:\w+\s+)?(?:{_GESPRAECH}|zeit|einladung)\b", re.IGNORECASE)
+_CONTACT_STATED = re.compile(r"spoke|talk|call|met\b|meet|interview|phone|discuss|agreed|gespr|telefon|besprochen|getroffen|"
+                             r"vereinbart|treffen|e-?mail", re.IGNORECASE)
+
+
+def earlier_contact(text: str, where: str, stated: tuple[str, ...] = ()) -> list[Finding]:
+    """A `contact` error for every phrase of `text` that refers to an interview, a call or an exchange that
+    has taken place — unless one of the `stated` texts (the user's comment) speaks of one."""
+    if any(_CONTACT_STATED.search(own or "") for own in stated):
+        return []
+    return [Finding(rule="contact", severity="error", where=where, excerpt=one_line(m.group(0)),
+                    message=f"“{one_line(m.group(0))}” refers to an interview, a call or an exchange nobody stated.")
+            for m in _EARLIER_CONTACT.finditer(text)]
+
+
+_ADDRESSED = re.compile(r"\b(?:Mr|Ms|Mrs|Mx|Dr|Prof|Herr|Herrn|Frau)\.?\s+((?:(?:Dr|Prof)\.?\s+)*[A-ZÄÖÜ][\w'-]+)")
+
+
+def addressed_people(text: str) -> list[str]:
+    """The names that follow a form of address ("Mr. Schmidt", "Frau Dr. Weber")."""
+    return list(dict.fromkeys(m.group(1) for m in _ADDRESSED.finditer(text)))
+
+
 def one_line(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+    """One line of the AI's text, without signs nobody sees (`guard.visible`)."""
+    return re.sub(r"\s+", " ", visible(text)).strip()
 
 
 def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profile, comment: str, language: str,
@@ -156,7 +198,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers
     text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), comment, *facts.values()), name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
-                                  strict_names=strict_names)
+                                  strict_names=strict_names, contact_stated=(comment,))
     findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
@@ -164,15 +206,17 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
 def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,
                   findings: list[Finding] | None = None, *, mention_only: tuple[str, ...] = (),
                   people: tuple[str, ...] = (), strict_names: bool = False,
-                  today: date | None = None) -> tuple[str, list[Finding]]:
+                  today: date | None = None, contact_stated: tuple[str, ...] = (),
+                  mask=lambda text: text) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
     the texts a contact person of the greeting must come from (the posting) — a name that is in none
-    of them is not greeted."""
+    of them is not greeted. `contact_stated`: the user's texts that may speak of an earlier call or interview
+    (`earlier_contact`); `mask`: what is taken out of a sentence before the fact check (the follow-up's own date)."""
     findings = [] if findings is None else findings
     check = lambda text, where: errors_and_warnings(
-        check_text(text, profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
-                   strict_names=strict_names, today=today))
+        check_text(mask(text), profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
+                   strict_names=strict_names, today=today) + earlier_contact(text, where, contact_stated))
 
     def removed(found: list[Finding], what: str, **place: str) -> None:
         findings.extend(LetterFinding(**{**f.model_dump(), "action": "removed", "message": f"{f.message} {what}", **place})
@@ -332,13 +376,21 @@ _MONTHS = {"en": ("January", "February", "March", "April", "May", "June", "July"
                   "November", "Dezember")}
 
 
-def _date_forms(day) -> tuple[str, ...]:
-    """The ways the day of the application may be written; any other date is a number the guard rejects."""
-    forms = [day.isoformat(), f"{day.day:02d}.{day.month:02d}.{day.year}", f"{day.day}.{day.month}.{day.year}",
-             f"{day.day:02d}.{day.month:02d}.", f"{day.day}.{day.month}.", f"{day.day} {day.year}",
-             f"{day.day}th {day.day}st {day.day}nd {day.day}rd"]
-    forms += [f"{day.day}. {months[day.month - 1]} {day.year}" for months in _MONTHS.values()]
-    return tuple(forms)
+_MONTH_SHORT = {"en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept?", "Oct", "Nov", "Dec"),
+                "de": ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sept?", "Okt", "Nov", "Dez")}
+
+
+def _day_written(day) -> re.Pattern:
+    """Every way the day of the application may be written. It is a date, not a free number (independent
+    review 3): allowing its digits anywhere let "after 2 interviews" and "2 weeks ago" pass."""
+    d, m, year = rf"0?{day.day}", rf"0?{day.month}", rf"(?:{day.year}|'?{day.year % 100:02d})"
+    month = "(?:" + "|".join(sorted({names[day.month - 1] for names in (*_MONTHS.values(), *_MONTH_SHORT.values())},
+                                    key=len, reverse=True)) + r")\.?"
+    return re.compile(
+        rf"(?<![\w.]){re.escape(day.isoformat())}(?!\w)|(?<![\d.]){d}\.\s?{m}\.(?:\s?{year})?(?!\d)|"
+        rf"(?<![\d/]){d}/{m}/{year}(?!\d)|(?<![\d/]){m}/{d}/{year}(?!\d)|"
+        rf"(?<![\w.])(?:the\s+)?{d}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?{month}(?!\w)(?:,?\s+{day.year}(?!\d))?|"
+        rf"(?<!\w){month}\s+(?:the\s+)?{d}(?:st|nd|rd|th)?(?![\w%])(?:,?\s+{day.year}(?!\d))?", re.IGNORECASE)
 
 
 def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
@@ -357,15 +409,21 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     raw, result = ask(provider, "follow_up", with_bank(FOLLOW_UP_SYSTEM, profile),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
-    allowed = (*allowed_names(profile, lead), *_date_forms(applied_on))
+    allowed = allowed_names(profile, lead)
+    written = _day_written(applied_on)
+    without_day = lambda text: written.sub(lambda m: " " * len(m.group(0)), text)
     findings: list[Finding] = []
     subject = one_line(raw.subject)[:200]
-    found, _ = errors_and_warnings(check_text(subject, profile, "subject", language=lang, allowed=allowed, today=today,
-                                              mention_only=job_words(lead)))
+    found, _ = errors_and_warnings(check_text(without_day(subject), profile, "subject", language=lang, allowed=allowed, today=today,
+                                              mention_only=job_words(lead)) + earlier_contact(subject, "subject"))
+    found += [Finding(rule="contact", severity="error", where="subject", excerpt=person,
+                      message=f"Nobody named “{person}” — the subject of a follow-up names the position only.")
+              for person in addressed_people(subject)]
     if found or not subject:
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]
         subject = SUBJECT[lang].format(title=one_line(lead.title))
     text, findings = checked_text(raw, lang, profile, allowed, name, findings, mention_only=job_words(lead), today=today,
-                                  people=(lead.company, lead.title), strict_names=strict_names)   # rule 3: neutral, no name
+                                  people=(lead.company, lead.title), strict_names=strict_names,   # rule 3: neutral, no name
+                                  mask=without_day)
     return FollowUp(language=lang, subject=subject, text=text, findings=findings), result
