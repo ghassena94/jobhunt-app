@@ -51,7 +51,8 @@ def get_lead(lead_id: int, request: Request):
                                                   detail["lead"]["category"])
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
     # what each language button gives for this job — shown before a request is spent (T63)
-    detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language())
+    detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language(),
+                                 detail["versions"][-1]["language"] if detail["versions"] else None)
     detail["upload"] = upload_view(request.app.state.deps, detail["lead"], detail["posting"], detail["docs"], detail["versions"])
     detail["auto_analysis"] = auto
     return detail
@@ -59,13 +60,14 @@ def get_lead(lead_id: int, request: Request):
 
 @router.get("/leads/{lead_id}/language")
 def get_language(lead_id: int, request: Request, asked: Literal["auto", "en", "de"] = "auto",
-                 comment: Annotated[str, Query(max_length=2000)] = ""):
-    """The language a document for this job would be written in, and why (T63). Reads only; no AI."""
+                 comment: Annotated[str, Query(max_length=2000)] = "", document: bool = False):
+    """The language a CV — or, with `document`, a letter / the answers / the prep sheet / the follow-up, which
+    follow the job's CV (T70) — would be written in, and why (T63). Reads only; no AI."""
     deps = request.app.state.deps
     lead = deps.store.get_lead(lead_id)
     if lead is None:
         raise not_found("Lead")
-    return view(deps.language(lead, deps.store.get_posting(lead_id), asked, comment))
+    return view(deps.language(lead, deps.store.get_posting(lead_id), asked, comment, follow_cv=document))
 
 
 @router.post("/leads/{lead_id}/portal-opened")

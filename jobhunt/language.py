@@ -6,7 +6,8 @@ fixed order, what "Auto" means — and every caller that spends an AI request se
 "de"), never "auto": the AI does not choose.
 
 The order: the EN / DE button → a comment that asks for a language → (on a regenerate) the language of
-the version being revised → the default of Settings → the posting's language → a German job title when
+the version being revised → (for a letter, the answers, the prep sheet and the follow-up, T70) the language
+of the CV the job already has → the default of Settings → the posting's language → a German job title when
 there is no posting (or its language is not clear) → English.
 """
 from __future__ import annotations
@@ -81,14 +82,17 @@ def asked_in_comment(comment: str | None) -> str | None:
 @dataclass(frozen=True)
 class Resolved:
     language: str           # "en" | "de"
-    reason: str             # chosen | comment | previous | default | posting | title | unknown | fallback
+    reason: str             # chosen | comment | previous | cv | default | posting | title | unknown | fallback
 
 
 def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", posting_language: str | None = None,
-            has_posting: bool | None = None, title: str = "", previous: str | None = None) -> Resolved:
+            has_posting: bool | None = None, title: str = "", previous: str | None = None,
+            cv_language: str | None = None) -> Resolved:
     """What `asked` ("auto" | "en" | "de") means for this job. `default`: Settings ("auto" = same as the
     posting); `posting_language`: what `detect` stored; `has_posting`: there is a posting text (defaults to
-    "its language is known"); `previous`: the language of the CV version a regenerate revises."""
+    "its language is known"); `previous`: the language of the CV version a regenerate revises;
+    `cv_language`: the language of the job's newest CV — given for the documents that go out with it
+    (letter, answers, prep, follow-up), never for a CV run."""
     if asked in LANGUAGES:
         return Resolved(asked, "chosen")
     wanted = asked_in_comment(comment)
@@ -96,6 +100,8 @@ def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", po
         return Resolved(wanted, "comment")
     if previous in LANGUAGES:
         return Resolved(previous, "previous")
+    if cv_language in LANGUAGES:                # T70: the letter is sent with this CV — one application, one language
+        return Resolved(cv_language, "cv")
     if default in LANGUAGES:
         return Resolved(default, "default")
     if posting_language in LANGUAGES:
@@ -112,6 +118,7 @@ def describe(resolved: Resolved) -> str:
         "chosen": "you chose it",
         "comment": "your comment asks for it",
         "previous": "like the version you are revising",
+        "cv": "like your CV for this job",
         "default": "your default in Settings",
         "posting": f"the posting is {name}",
         "title": "the job title is German (no posting text, or too little to tell)",
@@ -126,13 +133,16 @@ def view(resolved: Resolved) -> dict:
 
 
 def for_lead(lead: dict, posting: dict | None, default: str, asked: str = "auto", *, comment: str = "",
-             previous: str | None = None) -> Resolved:
+             previous: str | None = None, cv_language: str | None = None) -> Resolved:
     """`resolve` for a stored lead and its stored posting — the one call every route and run makes."""
     return resolve(asked, comment=comment, default=default, posting_language=(posting or {}).get("language"),
-                   has_posting=bool(posting), title=lead.get("title") or "", previous=previous)
+                   has_posting=bool(posting), title=lead.get("title") or "", previous=previous, cv_language=cv_language)
 
 
-def choices(lead: dict, posting: dict | None, default: str) -> dict:
-    """What the lead detail carries: the posting's language, the default, and what each button gives."""
-    return {"posting": (posting or {}).get("language"), "default": default,
-            "choices": {asked: view(for_lead(lead, posting, default, asked)) for asked in ("auto", *LANGUAGES)}}
+def choices(lead: dict, posting: dict | None, default: str, cv_language: str | None = None) -> dict:
+    """What the lead detail carries: the posting's language, the default, and what each button gives — for a
+    CV (`choices`) and for the documents that follow the job's CV when it has one (`documents`, T70)."""
+    return {"posting": (posting or {}).get("language"), "default": default, "cv": cv_language if cv_language in LANGUAGES else None,
+            "choices": {asked: view(for_lead(lead, posting, default, asked)) for asked in ("auto", *LANGUAGES)},
+            "documents": {asked: view(for_lead(lead, posting, default, asked, cv_language=cv_language))
+                          for asked in ("auto", *LANGUAGES)}}

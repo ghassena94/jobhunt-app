@@ -7,12 +7,13 @@ import { state } from '../state.js';
 
 const lang = ctx => ctx.letterLanguage || 'auto';
 
-// T63: a letter in another language than the newest CV of the job is almost never meant
+// T63: a letter in another language than the newest CV of the job is almost never meant. Since T70 Auto follows
+// the CV, so this shows only when the button or the comment asks for the other language.
 function cvLanguageWarning(ctx) {
   const cv = ctx.detail.versions?.[ctx.detail.versions.length - 1];
-  const v = (lang(ctx) === 'auto' && ctx.letterLanguageView) || ctx.detail.language?.choices?.[lang(ctx)];
+  const v = (lang(ctx) === 'auto' && ctx.letterLanguageView) || ctx.detail.language?.documents?.[lang(ctx)];
   if (!cv || !v || cv.language === v.language) return '';
-  return `<p class="note amber">⚠ Your CV v${esc(cv.n)} for this job is ${cv.language === 'de' ? 'German' : 'English'} — choose ${cv.language === 'de' ? 'DE' : 'EN'} here for a letter in the same language.</p>`;
+  return `<p class="note amber">⚠ Your CV v${esc(cv.n)} for this job is ${cv.language === 'de' ? 'German' : 'English'} — choose Auto or ${cv.language === 'de' ? 'DE' : 'EN'} here for a letter in the same language.</p>`;
 }
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
@@ -69,7 +70,7 @@ export function renderLetterTab(body, ctx) {
         ${hint}
         <textarea id="letter-comment" class="ta" placeholder='Optional — e.g. "mention I can start in January", "address it to Ms Weber"'>${esc(ctx.letterComment || '')}</textarea>
         <div class="ctlrow">
-          <div class="fgroup" title="Language of the letter. Auto: the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
+          <div class="fgroup" title="Language of the letter. Auto: the language of the CV this job has, else the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="letter-write" ${canWrite ? '' : 'disabled'}>${ctx.lettering ? 'Writing…' : letter ? 'Write again' : 'Write letter'}</button>
         </div>
         ${languageNote(ctx, 'letterLanguageView', lang(ctx), 'letter-lang-line')}${cvLanguageWarning(ctx)}

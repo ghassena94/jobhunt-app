@@ -101,7 +101,7 @@ function languageCard() {
   return `<div class="panel" id="language"><div class="tag">Language</div>
     <label class="ctlrow">When a language button is on “Auto”, write in
       <select class="sel" id="set-language">${options.map(([k, label]) => `<option value="${k}" ${k === (S.default_language || 'auto') ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-    <p class="note">One rule for the CV, the cover letter, the form answers, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
+    <p class="note">One rule for the CV, the cover letter, the form answers, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then — for the letter, the answers, the prep sheet and the follow-up — the language of the CV the job already has, then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
 }
 
 // T60: what a name the bank does not have costs — the owner's switch (review 2, R2-5).

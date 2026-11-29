@@ -74,7 +74,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
                                             body.comment.strip(),
-                                            deps.language(lead, posting, body.language, body.comment).language,
+                                            deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -174,7 +174,7 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
     except (ProfileError, OSError):
         name = ""
     letter = docs.get("cover_letter") or {}
-    names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting).language)
+    names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting, follow_cv=True).language)
     saved = [v for v in versions if v.get("saved_folder")]
     chosen = (saved or versions or [None])[-1]
     return {"cv": names.cv, "letter": names.letter, "cv_version_id": chosen["id"] if chosen else None,
@@ -255,7 +255,7 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
                                              body.comment.strip(),
-                                             deps.language(lead, posting, body.language, body.comment).language,
+                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
                                              deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -300,7 +300,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     profile = _profile(deps, lead)
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
-                                       deps.language(lead, deps.store.get_posting(lead_id), body.language).language,
+                                       deps.language(lead, deps.store.get_posting(lead_id), body.language, follow_cv=True).language,
                                        deps.provider_factory(), strict_names=_strict(deps), today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -330,7 +330,7 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     try:
         sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
                                        deps.provider_factory(),
-                                       language=deps.language(lead, posting, body.language if body else "auto").language,
+                                       language=deps.language(lead, posting, body.language if body else "auto", follow_cv=True).language,
                                        today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None

@@ -49,7 +49,7 @@ export function renderAnswersTab(body, ctx) {
         <textarea id="answers-questions" class="ta" placeholder="Questions from the form — one per line, up to 5. e.g. When can you start?">${esc(ctx.answersQuestions || '')}</textarea>
         <textarea id="answers-comment" class="ta" placeholder='Only for this job — e.g. "I know the team from a meetup". Start, hours and pay come from Settings.'>${esc(ctx.answersComment || '')}</textarea>
         <div class="ctlrow">
-          <div class="fgroup" title="Language of the answers. Auto: the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
+          <div class="fgroup" title="Language of the answers. Auto: the language of the CV this job has, else the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="answers-write" ${connected && !ctx.answering ? '' : 'disabled'}>${ctx.answering ? 'Writing…' : doc ? 'Write again' : 'Write answers'}</button>
         </div>
         ${languageNote(ctx, 'answersLanguageView', lang(ctx), 'answers-lang-line')}

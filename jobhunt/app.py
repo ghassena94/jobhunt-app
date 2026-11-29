@@ -60,10 +60,18 @@ class Deps:
         """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de" (T63)."""
         return self.config.load().default_language if self.config is not None else "auto"
 
-    def language(self, lead: dict, posting: dict | None, asked: str = "auto", comment: str = ""):
-        """The language of a document for this lead (`language.resolve`): every route that writes one asks here."""
+    def cv_language(self, lead_id: int) -> str | None:
+        """The language of the job's newest CV version; None when it has none."""
+        versions = self.store.list_versions(lead_id) if self.store is not None else []
+        return versions[-1]["language"] if versions else None
+
+    def language(self, lead: dict, posting: dict | None, asked: str = "auto", comment: str = "", *, follow_cv: bool = False):
+        """The language of a document for this lead (`language.resolve`): every route that writes one asks here.
+        `follow_cv` (T70): for what is sent with the CV — letter, answers, prep sheet, follow-up — "Auto" is the
+        language of the CV the job already has."""
         from .language import for_lead
-        return for_lead(lead, posting, self.default_language(), asked, comment=comment)
+        return for_lead(lead, posting, self.default_language(), asked, comment=comment,
+                        cv_language=self.cv_language(lead["id"]) if follow_cv else None)
 
     def cv_repo(self) -> Path:
         """The CV repo in use: JOBHUNT_CV_REPO if given, else the Settings path, else the default."""

@@ -164,11 +164,13 @@ class RunService:
             # One language for everything this run writes (T63): resolved here, after the posting is known — the
             # AI is sent "en" or "de", never "auto". A regenerate stays in the language of the version it revises.
             parent = store.get_version(run["parent_version_id"]) if run["parent_version_id"] else None
+            keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
+            versions = store.list_versions(lead["id"]) if keep_cv else []       # T70: its documents follow the CV it keeps
             language = for_lead(lead, posting, self.default_language(), run["language"], comment=run["comment"],
-                                previous=parent["language"] if parent else None).language
+                                previous=parent["language"] if parent else None,
+                                cv_language=versions[-1]["language"] if versions else None).language
             model = getattr(provider, "model", None)
             pack_result = None
-            keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
             if not keep_cv:
                 comment, previous = self._previous(run)
                 request = CvRequest(

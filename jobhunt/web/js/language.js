@@ -3,11 +3,14 @@
 import { $, esc } from './util.js';
 import { api } from './api.js';
 
-const TITLE = 'One rule for the CV, the letter, the answers, the prep sheet and the follow-up: the EN / DE button, else a comment that asks for a language, else your default in Settings, else the language of the posting.';
+const TITLE = 'One rule for the CV, the letter, the answers, the prep sheet and the follow-up: the EN / DE button, else a comment that asks for a language, else (for everything that goes out with a CV) the language of the CV this job already has, else your default in Settings, else the language of the posting.';
+
+// T70: the letter, the answers, the prep sheet and the follow-up follow the job's CV; only the CV tab asks for a CV.
+const isDocument = key => key !== 'cvLanguageView';
 
 // `key`: where ctx keeps the answer for the comment typed so far (the comment can ask for a language).
 export function languageNote(ctx, key, asked = 'auto', id = '') {
-  const v = (asked === 'auto' && ctx[key]) || ctx.detail?.language?.choices?.[asked];
+  const v = (asked === 'auto' && ctx[key]) || ctx.detail?.language?.[isDocument(key) ? 'documents' : 'choices']?.[asked];
   if (!v) return '';
   const [name, ...why] = v.text.split(' — ');
   return `<p class="note langline" ${id ? `id="${id}"` : ''} title="${esc(TITLE)}">Language: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}</p>`;
@@ -22,7 +25,7 @@ export function commentChanged(ctx, key, comment, asked, id) {
     const leadId = ctx.leadId;
     let v = null;
     if (comment.trim()) {
-      try { v = await api('GET', `/leads/${leadId}/language?asked=auto&comment=${encodeURIComponent(comment.slice(0, 2000))}`); } catch { v = null; }
+      try { v = await api('GET', `/leads/${leadId}/language?asked=auto&comment=${encodeURIComponent(comment.slice(0, 2000))}${isDocument(key) ? '&document=true' : ''}`); } catch { v = null; }
     }
     if (ctx.leadId !== leadId) return;
     ctx[key] = v;
