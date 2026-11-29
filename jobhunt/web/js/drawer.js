@@ -39,10 +39,14 @@ export async function reloadDetail() {
 // the other tabs stale ("no posting text" after a posting was saved; "☐ Cover letter written" after the letter).
 const derived = d => JSON.stringify([d.language, d.checklist, d.docs, d.application, d.upload, d.posting?.fetched_at,
                                      d.versions.map(v => [v.id, v.saved_folder]), d.events.length, d.analysis?.created_at]);
-function refreshOnTabChange() {
-  const leadId = ctx.leadId, tab = ctx.tab, before = derived(ctx.detail);
-  reloadDetail().then(d => { if (ctx.leadId === leadId && ctx.tab === tab && ctx.detail && derived(d) !== before) renderTab(); })
-    .catch(() => {});
+async function refreshOnTabChange() {
+  const leadId = ctx.leadId, tab = ctx.tab, held = ctx.detail, before = derived(held);
+  const detail = await api('GET', `/leads/${leadId}`).catch(() => null);
+  // an answer that is older than something the user did meanwhile (a prep sheet written while it was on its way)
+  // must not take that away: it is used only if nothing was touched since it was asked for
+  if (!detail || ctx.leadId !== leadId || ctx.detail !== held || derived(held) !== before || derived(detail) === before) return;
+  ctx.detail = detail;
+  if (ctx.tab === tab) renderTab();
 }
 
 export function wsBanner(p) {
