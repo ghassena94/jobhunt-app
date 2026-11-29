@@ -202,14 +202,14 @@ def test_folder_that_is_not_a_git_repository_is_refused_without_touching_a_paren
 
 # ---- routes -------------------------------------------------------------------------------------
 
-def test_status_route_lists_what_a_publish_would_commit(app, cv_repo):
+def test_status_route_lists_what_a_publish_would_commit(app, cv_repo, remote):
     deps, client = app
     assert client.get("/api/git/status").json() == {"repo": True, "files": [], "unpushed": 0, "message": None,
-                                                    "detail": ""}
+                                                    "detail": "", "remote": str(remote)}       # T85: where the push goes
     lead = saved(client)
     (cv_repo / "master_cv.tex").write_text("% changed\n" + (cv_repo / "master_cv.tex").read_text())
     body = client.get(f"/api/git/status?lead_id={lead['id']}").json()
-    assert body == {"repo": True, "files": SAVED_FILES, "unpushed": 0, "message": MESSAGE, "detail": ""}
+    assert body == {"repo": True, "files": SAVED_FILES, "unpushed": 0, "message": MESSAGE, "detail": "", "remote": str(remote)}
 
 
 def test_commit_push_route_publishes_and_reminds_of_overleaf(app, remote):

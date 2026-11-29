@@ -68,6 +68,7 @@ class GitRepo(Protocol):
     """The git seam of the CV repo (real adapter: `gitrepo.SubprocessGitRepo`)."""
 
     def is_repo(self) -> bool: ...
+    def remote(self) -> str | None: ...          # T85: `origin`, host and path only — shown before a pull or push
     def status(self, paths: list[str]) -> list[str]: ...
     def unpushed(self) -> int: ...
     def pull_ff(self) -> str: ...
@@ -84,6 +85,9 @@ class FakeGitRepo:
 
     def is_repo(self) -> bool:
         return True
+
+    def remote(self) -> str | None:
+        return None
 
     def status(self, paths: list[str]) -> list[str]:
         self.calls.append(("status", tuple(paths)))

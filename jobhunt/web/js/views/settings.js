@@ -74,6 +74,8 @@ function repoCard() {
       <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>
     <p><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${repo.ok ? 'found' : 'not found'}</span>
        ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
+    <p class="note" id="set-remote">${repo.remote ? `Pulls from and pushes to <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code> — and in Overleaf link the project to the GitHub repository again if “Pull GitHub changes” stops working.`
+      : repo.ok ? 'This folder has no git remote — “Commit &amp; push” and “Pull from GitHub” have nowhere to go.' : ''}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
         <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'fit-high' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>

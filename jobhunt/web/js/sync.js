@@ -17,7 +17,7 @@ function statusHtml(st, result) {
       <p class="note">New = first seen in this import · Merged = the same job in another list · Gone = no longer in its list (kept if saved or applied).</p>` : ''}
     <p class="note">Email alerts: ${st.alerts.updated ? `last ingested on ${esc(st.alerts.updated)}` : 'no alerts file'}${st.alerts.seen != null ? ` · ${st.alerts.seen} alert jobs seen so far` : ''}.</p>
     ${pull ? `<div class="okbox ${pull.ok ? '' : 'warn'}">${pull.ok ? '✓ Pulled from GitHub' : 'The pull failed — the lists on this Mac were imported as they are'}${pull.old && pull.at ? ` (${esc(ago(pull.at))})` : ''}<pre class="gitout">${esc(pull.output || '')}</pre></div>` : ''}
-    ${st.git.repo ? '' : '<p class="note">The CV repo is not a git repository, so there is nothing to pull.</p>'}
+    ${st.git.repo ? `<p class="note" id="sync-remote">${st.git.remote ? `Repository: <b>${esc(st.git.remote)}</b>` : 'The CV repo has no git remote — there is nothing to pull from.'}</p>` : '<p class="note">The CV repo is not a git repository, so there is nothing to pull.</p>'}
     <div class="acts" style="margin-top:12px"><button class="btn" data-sync="import">Import again</button>
       <button class="btn pri" data-sync="pull" ${st.git.repo ? '' : 'disabled'}>Pull from GitHub &amp; import</button></div>`;
 }

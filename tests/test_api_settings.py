@@ -96,7 +96,7 @@ def test_connection_test_reports_an_actionable_error(paths, clock, deps):
 
 def test_health_shows_the_profile_per_category_and_the_tools(client, cv_repo):
     health = client.get("/api/settings/health").json()
-    assert health["cv_repo"] == {"path": str(cv_repo), "ok": True, "pinned": False}
+    assert health["cv_repo"] == {"path": str(cv_repo), "ok": True, "pinned": False, "remote": None}
     assert [p["category"] for p in health["profiles"]] == ["technical", "hybrid", "business"]
     technical = health["profiles"][0]
     assert technical["ok"] is True and technical["error"] is None

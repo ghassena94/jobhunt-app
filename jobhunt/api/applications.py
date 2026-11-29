@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
                             publish_message, publishable_changes, save_version, set_status)
-from ..gitrepo import GitError
+from ..gitrepo import GitError, remote_of
 from ..ics import calendar_file
 from ..errors import ApiError, not_found
 from ..leads.view import shown
@@ -110,13 +110,13 @@ def _git_failed(exc: GitError) -> ApiError:
 def git_status(request: Request, lead_id: int | None = None):
     """What a Commit & push would publish. Read-only."""
     deps = request.app.state.deps
-    empty = {"repo": False, "files": [], "unpushed": 0, "message": None, "detail": ""}
+    empty = {"repo": False, "files": [], "unpushed": 0, "message": None, "detail": "", "remote": remote_of(deps.git)}
     if not deps.git.is_repo():
         return {**empty, "detail": f"{deps.cv_repo()} is not a git repository"}
     try:
         files = publishable_changes(store=deps.store, cv_repo=deps.cv_repo(), git=deps.git)
         message = publish_message(lead_id, files, store=deps.store, cv_repo=deps.cv_repo()) if files else None
-        return {"repo": True, "files": files, "unpushed": deps.git.unpushed(), "message": message, "detail": ""}
+        return {**empty, "repo": True, "files": files, "unpushed": deps.git.unpushed(), "message": message}
     except UnknownLead:
         raise not_found("Lead") from None
     except GitError as exc:

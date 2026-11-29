@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..errors import ApiError
+from ..gitrepo import remote_of
 from ..leads.importer import add_manual_lead
 from ..leads.view import shown
 from ..clock import local_day, stamp
@@ -50,7 +51,8 @@ def status(request: Request):
     deps, state = request.app.state.deps, request.app.state
     return {"last_import": deps.store.last_import(), "error": state.import_error,
             "alerts": alerts_status(deps.cv_repo()),
-            "git": {"repo": bool(deps.git and deps.git.is_repo()), "pull_on_start": deps.config.load().pull_on_start,
+            "git": {"repo": bool(deps.git and deps.git.is_repo()), "remote": remote_of(deps.git),
+                    "pull_on_start": deps.config.load().pull_on_start,
                     "last_pull": state.last_pull}}
 
 

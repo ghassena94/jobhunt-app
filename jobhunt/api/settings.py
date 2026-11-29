@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from ..ai import AIError, ask
 from ..config import MODELS
 from ..errors import ApiError
+from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
@@ -113,6 +114,7 @@ def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
 def health(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
-    return {"cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(), "pinned": deps.paths.cv_repo_pinned},
+    return {"cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(), "pinned": deps.paths.cv_repo_pinned,
+                        "remote": remote_of(deps.git)},                 # T85: where pull and push go
             "profiles": [_profile_health(repo, c) for c in CATEGORIES],
             "tools": tool_checks(deps, versions=True)}

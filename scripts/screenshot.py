@@ -931,9 +931,26 @@ def first_session() -> None:
             chrome.click("#act-publish")
             chrome.wait_for_selector(".modal .files li")
             check(chrome.js("location.hash").endswith("/activity"), "Commit & push on the checklist left the Activity tab")
+            where = chrome.js("document.querySelector('#pub-remote')?.textContent")                # W-06 (T85)
+            check(where == str(server.remote), f"the Commit & push dialog does not name the repository it pushes to: {where!r}")
+            shoot(chrome, "session-publish-remote", overlay=True)
             chrome.click('.modal [data-m="ok"]')
             chrome.wait_for("[...document.querySelectorAll('#checklist li.done .what')].some(e => e.textContent.includes('Published'))",
                             "the checklist's 'Published' after the push")
+
+            # W-05, W-06 (T85): "Sync" is in the sidebar under that name, and says which repository
+            label = chrome.js("document.querySelector('#sync-status').textContent")
+            check(label.startswith("Sync · ") and label.endswith(" new"), f"the sidebar's sync button: {label!r}")
+            check(chrome.js("document.querySelector('#sync-status').getClientRects().length") == 1, f"the sync label wraps: {label!r}")
+            chrome.click("#sync-open")
+            chrome.wait_for_selector("#sync-remote")
+            check(str(server.remote) in chrome.js("document.querySelector('#sync-remote').innerText"), "the Sync dialog does not name the repository")
+            shoot(chrome, "session-sync-remote", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.js("location.hash = '#/settings'")
+            chrome.wait_for_selector("#set-remote")
+            note = chrome.js("document.querySelector('#set-remote').innerText")
+            check(str(server.remote) in note and "git remote set-url origin" in note and "Overleaf" in note, f"Settings → CV repo on the remote: {note!r}")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
 

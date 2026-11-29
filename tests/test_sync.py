@@ -203,7 +203,7 @@ def test_import_status_has_the_lists_the_alerts_date_and_the_seen_count(client, 
     status = client.get("/api/import/status").json()
     assert status["last_import"]["stats"]["lists"]["berlin"] == {"rows": 7, "new": 7, "merged": 0, "gone": 0}
     assert status["alerts"] == {"updated": "2026-11-28", "seen": 3}
-    assert status["git"] == {"repo": False, "pull_on_start": True, "last_pull": None}
+    assert status["git"] == {"repo": False, "remote": None, "pull_on_start": True, "last_pull": None}
     (cv_repo / "alerts" / "seen.json").write_text("not json")
     assert client.get("/api/import/status").json()["alerts"] == {"updated": "2026-11-28", "seen": None}
 
