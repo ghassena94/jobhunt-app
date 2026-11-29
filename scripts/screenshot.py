@@ -411,7 +411,7 @@ def run() -> None:
                     and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
             check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
             texts = ("Werkstudent Data, 20 h/Woche. Python, SQL.",
-                     "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung")
+                     "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung, Sprints")
             for l, text in zip(free, texts):
                 server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": text})
                 server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
@@ -479,6 +479,18 @@ def run() -> None:
             check(max(widths) < 220, f"a keyword chip is stretched: {widths}")       # found by reading the PNG: the class name hit the form grid
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
             shoot(chrome, "cv-keywords-form")
+            # T67: a keyword the Bank has and this CV does not use — one click writes it into the feedback box, nothing is sent
+            requests = server.get("/api/meta")["ai_budget"]["used"]
+            use = chrome.js("[...document.querySelectorAll('.review button.chip.kw.use')].map(c => c.dataset.useKeyword)")
+            check(use == ["Sprints"], f"the keywords that can be asked for with a click: {use}")
+            chrome.click(".review button.chip.kw.use")
+            chrome.wait_for("document.querySelector('#cv-feedback').value === 'work in: Sprints'", "the feedback line")
+            chrome.click(".review button.chip.kw.use")              # a second click does not write it twice
+            feedback = chrome.js("document.querySelector('#cv-feedback').value")
+            check(feedback == "work in: Sprints", f"the feedback after two clicks: {feedback!r}")
+            check(server.get("/api/meta")["ai_budget"]["used"] == requests, "a click on a keyword spent an AI request")
+            time.sleep(1.0)                                         # the box stops flashing
+            shoot(chrome, "cv-use-keyword")
 
             chrome.js("location.hash = '#/cvs'")
             chrome.wait_for("document.querySelectorAll('.cv iframe').length >= 6", "the CV preview cards")

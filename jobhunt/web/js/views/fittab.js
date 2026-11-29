@@ -7,12 +7,18 @@ import { CATEGORY, patchLead, state } from '../state.js';
 const WS = { yes: ['✓ Working-student role', ''], no: ['✕ Not a working-student role', 'warn'], unclear: ['? Not clear if working students can apply', 'warn'] };
 const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="note">None found.</p>';
 
-export function keywordChips(coverage, labels) {
+// `use` (T67, the CV studio): a keyword the bank has and this CV does not use is a button — one click
+// writes it into the feedback box.
+export function keywordChips(coverage, labels, use = false) {
   if (!coverage || !coverage.items.length) return '<p class="note">No keywords.</p>';
   // ≈ : there, but not as the posting writes it — another word form (T53) or the other language (T58)
   const how = i => i.translation ? ` — there in the other language as “${i.translation}”: a recruiter finds it, a keyword search for the posting’s word does not`
     : i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : '';
-  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)} ${i.form || i.translation ? 'wform' : ''}" title="${esc((labels[i.status] || '') + how(i))}">${esc(i.keyword)}${i.translation ? ` ≈ ${esc(i.translation)}` : i.form ? ' ≈' : ''}</span>`).join('')}</div>`;
+  const text = i => `${esc(i.keyword)}${i.translation ? ` ≈ ${esc(i.translation)}` : i.form ? ' ≈' : ''}`;
+  const chip = i => use && i.status === 'in_bank_not_in_cv'
+    ? `<button class="chip kw ${esc(i.status)} ${i.form || i.translation ? 'wform' : ''} use" data-use-keyword="${esc(i.keyword)}" data-use-as="${esc(i.translation || '')}" title="${esc((labels[i.status] || '') + how(i) + ' — click to ask for it in the feedback box (nothing is sent yet)')}">+ ${text(i)}</button>`
+    : `<span class="chip kw ${esc(i.status)} ${i.form || i.translation ? 'wform' : ''}" title="${esc((labels[i.status] || '') + how(i))}">${text(i)}</span>`;
+  return `<div class="chips">${coverage.items.map(chip).join('')}</div>`;
 }
 
 export function renderFitTab(body, ctx) {

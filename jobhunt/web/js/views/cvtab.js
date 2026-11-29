@@ -117,16 +117,27 @@ function guardView(v) {
       <div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>`;
 }
 
+// T67: "work in: Docker, Datenanalyse" — one line of the feedback, a keyword once
+export function withKeyword(feedback, keyword, as = '') {
+  const item = as ? `${keyword} (your bank says “${as}”)` : keyword;
+  const lines = (feedback || '').split('\n');
+  const at = lines.findIndex(l => /^work in:/i.test(l.trim()));
+  if (at < 0) return [...lines.filter((l, i) => l.trim() || i < lines.length - 1), `work in: ${item}`].join('\n').replace(/^\n+/, '');
+  const have = lines[at].replace(/^\s*work in:/i, '').split(',').map(s => s.trim().toLowerCase());
+  if (!have.includes(item.toLowerCase())) lines[at] = `${lines[at].trimEnd()}, ${item}`;
+  return lines.join('\n');
+}
+
 function keywordsView(v) {
   const c = v.coverage;
   if (!c) return `<p class="note">Keyword coverage appears here after a <a href="#/lead/${ctx.leadId}/fit">fit analysis</a> of the posting.</p>`;
   const labels = { in_cv: 'In this CV', in_bank_not_in_cv: 'In your bank, not in this CV', not_in_bank: 'Not in your bank — never claimed' };
   return `<p class="note">${c.in_cv} of ${c.items.length} posting keywords are in this CV.</p>
-    ${keywordChips(c, labels)}
+    ${keywordChips(c, labels, true)}
     <p class="note legend">Colours: <span class="kw in_cv">■ in this CV</span> <span class="kw in_bank_not_in_cv">■ in your bank, not used</span> <span class="kw not_in_bank">■ not in your bank</span></p>
     ${c.items.some(i => i.form) ? '<p class="note legend"><b>≈</b> there in another word form (“automatisiert” for “Automatisierung”): a strict keyword search would not find it — use the posting’s own word if it is true for you.</p>' : ''}
     ${c.items.some(i => i.translation) ? '<p class="note legend"><b>≈ word</b> there in the other language (“Automatisierung ≈ automation”): fine for a reader, not for a keyword search — for a German posting, a German CV (language DE) carries the posting’s own words.</p>' : ''}
-    ${c.in_bank_not_in_cv ? '<p class="note">To use a keyword from your bank, name it in the feedback box below and regenerate.</p>' : ''}`;
+    ${c.in_bank_not_in_cv ? '<p class="note"><b>+ keyword</b>: your bank has it, this CV does not use it. Click it — “work in: …” is written into the feedback box below; then press Regenerate. Nothing is sent by the click.</p>' : ''}`;
 }
 
 // ATS readability (T40): the PDF read back the way an applicant-tracking system reads it.
@@ -311,7 +322,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish');
   if (!t) return;
   if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
@@ -334,6 +345,13 @@ $('#drawer').addEventListener('click', async e => {
     await reloadDetail();
     toast(`Marked applied — follow up on ${r.application.follow_up_on}`);
     return render();
+  }
+  if (t.dataset.useKeyword) {                   // T67: no request — the feedback box gets the line, the user regenerates
+    ctx.feedback = withKeyword(ctx.feedback, t.dataset.useKeyword, t.dataset.useAs);
+    render();
+    const box = $('#cv-feedback');
+    if (box) { box.scrollIntoView({ block: 'center' }); box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 900); }
+    return toast(`“${t.dataset.useKeyword}” is in the feedback box — press Regenerate when you are ready`);
   }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }

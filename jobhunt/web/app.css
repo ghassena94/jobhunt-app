@@ -451,3 +451,7 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 .atsnote{display:block;margin-top:4px;font-size:11.5px;overflow-wrap:anywhere}
 /* T63: the language a document will be written in, under the language buttons */
 .langline{margin:8px 0 0}.langline b{color:var(--text)}
+/* T67: a keyword of the bank this CV does not use is a button that writes into the feedback box */
+button.chip{font:inherit;font-size:11.5px;border:0;cursor:pointer}
+button.chip.use:hover{background:#6ec8ff38}
+.ta.flash{outline:2px solid var(--hyb);outline-offset:1px;transition:outline-color .6s}
