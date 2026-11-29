@@ -208,6 +208,17 @@ def ordinary_german_noun(word: str) -> bool:
     return low in _GERMAN_ADDRESS or low.endswith(_NOUN_ENDINGS) or low.translate(_UMLAUTS).endswith(_NOUN_FORMS)
 
 
+# Words that are capitalised only because they start a sentence, or that join names: "Bei Initech GmbH", "Die
+# Siemens AG", "At Acme Motors" — the company-suffix rule would take them into the name (found by reading a
+# screenshot of a German letter; with strict names on, a true sentence was removed).
+_NEVER_A_NAME = frozenset("""dr prof and und sowie or oder i'm i've i'd i'll
+bei beim für fuer von vom mit ohne die der das den dem des ein eine einer einem einen eines seit als im in an am zu zum zur
+nach vor durch während auch aber denn dort hier dann danach zuvor bereits ihre ihr ihrem ihren ihrer ihres meine meiner
+meinem meinen unsere unserer unserem unseren diese dieser diesem diesen dieses
+at for from with without the a an on as since during after before by my our your their its his her this that these those
+both all while when where there here then also and""".split())
+
+
 def named(text: str, language: str) -> list[str]:
     """Words that stand where a name of an organisation or a person stands, each once, in order."""
     clean = plain(text)
@@ -217,7 +228,7 @@ def named(text: str, language: str) -> list[str]:
     for run in runs:
         for part in _NAME_PART.findall(run):
             if (part[0].isupper() and len(part) > 1 and part not in out      # "At Acme Motors I built": "I" is no name
-                    and part.casefold() not in ("dr", "prof", "and", "und", "sowie", "or", "oder", "i'm", "i've", "i'd", "i'll")):
+                    and part.casefold() not in _NEVER_A_NAME):
                 out.append(part)
     return out
 
