@@ -48,6 +48,7 @@ class FakeProvider:
       Bank alternative (forces Tighten), `[fake:refuse]` raises AIRefused; the word
       "German" / "deutsch" (or <language>de</language>) sets the draft's language to "de".
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
+    - `cv_rationale`: a fixed sentence.
     - any other task: a small object valid for the request's schema.
     """
 
@@ -95,6 +96,8 @@ class FakeProvider:
             return self._interview_prep(req)
         if req.task == "follow_up":
             return self._follow_up(req)
+        if req.task == "cv_rationale":
+            return {"rationale": "fake (written after the CV was final)"}
         if req.task != "cv_draft":
             return _sample(req.schema)
         draft = _json_between(req.user, "base_draft")

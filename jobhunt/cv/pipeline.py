@@ -10,6 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
+import re
+
+from pydantic import BaseModel
+
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
 from ..prompts import LeadInfo, dump, job_block, posting_block, untrusted, with_bank
@@ -187,6 +191,61 @@ def repair_prompt(req: CvRequest, profile: Profile, draft: CvDraft, errors: Sequ
     return "\n\n".join(parts)
 
 
+# ---- the rationale of the CV as it finally is (T30) -----------------------------------------------
+
+MAX_RATIONALE = 700
+
+
+class Rationale(BaseModel):
+    rationale: str
+
+
+def rationale_prompt(draft: CvDraft, profile: Profile, dropped: Sequence[str], reverted: dict[str, str]) -> str:
+    """Asks for the "why" again, after bullets were dropped to fit or texts were reverted."""
+    parts = [f"<final_cv>\n{dump(draft.model_dump(exclude={'rationale'}))}\n</final_cv>"]
+    if dropped:
+        parts.append("<dropped>\n" + "\n".join(f"- {profile.bullets[i].text}" for i in dropped if i in profile.bullets)
+                     + "\n</dropped>")
+    if reverted:
+        parts.append("<reverted>\n" + "\n".join(f"- {untrusted(text)}" for text in reverted.values()) + "\n</reverted>")
+    parts.append(f"<first_rationale>\n{untrusted(draft.rationale)}\n</first_rationale>")
+    parts.append("The CV in <final_cv> is finished. After <first_rationale> was written, the bullets in <dropped> were "
+                 "left out to keep it on one page and the texts in <reverted> were rejected by the fact checker and "
+                 "replaced by the candidate's own wording. Write `rationale` again for the CV as it is now: 2–4 plain "
+                 "sentences for the candidate, in the language of the CV, on what this CV emphasises for this job and "
+                 "why. Describe only what is in <final_cv>; do not present anything from <dropped> or <reverted> as "
+                 "part of the CV.")
+    return "\n\n".join(parts)
+
+
+def _stale_note(language: str, dropped: int, reverted: int) -> str:
+    """Said when the rationale could not be written again: how much changed after it was written."""
+    if language == "de":
+        parts = ([f"{dropped} {'Stichpunkt wurde' if dropped == 1 else 'Stichpunkte wurden'} gestrichen, damit der "
+                  "Lebenslauf auf eine Seite passt"] if dropped else []) + (
+                 [f"{reverted} {'Text wurde' if reverted == 1 else 'Texte wurden'} vom Faktencheck zurückgesetzt"]
+                 if reverted else [])
+        return f"(Vor der endgültigen Fassung geschrieben: {' und '.join(parts)} — siehe „What changed“.)"
+    parts = ([f"{dropped} {'bullet was' if dropped == 1 else 'bullets were'} dropped to fit one page"] if dropped else []) + (
+             [f"{reverted} {'text was' if reverted == 1 else 'texts were'} reverted by the fact check"] if reverted else [])
+    return f"(Written before the CV was final: {' and '.join(parts)} — see “What changed”.)"
+
+
+def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, system: str, dropped: Sequence[str],
+                     reverted: dict[str, str]) -> tuple[str, bool]:
+    """(the rationale of the finished CV, whether a fallback model answered). One small call; when it
+    fails or says nothing, the first rationale stays, with a note on what changed after it."""
+    try:
+        answer, result = ask(provider, "cv_rationale", system, rationale_prompt(draft, profile, dropped, reverted),
+                             Rationale, max_tokens=2000, effort="low")
+    except AIError:
+        answer, result = None, None
+    text = re.sub(r"\s+", " ", answer.rationale).strip()[:MAX_RATIONALE] if answer else ""
+    if text:
+        return text, bool(result.fallback_used)
+    return f"{draft.rationale} {_stale_note(draft.language, len(dropped), len(reverted))}".strip(), False
+
+
 # ---- steps --------------------------------------------------------------------------------------
 
 def _with_language(draft: CvDraft, language: str) -> CvDraft:
@@ -274,6 +333,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
 
     on_stage("drafting")
     raw, ai_result = ask(provider, "cv_draft", system, user_prompt(req, profile), CvDraft)
+    fallback_used = ai_result.fallback_used                    # of any call; `model` is the draft call's
 
     on_stage("checking")
     draft, structure = normalise(_with_language(raw, req.language), profile, posting)
@@ -285,11 +345,12 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     if report.errors or variants:
         first_errors = report.errors
         try:
-            repaired_raw, ai_result = ask(provider, "cv_repair", system,
-                                          repair_prompt(req, profile, draft, first_errors, variants), CvDraft)
+            repaired_raw, repair_result = ask(provider, "cv_repair", system,
+                                              repair_prompt(req, profile, draft, first_errors, variants), CvDraft)
         except AIError:
             pass                              # no repair: the deterministic revert below still makes it true
         else:
+            fallback_used = fallback_used or repair_result.fallback_used
             repaired, more = normalise(_with_language(repaired_raw, req.language), profile, posting)
             after = check(repaired, profile, keywords)
             if variants:
@@ -359,7 +420,11 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         guard = GuardReport(findings=[f for f in guard.findings
                                       if f.action != "flagged" or f.where in present or f.rule == "structure"])
 
+    if dropped or reverted:                   # the rationale was written for a CV that no longer exists
+        rationale, fell_back = _final_rationale(draft, profile, provider, system, dropped, reverted)
+        draft = draft.model_copy(update={"rationale": rationale})
+        fallback_used = fallback_used or fell_back
+
     changes = diff_against_base(profile, draft, dropped, reverted)
     return CvResult(draft=draft, tex=tex, pdf=compiled.pdf or b"", pages=compiled.pages, guard=guard,
-                    changes=changes, dropped_for_fit=dropped, model=ai_result.model,
-                    fallback_used=ai_result.fallback_used)
+                    changes=changes, dropped_for_fit=dropped, model=ai_result.model, fallback_used=fallback_used)

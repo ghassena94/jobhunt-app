@@ -53,7 +53,7 @@ Iteration 2:   T29←T20   T30←T08   T31←T28   T32←T17   T33←T21,T25,T30
 | 27 | T27 Bank variants in Settings | T07 | E3 | done |
 | 28 | T28 Posting facts as chips (hours, pay, start) | T16 | E3 | done |
 | 29 | T29 Length budget per language | T20 | I2 | done (real run → `VERIFICATION.md` §5) |
-| 30 | T30 Rationale after the fact | T08 | I2 | todo |
+| 30 | T30 Rationale after the fact | T08 | I2 | done |
 | 31 | T31 Deadline reminder | T28 | I2 | todo |
 | 32 | T32 Auto-analyse saved jobs | T17 | I2 | todo |
 | 33 | T33 Apply pack (CV + letter + form answers) | T21, T25, T30 | I2 | todo |

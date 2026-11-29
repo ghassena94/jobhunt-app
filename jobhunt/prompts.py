@@ -18,7 +18,7 @@ JOB_FIELDS = ("company", "title", "label", "location")
 # Every delimiter any prompt of the app uses. Text from outside that contains one of them gets "[tag]".
 TAGS = ("bank", "job", "posting", "keywords", "base_draft", "comment", "language", "previous_draft",
         "previous_findings", "feedback", "draft", "findings", "better_wordings", "candidate", "applied_on",
-        "length_budget", "final_cv", "dropped", "first_rationale", "questions")
+        "length_budget", "final_cv", "dropped", "reverted", "first_rationale", "questions")
 _OUR_TAGS = re.compile(r"</?\s*(?:" + "|".join(TAGS) + r")\s*>", re.IGNORECASE)
 
 
