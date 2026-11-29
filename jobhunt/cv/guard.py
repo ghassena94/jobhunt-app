@@ -132,7 +132,13 @@ _SENIORITY = [re.compile(p, re.IGNORECASE) for p in (
     r"\bsenior\b", r"\bexperts?\b", r"\bexpertise\b", r"\blead\b", r"\bprincipal\b", r"\bseasoned\b",
     r"\bveteran\b", r"\b\d+\+?\s*(?:years?|yrs?|jahren?)\b", r"\bph\.?d\b", r"\bdoctorate\b", r"\bmba\b",
     r"\bdiplom\w*\b", r"\bm\.?sc\b", r"\bb\.?sc\b", r"\bmaster(?:'s)?\b", r"\bbachelor(?:'s)?\b",
-    r"\bexpert(?:e|in)\b", r"\bleitende\w*\b", r"\bpromotion\b", r"\bdoktor\w*\b")]
+    r"\bexpert(?:e|in)\b", r"\bleitende\w*\b", r"\bpromotion\b", r"\bdoktor\w*\b",
+    # titles of rank and credentials (review 2): "as head of engineering", "Teamleiter", "certified" — nouns only,
+    # "led" and "managed" stay the user's verbs
+    r"\bhead of\b", r"\bdirector\b", r"\bvice president\b", r"\bchief\b", r"\bmanager(?:in)?\b", r"\barchitect\b",
+    r"\b(?:co)?founder\b", r"\bcertifi(?:ed|cations?|cates?)\b", r"\b\w*leiter(?:in)?\b", r"\bleitung\b",
+    r"\bführungs\w+\b", r"\bgeschäftsführ\w+\b", r"\b(?:mit)?gründer(?:in)?\b", r"\bdirektor(?:in)?\b",
+    r"\bzertifi\w+\b")]
 
 _GENERIC_ORG_WORDS = {"gmbh", "ag", "se", "kg", "inc", "ltd", "llc", "co", "university", "universität",
                       "hochschule", "the", "and", "of", "for"}
