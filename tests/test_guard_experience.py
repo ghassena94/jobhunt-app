@@ -52,9 +52,31 @@ def test_course_or_skill_word_claimed_as_experience_is_flagged_and_nothing_else(
     "I used Docker to automate workflows at work.",
     "At Initech GmbH I automated workflows with Docker and Google Apps Script.",
     "My closest experience is the coursework on Cloud Computing.",
+    # real run (VERIFICATION §6): an honest summary sentence was flagged because "Studienprojekten" was no word of studying
+    "Meine AWS-Erfahrung stammt also aus Studienprojekten, meine Docker-Erfahrung habe ich zusätzlich aus der Praxis.",
+    "In Projekten zu den Lehrveranstaltungen Distributed Systems und Cloud Computing habe ich mit Docker und AWS gearbeitet.",
 ])
 def test_true_or_careful_sentences_are_not_flagged(profile, sentence):
     assert flagged(profile, sentence, "de" if "habe" in sentence else "en") == []
+
+
+def test_university_that_is_also_an_employer_does_not_turn_coursework_into_work(cv_repo):
+    # found in a real run (VERIFICATION §6): the university is an employer in the Bank under a shorter name, and the
+    # honest "im Bachelor an der TU Berlin … in den Modulen … Projekte mit Docker, Kubernetes und AWS" was flagged
+    for tex in [cv_repo / "master_cv.tex", *cv_repo.glob("application_cvs/*/base_cv.tex")]:
+        tex.write_text(tex.read_text(encoding="utf-8").replace("{Apr 2023 -- Aug 2023}{Example University}",
+                                                               "{Apr 2023 -- Aug 2023}{Example Uni}"), encoding="utf-8")
+    profile = load_profile(cv_repo, "technical")
+    assert flagged(profile, "In my Bachelor at Example Uni I did projects with Docker and AWS in the modules "
+                            "Distributed Systems and Cloud Computing.") == []
+    assert flagged(profile, "Im Bachelor an der Example Uni habe ich in den Modulen Distributed Systems und Cloud "
+                            "Computing Projekte mit Docker und AWS umgesetzt.", "de") == []
+    assert flagged(profile, "At Acme Motors I ran our services on AWS.") == [("experience", "warning", "AWS", "flagged")]
+
+
+def test_one_sentence_is_one_finding_that_names_all_its_terms(profile):
+    assert flagged(profile, "At work I deployed services on AWS with TensorFlow.") == [
+        ("experience", "warning", "AWS, TensorFlow", "flagged")]
 
 
 def test_what_the_user_states_himself_is_not_questioned(profile):

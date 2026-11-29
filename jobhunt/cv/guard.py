@@ -91,7 +91,8 @@ _AT_WORK = re.compile(
     re.IGNORECASE)
 _STUDYING = re.compile(
     r"\b(?:course\w*|universit\w+|stud(?:y|ies|ied|ying)|degree|bachelor\w*|master\w*|thesis|semester\w*|lectures?|"
-    r"academic\w*|studium|studiums|\w+studium|kurs\w*|vorlesung\w*|uni|hochschul\w*|abschlussarbeit|seminar\w*|"
+    r"academic\w*|studium|studiums|\w+studium|studien\w*|studierend\w*|lehrveranstaltung\w*|kurs\w*|vorlesung\w*|uni|"
+    r"hochschul\w*|abschlussarbeit|seminar\w*|"
     r"module?n?)\b", re.IGNORECASE)
 _DENIED = re.compile(r"\b(?:not|never|no|without|nicht|nie|kein\w*|ohne)\b|n't\b", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -201,8 +202,7 @@ class _Facts:
         self.work_words = set().union(*(self.entry_words[e.id] for e in profile.entries if e.section in _WORKLIKE), set())
         self.study_words = all_forms(b.text for e in profile.entries if e.section == "education" for b in e.bullets)
         self.skill_words = all_forms(item for g in profile.skill_groups if g.id != "languages" for item in g.items)
-        self.employers = [e.line2_left.casefold() for e in profile.entries if e.section == "work" and e.line2_left
-                          and not any(o.section == "education" and o.title == e.line2_left for o in profile.entries)]
+        self.employers = [e.line2_left.casefold() for e in profile.entries if e.section == "work" and e.line2_left]
 
     def evidence(self, word: str) -> str | None:
         low = word.casefold()
@@ -210,25 +210,36 @@ class _Facts:
                 else "listed" if low in self.skill_words else None)
 
     def experience_claims(self, text: str, skip: set[str] = frozenset()) -> list[tuple[str, str]]:
-        """(term, message) for every course or skill word that `text` turns into project or work experience."""
+        """(terms, message) for every sentence of `text` that turns a course or skill word into project
+        or work experience — one finding per sentence, naming all its terms."""
         out = []
         for sentence in (s for s in _SENTENCE_END.split(plain(text)) if s.strip()):
             if _DENIED.search(sentence):
                 continue
-            at_work = bool(_AT_WORK.search(sentence)) or any(_stands_alone(name, sentence.casefold()) for name in self.employers)
-            used, studying = at_work or bool(_USED.search(sentence)), bool(_STUDYING.search(sentence))
-            if not used:
+            studying = bool(_STUDYING.search(sentence))
+            # An employer's name is a claim of work — unless the sentence speaks of studying: a university can be
+            # both (real run: "im Bachelor an der TU Berlin … in den Modulen …").
+            at_work = bool(_AT_WORK.search(sentence)) or (
+                not studying and any(_stands_alone(name, sentence.casefold()) for name in self.employers))
+            if not (at_work or _USED.search(sentence)):
                 continue
+            terms, kinds = [], set()
             for word, first in words(sentence):
                 low = word.casefold()
-                if low in skip or not (tech_shaped(word, frozenset()) or (word[0].isupper() and not first)):
+                if low in skip or word in terms or not (tech_shaped(word, frozenset()) or (word[0].isupper() and not first)):
                     continue
                 evidence = self.evidence(word)
                 if evidence == "listed" or (evidence == "study" and (at_work or not studying)):
-                    has = "only in your skills list" if evidence == "listed" else "only in a bullet of your studies"
-                    claims = "work experience" if at_work else "something you used in projects"
-                    out.append((word, f"“{word}” is {has}, but this sentence presents it as {claims}: “{sentence.strip()}” "
-                                      "— the sentence is kept; read it before you send it."))
+                    terms.append(word)
+                    kinds.add(evidence)
+            if terms:
+                has = ("only in your skills list" if kinds == {"listed"} else "only in a bullet of your studies" if kinds == {"study"}
+                       else "only in your skills list or in a bullet of your studies")
+                claims = "work experience" if at_work else "something you used in projects"
+                named = ", ".join(terms)
+                out.append((named, f"“{named}” {'is' if len(terms) == 1 else 'are'} {has}, but this sentence presents "
+                                   f"{'it' if len(terms) == 1 else 'them'} as {claims}: “{sentence.strip()}” "
+                                   "— the sentence is kept; read it before you send it."))
         return out
 
 
