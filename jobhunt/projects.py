@@ -22,7 +22,7 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.commentfacts import _FUNCTION, _stems, stated, unknown_words
+from .cv.commentfacts import _FUNCTION, _stems, stated
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
@@ -32,6 +32,7 @@ MAX_IDEAS = 3                   # of one request
 MAX_BULLETS = 3
 MAX_TITLE = 80
 MAX_TEXT = 500
+MAX_IDEA_TEXT = 1200            # "what to build" is two or three full sentences
 MAX_SAID = 2000
 MAX_HOURS = 200
 TYPO = 0.85                     # a word this close to a word the candidate wrote is its corrected spelling
@@ -141,6 +142,16 @@ def _line(text: str, limit: int = MAX_TEXT) -> str:
     return re.sub(r"\s+", " ", visible(text or "")).strip()[:limit]
 
 
+def _sentences(text: str, limit: int) -> str:
+    """`text` as one line within `limit`, ending with its last whole sentence when it has to be cut."""
+    line = _line(text, 10 * limit)
+    if len(line) <= limit:
+        return line
+    cut = line[:limit]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
+    return cut[:end + 1] if end > 0 else cut
+
+
 def about_projects(text: str) -> bool:
     """Does a request ask to find, suggest or add projects? ("search for projects that fit and add them") —
     then the Projects panel is the way to get it done."""
@@ -167,9 +178,10 @@ def suggest_ideas(lead: LeadInfo, posting_text: str | None, profile: Profile, pr
         if not title or normalise_text(title) in seen or not _line(idea.what_to_build):
             continue
         seen.add(normalise_text(title))
-        items = lambda values, n: list(dict.fromkeys(v for v in (_line(v, 80) for v in values) if v))[:n]
-        ideas.append(Idea(title=title, what_to_build=_line(idea.what_to_build), tools=items(idea.tools, 8), shows=items(idea.shows, 4),
-                          effort_hours=min(MAX_HOURS, max(1, idea.effort_hours)), why_it_fits=_line(idea.why_it_fits)))
+        items = lambda values, n, limit: list(dict.fromkeys(v for v in (_line(v, limit) for v in values) if v))[:n]
+        ideas.append(Idea(title=title, what_to_build=_sentences(idea.what_to_build, MAX_IDEA_TEXT), tools=items(idea.tools, 8, 60),
+                          shows=items(idea.shows, 4, 200), effort_hours=min(MAX_HOURS, max(1, idea.effort_hours)),
+                          why_it_fits=_sentences(idea.why_it_fits, MAX_TEXT)))
     return ideas[:MAX_IDEAS], result
 
 
@@ -216,6 +228,50 @@ def reformulate(said: str, profile: Profile, provider: AIProvider, *, lead: Lead
     return clean_project(raw), result
 
 
+# An abbreviation and what it stands for are one word to the check: "ML" for the user's "machine learning" (and the
+# other way round) adds nothing. Short on purpose — only what is unambiguous on a CV.
+_STANDS_FOR = {"ml": "machine learning", "ai": "artificial intelligence", "nlp": "natural language processing",
+               "llm": "large language model", "llms": "large language models", "etl": "extract transform load",
+               "ci": "continuous integration", "cd": "continuous delivery", "api": "application programming interface",
+               "db": "database", "ui": "user interface", "ux": "user experience", "qa": "quality assurance",
+               "e2e": "end to end", "oop": "object oriented programming", "ki": "künstliche intelligenz"}
+# The noun of an action: "extension" for "extended", "implementation" for "implemented". Never "-er" / "-or": "managed"
+# does not make a "manager" — that would be a role.
+_ACTION_NOUN = ("isation", "ization", "ation", "ition", "sion", "tion", "ion", "ment")
+_DOER = ("er", "or", "ist", "ant", "ee", "in")       # … "Entwicklerin"
+
+
+def _written_out(clauses: Sequence[str]) -> str:
+    """What the candidate's text also says: every abbreviation written out, every written-out term abbreviated."""
+    text = " ".join(clauses).casefold()
+    tokens = set(re.findall(r"[^\W_]+", text))
+    flat = " ".join(re.findall(r"[^\W_]+", text))
+    return " ".join([long for short, long in _STANDS_FOR.items() if short in tokens]
+                    + [short for short, long in _STANDS_FOR.items() if re.search(rf"\b{re.escape(long)}\b", flat)])
+
+
+def _action_noun_of(word: str, verb: str) -> bool:
+    """Is `word` (a stem) the action noun of `verb` (a stem of the candidate's text)? "extension" / "extend"."""
+    for suffix in _ACTION_NOUN:
+        base = word[: -len(suffix)] if word.endswith(suffix) else ""
+        if len(base) >= 5 and abs(len(base) - len(verb)) <= 2:
+            shared = next((i for i, (a, b) in enumerate(zip(base, verb)) if a != b), min(len(base), len(verb)))
+            if shared >= max(5, len(base) - 1):
+                return True
+    return False
+
+
+def _respelled(stem: str, theirs: set[str]) -> bool:
+    """Is `stem` the corrected spelling of a word of the candidate's text ("extend" for their "extened")? Never
+    a word that names a doer where theirs does not: "developed" is not a typo of "developer"."""
+    near = difflib.get_close_matches(stem, [w for w in theirs if len(w) >= 6 and w[0] == stem[0]], n=3, cutoff=TYPO)
+    return any(stem.endswith(_DOER) == other.endswith(_DOER) for other in near)
+
+
+def _same_action(stem: str, theirs: set[str]) -> bool:
+    return any(_action_noun_of(stem, other) or _action_noun_of(other, stem) for other in theirs if other[0] == stem[0])
+
+
 def _told(clauses: Sequence[str]) -> set[str]:
     """Every token of the candidate's text as it is compared: whole ("ci/cd"), in its parts, without a final dot."""
     out = set()
@@ -228,14 +284,21 @@ def _told(clauses: Sequence[str]) -> set[str]:
 
 def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     """The words of `text`, as written and in its order of kinds, that the candidate's own text (`said`) does not
-    have: content words (a corrected spelling is the same word), numbers in digits and in words, and short or
-    technical tokens ("AI", "C#", "S3"). What a clause denies ("I did not lead …") is not stated."""
+    have: content words (a corrected spelling, the noun of an action they wrote — "extension" for "extended" — and
+    an abbreviation written out are the same word), numbers in digits and in words, and short or technical tokens
+    ("AI", "C#", "S3"). What a clause denies ("I did not lead …") is not stated."""
     clauses = stated(said)
+    if clauses:
+        clauses = [*clauses, _written_out(clauses)]
     theirs = _stems(" ".join(clauses))
     told = _told(clauses)
-    out = [word for word in unknown_words(text, clauses, profile)
-           if not any(difflib.get_close_matches(stem, [w for w in theirs if len(w) >= 6 and w[0] == stem[0]], n=1, cutoff=TYPO)
-                      for stem in _stems(word))]
+    out: list[str] = []
+    for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
+        if raw.casefold() in _FUNCTION:
+            continue
+        for stem in _stems(raw):
+            if stem not in theirs and not _respelled(stem, theirs) and not _same_action(stem, theirs) and raw not in out:
+                out.append(raw)
     said_numbers = {value for clause in clauses for _, value, _ in numbers(clause)}
     for excerpt, value, _ in numbers(text):
         if value not in said_numbers and excerpt not in out:

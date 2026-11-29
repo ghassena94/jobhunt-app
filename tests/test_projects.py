@@ -201,3 +201,40 @@ def test_the_suggestion_pasted_as_ones_own_text_is_recognised():
     ("shorter summary", False), ("worked as project manager", False), ("", False)])
 def test_a_request_about_finding_or_adding_projects_is_recognised(text, about):
     assert about_projects(text) is about
+
+
+# ---- found in the real run (three requests through the Claude CLI, VERIFICATION §16) ------------------------
+
+REAL_SAID = ("i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and "
+             "manegement tool to test the data cleaning on machine learning algorithms downstream")
+
+
+def test_an_abbreviation_written_out_is_the_same_word(profile):
+    """The model wrote "Data Cleaning / Machine Learning" for the user's "ML" — and "Machine" was marked as added."""
+    assert added_words("Data Cleaning / Machine Learning", [SAID], profile) == []
+    assert added_words("Tested ML models.", ["tested machine learning models"], profile) == []
+    assert added_words("Built an AI agent.", ["built an artificial intelligence agent"], profile) == []
+    assert added_words("Data Cleaning / Deep Learning", [SAID], profile) == ["Deep"]              # another thing is another thing
+    assert added_words("Tested NLP models.", ["tested machine learning models"], profile) == ["NLP"]
+
+
+def test_the_noun_of_a_verb_the_user_wrote_is_the_same_statement(profile):
+    """The model's title "REIN Data Cleaning Benchmark Extension" for "i have exteneded the rein bechmark"."""
+    assert added_words("REIN Data Cleaning Benchmark Extension", [REAL_SAID], profile) == []
+    assert added_words("Implementation and evaluation of a pipeline", ["implemented and evaluated a pipeline"], profile) == []
+    assert added_words("Extended the benchmark.", ["an extension of the benchmark"], profile) == []
+    # … but a role is not an action: "managed" does not make a "Manager", "led" no "Leader"
+    assert added_words("Manager of the pipeline team", ["managed the pipeline team"], profile) == ["Manager"]
+    assert added_words("Leader of the team", ["led the team"], profile) == ["Leader"]
+    assert added_words("Station monitoring", ["stated monitoring"], profile) == ["Station"]
+
+
+def test_an_idea_is_not_cut_in_the_middle_of_a_sentence(profile):
+    long = ("Take a public equipment register and clean it entirely in Excel with Power Query. " * 9).strip()      # ~730 characters
+    requirement = "eine hohe Datenqualität als Grundlage für neue Tools und Prozesse sicherzustellen"       # 81 characters
+    raw = {"ideas": [{**IDEA.model_dump(), "what_to_build": long, "shows": [requirement]}]}
+    [idea], _ = suggest_ideas(LEAD, POSTING, profile, FakeProvider({"project_ideas": raw}))
+    assert idea.what_to_build == long and idea.shows == [requirement]
+    raw["ideas"][0]["what_to_build"] = long * 3
+    [idea], _ = suggest_ideas(LEAD, POSTING, profile, FakeProvider({"project_ideas": raw}))
+    assert len(idea.what_to_build) <= 1200 and idea.what_to_build.endswith("Power Query.")
