@@ -17,6 +17,7 @@ from typing import Any, Callable, Iterable, Literal
 from pydantic import BaseModel
 
 from .ai import AIError, AIProvider, AIResult, ask
+from .bilingual import match as _match
 from .cv.draft import CvDraft
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile, load_profile
@@ -237,16 +238,23 @@ def keyword_coverage(keywords: Iterable[str], cv_text: str, profile: Profile) ->
     """Per keyword: `in_cv` (all its words are in the CV), `in_bank_not_in_cv` (the Bank has them —
     worth using), `not_in_bank` (never to be claimed). Case, plural -s and word order do not matter.
     An item has `form: True` when the keyword is there only in another German word form or as the
-    parts of a compound (T53, `words.WordSet.match`) — a strict keyword search would not find it."""
+    parts of a compound (T53, `words.WordSet.match`) — a strict keyword search would not find it —
+    and `translation: "<phrase>"` when it is there only in the other language (T58, `bilingual.match`:
+    "Automatisierung" for a CV that says "automation")."""
     in_cv, in_bank = WordSet(_words(cv_text)), WordSet({_norm(word) for word in profile.vocabulary})
     items = []
     for keyword in _clean(keywords, MAX_KEYWORDS):
         needed = _keyword_words(keyword)
         if not needed:
             continue
-        how = in_cv.match(needed)
-        status = "in_cv" if how else "in_bank_not_in_cv" if (how := in_bank.match(needed)) else "not_in_bank"
-        items.append({"keyword": keyword, "status": status, **({"form": True} if how == "form" else {})})
+        how, via = _match(keyword, in_cv)
+        if how:
+            status = "in_cv"
+        else:
+            how, via = _match(keyword, in_bank)
+            status = "in_bank_not_in_cv" if how else "not_in_bank"
+        items.append({"keyword": keyword, "status": status, **({"form": True} if how == "form" else {}),
+                      **({"translation": via} if how == "translation" else {})})
     counts = {status: sum(i["status"] == status for i in items) for status in ("in_cv", "in_bank_not_in_cv", "not_in_bank")}
     return {"items": items, **counts}
 

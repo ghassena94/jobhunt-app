@@ -9,7 +9,10 @@ const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${ite
 
 export function keywordChips(coverage, labels) {
   if (!coverage || !coverage.items.length) return '<p class="note">No keywords.</p>';
-  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)} ${i.form ? 'wform' : ''}" title="${esc((labels[i.status] || '') + (i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : ''))}">${esc(i.keyword)}${i.form ? ' ≈' : ''}</span>`).join('')}</div>`;
+  // ≈ : there, but not as the posting writes it — another word form (T53) or the other language (T58)
+  const how = i => i.translation ? ` — there in the other language as “${i.translation}”: a recruiter finds it, a keyword search for the posting’s word does not`
+    : i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : '';
+  return `<div class="chips">${coverage.items.map(i => `<span class="chip kw ${esc(i.status)} ${i.form || i.translation ? 'wform' : ''}" title="${esc((labels[i.status] || '') + how(i))}">${esc(i.keyword)}${i.translation ? ` ≈ ${esc(i.translation)}` : i.form ? ' ≈' : ''}</span>`).join('')}</div>`;
 }
 
 export function renderFitTab(body, ctx) {

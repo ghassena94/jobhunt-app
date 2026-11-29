@@ -19,6 +19,7 @@ from typing import Any, Iterable, Literal
 
 from pydantic import BaseModel
 
+from ..bilingual import match as match_keyword
 from ..richtext import _braced, tex_to_rich
 from ..words import WordSet, keyword_words, text_words
 
@@ -49,7 +50,10 @@ class AtsKeyword(BaseModel):
     keyword: str
     # word_form (T53): in the CV only as another German word form or as the parts of a compound, and
     # readable — a system that stems finds it, a strict keyword search does not
-    status: Literal["found", "ligature", "word_form", "unreadable", "not_in_cv"]
+    # translation (T58): in the CV only in the other language ("Automatisierung" / "automation"), and readable —
+    # a recruiter finds it, a keyword search for the posting's word does not
+    status: Literal["found", "ligature", "word_form", "translation", "unreadable", "not_in_cv"]
+    via: str = ""                   # status translation: the phrase of the CV that says it
 
 
 class AtsReport(BaseModel):
@@ -302,11 +306,12 @@ def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
         if not needed or keyword.casefold() in seen or len(checked) >= MAX_KEYWORDS:
             continue
         seen.add(keyword.casefold())
-        how = in_cv.match(needed)
+        how, via = match_keyword(keyword, in_cv)
         status = ("not_in_cv" if how is None
                   else ("word_form" if readable.match(needed) else "unreadable") if how == "form"
+                  else ("translation" if readable.match(keyword_words(via)) else "unreadable") if how == "translation"
                   else "found" if needed <= strict else "ligature" if needed <= lenient else "unreadable")
-        checked.append(AtsKeyword(keyword=keyword, status=status))
+        checked.append(AtsKeyword(keyword=keyword, status=status, via=via if status == "translation" else ""))
         if status == "unreadable":
             findings.append(AtsFinding(rule="keywords", severity="error", excerpt=keyword,
                                        message="This keyword of the posting is in your CV, but a machine can not find it in the PDF's text."))
