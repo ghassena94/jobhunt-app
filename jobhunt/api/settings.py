@@ -51,6 +51,7 @@ async def put_settings(request: Request):
         if repo and not (Path(repo).expanduser() / "application_cvs").is_dir():
             raise ApiError(422, "invalid_request", "cv_repo: not a CV repo (no application_cvs/ folder there)")
         changes["cv_repo"] = str(Path(repo).expanduser()) if repo else None
+        changes["workspace"] = None                                     # a path typed here is a local folder again (T92)
     try:
         deps.config.update(**changes)
     except (ValueError, TypeError) as exc:

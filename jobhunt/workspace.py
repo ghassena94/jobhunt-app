@@ -14,10 +14,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .config import ConfigStore, Paths
-from .gitrepo import shown_remote
+from .config import ConfigStore, Paths, token_hint
+from .gitrepo import GitError, SubprocessGitRepo, explain, shown_remote
 
 KINDS = ("overleaf", "github", "local")
+GIT_USER = {"overleaf": "git", "github": "x-access-token"}      # the user name each host expects beside a token
 CATEGORIES = ("technical", "hybrid", "business")
 MAX_TEX_LISTED = 40
 SKIP_DIRS = {"application_cvs", ".git", "alerts", "langdock", "node_modules"}
@@ -111,8 +112,111 @@ def tex_files(folder: Path) -> list[str]:
 class Workspaces:
     """The configured CV workspace: which folder it is, and what state it is in."""
 
-    def __init__(self, paths: Paths, config: ConfigStore):
+    def __init__(self, paths: Paths, config: ConfigStore, tokens: Any = None, git_runner: Any = None):
         self.paths, self.config = paths, config
+        if tokens is None:
+            from .secrets import FileTokens
+            tokens = FileTokens(config)
+        self.tokens = tokens                    # secrets.TokenStore — the one place the Git token is kept (T90)
+        self._git_runner = git_runner
+
+    # ---- git ------------------------------------------------------------------------------------
+    def credentials(self) -> tuple[str, str] | None:
+        """(user, token) for the remote of the workspace in use — None for a local folder or without a token
+        (git then uses the access the Mac already has)."""
+        kind = self.kind()
+        if kind == "local" or not (self.url() or "").startswith(("https://", "http://")):
+            return None
+        token = self.tokens.get()
+        return (GIT_USER[kind], token) if token else None
+
+    def git(self, folder: Path | None = None, credentials: Any = None) -> SubprocessGitRepo:
+        """The git adapter of the workspace (the `GitRepo` seam of `applications`)."""
+        kw = {"runner": self._git_runner} if self._git_runner is not None else {}
+        return SubprocessGitRepo((lambda: folder) if folder is not None else self.folder,
+                                 credentials=credentials or self.credentials, **kw)
+
+    def token_view(self) -> dict[str, Any]:
+        """What may be shown of the token: whether there is one, a hint, and where it is kept."""
+        token = self.tokens.get()
+        return {"stored": bool(token), "hint": token_hint(token) if token else None,
+                "where": self.tokens.where() if token else None}
+
+    def forget_token(self) -> None:
+        self.tokens.delete()
+
+    def _token_for(self, kind: str, url: str, token: str | None) -> str | None:
+        from .secrets import clean_token
+        if token and token.strip():
+            try:
+                return clean_token(token)
+            except ValueError as exc:
+                raise WorkspaceError(str(exc)[0].upper() + str(exc)[1:]) from None
+        current = self.configured() or {}
+        kept = self.tokens.get() if (current.get("kind"), current.get("url")) == (kind, url) else None
+        if kept is None and kind == "overleaf" and url.startswith("http"):
+            raise WorkspaceError("Paste your Overleaf Git authentication token (Overleaf → Account settings → Git integration)")
+        return kept
+
+    def check(self, kind: str, address: str, token: str | None = None) -> dict[str, Any]:
+        """Can the repository be reached with this token? Nothing is saved or cloned. WorkspaceError says why not."""
+        if kind not in ("overleaf", "github"):
+            raise WorkspaceError("Only an Overleaf project or a GitHub repository is checked")
+        url = clean_remote(kind, address)
+        secret = self._token_for(kind, url, token)
+        git = self.git(self.clone_folder(url), (lambda: (GIT_USER[kind], secret)) if secret else (lambda: None))
+        try:
+            branches = git.check_remote(url)
+        except GitError as exc:
+            raise WorkspaceError(explain(exc, kind)) from None
+        return {"ok": True, "remote": shown_remote(url), "branches": branches}
+
+    def connect(self, kind: str, address: str, token: str | None = None) -> dict[str, Any]:
+        """Make `address` the CV workspace: validate → check the remote with the token → clone (or pull the clone
+        that is there) → only then remember the token and the workspace. A failure changes nothing."""
+        if self.paths.cv_repo_pinned:
+            raise WorkspaceError("The CV repo is fixed by JOBHUNT_CV_REPO for this run — start the app without it to connect another")
+        if kind not in KINDS:
+            raise WorkspaceError("Choose Overleaf, GitHub or a folder on this Mac")
+        if kind == "local":
+            folder = Path((address or "").strip()).expanduser()
+            if not (address or "").strip() or not folder.is_absolute() or not folder.is_dir():
+                raise WorkspaceError("No folder at that path — give the full path of the folder that holds your CV")
+            self.config.update(workspace={"kind": "local"}, cv_repo=str(folder))
+            self.tokens.delete()
+            return {**self.status(), "pull": None}
+        url = clean_remote(kind, address)
+        secret = self._token_for(kind, url, token)
+        folder = self.clone_folder(url)
+        git = self.git(folder, (lambda: (GIT_USER[kind], secret)) if secret else (lambda: None))
+        pull = None
+        try:
+            git.check_remote(url)
+            if git.is_repo():
+                try:
+                    pull = {"ok": True, "output": git.pull_ff()}
+                except GitError as exc:                             # connected all the same: the copy is there
+                    pull = {"ok": False, "output": explain(exc, kind)}
+            else:
+                if folder.exists() and any(folder.iterdir()):
+                    raise WorkspaceError(f"{folder} is in the way — it is not a copy of this project. Move it away and connect again.")
+                if folder.exists():
+                    folder.rmdir()
+                git.clone(url)
+            git.ensure_identity()
+        except GitError as exc:
+            raise WorkspaceError(explain(exc, kind)) from None
+        if secret:
+            self.tokens.set(secret)
+        else:
+            self.tokens.delete()
+        self.config.update(workspace={"kind": kind, "url": url})
+        return {**self.status(), "pull": pull}
+
+    def set_main_tex(self, name: str | None) -> None:
+        workspace = self.configured()
+        if workspace is not None:
+            self.config.update(workspace={**workspace, "main_tex": name})
 
     @property
     def root(self) -> Path:

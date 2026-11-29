@@ -156,6 +156,13 @@ class SubprocessGitRepo:
             shutil.rmtree(staging, ignore_errors=True)
         return dest
 
+    def ensure_identity(self, name: str = "JobHunt", email: str = "jobhunt@localhost") -> None:
+        """A commit needs an author: when git knows none for this repository, one is set in the repository only."""
+        if not self._run("config", "config", "user.email", check=False).strip():
+            self._run("config", "config", "user.email", email)
+        if not self._run("config", "config", "user.name", check=False).strip():
+            self._run("config", "config", "user.name", name)
+
     def is_repo(self) -> bool:
         return (Path(self._cv_repo()) / ".git").exists()
 

@@ -93,17 +93,17 @@ class Deps:
         from .config import ConfigStore
         from .cv.compile import TectonicCompiler
         from .store import Store
-        from .gitrepo import SubprocessGitRepo
         override = provider_override or paths.provider_override
+        from .secrets import default_tokens
         from .workspace import Workspaces
         config = ConfigStore(paths.home, env)
         deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
-                   workspaces=Workspaces(paths, config),
+                   workspaces=Workspaces(paths, config, default_tokens(paths, config)),
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor, git=git)
         if deps.git is None:
-            deps.git = SubprocessGitRepo(deps.cv_repo)
+            deps.git = deps.workspaces.git()            # pull and push with the workspace's token, when it has one (T92)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
         from .reveal import FinderReveal, RecordingReveal
         deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
@@ -202,9 +202,9 @@ def create_app(deps: Deps) -> FastAPI:
                                     budget=deps.budget)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import linkedin as linkedin_api
+    from .api import linkedin as linkedin_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api):
+                linkedin_api, workspace_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts
