@@ -32,6 +32,25 @@ I18N = {
                   "December": "Dezember", "January": "Januar", "February": "Februar", "June": "Juni", "July": "Juli",
                   "Present": "heute", "present": "heute", "Now": "heute", "now": "heute", "Today": "heute",
                   "today": "heute", "Since": "seit", "since": "seit"},
+        # Language names and levels of the languages line (found in a real run: "Sprachen: Arabic
+        # (Native), German (C1) …"). A fixed table, not the model: skill items never pass through the AI.
+        # Longest phrase first; what is not listed (C1, an unknown language) is printed as it is.
+        "languages": {"Arabic": "Arabisch", "German": "Deutsch", "English": "Englisch", "French": "Französisch",
+                      "Spanish": "Spanisch", "Italian": "Italienisch", "Portuguese": "Portugiesisch",
+                      "Dutch": "Niederländisch", "Turkish": "Türkisch", "Russian": "Russisch", "Polish": "Polnisch",
+                      "Chinese": "Chinesisch", "Mandarin": "Mandarin", "Japanese": "Japanisch", "Korean": "Koreanisch",
+                      "Hindi": "Hindi", "Ukrainian": "Ukrainisch", "Greek": "Griechisch", "Swedish": "Schwedisch",
+                      "Danish": "Dänisch", "Norwegian": "Norwegisch", "Finnish": "Finnisch", "Czech": "Tschechisch",
+                      "Hungarian": "Ungarisch", "Romanian": "Rumänisch", "Persian": "Persisch", "Hebrew": "Hebräisch",
+                      "Vietnamese": "Vietnamesisch",
+                      "Native speaker": "Muttersprache", "Native language": "Muttersprache", "Mother tongue": "Muttersprache",
+                      "Native": "Muttersprache", "Bilingual": "zweisprachig", "Fluent": "fließend",
+                      "Business fluent": "verhandlungssicher", "Full professional proficiency": "verhandlungssicher",
+                      "Professional working proficiency": "fließend", "Professional": "verhandlungssicher",
+                      "Proficient": "fließend", "Advanced": "fortgeschritten", "Upper intermediate": "gute Kenntnisse",
+                      "Intermediate": "gute Kenntnisse", "Conversational": "gute Kenntnisse",
+                      "Basic knowledge": "Grundkenntnisse", "Basics": "Grundkenntnisse", "Basic": "Grundkenntnisse",
+                      "Elementary": "Grundkenntnisse", "Beginner": "Grundkenntnisse"},
     },
 }
 _IS_DATE = re.compile(r"\b(?:19|20)\d\d\b")
@@ -43,6 +62,17 @@ def _dates(text: str, i18n: dict) -> str:
     if not i18n["dates"] or not _IS_DATE.search(text):
         return text
     return _DATE_WORD.sub(lambda m: i18n["dates"].get(m.group(0), m.group(0)), text)
+
+
+def _language_item(item: str, table: dict) -> str:
+    """"Arabic (Native)" → "Arabisch (Muttersprache)", "English (Fluent)" → "Englisch (fließend)".
+    Whole words only, in the table's German spelling (nouns with a capital, adjectives without)."""
+    if not table:
+        return item
+    by_key = {k.casefold(): v for k, v in table.items()}
+    phrases = "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True))
+    return re.sub(rf"(?<![\w-])(?:{phrases})(?![\w-])", lambda m: by_key[m.group(0).casefold()], item,
+                  flags=re.IGNORECASE)
 
 
 def _section(title: str, body: str) -> str:
@@ -87,7 +117,10 @@ def render_cv(profile: Profile, draft: CvDraft) -> str:
     for group_draft in draft.skills:
         group = profile.group(group_draft.group_id)
         if group is not None and group_draft.items:
-            items = ", ".join(tex_escape(i) for i in group_draft.items)
+            items = group_draft.items
+            if group.id == "languages":
+                items = [_language_item(i, i18n.get("languages", {})) for i in items]
+            items = ", ".join(tex_escape(i) for i in items)
             lines.append(f"\\textbf{{{tex_escape(title(group.label))}:}} {items}")
     if lines:
         parts.append(_section(title(profile.skills_title), " \\\\\n".join(lines) + "\n"))

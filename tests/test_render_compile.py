@@ -139,7 +139,7 @@ def test_german_draft_has_german_section_titles_skill_labels_and_dates(profile):
     assert "{Example University}{Okt 2025 -- heute}{M.Sc. Computer Science}{Berlin}" in tex
     assert "{Example University}{Okt 2021 -- Sep 2025}{B.Sc. Computer Science}{Berlin}" in tex
     assert "\\textbf{Programmierung:} Python" in tex and "\\textbf{Daten / Cloud:}" in tex
-    assert "\\textbf{Sprachen:} English (C1), German (C1), Spanish (Native)" in tex
+    assert "\\textbf{Sprachen:} Englisch (C1), Deutsch (C1), Spanisch (Muttersprache)" in tex
     assert "Oct 20" not in tex and "Present" not in tex and "Work Experience" not in tex
 
 
@@ -149,6 +149,18 @@ def test_german_draft_keeps_entry_titles_employers_and_project_types(profile):
     assert "{Helpdesk Triage Agent}{Applied AI / Operations Automation}{}{}" in tex
     assert ("\\item KI-Agenten mit \\textbf{Claude Code} entwickelt, die wiederkehrende Support-Abläufe automatisieren "
             "und den manuellen Aufwand um \\textbf{50\\%} senken, für grö\\ss{}ere Übersicht im täglichen Betrieb.\n") in tex
+
+
+def test_german_cv_names_languages_and_levels_in_german_but_no_other_skill(profile):
+    # real run: the German CV said "Sprachen: Arabic (Native), German (C1), English (C1), French (C1)"
+    draft = german(profile)
+    languages = next(g for g in draft.skills if g.group_id == "languages")
+    languages.items = ["Arabic (Native)", "German (C1)", "English (fluent)", "French (basic knowledge)", "Klingon (B2)"]
+    tex = render_cv(profile, draft)
+    assert ("\\textbf{Sprachen:} Arabisch (Muttersprache), Deutsch (C1), Englisch (flie\\ss{}end), "
+            "Französisch (Grundkenntnisse), Klingon (B2)") in tex
+    assert "\\textbf{Programmierung:} Python" in tex and "English" not in tex.split("Sprachen:")[0].split("Kenntnisse}")[-1]
+    assert languages.items[0] == "Arabic (Native)"                               # the draft keeps the Bank's items
 
 
 def test_english_draft_is_not_translated(profile):
