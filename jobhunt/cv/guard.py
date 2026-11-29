@@ -294,8 +294,14 @@ def _stands_alone(phrase: str, reference: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(phrase.casefold()) + r"(?!\w)", reference) is not None
 
 
+def visible(text: str) -> str:
+    """`text` without the signs nobody sees (soft hyphen, zero-width space and joiners, word joiner, BOM —
+    Unicode "format" signs). A PDF does not print them, so "Kuber\u00adnetes" is Kubernetes (independent review 3)."""
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
 def plain(text: str) -> str:
-    return text.replace("**", "")
+    return visible(text).replace("**", "")
 
 
 def numbers(text: str) -> list[tuple[str, str, bool]]:

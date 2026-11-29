@@ -8,7 +8,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.guard import check_text
+from .cv.guard import check_text, visible
 from .letters import allowed_names, job_words
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile
@@ -81,7 +81,7 @@ def system_prompt(profile: Profile) -> str:
 
 
 def _text(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip()[:MAX_TEXT]
+    return re.sub(r"\s+", " ", visible(value)).strip()[:MAX_TEXT]
 
 
 def _excerpts(found) -> list[str]:
