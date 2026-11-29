@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
+from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
@@ -41,6 +42,8 @@ def get_lead(lead_id: int, request: Request):
         raise not_found("Lead")
     detail["lead"] = present(detail["lead"], today(request))
     detail["analysis"] = with_bank_coverage(detail["analysis"], request.app.state.deps, detail["lead"]["category"])
+    detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
+                                                  detail["lead"]["category"])
     return detail
 
 

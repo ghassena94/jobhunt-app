@@ -11,6 +11,7 @@ from ..applications import NoApplication, PathNotAllowed, save_cover_letter
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
 from ..letters import check_letter, write_cover_letter
+from ..prep import interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
 
@@ -107,3 +108,27 @@ def save_letter(lead_id: int, request: Request):
     relative = f"{deps.store.get_application(lead_id)['folder']}/{path.name}"
     deps.store.update_doc(doc["id"], saved_path=relative)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter"), "path": str(path)}
+
+
+def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:
+    """The stored prep sheet with the linked bullets' texts from today's Bank."""
+    try:
+        profile = load_profile(deps.cv_repo(), category)
+    except (ProfileError, OSError):
+        profile = None
+    return with_bullets(sheet, profile)
+
+
+@router.post("/leads/{lead_id}/interview-prep")
+def make_prep(lead_id: int, request: Request):
+    deps = request.app.state.deps
+    lead = _lead(deps, lead_id)
+    profile = _profile(deps, lead)
+    posting = deps.store.get_posting(lead_id)
+    try:
+        sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
+                                       deps.provider_factory())
+    except AIError as exc:
+        raise ai_failed(exc) from None
+    stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, _now(deps))
+    return {"interview_prep": with_bullets(stored, profile)}

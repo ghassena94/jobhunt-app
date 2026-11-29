@@ -319,7 +319,10 @@ def write_cover_letter(lead, posting_text, profile, comment, language, provider)
     # failing greeting/closing is replaced by a plain one. No AI repair round.
 def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
 def save_cover_letter(lead_id, text, *, store, cv_repo, clock) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication
-def interview_prep(lead, posting_text, profile, provider) -> PrepSheet
+def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResult)
+    # PrepSheet(questions[{question, why, bullet_ids, talking_points}], questions_to_ask[], gaps[{topic, how_to_prepare}]);
+    # bullet ids that are not in the Profile are dropped. `prep.with_bullets(sheet, profile)` adds each bullet's text
+    # when the sheet is read, from the Bank as it is then.
 ```
 
 ---

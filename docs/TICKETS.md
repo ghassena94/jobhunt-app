@@ -44,7 +44,7 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 19 | T19 Sync panel, manual leads, freshness | T03, T13 | E2 | done |
 | 20 | T20 German CV | T10 | E2 | done |
 | 21 | T21 Cover letter | T13, T16 | E2 | done |
-| 22 | T22 Interview prep | T17 | E2 | open |
+| 22 | T22 Interview prep | T17 | E2 | done |
 | 23 | T23 CVs + Research views | T03, T05 | E2 | open |
 | 24 | T24 Real-world verification pass | T12, T16 | E2 | open |
 | 25 | T25 Apply checklist + follow-up draft | T18, T21 | E3 | open |

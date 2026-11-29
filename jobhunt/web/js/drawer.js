@@ -1,12 +1,13 @@
-// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Activity.
+// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Prep, Activity.
 import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
 import { CATEGORY, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
+import { prepClick, renderPrepTab } from './views/preptab.js';
 
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['activity', 'Activity']];
+const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['prep', 'Prep'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 function header(lead, active, backHash) {
@@ -95,6 +96,7 @@ function renderTab() {
   if (ctx.tab === 'posting') renderPosting(body);
   else if (ctx.tab === 'fit') renderFitTab(body, ctx);
   else if (ctx.tab === 'letter') renderLetterTab(body, ctx);
+  else if (ctx.tab === 'prep') renderPrepTab(body, ctx);
   else if (ctx.tab === 'activity') renderActivity(body);
   else renderCvTab(body, ctx);
 }
@@ -119,7 +121,7 @@ export function openDrawer(id, tab, backHash) {
                        comment: '', feedback: '', category: lead.category, published: null,
                        postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
-                       letterError: '' });
+                       letterError: '', prepping: false, prepError: '' });
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) renderTab(); })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -137,6 +139,7 @@ export function closeDrawer() {
 $('#drawer').addEventListener('click', async e => {
   if (ctx.tab === 'fit' && ctx.detail && await fitClick(e, ctx, renderTab, reloadDetail)) return;
   if (ctx.tab === 'letter' && ctx.detail && await letterClick(e, ctx, renderTab)) return;
+  if (ctx.tab === 'prep' && ctx.detail && await prepClick(e, ctx, renderTab)) return;
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
