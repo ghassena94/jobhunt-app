@@ -53,7 +53,8 @@ class FakeProvider:
       plain patterns (T99–T102, `_requests`): "the link of LinkedIn … only" → a `link_label` request,
       "delete the AI from AI Projects" / "leave them only as projects" → a `section_title` request,
       "I have built …" → a proposed bank bullet in the candidate's own words, used in the entry it fits
-      best; "search" in the newest message → a `not_done` item.
+      best ("add an end to end pipeline …" likewise: the thing itself); "search" in the newest message → a
+      `not_done` item that points to "Projects for this job".
     - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
     - `cv_rationale`: a fixed sentence.
     - `project_ideas` (T109): two projects to build around the first gaps of the posting (the technologies it
@@ -155,6 +156,7 @@ class FakeProvider:
     # ---- what a comment asks beyond the bullets (T99–T102) ---------------------------------------------
     _SITES = {"linkedin": "LinkedIn", "github": "GitHub", "gitlab": "GitLab", "xing": "XING"}
     _DID = re.compile(r"\bi\s+(?:have\s+|'ve\s+)?(?:also\s+)?(\w+)\s+([^.\n]{12,})", re.IGNORECASE)
+    _ADD = re.compile(r"\badd\s+(an?\s+[^.\n]{12,})", re.IGNORECASE)
     _IRREGULAR = frozenset("built led wrote made ran won taught".split())
     _NOT_WORK = frozenset("added asked mentioned requested wanted needed attached pasted noticed decided explained "
                           "specified stated applied learned studied".split())
@@ -178,6 +180,10 @@ class FakeProvider:
                 continue
             f, r, t = re.escape(first.casefold()), re.escape(rest.casefold()), re.escape(section["title"].casefold())
             renamed = re.search(rf"rename\s+(?:the\s+)?(?:section\s+)?[\"“']?{t}[\"”']?\s+(?:to|as|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
+            if not renamed:                               # "change the section name from AI-projects to projects" (run v7)
+                loose = r"[\s-]+".join(re.escape(word) for word in section["title"].casefold().split())
+                renamed = re.search(rf"(?:change|rename)\s+(?:the\s+)?section\s+(?:name|title)\s+from\s+[\"“']?{loose}[\"”']?\s+"
+                                    rf"(?:to|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
             if renamed:
                 requests.append({"kind": "section_title", "target": section["title"], "label": renamed.group(1).strip().title()})
             elif (re.search(rf"\b(?:remove|delete|drop)\s+(?:the\s+)?{f}\s+from\s+{f}\s+\w+", low)
@@ -204,6 +210,14 @@ class FakeProvider:
 
             home = max(entries, key=fit)
             proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
+        # "add an end to end pipeline to test …" (run v7): the thing itself, in the candidate's words
+        for rest in cls._ADD.findall(said) if entries else []:
+            text = rest.strip().rstrip(".,;")
+            text = text[:1].upper() + text[1:] + "."
+            if not any(p["text"] == text for p in proposed):
+                words = set(content_words(text))
+                home = max(entries, key=lambda e: len(words & set(content_words(" ".join(b["text"] for b in e.get("bullets", []))))))
+                proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
         stated = {p["text"] for p in proposed}
         uses = [(p["entry_id"], p["id"], p["text"], 1) for p in proposed] + \
                [(b["entry_id"], b["id"], b["text"], 2) for b in carried.values() if b["text"] not in stated]
@@ -218,7 +232,8 @@ class FakeProvider:
         if re.search(r"\bsearch\b", newest, re.IGNORECASE):
             not_done.append({"request": "search for projects that fit the position", "kind": "bank",
                              "reason": "I can only choose from the projects in your bullet bank; I cannot look anything up.",
-                             "how_to_fix": "Add the project to your bullet bank — then it can be chosen."})
+                             "how_to_fix": "Open “Projects for this job” below the CV: it suggests projects to build and "
+                                           "turns a project you describe into an entry of your bullet bank — then it can be chosen."})
         return {**draft, "layout_requests": requests, "proposed_bank_bullets": proposed, "not_done": not_done}
 
     @staticmethod

@@ -160,12 +160,17 @@ such a fact into another bullet or into the summary instead, and do not refuse i
 The app checks the bullet against the comment, shows it as "from your comment" and offers it to the candidate \
 for the bank. <comment_bullets> lists the bullets proposed in earlier revisions: they are still usable, by \
 their id, like bank bullets. Everything else stays under rule 2: the posting is never a source of facts, and \
-what the candidate did not state you do not guess. Return [] when the comment states no new fact.
+what the candidate did not state you do not guess. A project of their own that fits no bank entry is still \
+returned this way, under the closest entry — the app then offers to move it into a project entry of its own. \
+Return [] when the comment states no new fact.
 13. `not_done` — one item for every request of the comment or the feedback that this draft does NOT carry out: \
 {"request": the request in a few words, "reason": one sentence why, "how_to_fix": one sentence on what the \
 candidate can do, "kind": "bank" (a fact, project or skill the bank lacks and the candidate did not state), \
 "layout" (something about the page that rule 11 does not cover), "language" or "other"}. What you did — also \
-through `layout_requests` or `proposed_bank_bullets` — is not listed. [] when you did everything.
+through `layout_requests` or `proposed_bank_bullets` — is not listed. [] when you did everything. A request to \
+find, search for, suggest or add projects the candidate did not describe is such an item (kind "bank"): you \
+cannot look anything up and you do not make a project up — say in `how_to_fix` that “Projects for this job”, \
+below the CV, suggests projects to build and turns a project they describe into an entry of their bank.
 14. Feedback adds up: the <comment> and every item of <feedback> are still in force unless a later item takes \
 them back. A request the candidate repeats was not done to their satisfaction: carry it out now — rules 11 and \
 12 are the way for a title, a link or a new fact — or list it in `not_done`. <previous_not_done> is what the \

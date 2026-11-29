@@ -15,6 +15,7 @@ from ..cv.layout import Layout, view as layout_view
 from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import LayoutRefused, RunConflict, UnknownLead, UnknownVersion
 from ..profile import ProfileError, load_profile
+from ..projects import about_projects
 from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
@@ -152,6 +153,8 @@ def get_version(version_id: int, request: Request):
 def _with_layout_and_bank(version: dict, deps) -> None:
     """T99 / T101: what the page prints for every link and section title and where that comes from; for
     every fact of a comment, its entry's name and whether the Bank has it by now."""
+    for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
+        undone["projects"] = undone.get("kind") == "bank" and about_projects(undone.get("request", ""))
     try:
         profile = load_profile(deps.cv_repo(), version["category"])
     except (ProfileError, OSError):
