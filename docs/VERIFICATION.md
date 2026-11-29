@@ -316,3 +316,75 @@ Not executed with a real AI — worth a look in the owner's first session:
 - a posting that mixes German and English heavily (IDEAS #79): `detect` then does not decide; a German job title
   decides, else the app writes English and says "the posting's language is not clear".
 - Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
+
+## 11. Iteration 8: from draft to submitted application in one sitting (T69–T73)
+
+2026-11-29. **Real Claude CLI calls: 2** (two were allowed) — Claude Code CLI 2.1.332, `claude-fable-5-2`, a temp
+copy of `../cv_auto_edit` without `.git` and without PDFs (deleted afterwards; the real repo was only read),
+hybrid base, real tectonic. The run went through the app's own routes (`TestClient`, the real provider behind a
+cap that sends one `cv_draft` and one `cover_letter` and refuses everything else unsent): a lead "Siemens AG —
+Werkstudent Data Quality Management (w/m/d)", the German posting of §10 with one more line — "Siemens AG,
+Nonnendammallee 101, 13629 Berlin" — then **Generate → Save to applications → Write letter → Make PDF → Save next
+to the CV → both downloads**, every language button on **Auto**. The script was run once with the fake provider
+first (no call) to make sure it would not waste the two.
+
+| Step | Result |
+|---|---|
+| Before generating | "German — the posting is German" |
+| Call 1 — `cv_draft`, 26 s, `<language>de</language>` | CV **German**, one page, ATS ok, 0 bullets dropped. Guard ok after its repairs — and **three things to fix, see below** |
+| Save to applications | `hybrid/2026-11_Siemens-AG_Werkstudent-Data-Quality-Management/` with `cv.tex`, `cv.pdf`, `job.md` and **`Aicha_Ghassen_CV_Siemens.pdf`** (the name of the CV's header, the company without "AG"); `letter: null` — no letter yet |
+| Before the letter (`GET /leads/{id}`) | `language.documents.auto` = "German — **like your CV for this job**" (T70); `upload` = `Aicha_Ghassen_CV_Siemens.pdf`, `Aicha_Ghassen_Anschreiben_Siemens.pdf`, recipient `Siemens AG / Nonnendammallee 101 / 13629 Berlin` — **the address was read from the posting** |
+| Call 2 — `cover_letter`, 16 s, `<language>de</language>` | letter **German**, 223 words, formal, **0 findings** — nothing removed, so nothing to put back. "Als Werkstudent bei der Flavity GmbH …", "um 90 % reduziert", "Aktuell baue ich bei CarOnSale KI-Agenten …", "Deutsch und Englisch … C1-Niveau"; no SAP, no Power BI |
+| Make PDF (tectonic, no AI) | **1 page**, layout **11 pt** (the first), read-back **ok — 12 of 12 lines** found in the PDF's text, no finding |
+| Save next to the CV | the folder holds `Aicha_Ghassen_Anschreiben_Siemens.pdf`, `Aicha_Ghassen_CV_Siemens.pdf`, `cover_letter.md`, `cover_letter.tex`, `cv.pdf`, `cv.tex`, `job.md` |
+| Downloads | `attachment; filename="Aicha_Ghassen_Anschreiben_Siemens.pdf"` · `attachment; filename="Aicha_Ghassen_CV_Siemens.pdf"` |
+| Requests | 2 sent (`cv_draft`, `cover_letter`); `cv_repair` and `cv_rationale` refused unsent by the cap (they count against the app's own budget: 4 of 10) |
+
+**The letter PDF, rendered to a PNG (`pdftoppm`) and read:** the CV's header at the top — name in bold capitals,
+address, phone and e-mail, LinkedIn – GitHub, centred, a rule under it; the recipient block left ("Siemens AG /
+Nonnendammallee 101 / 13629 Berlin"); "Berlin, 29. November 2026" right; the subject in bold, "Bewerbung als
+Werkstudent Data Quality Management" (no "(w/m/d)"); greeting, four paragraphs ragged right in the CV's font at
+11 pt, "Mit freundlichen Grüßen", room for a signature, the name. Umlauts and ß are right everywhere ("für",
+"Datenqualität", "anknüpft", "Geschäft", "außerdem", "abteilungsübergreifend", "Grüßen"), "90 %" and "50 %" are
+printed, the page is a little more than half full, nothing touches a margin. `pdftotext` gives the same lines in
+the same order, the name first.
+
+**Found in the real CV and fixed (each with tests, in its own commit):**
+
+| Finding of call 1 | Cause | Fix |
+|---|---|---|
+| `new-capitalised` warning: “Praktische” looks like a name | The summary said "… Benchmarking von Datenqualitäts-Tools. Praktische Erfahrung mit …": the run of capitalised words after "von" went on past the full stop. With strict names on, a true summary would have been reverted. | `guard.named` ends a run at the end of its sentence (a dot after "Dr.", "Inc.", an initial ends nothing); the first part of a hyphenated compound with a linking s is an ordinary noun |
+| `seniority` error on "Leitung", bullet **reverted**, then `language` warning: one English bullet in the German CV | The Bank says "Initiated and led a multidisciplinary student team …"; the German "… Leitung eines … Teams" was called a rank the Bank does not state. | "Leitung" passes where its source says led / leading / headed / geleitet; "Teamleiter", "leitende" and a "Leitung" without a "led" stay errors. Checked on the copy of the real bank without a model: the German bullet has no `seniority` finding |
+| (found while checking that fix) “Aufbau” looks like a name in "beim Aufbau einer Web-App" | "beim" stands before a company and before an activity | Aufbau, Ausbau, Umstieg, Entwurf, Wechsel … are ordinary nouns |
+
+The saved real CV of this run was made **before** these fixes: it has the English bullet. No third call was made
+to show the fixed run — the owner's first German CV will.
+
+| What else | How | Result |
+|---|---|---|
+| The letter PDF against the real server (T69) | `scripts/smoke.py`, real tectonic, fake provider | `Example_Alex_Cover_Letter_Mueller_Soehne.pdf`: 1 page, 11 pt, starts with the CV's header, today's date, "Application for Werkstudent KI/Agenten", 9/9 lines read back; `Example_Alex_CV_Mueller_Soehne.pdf` is byte for byte `cv.pdf`; the folder holds exactly the seven files; a recipient line `\input{/etc/passwd} [x] 100% #1` is printed as those characters |
+| Hostile text in a real compile (T69) | `tests/test_letterpdf.py` (`tectonic` marker) | `\input{/etc/passwd}`, `$$ x^2_1 $$`, `100% & more # tags_here`, a line starting with `[2em]` and one with `*` are printed as written; no file is read; one page |
+| A long letter (T69) | the same file, ~520 words through real tectonic | not the first layout: set smaller, one page — or the last layout and "2 pages" |
+| The letter tab (T69, T73) | `letter-removed.png`, `letter-put-back.png`, `letter.png`, `letter-pdf.png` | "Put back" under each removed sentence; after the click the sentence is in its paragraph and the finding says "You put this sentence back — check it before you send the letter"; the PDF panel: Recipient, Make PDF again, "1 page ✓ · text readable ✓", the two file names as links, Download both, the page |
+| The letter pages themselves (T69) | `letter-page.png` (English), `letter-page-de.png` (German: "Königstraße", "großem", "fließend", „Qualität“, "50 %") | one A4 page each, white paper, header of the CV, the right date and subject per language |
+| A letter follows its CV (T70) | smoke: a German CV, then Settings default `en` | "German — like your CV for this job"; the letter is written in German against the default; `letter-language.png` shows the amber line only after the EN button |
+| Coverage as printed (T72) | smoke: the German CV of a posting with "Stichworte: Daten, Sprachen, Deutsch, Python, Lagerverwaltung" | Keywords tab and ATS check agree on all 5 keywords; "Daten", "Sprachen", "Deutsch" are `in_cv` / `found` as written, not "≈" |
+| Prep advice (T71) | smoke and `prep-unverified.png` | "73%", "4000" listed; "in a few sentences" and the like are not |
+| The publish dialog | `publish-dialog.png` | "These 5 files": the upload name of the CV beside `cv.pdf`, `cv.tex`, `job.md` and `tracker.md` |
+
+**Found by reading the new PNGs:** the first `letter.png` was taken scrolled down (the script now scrolls up);
+the recipient box showed three of four lines (now four); the file names stood in the publish dialog's code-box
+style (a class name the two shared); three green buttons at once (now "Make PDF" is the green one until there is a
+PDF, then "Download both").
+
+Not executed — worth a look in the owner's first session:
+- **"Download both" in a real browser**: two downloads from one click; Chrome asks once whether the page may
+  download several files. The two links beside the button are the fallback.
+- **The real CV after the three fixes** (no call left): a German CV whose bullets are all German.
+- **A real letter that loses a sentence** and gets it back with "Put back": the real letter had no finding; the
+  button is covered by tests, the smoke run and the two screenshots with the fake provider's invented sentence.
+- **An English letter by the real AI** and a letter long enough to need the 10.5 pt layout.
+- **The PDFs stay on this Mac**: the real CV repo's `.gitignore` has `*.pdf` (read, not changed — no PDF is
+  tracked there), so Commit & push takes `cv.tex`, `cover_letter.tex`, `cover_letter.md` and `job.md`; the two
+  upload PDFs, like `cv.pdf`, are in the folder but not in git. Overleaf compiles `cover_letter.tex` like `cv.tex`.
+- Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.

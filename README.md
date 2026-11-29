@@ -39,7 +39,11 @@ It disappears after your first CV.
    **Seen** — each with one button. **Calendar file** (there and on the Pipeline) downloads your
    deadlines and follow-up dates as `jobhunt.ics` for your calendar app; download it again after
    changes, the events are updated, not doubled.
-6. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
+6. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
+   design (your header, the date, a subject line), and **Download both** gives you
+   `Aicha_Ghassen_CV_<Company>.pdf` and `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` in
+   English) — your name as the CV's header has it. **Save** puts the same files into the application folder.
+7. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
    cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
 
 Good to know:
@@ -85,7 +89,12 @@ Good to know:
 - **One language per application.** Under the Auto / EN / DE buttons the app says what you will get before
   anything is generated — *Language: German — the posting is German*. The CV, the cover letter, the form
   answers, the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a
-  language, else **Settings → Language**, else the language of the posting.
+  language, else **Settings → Language**, else the language of the posting. Once a job has a CV, its letter,
+  answers, prep sheet and follow-up are on Auto in **that CV's** language.
+- **Put back.** A sentence the fact check removed from a letter comes back with one click, where it stood,
+  and stays marked. No AI request.
+- **A German CV is read as printed.** Keyword coverage sees "KI / Automatisierung" and "Deutsch (C1)" as the
+  page shows them — the Keywords tab and the ATS tab agree.
 - **True sentences stay in a letter.** "In the last two years", "two working-student roles", "seit über drei
   Jahren" are not removed when the dates in your bank say so; "12 years of experience" still is.
 - **+ on a keyword** (Keywords tab of a CV): your bank has it, this CV does not use it — one click writes
@@ -142,7 +151,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → a true sentence about time and roles kept
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (put back, PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → a true sentence about time and roles kept
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
@@ -154,8 +163,10 @@ application facts, a flagged experience claim, the shortlist queue, Today, the r
 the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
 sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
-letter tabs for a German posting, Settings — and a first start without an AI
-(its own server) for the setup card — and writes 65 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
+letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, Settings — and a
+first start without an AI (its own server) for the setup card — and writes 70 PNGs from `home.png` to
+`first-run-narrow.png`; two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
+rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.

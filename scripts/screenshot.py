@@ -7,7 +7,8 @@ deadline chip, a fit score that arrives without a click, the apply pack and the 
 application facts in Settings and in the answers, a flagged experience claim, the shortlist queue, Today on
 Home, the calendar download, repost and "applied here" chips; since T63–T67: the language line of the CV and letter
 tabs for a German posting, the Settings default, "+ keyword" into the feedback box, the prep sheet's "Not in your
-bullet bank" line and a shortlist paused for the AI budget), then writes the screenshots to
+bullet bank" line and a shortlist paused for the AI budget; since T69–T73: "Put back" on a removed sentence, the
+letter's PDF panel, and the letter PDFs themselves as pictures — `letter-page.png`, `letter-page-de.png`), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """

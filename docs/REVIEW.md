@@ -411,3 +411,22 @@ goes through the daily budget.
 R2-5 of review 2 is no longer open: it is the owner's setting, default off (a warning in English **and**
 German), and the xfail is a test of both positions (`tests/test_strict_names.py`).
 Not reviewed again: the modules review 2 read. Still wanted: a reviewer who is not the author (IDEAS #64).
+
+## Iteration 8 (T69–T73) — not reviewed yet
+
+No review pass was made on `87562ac..HEAD`; the author's own tests are the only reading. What a reviewer who is
+not the author (IDEAS #64) should read first, by risk:
+
+- `jobhunt/letterpdf.py` — untrusted text (the letter, the job title, the company, recipient lines that may come
+  from the posting) into LaTeX: `_tex`, `_blocks`, `render_letter`. The claim to check: every body line is
+  `tex_escape`d, the only commands are the fixed set `tests/test_letterpdf.py` pins, a line break is `\newline`.
+  The preamble is copied as it is (the user's Base CV, as for a CV).
+- `jobhunt/uploadnames.py` and `applications._extra_file` / `_drop_older_names` — file names from the CV header and
+  the lead's company; writing and **deleting** files in an Application folder (only names `uploadnames` makes,
+  never `cv.pdf`, never through a link).
+- `api/docs.py`: `GET …/cover-letter/pdf` compiles on a GET (tectonic, about a second, cached by a hash of what is
+  printed) — a page that can make the browser request it could keep one worker busy; the CSRF rule does not cover
+  GETs. Same class as SEC-10.
+- `letters.put_back` — text surgery on a stored document by index; the route validates the index, not that the
+  findings still belong to the text (an edit replaces the findings, so a stale index answers 409 or puts back a
+  sentence of the same letter).

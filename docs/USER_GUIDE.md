@@ -79,8 +79,10 @@ Pick one bookmarked job and press **Make CV**.
    **Which language?** Under the Auto / EN / DE buttons a line says it before you spend a request:
    *Language: German — the posting is German*. Auto follows the posting; EN or DE overrules it; so does a
    comment that asks for a language ("German CV"). The cover letter, the form answers, the prep sheet and
-   the follow-up e-mail follow the same rule, so an application is never in two languages. If you always
-   want English (or German), set it once in **Settings → Language**.
+   the follow-up e-mail follow the same rule, so an application is never in two languages — and once the
+   job has a CV they follow **that CV**: *Language: German — like your CV for this job*, also when you made
+   a German CV for an English posting. If you always want English (or German), set it once in
+   **Settings → Language**.
 
 Want everything at once? **Apply pack** makes the CV, a cover letter and answers to the usual form
 questions in one run (up to three requests).
@@ -111,7 +113,9 @@ To the right of the PDF, below the Generate box, there are four tabs:
   the two words together — "process" in one bullet and "management" in another is not it.
   **Automatisierung ≈ automation** means the keyword is there in the other language (a German posting, your
   English CV): a recruiter reads it as covered, a keyword search for the German word does not find it. For a
-  German posting, make the German CV (language **DE**) — then the posting's own words are in it.
+  German posting, make the German CV (language **DE**) — then the posting's own words are in it. A German CV
+  is read as it is printed: "KI / Automatisierung", "Deutsch (C1)", "Berufserfahrung" count as written, and
+  this tab says the same as the ATS tab.
 - **ATS** — the text a company's applicant-tracking system reads from the PDF. You want
   **ATS-readable ✓** above the PDF. A red **⚠ ATS** says what a machine would misread.
 
@@ -125,23 +129,49 @@ judge whether the CV is the one you want to send.
 **Save to applications** (above the PDF, and again at the end of the review column) writes
 `application_cvs/<category>/<company>-<role>/` with `cv.tex`, `cv.pdf` and `job.md`, and adds the job to
 `tracker.md` as *to-apply*. Nothing leaves your computer yet.
-If you made a cover letter or answers, their tabs have **Save next to the CV**.
+The same PDF is also there under the name a recruiter files it by — `Aicha_Ghassen_CV_Siemens.pdf` (your
+name as it is in the CV's header, then the company). If the job already has a cover letter, this one Save
+takes it along. If you made a cover letter or answers later, their tabs have **Save next to the CV**.
+
+### The cover letter as a PDF
+
+A portal wants two PDFs. On the **Cover letter** tab, under the text:
+
+1. **Recipient** — the company, and its address when the posting states one. Change the lines if you
+   know better (a contact person, a department); empty the box to get the default back.
+2. **Make PDF** — the letter in your CV's design: the same header with your name and contact lines, the
+   date in the letter's language ("Berlin, 29. November 2026"), a subject line ("Bewerbung als …" /
+   "Application for …"), your text, room for a signature. Nothing is sent to an AI for it; it takes a
+   second or two. You want **1 page ✓** and **text readable ✓** beside the button — a letter that is too
+   long is first set a little smaller (10.5 pt, 10 pt) and then says "2 pages — shorten the letter".
+3. **Download both** — the CV and the letter, named `Aicha_Ghassen_CV_<Company>.pdf` and
+   `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
+   ask once whether the page may download two files.
+4. **Save next to the CV** writes `cover_letter.md` (the text), `cover_letter.tex` and the named PDF into
+   the application folder. Commit & push takes the text and the tex; the PDFs stay on your Mac, because
+   your CV repo ignores `*.pdf` (as it does for `cv.pdf`).
+
+The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
+upload it.
 
 **Read the letter and the answers before you save them.** Their fact check works sentence by sentence: a
 sentence with a number (also "ten years", "doubled"), a tool, a title or a degree that your bank does not
-state is **removed** and quoted in the list under the text, so you can put it back by hand if it was true.
+state is **removed** and quoted in the list beside the text. If it was true, press **Put back** on it: the
+sentence returns to where it stood and stays marked "You put this sentence back" (the letter is yours from
+then on; no AI request).
 A sentence marked *read* was kept but may say more than your bank does. A greeting names a person only if
 the posting (or your comment) does. In the **Prep** tab, "⚠ Not in your bullet bank: …" under a talking
 point means the AI wrote something about you that your bank does not show — do not repeat it in the
-interview unless it is true.
+interview unless it is true. Advice about the answer itself ("in three sentences", "name two examples") is
+not listed.
 
 ## 8. Apply, then mark applied (the application itself)
 
 Open the job's **Activity** tab — it is the checklist: CV → published → cover letter → job page →
 applied → follow-up date.
 
-1. **Open job page** and apply there with the saved `cv.pdf` (the letter and the answers can be copied
-   from their tabs).
+1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab, or
+   the files in the application folder); the answers can be copied from their tab.
 2. Back in the app press **Mark applied**. This sets today's date and a follow-up date one week ahead.
 
 ## 9. Follow-ups

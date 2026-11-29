@@ -24,7 +24,8 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **Freshness** | Age bucket computed at read time from the newest posting date the lead is known to have (`newest_posted`: its own date or a later one from a repost, T42): `this week` / `1–2 weeks` / `2–4 weeks` / `older` / `unknown`. |
 | **Application** | The candidate's pursuit of a lead: status, dates, next step, follow-up date, folder. One per lead. |
 | **Status** | `to-apply` · `applied` · `interview` · `offer` · `rejected` · `ghosted` (same as `tracker.md`). |
-| **Application folder** | `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex` (+ `cv.pdf`, `cover_letter.md`, `form_answers.md`). |
+| **Application folder** | `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex` (+ `cv.pdf`, `cover_letter.md`, `cover_letter.tex`, `form_answers.md`, and the two **upload files**). |
+| **Upload files** | The two PDFs a portal asks for, named for the recruiter: `<Last>_<First>_CV_<Company>.pdf` and `<Last>_<First>_Anschreiben_<Company>.pdf` (German letter) / `…_Cover_Letter_…` (English). T69. |
 | **Apply pack** | One run that leaves a lead with a CV version, a cover letter and form answers — making only what is missing (T33). |
 | **Form answers** | Short, fact-checked answers to the questions of an application form: three standard ones plus those the user pastes. |
 | **Comment** | Optional free-text instruction given with "Make CV" ("emphasize my Odoo work"). |
@@ -112,6 +113,8 @@ jobhunt-app/
                            start, deadline), store.py (save_posting, backfill_facts)
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
+    uploadnames.py         header_name(), upload_names() — `Aicha_Ghassen_CV_Siemens.pdf` / `…_Anschreiben_…` (T69); pure
+    letterpdf.py           render_letter(), compile_letter(), ensure_pdf(), posting_address() — the cover letter as a one-page PDF in the CV's design (T69)
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
     library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
     today.py               today_view(), mark_seen() — the Today list of Home (T36)
@@ -377,27 +380,67 @@ class GitRepo:                                                       # seam: git
 ```
 `SubprocessGitRepo(cv_repo: Callable[[], Path], bin="git", runner=subprocess.run)`: arg lists, 60 s timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1` (a folder comes from tracker.md; `hybrid/*` is a folder name, not a wildcard — review 2); refuses (`GitError("repository")`) a CV repo folder without its own `.git`, so it never acts on a repository further up the tree. The app's *own paths* are `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` and the folders of the Applications; `status` is asked only for those and only the files it returns are staged.
 
+### 3.13a `uploadnames` and `letterpdf` — the files a portal asks for (T69)
+```python
+def header_name(tex) -> str                                         # the \name{…} of a cv.tex / preamble: "GHASSEN AICHA" → "Ghassen Aicha"
+def upload_names(candidate, company, language) -> UploadNames(cv, letter)   # Aicha_Ghassen_CV_Siemens.pdf · …_Anschreiben_… (de) / …_Cover_Letter_… (en)
+def is_upload_name(filename, kind) -> bool                          # a name this module makes for "cv" | "letter" (an older one is replaced on save)
+
+def render_letter(text, *, preamble, language, title="", recipient=None, today, layout=LAYOUTS[0]) -> str   # a complete cover_letter.tex
+def letter_expected(tex) -> ats.Expected                            # the lines of the page, for the read-back check
+def compile_letter(text, *, preamble, search_path, language, title, recipient, today, compiler) -> LetterPdf   # tex, pdf, pages, layout, ats
+def posting_address(posting_text) -> [street, "postcode town"] | [] # only when the posting states exactly one
+def ensure_pdf(doc, lead, posting, *, preamble, search_path, data_dir, filename, compiler, today, force=False) -> StoredLetterPdf
+```
+**Names.** `<Last>_<First>_<Kind>_<Company>.pdf`: the family name is the last word of the header's name with the
+particles before it ("van Beethoven"), the company loses its legal form ("Siemens AG" → `Siemens`) and gender
+suffix; every part is ASCII letters and digits (umlauts written out), at most 40 characters, joined by `_` — no
+input can give a separator, a dot or an empty part. A missing name or company leaves its part out. The name is
+read from the CV's header every time; the app has no constant for it.
+
+**The letter's tex** starts with the Base CV's preamble through `render.document_preamble` (the function `render_cv`
+uses: German hyphenation, no ligature signs), so the letterhead **is** the CV's header printed by `resume.cls`; the
+app adds only `\geometry{…}` for letter margins. Then: the recipient lines (typed by the user — `doc.recipient` —
+else the company and `posting_address`), the date right-aligned in the letter's language with the town of the
+header's address ("Berlin, 29. November 2026" / "Berlin, 29 November 2026"), the subject in bold ("Bewerbung als …" /
+"Application for …", gender suffix dropped), the text block by block, 1.2 em before the name when the last block
+ends with it. A block of short lines keeps its line breaks; any other block is one paragraph. **Every character**
+of the text, the title and the recipient goes through `tex_escape`; a line break is `\newline` (no `*`, no `[…]`
+argument). The commands of a letter body are a fixed set a test pins.
+
+**One page.** `LAYOUTS`: 11 pt / 1 in → 10.5 pt / 0.9 in → 10 pt / 0.8 in; the first that gives one page wins, the
+last is returned with `pages > 1` when none does (the UI says "2 pages — shorten the letter"). Each compile is read
+back with `ats_check(pdf, tex, expected=letter_expected(tex))` — the CV's check (text layer, umlauts / ß, order,
+name at the top, e-mail) on the letter's lines.
+
+**Where the PDF lives.** `data/letters/<lead id>/<digest>.pdf` + `.tex`; the letter's doc carries `pdf: {digest,
+source, pages, one_page, layout, filename, made_on, recipient, ats}`. `source` is a hash of text, language, title,
+recipient, preamble, day and file name: a GET compiles only when one of them changed. An edit, a put-back or a new
+recipient clears `pdf`.
+
 ### 3.14a `language` — one rule for the language of every document (T63)
 ```python
 def detect(text) -> "de" | "en" | None          # function words, deterministic; None: too short, mixed, another language
-def resolve(asked="auto", *, comment="", default="auto", posting_language=None, has_posting=None, title="", previous=None) -> Resolved
+def resolve(asked="auto", *, comment="", default="auto", posting_language=None, has_posting=None, title="", previous=None, cv_language=None) -> Resolved
 # Resolved(language: "en"|"de", reason); describe(resolved) → "German — the posting is German"
-def for_lead(lead, posting, default, asked="auto", *, comment="", previous=None) -> Resolved   # resolve() for stored rows
-def choices(lead, posting, default) -> {posting, default, choices: {auto|en|de: {language, reason, text}}}   # in GET /leads/{id}
+def for_lead(lead, posting, default, asked="auto", *, comment="", previous=None, cv_language=None) -> Resolved   # resolve() for stored rows
+def choices(lead, posting, default, cv_language=None) -> {posting, default, cv, choices: {auto|en|de: {language, reason, text}}, documents: {…}}   # in GET /leads/{id}
 ```
 A CV, its cover letter, the form answers, the prep sheet and the follow-up of one job are in one language. The
 order, fixed: **the EN / DE button** (`chosen`) → **a comment or feedback that asks for a language** ("German CV",
 "auf Deutsch"; not one that mentions it — `comment`) → on a regenerate **the language of the version being revised**
-(`previous`) → **Settings `default_language`** (`default`) → **the posting's language** (`posting`; read once by
+(`previous`) → for a letter, the answers, the prep sheet and the follow-up **the language of the job's newest CV**
+(`cv`, T70 — "like your CV for this job"; never for a CV run) → **Settings `default_language`** (`default`) → **the posting's language** (`posting`; read once by
 `detect` when the posting is stored — `postings.language`, backfilled at start) → without a posting, or with one
 whose language is not clear (a few lines, a mix, another language), **a German job title** (`title`) → **English**
 (`fallback`; `unknown` when there is a posting that did not say).
-**The AI never chooses:** `Deps.language(lead, posting, asked, comment)` is called by the letter, answers, follow-up
-and prep routes, `RunService._execute` resolves once per run (after its own fetch of the posting) and passes the
+**The AI never chooses:** `Deps.language(lead, posting, asked, comment, follow_cv=True)` is called by the letter, answers, follow-up
+and prep routes (`follow_cv` reads the newest CV version; a pack that keeps the CV follows it too), `RunService._execute` resolves once per run (after its own fetch of the posting) and passes the
 same value to `generate_cv` and `make_documents`; every prompt carries `<language>en|de</language>` (a test reads
 them all). The lower functions still accept `"auto"` for their own tests. The UI shows `choices[asked].text` under
-the language buttons before anything is generated and asks `GET /leads/{id}/language?asked=&comment=` when a comment
-is typed; the letter tab warns when the newest CV of the job is in the other language.
+the language buttons before anything is generated (`documents[asked].text` on the letter, answers, prep and
+follow-up) and asks `GET /leads/{id}/language?asked=&comment=[&document=true]` when a comment is typed; the letter
+tab warns when a button or a comment asks for another language than the job's newest CV.
 
 ### 3.14 `posting`, `analysis`, `letters`, `prep`
 ```python
@@ -429,7 +472,19 @@ def write_cover_letter(lead, posting_text, profile, comment, language, provider,
     # `guard.errors_and_warnings(found)` splits the two for every caller.
 def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
 def keep_edit(store, lead_id, text, lead, profile | None, now) -> dict   # the user's edit stored (T54): language kept, checked again, no longer "saved"
-def save_cover_letter(lead_id, text, *, store, cv_repo, clock) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication
+def save_cover_letter(lead_id, text, *, store, cv_repo, clock, files=None) -> Path   # applications.py: cover_letter.md next to cv.pdf; NoApplication.
+    # files (T69): {"cover_letter.tex": bytes, "<…_Anschreiben_…>.pdf": bytes} — plain names only (`_extra_file`); an older letter PDF of the app is removed
+def put_back(doc, index) -> dict                                   # letters.py (T73): the sentence finding `index` removed, back in the text; NothingToPutBack
+    # A removed finding is a LetterFinding: sentence, after / before (the AI's neighbouring sentences), after_block (the
+    # paragraph before its own). Place: after `after`, else before `before`, else a paragraph after `after_block`,
+    # else before the closing. Every finding of the sentence becomes a warning ("You put this sentence back …");
+    # the doc is `edited`, not saved, without `pdf`.
+# guard.check_text(…, advice=True) — the prep sheet only (T71): a number up to two digits whose unit is a part of an
+#   answer (sentences, examples, words, questions, stories, bullet / key points; Sätze, Beispiele, Stichpunkte, Fragen)
+#   is blanked before the number rules; minutes, steps, plain "points" are not such units.
+# analysis.cv_plain_text(draft, profile) = "\n".join(render.printed_text(profile, draft)) (T72): the CV as printed —
+#   German section titles, skill-group labels, dates and language names; `render._Printed(language)` is what
+#   `render_cv` prints with, so Keywords tab and ATS check can not disagree (a test compares them line by line).
 def write_form_answers(lead, posting_text, profile, questions, comment, language, provider) -> (FormAnswers, AIResult)
     # pack.py (T33). FormAnswers(language, answers[{question, answer, custom}], findings). Three standard questions
     # (why this company, why you, a relevant project — asked in English, shown in the answers' language) plus up to
@@ -472,7 +527,7 @@ def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResul
 Error codes shown to the user with an action: `no_provider`/`provider_auth` (→ Settings), `provider_rate_limited`, `provider_refused`, `provider_unavailable`, `provider_timeout`, `invalid_output`, `compile_failed` (log tail, "report this"), `cannot_fit`, `profile_error`, `interrupted`.
 
 ### 4.2 Save, track, publish
-- **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). The Posting is written as a markdown blockquote so that nothing in it can start a section; the existing "Applied on" and "Contact" values are kept too. A stored folder must be exactly `<category>/<name>` inside `application_cvs/` (`PathNotAllowed` otherwise). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
+- **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, the same PDF under its upload name (`Aicha_Ghassen_CV_Siemens.pdf`, T69 — `cv.pdf` stays: Overleaf and the tracker know it; an older upload name of the CV is removed) and `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). The Posting is written as a markdown blockquote so that nothing in it can start a section; the existing "Applied on" and "Contact" values are kept too. A stored folder must be exactly `<category>/<name>` inside `application_cvs/` (`PathNotAllowed` otherwise). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
 - **Mark applied / status change** (`PUT /api/leads/{id}/application`): sets status; **asks before applying twice (T43):** when the job becomes a sent application (`applied` / `interview` / `offer` from none or `to-apply`) while another job of the same company (`company_key`) has an application beyond `to-apply`, `set_status` raises `AlreadyApplied(other, company)` and changes nothing → `409 already_applied` with `also_applied` beside the error; `confirm_duplicate: true` in the body applies. The page goes through `web/js/applications.js` (`putApplication`), which asks once and repeats the request; `applied` sets `applied_on = today` and `follow_up_on = today + 7 days` unless given; appends an event; rewrites `tracker.md`. Events (the timeline): `status` (`applied → interview`), `next_step`, `follow_up` (`2026-12-07 → 2026-12-12`; not for a date given while creating or applying), `note` (first 200 chars), besides `cv_saved` and `pushed`; saving unchanged values adds nothing. Further event kinds: `portal_opened` (the job page was opened from the checklist; recorded once, `POST /leads/{id}/portal-opened`), `letter_saved`, `answers_saved`. `applications.apply_checklist(lead_id, store)` derives the six steps of the Activity tab from versions, events, documents and the application row (T25).
 - **Pipeline** (`GET /api/applications` = `applications.pipeline_view`; since T37 each Application also has `closes_on` / `closes_in_days`, and the `to-apply` ones come first — soonest deadline on top, then those without one, then passed ones): every Application with `follow_up_due` (date reached, status `applied`/`interview`), `days_quiet` (days since the newest event, else the applied / created date) and `possibly_ghosted` (status `applied`, quiet > 21 days). The board moves a card with drag and drop or its status menu (both `PUT …/application`); a due card offers "Done · +7 days", a quiet one "Mark ghosted"; Home shows a "Follow-ups due" row.
 - **Commit & push** (explicit button, confirmation dialog listing files from `GET /api/git/status`): `git pull --ff-only` → `git add -- <changed files under the app's own paths>` → `git commit -m "Add CV: <Company> – <Role>" -- <the same files>` (so files the user staged himself are not swept in) → `git push`. Any step failing stops and shows git's output (`409 git_failed`). Nothing changed → "Nothing to publish" without running a changing command; nothing changed but a commit is waiting (an earlier push failed) → pull + push. The message names the given lead, else the only Application whose folder changed, else `Add CVs: <n> applications` / `Update application tracker`. Event `pushed` on every lead whose folder was in the commit. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
@@ -546,14 +601,18 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /leads/{id}/cv-runs` | start a run → `202 {run_id}` · `409 run_conflict` |
 | `GET /cv-runs/{id}` | status / stage / error / `version_id` |
 | `GET /cv-versions/{id}` | draft, guard, changes, dropped, model, coverage, `ats` (the ATS report, T40), saved_folder · `…/pdf` (inline) · `…/tex` |
-| `POST /cv-versions/{id}/save` | write Application folder → `{folder}` |
+| `POST /cv-versions/{id}/save` | write Application folder → `{folder, path, application, letter}` — also the CV under its upload name (T69); a letter the job already has is saved with it (`letter: {saved_path, saved_pdf, pdf_error}` or null) |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?, ai_daily_budget?, strict_names?, default_language?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
-| `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
+| `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md`, `cover_letter.tex` and the PDF under its upload name into the Application folder → `{cover_letter, path, pdf_error}` (`409 no_application` before a CV is saved; a letter that does not compile is saved as text and `pdf_error` says why) |
+| `POST /leads/{id}/cover-letter/pdf` · `GET /leads/{id}/cover-letter/pdf[?download=1]` | **T69** compile the letter (always) → `{cover_letter}` with `pdf: {pages, one_page, layout, filename, ats, recipient, …}` · the PDF, inline or as an attachment under its upload name; compiled only if text, recipient, header or day changed. `409 no_cover_letter` · `409 compile_failed` (with the log's tail) |
+| `PUT /leads/{id}/cover-letter/recipient {text}` | the lines above the date (at most six); empty → the company and the posting's address again |
+| `POST /leads/{id}/cover-letter/put-back {finding}` | **T73** `letters.put_back`: the sentence that finding removed returns to its place; the finding becomes a warning; `409 nothing_to_put_back`. No AI |
+| `GET /leads/{id}/upload/cv.pdf[?version_id=]` | the CV as an attachment under its upload name: the version given, else the saved one, else the newest |
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /pack-queue?n=` · `POST /pack-queue {n}` · `DELETE /pack-queue` | **Shortlist packs (T38)**, `cv.shortlist.PackQueue`: `{queue: {status idle\|running\|done\|cancelled, items[{lead_id, company, title, fit_score, status queued\|running\|done\|failed\|skipped\|cancelled, run_id, result, error}], started_at, finished_at}, candidates[]}` · start packs for the top `n` (1–10, default 5) candidates → `202`; `409 queue_busy` while one runs, `409 nothing_to_prepare` · cancel: queued jobs become `cancelled`, the running one finishes. Candidates: saved, not hidden, not applied to, not complete (CV + letter + answers), not queued, deadline not passed; **jobs closing within 7 days first, soonest first (T44)**, then best analysis score, then the list's fit label; each carries `closes_in_days`. Each job is an ordinary apply-pack run made with `RunService.run_now` (the caller's thread); a job submits the next one when it has finished, so the queue never uses more than one of the two workers. **Kept in the store (T41):** the view is written to `app_state.pack_queue` on every change; `PackQueue.resume()` at start (after `RunService.recover()`) loads it — a queue that was `running` goes on: the job that was being written is queued again (its run was failed as `interrupted`; a pack run makes only what is missing, so nothing is made twice), finished jobs stay, `resumed_at` is set; a cancelled or finished queue is only shown; an unreadable state is an idle queue. **Never without a click (T51):** the stored view carries `touched_at` (its last change); a queue found `running` at start goes on only when that is 0–10 minutes old (`RESUME_WITHIN`), otherwise — also without `touched_at` or with one in the future — it becomes `paused` (`stopped_at` = the last change): nothing is submitted, `POST /pack-queue/resume` → `PackQueue.go_on()` (`409 not_paused` otherwise), `DELETE /pack-queue` drops the waiting jobs, `POST /pack-queue` answers `409 queue_busy`; `shortlist.paused_note(store)` gives Today `notes[]` the question "Resume preparing 3 packs?" with `actions[{label, method, path}]`. When a job's turn comes the queue looks at the lead again: applied to, unsaved or hidden since → `skipped` without an AI request (REVIEW SPEC-10). `shortlist.finished_note(store, since)` gives Today one line (`notes[]`: "Your shortlist finished [after a restart]: 3 packs are ready to review, 1 could not be made.") for a queue that finished after the "Seen" mark |
@@ -570,7 +629,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 - **Network surface.** Bind `127.0.0.1` only. Middleware rejects requests whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>` (DNS-rebinding) and any non-GET without header `X-JobHunt: 1` or with an `Origin` other than the app's own (CSRF from other sites). No CORS headers. Response header `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'` (no inline scripts, no third-party hosts), plus `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: no-referrer` on every response: no other site can show the app in a frame and have a click land on "Make CV" or "Commit & push" (review 2); the app frames its own PDFs.
 - **Secrets.** API key only in `~/.jobhunt/config.json` (0600, dir 0700), written atomically. Never returned by any endpoint (only `has_key` + `key_hint` = first 7 and last 4 chars), never logged (logging filter replaces `sk-ant-[A-Za-z0-9_-]+` with `sk-ant-***`; request bodies of `/settings` are not logged), never passed to subprocesses (the CLI adapter strips it from the env). The subscription path stores nothing: credentials stay inside Claude Code.
 - **Untrusted text → AI.** Lead fields and Postings are attacker-controllable. They are delimited and declared data in the prompt, but safety does not rely on that: the AI can only return a schema-bound draft whose facts are checked against the Bank, whose markup is escaped, and whose headers are not AI-written. Worst case of a prompt injection = odd wording, visible in the Change report.
-- **Untrusted text → LaTeX.** All AI and lead text goes through `rich_to_tex`/`tex_escape`; tectonic runs without shell-escape, with a timeout, in a throwaway dir.
+- **Untrusted text → LaTeX.** All AI and lead text goes through `rich_to_tex`/`tex_escape`; tectonic runs without shell-escape, with a timeout, in a throwaway dir. The cover letter's PDF (T69) is the same: letter text (the AI's or the user's), job title, company and the recipient lines — which may come from the posting — are escaped character by character, line breaks are `\newline`, and a test pins the set of commands a letter body may contain. Only the preamble is copied as it is: it is the user's own Base CV.
+- **Untrusted text → file names (T69).** The upload names are built by `uploadnames` from the CV header's name and the lead's company: ASCII letters and digits joined by `_`, nothing else. `applications._extra_file` accepts only such a name ending in `.pdf` / `.tex`, never `cv.tex` / `cv.pdf`, never through a symbolic link, and every target of a save is checked before the first file is written. The `Content-Disposition` of the downloads carries the same names.
 - **Untrusted text → browser.** UI inserts text with `textContent`/an `esc()` helper only; report markdown is rendered by the app's own `js/md.js` (every character escaped first, only its own tags come out, so raw HTML in a report is shown as text) under the CSP above; link `href`s are allowed only for `http(s):`.
 - **Filesystem.** Folder names come from `slug()` (no dots, slashes, or leading dashes); every write path is resolved and asserted to be inside the CV repo's `application_cvs/` or the data dir. No symbolic link on the way (T48, REVIEW SEC-7): `applications._confined` refuses a symlinked `application_cvs/`, category folder or Application folder, and `_own_file` a `cv.tex` / `cv.pdf` / `job.md` / `cover_letter.md` / `form_answers.md` that is a link — `PathNotAllowed`, checked for all files of a save before the first is written. PDFs are served by id lookup, never by client-supplied path.
 - **Subprocesses.** `tectonic`, `claude`, `git` are called with argument lists (no shell), fixed binaries, timeouts. Prompts go via stdin. Git touches only explicit paths, never `add -A`, never force-push, only on an explicit click.
@@ -599,7 +659,7 @@ Keep the dashboard's visual language exactly: background `#191919`, sidebar `#14
 
 **Lead drawer** (slides in from the right, ~920 px, deep-linkable `#/lead/<id>/<tab>`): header (company, title, chips, links) and tabs:
 1. **CV** *(default from Make CV)* — two panes. Left: PDF preview (iframe) with version switcher `v1 v2 …` and "1 page ✓". Right: Comment textarea (placeholder: `Optional — e.g. "emphasize my Odoo work", "German CV"`), language toggle `Auto | EN | DE` (Auto: English unless the comment asks for German; Regenerate keeps the version's language), category select (pre-set from the lead), provider/model line, **Generate** button. During a run: stage list with the active stage highlighted (Preparing → Drafting → Checking facts → Compiling → Fitting to 1 page). After: sub-tabs **What changed** (per entry: kept / reworded with word-level diff / swapped in / removed / dropped to fit / reverted by guard), **Fact check** (green "All facts trace to your bullet bank" or the findings list), **Keywords**, **ATS** (T40: "ATS-readable ✓" beside "1 page ✓", or a red box with the findings; the keywords findable in the PDF; "What an ATS reads" — the extracted text); the AI's `rationale`; Feedback textarea + **Regenerate**; **Save to applications**; after saving: folder path, **Commit & push** and **Mark applied**.
-2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter**. 5. **Answers** (T33) — the answers with Copy / Copy all / Save next to the CV; a box for the questions of the form (one per line) and one for facts only the user knows (start, hours, pay); fact check. The CV tab has **Apply pack** beside Generate and shows what the pack run made. 6. **Prep**. 7. **Activity** — status, dates, next step, follow-up, notes, event timeline.
+2. **Posting** — text, fetch/paste, working-student banner. 3. **Fit** — score, must-haves matched/missing, red flags. 4. **Cover letter** — the text (left) with Save edits / Copy / Save next to the CV, below it **PDF for the upload** (T69: Recipient box, Make PDF, "1 page ✓ · text readable ✓", the two file names as download links, **Download both**, the PDF itself); right: Write letter, the fact check with **Put back** on a removed sentence (T73). 5. **Answers** (T33) — the answers with Copy / Copy all / Save next to the CV; a box for the questions of the form (one per line) and one for facts only the user knows (start, hours, pay); fact check. The CV tab has **Apply pack** beside Generate and shows what the pack run made. 6. **Prep**. 7. **Activity** — status, dates, next step, follow-up, notes, event timeline.
 
 **Pipeline:** kanban with the six Status columns; cards drag between columns (and a status select for keyboard use); follow-up date chip turns amber when due; "possibly ghosted" hint after 21 days.
 

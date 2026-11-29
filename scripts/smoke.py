@@ -2,7 +2,9 @@
 
 Boots ./run.sh (fake provider, temp data dir, temp copy of the fixture CV repo, real tectonic) and
 drives the HTTP API: import → paste a posting → Make CV → poll → the PDF is 1 page → save → files and
-tracker row exist → mark applied → … → German CV → cover letter → interview prep → CVs and Research.
+tracker row exist → mark applied → … → German CV → cover letter (a removed sentence put back, the letter as a
+one-page PDF in the CV's design, both PDFs under the recruiter's name — T69, T73) → interview prep → … → a letter
+that follows its CV, coverage as printed (T70, T72) → CVs and Research.
     uv run python scripts/smoke.py
 """
 from __future__ import annotations

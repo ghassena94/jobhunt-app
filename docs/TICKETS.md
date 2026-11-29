@@ -26,6 +26,7 @@ Iteration 4:   T40←T05,T08,T17   T41←T38   T42←T39   T43←T39   T44←T38
 Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53←T17,T40   T54←T48   T55   T56 (gate)
 Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T38   T60←T35   T61←T55   T62 (gate)
 Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57   T67←T17   T68 (gate)
+Iteration 8:   T69←T21,T40,T13   T70←T63   T71←T57,T66   T72←T58,T20   T73←T57,T64   T74 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -98,6 +99,12 @@ Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57
 | 66 | T66 The two screenshots that were missing | T59, T57 | I7 | done (3 PNGs, read) |
 | 67 | T67 "Use this keyword" | T17 | I7 | done (one click → feedback box, no request) |
 | 68 | T68 Smoke, screenshots, statuses, ideas | T63–T67 | I7 | done (1095 tests, smoke, 65 PNGs, 2 real calls) |
+| 69 | T69 Ready-to-upload files: the letter as a one-page PDF in the CV's design; both PDFs named for the recruiter | T21, T40, T13 | I8 | done (`uploadnames.py`, `letterpdf.py`; real run: `Aicha_Ghassen_Anschreiben_Siemens.pdf`, 1 page, 12/12 lines read back — `VERIFICATION.md` §11) |
+| 70 | T70 A letter follows its CV | T63 | I8 | done (reason `cv`: "like your CV for this job") |
+| 71 | T71 Prep advice is not a claim | T57, T66 | I8 | done (`check_text(advice=True)`, the prep sheet only) |
+| 72 | T72 Keyword coverage reads the CV as it is printed | T58, T20 | I8 | done (`render.printed_text`; Keywords tab and ATS check agree line by line) |
+| 73 | T73 Put a removed sentence back with one click | T57, T64 | I8 | done (`letters.put_back`; no AI request) |
+| 74 | T74 Smoke, screenshots, statuses, ideas | T69–T73 | I8 | done (1228 tests, smoke, 70 PNGs — two are the letter PDF's page itself; 2 real calls; three faults of the German fact check found in the real run and fixed) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -729,3 +736,11 @@ retyping). Decisions taken while the owner was asleep are in the commits.
 
 ### T74 — Verification gate
 **Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T69–T73; the letter PDF of the screenshot run is rendered to a PNG and read (typography, umlauts, one page); every new or changed PNG is read; at most two real Claude CLI calls on a temp copy of the CV repo, recorded in `VERIFICATION.md` §11; statuses, `IDEAS.md`, `DESIGN.md`, `SPEC.md`, `USER_GUIDE.md`, README updated.
+
+### Built differently from the ticket text (iteration 8)
+- **T69:** `cv.pdf` **stays** and the upload name is a second copy beside it (Overleaf, `tracker.md`, the CVs view and every older folder know `cv.pdf`); the ticket's "also writes" is meant so. **One Save**: saving the CV also saves a letter the job already has (`letter` in the answer; a problem with the letter never fails the CV's save) — the ticket had two buttons. A line break in the letter is `\newline`, not `\\{}` (the ticket's wording): `\newline` takes no argument at all. The recipient's address comes from the posting only when it states **exactly one** street + postcode + town; a street is one word (or one capitalised word and a street word) so that no word of the sentence before it gets into the address. The date line carries the town of the header's address when it has a postcode. The page count of the fake compiler for a letter is characters per page (`letter_chars_per_page`), scaled by the font size. The letter's files are cached in `data/letters/<lead>/` by a hash of everything printed (text, recipient, header, day, name), so a GET compiles only when something changed; "Make PDF" always compiles. The AC "a letter of 900 words … reported as 2 pages" is tested with the fake compiler and — at ~520 words — with real tectonic (smaller layout or two pages). **Not built:** "Reveal in Finder" (IDEAS #84's last clause) → IDEAS #86.
+- **T70:** the prep sheet and the follow-up follow the CV too (the ticket named them; the idea named letter and answers). A pack that keeps an existing CV writes its letter and answers in that CV's language. The newest version decides, saved or not.
+- **T71:** minutes, steps, plain "points" and lines are **not** answer units, against the ticket's list: "saved 30 minutes per ticket" and "by 5 points" are claims about work. The AC sentence "… zwei Beispiele in 2 Minuten" would still list "2". Numbers of advice have at most two digits ("900 sentences" is no advice).
+- **T72:** the shared piece is `render._Printed(language)` + `render.printed_text(profile, draft)`; `analysis.cv_plain_text` is its text. Section titles count as CV text (the ATS check reads them too).
+- **T73:** the anchors are the AI's own neighbouring sentences whether they were kept or not, plus the paragraph before (`after_block`) — so a paragraph that was removed whole returns as a paragraph at its place, and two removed neighbours meet again. `LetterFinding` extends `Finding`; CV findings are unchanged. With unsaved edits in the box the button asks to save them first.
+- **T74:** the real run (2 calls: `cv_draft`, `cover_letter`) found three faults of the German fact check, each fixed with tests in its own commit: a name ran past the end of a sentence ("…-Tools. Praktische Erfahrung" → “Praktische”), "Leitung eines Teams" for the Bank's "led a team" was called a rank and the true bullet was put back **in English**, and "beim Aufbau" was read as a company. The real CV of §11 was made before these fixes.

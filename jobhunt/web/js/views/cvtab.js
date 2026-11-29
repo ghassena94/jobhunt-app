@@ -37,7 +37,7 @@ function pdfPane() {
       <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <span class="vacts">${ctx.version ? (ctx.version.saved_folder
         ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>`
-        : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf and job.md into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
+        : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf (also under its upload name), job.md — and the cover letter if the job has one — into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
       <a class="btn" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
@@ -200,12 +200,13 @@ function saveBox(v) {
   const app = ctx.detail.application;
   if (!v.saved_folder) {
     return `<div class="panel"><div class="tag">Happy with it?</div>
-      <p class="note">Writes <code>cv.tex</code>, <code>cv.pdf</code> and <code>job.md</code> into your CV repo and adds the job to <code>tracker.md</code>. Nothing is committed.</p>
+      <p class="note">Writes <code>cv.tex</code>, <code>cv.pdf</code> and <code>job.md</code> into your CV repo and adds the job to <code>tracker.md</code>. The PDF is also saved as <code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code> — the name a recruiter files it by${ctx.detail.docs?.cover_letter ? '; your cover letter goes along as text and PDF' : ''}. Nothing is committed.</p>
       <div class="acts"><button class="btn pri" id="cv-save">Save to applications</button></div></div>`;
   }
   const applied = app && app.status !== 'to-apply';
   return `<div class="panel"><div class="tag">Saved</div>
     <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code></div>
+    <p class="note">For the upload: <a href="/api/leads/${ctx.leadId}/upload/cv.pdf?version_id=${v.id}" download><code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code></a>${ctx.detail.docs?.cover_letter ? ` · the letter’s PDF is on the <a href="#/lead/${ctx.leadId}/letter">Cover letter</a> tab` : ` · a <a href="#/lead/${ctx.leadId}/letter">cover letter</a> gets a PDF in the same design`}</p>
     <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
     <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}
       <button class="btn" id="cv-save">Save again</button>
@@ -329,7 +330,8 @@ $('#drawer').addEventListener('click', async e => {
     if (!r) return;
     await reloadDetail();
     await selectVersion(ctx.versionId);
-    toast(`Saved to application_cvs/${r.folder}`);
+    toast(r.letter?.pdf_error ? 'CV saved — the letter’s PDF could not be made (see the Cover letter tab)'
+      : r.letter?.saved_pdf ? `CV and cover letter saved to application_cvs/${r.folder}` : `Saved to application_cvs/${r.folder}`);
     return render();
   }
   if (t.id === 'cv-publish') {

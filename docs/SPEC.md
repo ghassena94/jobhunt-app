@@ -86,6 +86,12 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 52. As the candidate, I have the documents for my best saved jobs prepared one after another with one click, and I can stop the rest. (T38)
 53. As the candidate, I see when a job was posted again or came back to the lists, and when I already applied at the same company. (T39)
 
+**Iteration 8 — from draft to submitted application in one sitting**
+54. As the candidate, my cover letter is a one-page PDF that looks like my CV — my header, the date, the company's address when the posting has it, a subject line — and I upload it as it is. (T69)
+55. As the candidate, the two PDFs are named the way a recruiter files them (`Aicha_Ghassen_CV_Siemens.pdf`, `Aicha_Ghassen_Anschreiben_Siemens.pdf`), Save puts them into the application folder, and one button downloads both. (T69)
+56. As the candidate, the letter and the answers for a job are in the language of the CV I made for it, without my choosing it again. (T70)
+57. As the candidate, a sentence the fact check wrongly removed from my letter comes back with one click, where it stood. (T73)
+
 ## 4. Implementation decisions
 
 (Full detail in DESIGN; ids match.)
@@ -108,8 +114,9 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - **D-16** Saving follows the existing folder convention; git only on an explicit action, explicit paths, `pull --ff-only` first, no force.
 - **D-17** Posting text is untrusted: delimited in prompts, escaped in LaTeX and HTML; fetch has SSRF guards.
 - **D-18** No personal data in the app repo; tests use a synthetic persona fixture.
-- **D-19** One language per application (since T63; before: default English, German via toggle or comment): the EN / DE button, else a comment that asks for a language, else the Settings default, else the posting's language (German title or English without a posting). The app decides and says so before generating; the AI is told. Entry titles are not translated.
-- **D-20** Cover letter and interview prep are markdown/structured text, not LaTeX/PDF.
+- **D-19** One language per application (since T63; before: default English, German via toggle or comment): the EN / DE button, else a comment that asks for a language, else the Settings default, else the posting's language (German title or English without a posting). The app decides and says so before generating; the AI is told. Entry titles are not translated. Since T70 what goes out with a CV — letter, answers, prep sheet, follow-up — is on Auto in the language of the CV the job already has (after the button and a comment, before the Settings default).
+- **D-20** Cover letter and interview prep are markdown/structured text, not LaTeX/PDF. **Changed by T69 for the letter:** the letter is still written, checked and edited as plain text (`cover_letter.md` is the source), and the app sets that text as a one-page PDF in the CV's design for the upload — the CV's own preamble and header, everything escaped like a CV, read back like a CV. The prep sheet stays text.
+- **D-21** Upload files (T69): the two PDFs of an application are saved and downloaded under the names a recruiter files them by — `<Last>_<First>_CV_<Company>.pdf`, `<Last>_<First>_Anschreiben_<Company>.pdf` (German) / `_Cover_Letter_` (English). The name comes from the CV header, never from the app; parts are ASCII letters and digits only. `cv.pdf` / `cv.tex` stay beside them (Overleaf, tracker). One Save of the CV takes an existing letter along.
 
 ## 5. Module interfaces
 
@@ -148,5 +155,5 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Editing `master_cv.tex`, base CVs or `resume.cls` from the app; a bilingual bullet bank; translating entry titles.
 - Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
 - Automatic commit/push; force-push; Overleaf API.
-- Cover letters as LaTeX/PDF; salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
+- Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
 - In-browser LaTeX editing of the generated CV (edit in Overleaf after pushing).
