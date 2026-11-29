@@ -121,7 +121,7 @@ jobhunt-app/
 | Provider (tests only) | from config | `JOBHUNT_PROVIDER=fake` |
 | Posting fetch | on | `JOBHUNT_NO_FETCH=1` (smoke/screenshot scripts; tests inject a fake fetcher through `Deps.fetch_posting`) |
 
-`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true}`.
+`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true, "application_facts": {"earliest_start"?, "hours_per_week"?, "pay"?, "notice"?}}`. **Application facts (T34):** one line each (≤ 120 characters), only stated ones are kept; `prompts.facts_block` puts them into the user prompt of the cover letter and the form answers as `<my_facts>` (never into a system prompt, never into the CV prompt), `check_text` allows their words and numbers like the comment's, and the stored letter / answers remember them (`facts`) so the UI can say "from your settings". `RunService(facts=…)` reads them for an apply-pack run.
 If no key is saved, `ANTHROPIC_API_KEY` from the environment is used and shown as "from environment".
 
 ---
@@ -331,7 +331,8 @@ def write_form_answers(lead, posting_text, profile, questions, comment, language
     # one answer per question in order; missing ones are "", extra ones ignored. Every sentence passes
     # `guard.check_text` (allowed: company, job title, the user's name and the user's comment — NOT the questions, so a
     # technology the form asks about cannot be claimed); a failing sentence is removed (finding `removed`).
-    # Availability, hours and pay are never the AI's to state: only what the comment gives.
+    # Availability, hours and pay are never the AI's to state: only what the comment or the application facts of
+    # Settings give (`facts=`, T34; `write_cover_letter` takes the same argument).
 def make_documents(lead, info, posting_text, profile, provider, *, store, now, comment, language, questions, on_stage) -> dict
     # the part of a pack run after the CV: cover letter if the lead has none (an existing one may hold the user's
     # edits), then form answers (always new). Never raises for an AI failure:
@@ -435,7 +436,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
-| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
+| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |

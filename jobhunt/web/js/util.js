@@ -29,3 +29,12 @@ export function ago(iso) {
   if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} d ago`;
 }
+
+// The application facts (Settings) a letter or the form answers were written with.
+const FACT_LABEL = { earliest_start: 'start', hours_per_week: 'hours per week', pay: 'pay', notice: 'notice' };
+export function factsNote(doc) {
+  const facts = Object.entries(doc?.facts || {});
+  return facts.length
+    ? `<p class="note facts-note"><span class="chip fact">from your settings</span> ${facts.map(([k, v]) => `${esc(FACT_LABEL[k] || k)}: <b>${esc(v)}</b>`).join(' · ')}</p>`
+    : '<p class="note facts-note">No application facts were used. Put your start date, hours and pay into <a href="#/settings">Settings → Application facts</a> once and every letter and form answer may state them.</p>';
+}

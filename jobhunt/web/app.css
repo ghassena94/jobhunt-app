@@ -350,3 +350,9 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .qa .acts{align-items:center}
 .qa .a{margin:8px 0;line-height:1.6;font-size:13.5px;white-space:pre-wrap}
 .plain.pack{margin:8px 0 0}.plain.pack li.bad{color:#ffcf9a}
+
+/* T34 — application facts */
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:10px}
+.facts label{display:flex;flex-direction:column;gap:4px}
+.facts-note{margin-top:10px}
+@media(max-width:620px){.facts{grid-template-columns:1fr}}

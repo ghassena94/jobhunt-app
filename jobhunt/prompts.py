@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from .profile import Profile
 
@@ -18,7 +18,7 @@ JOB_FIELDS = ("company", "title", "label", "location")
 # Every delimiter any prompt of the app uses. Text from outside that contains one of them gets "[tag]".
 TAGS = ("bank", "job", "posting", "keywords", "base_draft", "comment", "language", "previous_draft",
         "previous_findings", "feedback", "draft", "findings", "better_wordings", "candidate", "applied_on",
-        "length_budget", "final_cv", "dropped", "reverted", "first_rationale", "questions")
+        "length_budget", "final_cv", "dropped", "reverted", "first_rationale", "questions", "my_facts")
 _OUR_TAGS = re.compile(r"</?\s*(?:" + "|".join(TAGS) + r")\s*>", re.IGNORECASE)
 
 
@@ -67,3 +67,21 @@ def job_block(lead: LeadInfo, fields: Sequence[str] = JOB_FIELDS) -> str:
 def posting_block(posting_text: str | None, if_missing: str) -> str:
     """The Posting as untrusted data, cut to what a prompt may carry; `if_missing` when there is none."""
     return f"<posting>\n{untrusted(posting_text or '')[:MAX_POSTING_CHARS] or if_missing}\n</posting>"
+
+
+# ---- application facts (T34) ----------------------------------------------------------------------
+# What only the user knows and every form asks: stored once in Settings, given to the letter and the
+# form answers as data, and allowed by the fact check exactly like the comment.
+
+FACT_LABELS = {"earliest_start": "Earliest start", "hours_per_week": "Hours per week", "pay": "Pay expectation",
+               "notice": "Notice period"}
+
+
+def stated_facts(facts: Mapping[str, str] | None) -> dict[str, str]:
+    """The facts the user has stated, in the fixed order; unknown names and empty values are dropped."""
+    return {name: facts[name].strip() for name in FACT_LABELS if facts and (facts.get(name) or "").strip()}
+
+
+def facts_block(facts: Mapping[str, str] | None) -> str:
+    lines = [f"{FACT_LABELS[name]}: {untrusted(text)}" for name, text in stated_facts(facts).items()]
+    return "<my_facts>\n" + ("\n".join(lines) or "(none stated)") + "\n</my_facts>"

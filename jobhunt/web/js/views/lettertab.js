@@ -1,6 +1,6 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
-import { $, esc, toast } from '../util.js';
+import { $, esc, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -52,7 +52,7 @@ export function renderLetterTab(body, ctx) {
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
       </div>
-      ${letter ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(letter)}</div>` : ''}
+      ${letter ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
       <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank: a sentence with a number or a tool that is not in <code>master_cv.tex</code> is removed. The letter is plain text for an e-mail or an application form.</p></div>
     </div></div>`;
 }

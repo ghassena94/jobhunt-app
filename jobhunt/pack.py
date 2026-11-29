@@ -9,7 +9,7 @@ from the comment. `make_documents` is the part of a pack run that follows the CV
 """
 from __future__ import annotations
 
-from typing import Callable, Literal, Sequence
+from typing import Callable, Literal, Mapping, Sequence
 
 from pydantic import BaseModel
 
@@ -18,7 +18,7 @@ from .cv.draft import Finding
 from .cv.guard import check_text
 from .letters import allowed_names, candidate_name, letter_doc, one_line, sentences, write_cover_letter
 from .profile import Profile
-from .prompts import LeadInfo, job_block, posting_block, untrusted, with_bank
+from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 
 MAX_CUSTOM = 5
 MAX_QUESTION_CHARS = 300
@@ -48,6 +48,7 @@ class FormAnswers(BaseModel):
     language: Literal["en", "de"]
     answers: list[FormAnswer]
     findings: list[Finding] = []
+    facts: dict[str, str] = {}      # the application facts from Settings the AI was given (T34)
 
 
 SYSTEM = """\
@@ -55,12 +56,13 @@ You answer the questions of a job application form, for the candidate whose bull
 candidate is a Master student applying for a working-student job.
 
 Rules — a deterministic checker removes every sentence that breaks rule 1 or 2:
-1. Facts come only from the bank and from the candidate's comment: no number, percentage, year, tool, \
-technology, employer, degree or level of seniority that neither of them states. If a question asks about \
+1. Facts come only from the bank, the candidate's comment and <my_facts>: no number, percentage, year, tool, \
+technology, employer, degree or level of seniority that none of them states. If a question asks about \
 something the bank does not show, say plainly what the candidate has done that is closest — do not claim it.
 2. Start date, hours per week, pay, notice period and anything else about availability are the \
-candidate's to state: use them only if the comment gives them. If a question asks for one of them and \
-the comment does not say, return "" for that answer.
+candidate's to state: use them only as the comment or <my_facts> (the candidate's own settings) gives \
+them, in the answers' language, without adding to them. If a question asks for one of them and neither \
+says, return "" for that answer.
 3. `answers`: exactly one answer per question in <questions>, in the same order. Each answer is plain \
 text in the first person, 60–110 words (shorter for a factual question), no markup, no lists, no \
 greeting and no closing.
@@ -84,10 +86,11 @@ def clean_questions(questions: Sequence[str]) -> list[str]:
 
 
 def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profile, questions: Sequence[str], comment: str,
-                       language: str, provider: AIProvider) -> tuple[FormAnswers, AIResult]:
+                       language: str, provider: AIProvider, *,
+                       facts: Mapping[str, str] | None = None) -> tuple[FormAnswers, AIResult]:
     """Raises AIError subclasses. `questions`: what the user pasted from the form (may be empty);
-    `language`: "auto" | "en" | "de"."""
-    custom = clean_questions(questions)
+    `language`: "auto" | "en" | "de"; `facts`: the application facts from Settings (T34)."""
+    custom, facts = clean_questions(questions), stated_facts(facts)
     asked = [q["en"].format(company=lead.company) for q in STANDARD] + custom
     user = "\n\n".join([
         job_block(lead),
@@ -95,12 +98,13 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         f"<candidate>{untrusted(candidate_name(profile))}</candidate>",
         "<questions>\n" + "\n".join(f"{n}. {untrusted(q)}" for n, q in enumerate(asked, start=1)) + "\n</questions>",
         f"<comment>\n{untrusted(comment)}\n</comment>",
+        facts_block(facts),
         f"<language>{language}</language>",
         "Answer the questions.",
     ])
     raw, result = ask(provider, "form_answers", with_bank(SYSTEM, profile), user, AnswersDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    allowed = (*allowed_names(profile, lead), comment)
+    allowed = (*allowed_names(profile, lead), comment, *facts.values())
     findings: list[Finding] = []
     answers: list[FormAnswer] = []
     for n, question in enumerate(asked, start=1):
@@ -114,7 +118,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         is_custom = n > len(STANDARD)
         answers.append(FormAnswer(question=question if is_custom else STANDARD[n - 1][lang].format(company=lead.company),
                                   answer=" ".join(kept), custom=is_custom))
-    return FormAnswers(language=lang, answers=answers, findings=findings), result
+    return FormAnswers(language=lang, answers=answers, findings=findings, facts=facts), result
 
 
 def answers_doc(answers: FormAnswers, questions: Sequence[str], comment: str) -> dict:
@@ -133,7 +137,7 @@ def answers_markdown(lead: dict, answers: Sequence[dict]) -> str:
 
 def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile: Profile, provider: AIProvider, *, store,
                    now: Callable[[], str], comment: str, language: str, questions: Sequence[str],
-                   on_stage: Callable[[str], None] = lambda stage: None) -> dict:
+                   facts: Mapping[str, str] | None = None, on_stage: Callable[[str], None] = lambda stage: None) -> dict:
     """The part of a pack run after the CV: a cover letter if the lead has none (an existing one may
     hold the user's edits), then form answers (always new). A step that fails is reported, never
     raised: {"letter": "made" | "kept" | "failed", "answers": "made" | "failed", "errors": {step: message}}."""
@@ -141,14 +145,14 @@ def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile
     on_stage("letter")
     if store.latest_doc(lead["id"], "cover_letter") is None:
         try:
-            letter, answer = write_cover_letter(info, posting_text, profile, comment, language, provider)
+            letter, answer = write_cover_letter(info, posting_text, profile, comment, language, provider, facts=facts)
             store.add_doc(lead["id"], "cover_letter", letter_doc(letter, comment), answer.model, now())
             result["letter"] = "made"
         except AIError as exc:
             result["letter"], result["errors"]["letter"] = "failed", exc.user_message
     on_stage("answers")
     try:
-        answers, answer = write_form_answers(info, posting_text, profile, questions, comment, language, provider)
+        answers, answer = write_form_answers(info, posting_text, profile, questions, comment, language, provider, facts=facts)
         store.add_doc(lead["id"], "form_answers", answers_doc(answers, questions, comment), answer.model, now())
         result["answers"] = "made"
     except AIError as exc:

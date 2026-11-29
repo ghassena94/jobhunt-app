@@ -1,7 +1,7 @@
 // Answers tab (T33) — answers to the questions of an application form: three standard ones and up to
 // five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
 // copy into the form. Every string is escaped.
-import { $, esc, toast } from '../util.js';
+import { $, esc, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -52,7 +52,7 @@ export function renderAnswersTab(body, ctx) {
         <div class="tag">Write answers</div>
         ${hint}
         <textarea id="answers-questions" class="ta" placeholder="Questions from the form — one per line, up to 5. e.g. When can you start?">${esc(ctx.answersQuestions || '')}</textarea>
-        <textarea id="answers-comment" class="ta" placeholder='Facts only you know — e.g. "start 1 February, 16 hours per week, 15 €/h"'>${esc(ctx.answersComment || '')}</textarea>
+        <textarea id="answers-comment" class="ta" placeholder='Only for this job — e.g. "I know the team from a meetup". Start, hours and pay come from Settings.'>${esc(ctx.answersComment || '')}</textarea>
         <div class="ctlrow">
           <div class="fgroup" title="Language of the answers. Auto: the language of the posting.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="answers-write" ${connected && !ctx.answering ? '' : 'disabled'}>${ctx.answering ? 'Writing…' : doc ? 'Write again' : 'Write answers'}</button>
@@ -60,8 +60,8 @@ export function renderAnswersTab(body, ctx) {
         ${ctx.answersError ? `<div class="errbox">${esc(ctx.answersError)}</div>` : ''}
         ${doc?.model ? `<p class="note">${esc(doc.model)} · ${esc((doc.created_at || '').slice(0, 10))}</p>` : ''}
       </div>
-      ${doc ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(doc)}</div>` : ''}
-      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank. Your start date, hours and pay are yours to state: the AI uses them only when you write them into the box above.</p></div>
+      ${doc ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(doc)}${factsNote(doc)}</div>` : ''}
+      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank. Your start date, hours and pay are yours to state: the AI uses them only from <a href="#/settings">Settings → Application facts</a> or from the box above.</p></div>
     </div></div>`;
 }
 

@@ -95,6 +95,20 @@ function syncCard() {
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
+const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
+                     ['pay', 'Pay expectation', 'e.g. 15 €/h'], ['notice', 'Notice period', 'e.g. none / 4 weeks']];
+
+// What every application form asks and only the user knows: typed once, used by letters and answers.
+function factsCard() {
+  const f = S.application_facts || {};
+  return `<div class="panel" id="facts-card"><div class="tag">Application facts</div>
+    <p class="note">Portals ask for these on every application. Cover letters and form answers may state them exactly as written here — nothing else about your availability or pay is ever written by the AI. Leave a field empty to keep it out.</p>
+    <div class="facts">${FACT_FIELDS.map(([k, label, hint]) => `<label><span class="note">${label}</span>
+      <input class="inp" data-fact="${k}" maxlength="120" placeholder="${esc(hint)}" value="${esc(f[k] || '')}"></label>`).join('')}</div>
+    <div class="ctlrow"><button class="btn pri" id="set-facts-save">Save facts</button>
+      <span class="note">${Object.values(f).filter(Boolean).length} of ${FACT_FIELDS.length} stated</span></div></div>`;
+}
+
 function browserCard() {
   if (!B) return '';
   return `<div class="panel"><div class="tag">Posting from the browser</div>
@@ -107,7 +121,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
 }
 
 async function reload() {
@@ -143,6 +157,9 @@ document.addEventListener('click', async e => {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-repo-save') {
     if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved — leads re-imported')) await loadAll();
+  } else if (id === 'set-facts-save') {
+    const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
+    await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');
   } else if (id === 'bookmarklet') {
     e.preventDefault();
     toast('Drag this button to your bookmarks bar — clicking it here does nothing');

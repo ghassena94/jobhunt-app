@@ -7,14 +7,14 @@ rest. It is text for an e-mail or a form, never LaTeX (D-20).
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Literal, Mapping
 
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text
-from .prompts import LeadInfo, job_block, posting_block, untrusted, with_bank
+from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 
 MAX_PARAGRAPHS = 5
@@ -36,6 +36,7 @@ class CoverLetter(BaseModel):
     language: Literal["en", "de"]
     text: str                       # greeting, paragraphs and closing, separated by blank lines
     findings: list[Finding] = []
+    facts: dict[str, str] = {}      # the application facts from Settings the AI was given (T34)
 
 
 SYSTEM = """\
@@ -51,7 +52,8 @@ show, do not claim it and do not apologise for it.
 4. `paragraphs`: 3 or 4 short paragraphs of plain text, no markup, no lists, about 180–260 words in \
 total: why this job and company (from the posting, without flattery), the two or three most relevant \
 things the candidate has done (concrete, from the bank), what the candidate wants to contribute and \
-when they are available if the comment says so.
+when they are available if the comment or <my_facts> says so. Start date, hours per week, pay and notice \
+period come only from the comment or <my_facts>; never state one that neither gives.
 5. `closing`: a closing line, a line break, the candidate's name.
 6. `language`: the value of <language> when it is "en" or "de"; when it is "auto": the language of \
 the posting if that is German or English, else "en". A German letter is formal ("Sie").
@@ -101,21 +103,23 @@ def one_line(text: str) -> str:
 
 
 def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profile, comment: str, language: str,
-                       provider: AIProvider) -> tuple[CoverLetter, AIResult]:
-    """Raises AIError subclasses. `language`: "auto" | "en" | "de"."""
-    name = candidate_name(profile)
+                       provider: AIProvider, *, facts: Mapping[str, str] | None = None) -> tuple[CoverLetter, AIResult]:
+    """Raises AIError subclasses. `language`: "auto" | "en" | "de"; `facts`: the application facts
+    from Settings (start, hours, pay, notice) — the letter may state them, like the comment."""
+    name, facts = candidate_name(profile), stated_facts(facts)
     user = "\n\n".join([
         job_block(lead),
         posting_block(posting_text, "(no posting text — write from the job title only)"),
         f"<candidate>{untrusted(name)}</candidate>",
         f"<comment>\n{untrusted(comment)}\n</comment>",
+        facts_block(facts),
         f"<language>{language}</language>",
         "Write the cover letter.",
     ])
     raw, result = ask(provider, "cover_letter", system_prompt(profile), user, LetterDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    text, findings = checked_text(raw, lang, profile, allowed_names(profile, lead), name)
-    return CoverLetter(language=lang, text=text, findings=findings), result
+    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *facts.values()), name)
+    return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
 
 def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], name: str,

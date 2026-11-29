@@ -54,6 +54,10 @@ class Paths:
         return self.data_dir / "jobhunt.db"
 
 
+# What every application form asks and only the user knows (T34). One line each; empty = not stated.
+FACT_NAMES = ("earliest_start", "hours_per_week", "pay", "notice")
+MAX_FACT_CHARS = 120
+
 MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
 
@@ -69,6 +73,22 @@ class Config(BaseModel):
     cv_repo: str | None = None
     pull_on_start: bool = True
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
+    application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
+
+    @field_validator("application_facts", mode="before")
+    @classmethod
+    def _clean_facts(cls, value: Any) -> dict[str, str]:
+        if not isinstance(value, dict):
+            raise ValueError("must be an object of facts")
+        out = {}
+        for name, text in value.items():
+            if name not in FACT_NAMES:
+                raise ValueError(f"unknown fact — choose from {', '.join(FACT_NAMES)}")
+            if not isinstance(text, str) or len(text.strip()) > MAX_FACT_CHARS or any(c in text.strip() for c in "\r\n"):
+                raise ValueError(f"a fact is one line of at most {MAX_FACT_CHARS} characters")
+            if text.strip():
+                out[name] = text.strip()
+        return {name: out[name] for name in FACT_NAMES if name in out}
 
     @field_validator("model")
     @classmethod
@@ -80,7 +100,8 @@ class Config(BaseModel):
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
-                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r})")
+                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
+                f"application_facts={self.application_facts!r})")
 
     __str__ = __repr__
 
@@ -199,4 +220,5 @@ class ConfigStore:
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
-                "auto_analyse": effective.auto_analyse}
+                "auto_analyse": effective.auto_analyse,
+                "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

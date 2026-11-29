@@ -48,6 +48,11 @@ def _profile(deps, lead: dict):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
 
 
+def _facts(deps) -> dict:
+    """The application facts of Settings (start, hours, pay, notice)."""
+    return deps.config.load().application_facts if deps.config is not None else {}
+
+
 def _now(deps) -> str:
     return deps.clock().isoformat(timespec="seconds")
 
@@ -61,7 +66,8 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     posting = deps.store.get_posting(lead_id)
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
-                                            body.comment.strip(), body.language, deps.provider_factory())
+                                            body.comment.strip(), body.language, deps.provider_factory(),
+                                            facts=_facts(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
@@ -130,7 +136,8 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     posting = deps.store.get_posting(lead_id)
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
-                                             body.comment.strip(), body.language, deps.provider_factory())
+                                             body.comment.strip(), body.language, deps.provider_factory(),
+                                             facts=_facts(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
