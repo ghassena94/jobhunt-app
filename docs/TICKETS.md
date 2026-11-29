@@ -1002,7 +1002,7 @@ last word on what is true for them (SPEC D-40, the owner's instruction given dur
 ### T108 — A new project entry in the bullet bank
 **Build:** `jobhunt/bank.py` — `preview_entry` / `add_entry(section, title, subtitle, bullets, link)`, `preview_bullets` / `add_bullets(entry_id, texts)`, `project_sections`, `_same_but` (the proof), `_write` (the one atomic write, shared with `add_bullet`). SPEC D-39.
 **AC:** the preview is a diff of only `+` lines and writes nothing; the click puts the entry after the last one of its section; the parsed bank equals the old one plus exactly that entry; a link is the second line as plain text; `\input{…}` typed into a title is text; an empty or 81-character title, 0 / 4 bullets, 301 characters, the same bullet twice, a link with a space, the section "Education", an unknown section and an existing title are refused with the file byte-identical; a bank without a project section gets "Projects" before the skills; CRLF and a symlink are kept.
-**Tests: `tests/test_bank_entry.py` (18).**
+**Tests: `tests/test_bank_entry.py` (21).**
 
 ### T109 — Ideas: projects to build
 **Build:** `jobhunt/projects.py` — `Idea`, `AskedIdeas`, `suggest_ideas` (task `project_ideas`: job, posting, `<gaps>` of the fit analysis, `<known_ideas>`), the cleaning, `IDEAS_SYSTEM`. Prompt tags `gaps`, `known_ideas`, `said`, `idea` in `prompts.TAGS`. SPEC D-41.
@@ -1011,12 +1011,12 @@ last word on what is true for them (SPEC D-40, the owner's instruction given dur
 ### T110 — The candidate's own project, and what was added to it
 **Build:** `reformulate` (task `project_entry`), `clean_project`, `added_words`, `check_project`, `same_as_idea`, `PROJECT_SYSTEM`. The fake provider answers both tasks (`[fake:embellish]` adds a tool, a number and a rank).
 **AC:** the pipeline text becomes an entry with nothing added; "Award-Winning", "Kubernetes", "40", "senior researcher", "12%", a link of somebody else are each found, in their field; a tool of the bank is not the user's statement; "ML" / "C++" count as written, "AI" / "C#" for them do not; a number word is a number; a denial states nothing; a word is confirmed by writing it; without a text and without an idea no request is spent; an entry from a suggestion alone is all "added"; the suggestion pasted back is recognised.
-**Tests: `tests/test_projects.py` (27).**
+**Tests: `tests/test_projects.py` (40).**
 
 ### T111 — Store and routes
 **Build:** migration 10 (`project_ideas`, `project_drafts`); `jobhunt/api/projects.py` (DESIGN §6). Preview and write share one gate (`_planned`): not written yet → nothing added, or `accept_added` → the bank. After a write: `bank_edited` fingerprint (Commit & push offers the file), `written` on the draft, `mark_proposal_added` for a moved bullet.
 **AC (S2):** ideas cost one request, are stored, are in no CV, no CV prompt and not in the bank; "More ideas" is one more request and brings others; the daily budget stops both requests before anything is sent; a provider error stores nothing; a draft costs one request and writes nothing; added words → `409 added_words` for preview and write until they are removed, stated, or accepted; an edit costs no request; the entry is written once, on the click, and the next CV's system prompt has it; bullets under an existing entry; every refusal leaves the file byte-identical; every write needs `X-JobHunt` and an own Origin; a suggestion without the user's text is written only with `accept_added`; pushed with the next publish; a database at migration 9 is migrated.
-**Tests: `tests/test_api_projects.py` (19).**
+**Tests: `tests/test_api_projects.py` (21).**
 
 ### T112 — Use in this CV, without the AI
 **Build:** `RunService.add_bullets(version_id, bullet_ids, replaces)`, `EntryRefused`, `_derive` (shared with `relayout`); `POST /projects/drafts/{id}/use`. SPEC D-42.
