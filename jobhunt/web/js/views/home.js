@@ -1,7 +1,7 @@
 import { esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
-import { AGE, alertOnly, fitRank, isApplied, refreshToday, setToday, state } from '../state.js';
+import { AGE, alertOnly, fitRank, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
   <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
@@ -14,13 +14,13 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------
-const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕' };
+const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
-function todayRow(i) {
-  return `<a class="trow" href="${esc(i.action.href)}"><span class="tdot ${esc(i.category)}"></span>
+function todayRow(i, key) {
+  return `<a class="trow ${key === 'closed' ? 'quiet' : ''}" href="${esc(i.action.href)}"><span class="tdot ${esc(i.category)}"></span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
-    <span class="tdetail">${esc(i.detail)}</span><span class="btn pri">${esc(i.action.label)}</span></a>`;
+    <span class="tdetail">${esc(i.detail)}</span><span class="btn ${key === 'closed' ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
 }
 
 function todayHtml() {
@@ -35,8 +35,9 @@ function todayHtml() {
   }
   return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
-        ${s.key === 'new' ? '<button class="btn" id="today-seen" title="You have looked at these: only leads that arrive later are new">Seen — clear the list</button>' : ''}</h3>
-      ${s.items.map(todayRow).join('')}
+        ${s.key === 'new' ? '<button class="btn" id="today-seen" title="You have looked at these: only leads that arrive later are new">Seen — clear the list</button>' : ''}
+        ${s.bulk ? `<button class="btn" id="today-bulk" data-path="${esc(s.bulk.path)}" title="These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.">${esc(s.bulk.label)}</button>` : ''}</h3>
+      ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
     </div>`).join('')}</section>`;
 }
@@ -47,6 +48,15 @@ function paintToday() {
 }
 
 document.addEventListener('click', async e => {
+  if (e.target.id === 'today-bulk') {              // T45: saved jobs that have closed or left the lists
+    const view = await act(api('POST', e.target.dataset.path, {}));
+    if (!view) return;
+    setToday(view);
+    await loadAll();
+    document.dispatchEvent(new Event('jobhunt:leads'));
+    toast(`${view.removed} job${view.removed === 1 ? '' : 's'} removed from Saved — nothing was deleted`);
+    return;
+  }
   if (e.target.id !== 'today-seen') return;
   const view = await act(api('POST', '/today/seen', {}));
   if (!view) return;

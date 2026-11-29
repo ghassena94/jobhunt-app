@@ -1,9 +1,10 @@
 """Today — what to do today, from everything the app already knows (T36).
 
-Four sections in the order of urgency, each line with exactly one next action:
+Five sections in the order of urgency, each line with exactly one next action:
 follow-ups that are due, saved jobs that close this week, applications whose documents are ready to
-send, and leads that are new since the user last said "seen". A job is listed once, in the first
-section it belongs to. Nothing here is stored except the mark of the last visit.
+send, leads that are new since the user last said "seen" — and, last, saved jobs that can no longer
+be applied to (T45: the deadline has passed, or the job left the lists), with one step that removes
+them from Saved. A job is listed once. Nothing here is stored except the mark of the last visit.
 """
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ MAX_NEW = 12
 READY_DOCS = {"cover_letter", "form_answers"}
 _FIT_RANK = {"high": 0, "med-high": 1, "med": 2, "med-low": 3, "low": 4}
 TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-          ("new", "New since your last visit"))
+          ("new", "New since your last visit"), ("closed", "Closed or gone"))
+BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}      # the one section-wide action
 
 
 def seen_mark(store: Store) -> str | None:
@@ -53,6 +55,30 @@ def _new_detail(lead: dict) -> str:
     return " · ".join(p for p in parts if p)
 
 
+def closed_saved(leads: list[dict]) -> list[tuple[dict, str]]:
+    """Saved jobs that can no longer be applied to (T45): (lead as `present` gives it, why). Not
+    hidden, not applied to; the deadline has passed, or the lead is in no list any more."""
+    out = []
+    for lead in leads:
+        if not lead["saved"] or lead["hidden"] or lead["application_status"] not in (None, "to-apply"):
+            continue
+        if lead["closes_in_days"] is not None and lead["closes_in_days"] < 0:
+            out.append((lead, f"applications closed on {lead['closes_on']}"))
+        elif lead["gone"]:
+            since = f" since {lead['gone_at'][:10]}" if lead.get("gone_at") else ""
+            out.append((lead, f"no longer in the job lists{since}"))
+    return out
+
+
+def unsave_closed(store: Store, today: date) -> int:
+    """Remove exactly the jobs of the `closed` section from Saved. Nothing is deleted: postings, CV
+    versions and an Application stay, and a lead that is still listed is still in the lists."""
+    closed = closed_saved([present(lead, today) for lead in store.list_leads()])
+    for lead, _ in closed:
+        store.set_lead_flags(lead["id"], saved=False)
+    return len(closed)
+
+
 def today_view(store: Store, today: date) -> dict[str, Any]:
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
@@ -82,6 +108,10 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
         detail = f"{_days(lead['closes_in_days'])} · {lead['closes_on']} · " + (f"CV v{lead['cv_versions']}" if has_cv else "no CV yet")
         sections["deadlines"].append(line(lead, detail, "Apply" if has_cv else "Make CV", "activity" if has_cv else "cv"))
 
+    cv = lambda lead: f"CV v{lead['cv_versions']}" if lead["cv_versions"] > 0 else "no CV yet"
+    for lead, why in closed_saved([l for l in leads if l["id"] not in listed]):
+        sections["closed"].append(line(lead, f"{why} · {cv(lead)}", "Look", "posting"))
+
     kinds = store.doc_kinds()
     for lead in leads:
         if (lead["id"] not in listed and not lead["hidden"] and lead["application_status"] in (None, "to-apply")
@@ -98,8 +128,8 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                        for l in new[:MAX_NEW]]
 
-    out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key])}
-           for key, title in TITLES]
+    out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
+            "bulk": BULK.get(key)} for key, title in TITLES]
     note = finished_note(store, since)             # what the shortlist queue made since "Seen" (T41)
     return {"date": today.isoformat(), "since": since, "sections": out, "count": sum(len(s["items"]) for s in out),
             "notes": [note] if note else []}

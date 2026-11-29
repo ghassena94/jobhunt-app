@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from ..today import mark_seen, today_view
+from ..today import mark_seen, today_view, unsave_closed
 
 router = APIRouter(prefix="/api")
 
@@ -23,3 +23,11 @@ def seen(request: Request):
     deps = request.app.state.deps
     mark_seen(deps.store, deps.clock().isoformat(timespec="seconds"))
     return _view(deps)
+
+
+@router.post("/today/unsave-closed")
+def unsave(request: Request):
+    """Remove the saved jobs that have closed or left the lists from Saved (T45). Nothing is deleted."""
+    deps = request.app.state.deps
+    removed = unsave_closed(deps.store, deps.clock().astimezone().date())
+    return {**_view(deps), "removed": removed}

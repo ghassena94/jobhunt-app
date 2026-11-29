@@ -97,7 +97,8 @@ LEAD_SELECT = """
            (SELECT MIN(substr(h.detail, 1, 10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS first_posted,
            (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
            (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'relisted') AS relisted,
-           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at
+           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at,
+           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'gone') AS gone_at
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
 

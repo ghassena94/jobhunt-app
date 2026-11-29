@@ -29,7 +29,7 @@ def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_n
     view = today(client)
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
         ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-        ("new", "New since your last visit")]
+        ("new", "New since your last visit"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"
 
 
