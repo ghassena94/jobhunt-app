@@ -8,6 +8,7 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_cover_letter, write_follow_up
+from jobhunt.pack import write_form_answers
 from jobhunt.profile import load_profile
 
 LEAD = LeadInfo(company="Globex GmbH", title="Working Student Data Engineering", label="Data", location="Berlin")
@@ -74,3 +75,9 @@ def test_a_letter_does_not_invent_a_call_but_may_repeat_the_comment(profile):
     claim = "As discussed on the phone, I am sending you my application."
     assert claim not in letter(profile, claim).text
     assert claim in letter(profile, claim, comment="I spoke to their recruiter on the phone last week").text
+
+
+def test_an_answer_does_not_invent_a_call_either(profile):
+    answers, _ = write_form_answers(LEAD, None, profile, [], "", "en", FakeProvider({"form_answers": {
+        "language": "en", "answers": ["As discussed with your recruiter, I would like to join. I build agents.", "", ""]}}))
+    assert answers.answers[0].answer == "I build agents."
