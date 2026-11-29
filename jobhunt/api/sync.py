@@ -2,19 +2,17 @@
 and adding a job by hand."""
 from __future__ import annotations
 
-import json
 from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..app import import_leads, pull_cv_repo
 from ..errors import ApiError
-from ..leads.importer import LIST_FILES, add_manual_lead
-from ..leads.markdown import alerts_updated
+from ..leads.importer import add_manual_lead
 from ..leads.view import shown
 from ..clock import local_day, stamp
+from ..sync import alerts_status, import_leads, pull_cv_repo
 
 router = APIRouter(prefix="/api")
 
@@ -50,18 +48,8 @@ def sync(body: SyncBody, request: Request):
 @router.get("/import/status")
 def status(request: Request):
     deps, state = request.app.state.deps, request.app.state
-    repo = deps.cv_repo()
-    updated = seen = None
-    try:
-        updated = alerts_updated((repo / "application_cvs" / LIST_FILES["alerts"]).read_text(encoding="utf-8"))
-    except OSError:
-        pass
-    try:
-        seen = len(json.loads((repo / "alerts" / "seen.json").read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError):
-        pass
     return {"last_import": deps.store.last_import(), "error": state.import_error,
-            "alerts": {"updated": updated, "seen": seen},
+            "alerts": alerts_status(deps.cv_repo()),
             "git": {"repo": bool(deps.git and deps.git.is_repo()), "pull_on_start": deps.config.load().pull_on_start,
                     "last_pull": state.last_pull}}
 

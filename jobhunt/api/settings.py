@@ -53,7 +53,7 @@ async def put_settings(request: Request):
     except (ValueError, TypeError) as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     if repo_changed:
-        from ..app import import_leads
+        from ..sync import import_leads
         request.app.state.import_error = import_leads(deps)
     return _view(deps)
 

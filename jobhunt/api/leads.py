@@ -7,12 +7,12 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
-from ..applications import apply_checklist
+from ..applications import UnknownLead, apply_checklist, record_portal_opened
 from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
-from ..leads.view import applied_companies, present, shown
+from ..leads.view import applied_companies, counts, present, shown
 
 router = APIRouter(prefix="/api")
 
@@ -56,10 +56,10 @@ def get_lead(lead_id: int, request: Request):
 def portal_opened(lead_id: int, request: Request):
     """The user clicked through to the job page from the checklist (recorded once)."""
     deps = request.app.state.deps
-    if deps.store.get_lead(lead_id) is None:
-        raise not_found("Lead")
-    if not any(e["kind"] == "portal_opened" for e in deps.store.list_events(lead_id)):
-        deps.store.add_event(lead_id, deps.stamp(), "portal_opened")
+    try:
+        record_portal_opened(lead_id, store=deps.store, clock=deps.clock)
+    except UnknownLead:
+        raise not_found("Lead") from None
     return {"checklist": apply_checklist(lead_id, deps.store), "events": deps.store.list_events(lead_id)}
 
 
@@ -76,15 +76,9 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
 @router.get("/meta")
 def meta(request: Request):
     deps = request.app.state.deps
-    leads = [present(lead, today(request)) for lead in deps.store.list_leads()]
-    counts = {"all": len(leads)}
-    for scope in ("berlin", "remote", "alerts"):
-        counts[scope] = sum(scope in lead["scopes"] for lead in leads)
-    counts["saved"] = sum(lead["saved"] for lead in leads)
-    counts["applied"] = sum(lead["application_status"] not in (None, "to-apply") for lead in leads)
     repo = deps.cv_repo()
     return {
-        "counts": counts,
+        "counts": counts(deps.store.list_leads()),
         "last_import": deps.store.last_import(),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
                     "error": request.app.state.import_error},

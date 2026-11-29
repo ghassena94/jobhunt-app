@@ -4,12 +4,13 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError
+from ..ics import calendar_file
 from ..errors import ApiError, not_found
 from ..leads.view import shown
 
@@ -71,8 +72,6 @@ def list_applications(request: Request):
 @router.get("/calendar.ics")
 def calendar(request: Request):
     """Deadlines and follow-up dates as a file for the user's calendar app (T37). Nothing is sent anywhere."""
-    from fastapi.responses import Response
-    from ..ics import calendar_file
     deps = request.app.state.deps
     text = calendar_file(deps.store, deps.today(), deps.clock(), f"http://127.0.0.1:{deps.paths.port}")
     return Response(text.encode("utf-8"), media_type="text/calendar; charset=utf-8",

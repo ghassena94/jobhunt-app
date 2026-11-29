@@ -12,6 +12,28 @@ def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str 
     return store.put_posting(lead_id, text, source, at, url=url, ws_check=check.to_dict(), facts=posting_facts(text, meta))
 
 
+def hand_over(store, url: str, text: str, at: str) -> tuple[int | None, dict | None]:
+    """Text the user selected on a job page (the bookmarklet, T26): stored as the Posting of the lead
+    that has this page among its links — matched by the lead's dedupe keys only, nothing is requested.
+    Returns (lead id, posting), or (None, None) for a page no lead knows. Raises ValueError unless
+    `url` is an http(s) link and there is text."""
+    from urllib.parse import urlsplit
+
+    from ..leads.markdown import page_keys
+    url, text = url.strip(), text.strip()
+    try:
+        parts = urlsplit(url)
+        is_web = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        is_web = False
+    if not is_web or not text:
+        raise ValueError("url: an http(s) link and some text are needed")
+    lead_id = next((found for found in (store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
+    if lead_id is None:
+        return None, None
+    return lead_id, save_posting(store, lead_id, text, "browser", at, url=url)
+
+
 def backfill_facts(store) -> int:
     """Postings stored before facts existed get them from their text (once, at start)."""
     rows = store.postings_without_facts()

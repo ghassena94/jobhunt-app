@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import secrets
 from typing import Annotated, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -14,10 +14,9 @@ from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
-from ..leads.markdown import page_keys
 from ..leads.view import shown
 from ..pack import MAX_QUESTION_CHARS
-from ..posting import PostingError, fetch_for_lead, save_posting
+from ..posting import PostingError, fetch_for_lead, hand_over, save_posting
 
 router = APIRouter(prefix="/api")
 
@@ -212,17 +211,12 @@ def posting_inbox(body: InboxBody, request: Request):
     deps = request.app.state.deps
     if not secrets.compare_digest(body.token.encode(), deps.config.inbox_token().encode()):
         raise ApiError(403, "bad_token", "This did not come from your JobHunt bookmarklet — copy it again from Settings.")
-    url, text = body.url.strip(), body.text.strip()
+    url = body.url.strip()
     try:
-        parts = urlsplit(url)
-        is_web = parts.scheme in ("http", "https") and bool(parts.hostname)
-    except ValueError:
-        is_web = False
-    if not is_web or not text:
-        raise ApiError(422, "invalid_request", "url: an http(s) link and some text are needed")
-    lead_id = next((found for found in (deps.store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
+        lead_id, posting = hand_over(deps.store, url, body.text, deps.stamp())
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from None
     if lead_id is None:
         return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
-    posting = save_posting(deps.store, lead_id, text, "browser", deps.stamp(), url=url)
     return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id),
             "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today())}

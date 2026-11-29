@@ -359,7 +359,11 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
 def _read(path: Path) -> ParsedCv:
     if not path.is_file():
         raise ProfileError(str(path), 0, "file not found")
-    return parse_cv_tex(path.read_text(encoding="utf-8"), str(path))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:              # there, but not readable: the user's to fix (REVIEW STD-6)
+        raise ProfileError(str(path), 0, f"can not be read ({type(exc).__name__}: {exc})") from None
+    return parse_cv_tex(text, str(path))
 
 
 def _priority(position: int, section: str) -> int:

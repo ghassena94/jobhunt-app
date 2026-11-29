@@ -11,9 +11,9 @@ from .extract import MIN_CHARS, extract_posting, html_to_text, pdf_to_text
 from .facts import posting_facts
 from .fetch import (HEADERS, MAX_BYTES, MAX_LINKS, MAX_REDIRECTS, NEVER_FETCH, TIMEOUT, PostingBlocked, PostingError,
                     PostingText, PostingTooLarge, candidate_links, fetch_for_lead, fetch_posting)
-from .store import backfill_facts, save_posting
+from .store import backfill_facts, hand_over, save_posting
 
 __all__ = ["HEADERS", "MAX_BYTES", "MAX_HOURS", "MAX_LINKS", "MAX_REDIRECTS", "MIN_CHARS", "NEVER_FETCH", "TIMEOUT",
            "PostingBlocked", "PostingError", "PostingText", "PostingTooLarge", "WsCheck", "backfill_facts", "candidate_links",
-           "extract_posting", "fetch_for_lead", "fetch_posting", "html_to_text", "pdf_to_text", "posting_facts",
+           "extract_posting", "fetch_for_lead", "fetch_posting", "hand_over", "html_to_text", "pdf_to_text", "posting_facts",
            "save_posting", "working_student_check"]

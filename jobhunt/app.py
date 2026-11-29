@@ -98,34 +98,6 @@ def envelope(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
-def pull_cv_repo(deps: Deps) -> dict[str, Any]:
-    """`git pull --ff-only` in the CV repo. Never raises: {"ok", "output", "at"}."""
-    from .gitrepo import GitError
-    at = deps.stamp()
-    try:
-        return {"ok": True, "output": deps.git.pull_ff(), "at": at}
-    except GitError as exc:
-        return {"ok": False, "output": exc.output, "at": at}
-    except Exception as exc:                                  # a pull must never take the app down
-        log.exception("pull failed")
-        return {"ok": False, "output": str(exc), "at": at}
-
-
-def import_leads(deps: Deps, pulled: bool = False) -> str | None:
-    """Run the lead import; a missing or broken CV repo is reported, never fatal."""
-    from .leads.importer import import_all
-    cv_repo = deps.cv_repo()
-    if not (cv_repo / "application_cvs").is_dir():
-        return f"CV repo not found at {cv_repo}"
-    try:
-        now = deps.clock()
-        import_all(cv_repo, deps.store, local_day(now), now=stamp(now), pulled=pulled)
-    except Exception as exc:  # the app must still start so the user can fix the path in Settings
-        log.exception("lead import failed")
-        return f"Lead import failed: {exc}"
-    return None
-
-
 def create_app(deps: Deps) -> FastAPI:
     install_log_redaction()
     app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
@@ -199,6 +171,7 @@ def create_app(deps: Deps) -> FastAPI:
     from .posting import backfill_facts
     backfill_facts(deps.store)                                  # postings saved before facts existed (T28)
 
+    from .sync import import_leads, pull_cv_repo
     app.state.import_error = None
     app.state.last_pull = None
     if deps.import_on_start:

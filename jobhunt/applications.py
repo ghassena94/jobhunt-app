@@ -126,11 +126,25 @@ def _confined(cv_repo: Path, relative: str) -> Path:
     parts = Path(relative).parts
     if len(parts) != 2 or parts[0] not in CATEGORIES or parts[1] in ("", ".", "..") or parts[1].startswith((".", "-")):
         raise PathNotAllowed(relative)
-    base = (Path(cv_repo) / "application_cvs" / parts[0]).resolve()
+    root = Path(cv_repo) / "application_cvs"
+    plain = root / parts[0] / parts[1]
+    base = (root / parts[0]).resolve()
     target = (base / parts[1]).resolve()
     if target.parent != base:
         raise PathNotAllowed(relative)
-    return Path(cv_repo) / "application_cvs" / parts[0] / parts[1]
+    # REVIEW SEC-7: no link on the way — a symlinked application_cvs/, category or Application folder would
+    # take the files somewhere else, whatever its name says.
+    if base != root.resolve() / parts[0] or root.resolve() != Path(cv_repo).resolve() / "application_cvs" or plain.is_symlink():
+        raise PathNotAllowed(relative)
+    return plain
+
+
+def _own_file(folder: Path, name: str) -> Path:
+    """`folder/name` for writing — never through a symbolic link (REVIEW SEC-7)."""
+    path = folder / name
+    if path.is_symlink():
+        raise PathNotAllowed(f"{folder.name}/{name}")
+    return path
 
 
 def _choose_folder(store: Store, cv_repo: Path, lead: dict, category: str, today: date) -> str:
@@ -235,9 +249,10 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     if not pdf.is_relative_to(Path(data_dir).resolve()) or not pdf.is_file():
         raise FileNotFoundError("The PDF of this CV version is missing")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "cv.tex").write_text(version["tex"], encoding="utf-8")
-    shutil.copyfile(pdf, folder / "cv.pdf")
-    job = folder / "job.md"
+    targets = {name: _own_file(folder, name) for name in ("cv.tex", "cv.pdf", "job.md")}     # all checked before one is written
+    targets["cv.tex"].write_text(version["tex"], encoding="utf-8")
+    shutil.copyfile(pdf, targets["cv.pdf"])
+    job = targets["job.md"]
     existing = job.read_text(encoding="utf-8") if job.exists() else ""
     job.write_text(render_job_md(lead, store.get_posting(lead["id"]), version, application, existing), encoding="utf-8")
 
@@ -251,6 +266,15 @@ def save_version(version_id: int, *, store: Store, cv_repo: Path, data_dir: Path
     return folder
 
 
+def record_portal_opened(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> None:
+    """The user clicked through to the job page from the checklist: one `portal_opened` event, however
+    often it happens. Raises UnknownLead."""
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    if not any(e["kind"] == "portal_opened" for e in store.list_events(lead_id)):
+        store.add_event(lead_id, stamp(clock()), "portal_opened")
+
+
 def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: Store, cv_repo: Path,
                       clock: Callable[[], datetime]) -> Path:
     """Write a text file into the lead's Application folder and note it in the timeline."""
@@ -262,7 +286,7 @@ def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: 
         raise NoApplication(lead_id)
     clean = "".join(ch for ch in text.replace("\r\n", "\n").replace("\r", "\n") if ch >= " " or ch == "\n")
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-    path = folder / name
+    path = _own_file(folder, name)
     path.write_text(clean + "\n", encoding="utf-8")
     store.add_event(lead_id, stamp(clock()), event, f"{application['folder']}/{name}")
     return path

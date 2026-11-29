@@ -94,6 +94,17 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     return out
 
 
+def counts(leads: Iterable[dict[str, Any]]) -> dict[str, int]:
+    """How many leads each sidebar entry holds: all, per scope, saved, applied to."""
+    leads = list(leads)
+    out = {"all": len(leads)}
+    for scope in ("berlin", "remote", "alerts"):
+        out[scope] = sum(scope in scopes(lead) for lead in leads)
+    out["saved"] = sum(bool(lead["saved"]) for lead in leads)
+    out["applied"] = sum(lead["application_status"] not in (None, "to-apply") for lead in leads)
+    return out
+
+
 def shown(store, lead: dict[str, Any], today: date) -> dict[str, Any]:
     """`present` for one lead a route returns."""
     return present(lead, today, applied_companies(store.list_applications()))
