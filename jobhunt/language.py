@@ -44,12 +44,28 @@ _EN_PARITY = re.compile(r"\(\s*[mf]\s*/\s*[mf]\s*/\s*[dx]\s*\)|\b(?:all\s+gender
 # A comment *asks* for a language when it names it as the language of the text — not when it merely
 # mentions one ("my German level", "German market").
 _THING = r"(?:cv|resume|résumé|version|letter|cover\s+letter|answers?|text|e-?mail|mail|lebenslauf|anschreiben|bewerbung|antworten|fassung)"
-_ASKS = {
-    "de": re.compile(rf"\b(?:auf|in)\s+(?:deutsch\b|german\b)|\bgerman\s+{_THING}\b|\bdeutsche[rsnm]?\s+{_THING}\b|"
-                     rf"\b{_THING}\s+(?:auf|in)\s+(?:deutsch|german)\b|\bto\s+german\b|\bins\s+deutsche\b", re.IGNORECASE),
-    "en": re.compile(rf"\b(?:auf|in)\s+(?:englisch\b|english\b)|\benglish\s+{_THING}\b|\benglische[rsnm]?\s+{_THING}\b|"
-                     rf"\b{_THING}\s+(?:auf|in)\s+(?:englisch|english)\b|\bto\s+english\b|\bins\s+englische\b", re.IGNORECASE),
-}
+_NAME_OF = {"de": r"(?:deutsch|german)", "en": r"(?:englisch|english)"}
+# "German CV", "letter in German", "to German", "ins Deutsche": the language of the text
+_ASKS = {code: re.compile(rf"\b{name}e?[rsnm]?\s+{_THING}\b|\b{_THING}\s+(?:auf|in)\s+{name}\b|\bto\s+{name}\b|"
+                          rf"\bins\s+{name}e\b", re.IGNORECASE) for code, name in _NAME_OF.items()}
+# "in German", "auf Deutsch" alone — a request only where nothing follows that it describes ("in German
+# universities", "in English-speaking teams") and the clause does not speak about what the candidate can do
+# ("fluent in German", "my thesis was written in English") — independent review 3
+_BARE = {code: re.compile(rf"\b(?:auf|in)\s+{name}\b(?![-/])(?!\s+(?!please\b|bitte\b|and\b|und\b|but\b|aber\b|with\b|mit\b|"
+                          rf"schreiben\b|verfassen\b|formulieren\b|halten\b|not\b|nicht\b|instead\b|for\b|für\b|only\b|nur\b|too\b|"
+                          rf"auch\b|as\b|wie\b|because\b|weil\b|da\b|so\b|,)[^\W\d_])", re.IGNORECASE)
+         for code, name in _NAME_OF.items()}
+_ABOUT_ME = re.compile(r"\b(?:fluen\w+|fließend\w*|flüssig\w*|speak\w*|spoke\w*|sprech\w*|spreche|spricht|studied|stud(?:y|ies)|"
+                       r"studier\w*|thesis|abschlussarbeit|kommunizier\w*|communicat\w+|level|niveau|\w*kenntnisse|skills|taught|"
+                       r"worked|gearbeitet|[abc][12]|native|muttersprach\w*|proficien\w+|certificate|zertifikat\w*)\b", re.IGNORECASE)
+_NOT = re.compile(r"\b(?:not|nicht|kein\w*|no|never|don't|do\s+not|nie)\b[^,]{0,25}$", re.IGNORECASE)
+
+
+def _asks_for(code: str, clause: str) -> bool:
+    found = [m for m in _ASKS[code].finditer(clause)]
+    if not _ABOUT_ME.search(clause):
+        found += [m for m in _BARE[code].finditer(clause)]
+    return any(not _NOT.search(clause[:m.start()]) for m in found)
 
 
 def detect(text: str | None) -> str | None:
@@ -75,7 +91,8 @@ def title_language(title: str | None) -> str | None:
 
 def asked_in_comment(comment: str | None) -> str | None:
     """The language a comment or feedback asks for; None when it asks for none or for both."""
-    found = [code for code in LANGUAGES if _ASKS[code].search(comment or "")]
+    clauses = [c for c in re.split(r"[.;!?\n]+", comment or "") if c.strip()]
+    found = [code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)]
     return found[0] if len(found) == 1 else None
 
 

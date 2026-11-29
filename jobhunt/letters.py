@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, visible
+from .language import detect
 from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 from .uploadnames import header_name
@@ -319,20 +320,24 @@ def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "e
 
 
 def keep_edit(store, lead_id: int, text: str, lead: LeadInfo, profile: Profile | None, now: str, *,
-              strict_names: bool = False, today: date | None = None) -> dict:
+              strict_names: bool = False, today: date | None = None, language: str | None = None) -> dict:
     """Keep the user's edit of the cover letter, or a letter typed by hand (REVIEW STD-5: this was
-    the route's own work). The stored letter keeps its language (a first letter is "en"), is checked
+    the route's own work). The letter's language is the text's (`language.detect`), else the one it had, else
+    `language` (the one rule's answer for a first letter); it is checked
     again with nothing removed, and is no longer "saved": the files in the CV repo have the old text (and the PDF made from it, T69, is the old one).
     `profile` None — the Bank can not be read — keeps the text without findings. Returns the stored doc."""
     doc = store.latest_doc(lead_id, "cover_letter")
-    language = doc["language"] if doc else "en"
+    # the language is the text's own when that is clear (independent review 3: a letter typed in German was
+    # stored as English — an English date, subject and file name on a German letter), else the one it had
+    language = detect(text) or (doc["language"] if doc else language) or "en"
     posting = store.get_posting(lead_id)
     findings = [f.model_dump() for f in check_letter(text, profile, lead, language, strict_names=strict_names, today=today,
                                                      known=(posting["text"] if posting else "", doc["comment"] if doc else ""))
                 ] if profile is not None else []
-    changes = {"text": text, "findings": findings, "saved_path": None, "saved_pdf": None, "pdf": None, "edited": True}
+    changes = {"text": text, "findings": findings, "saved_path": None, "saved_pdf": None, "pdf": None, "edited": True,
+               "language": language}
     if doc is None:
-        store.add_doc(lead_id, "cover_letter", {"language": language, "comment": "", **changes}, None, now)
+        store.add_doc(lead_id, "cover_letter", {"comment": "", **changes}, None, now)
     else:
         store.update_doc(doc["id"], **changes)
     return store.latest_doc(lead_id, "cover_letter")

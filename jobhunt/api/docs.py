@@ -95,7 +95,8 @@ def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
     except (ProfileError, OSError):
         profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
     return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp(),
-                                      strict_names=_strict(deps), today=deps.today())}
+                                      strict_names=_strict(deps), today=deps.today(),
+                                      language=deps.language(lead, deps.store.get_posting(lead_id), follow_cv=True).language)}
 
 
 class PutBackBody(BaseModel):
