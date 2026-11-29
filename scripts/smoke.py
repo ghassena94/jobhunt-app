@@ -2,13 +2,15 @@
 
 Boots ./run.sh (fake provider, temp data dir, temp copy of the fixture CV repo, real tectonic) and
 drives the HTTP API: import → paste a posting → Make CV → poll → the PDF is 1 page → save → files and
-tracker row exist → mark applied.     uv run python scripts/smoke.py
+tracker row exist → mark applied → … → German CV → cover letter → interview prep → CVs and Research.
+    uv run python scripts/smoke.py
 """
 from __future__ import annotations
 
 import io
 import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -124,6 +126,44 @@ def run() -> None:
         check(v2["n"] == 2, "regenerate did not create v2")
         check(server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2] == pdf, "v1 changed after the regenerate")
         step("regenerate with feedback made v2; v1 is unchanged")
+
+        german = server.make_cv(lead["id"], comment="", language="de", category="hybrid")
+        text = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{german['id']}/pdf")[2])).pages[0].extract_text()
+        check(german["language"] == "de" and "BERUFSERFAHRUNG" in text and "AUSBILDUNG" in text and "heute" in text,
+              "the German CV lacks German section titles or dates")
+        check("Working Student Engineering Support" in text, "the German CV translated an entry title")
+        step("German CV: v3 with Berufserfahrung / Ausbildung / heute, entry titles untouched, 1 page")
+
+        letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"comment": "[fake:invent]", "language": "en"})["cover_letter"]
+        check(COMPANY in letter["text"] and "Globex" not in letter["text"], "the cover letter is wrong or kept the invented claim")
+        check(any(f["action"] == "removed" for f in letter["findings"]), "the invented sentence was not reported as removed")
+        edited = letter["text"].replace("Dear Hiring Team,", "Dear Ms Müller,")
+        server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": edited})
+        stored = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/save", {})
+        check((folder / "cover_letter.md").read_text(encoding="utf-8") == edited + "\n", "cover_letter.md is not the edited letter")
+        check(stored["cover_letter"]["saved_path"] == f"{saved['folder']}/cover_letter.md", "the letter's saved path is wrong")
+        step(f"cover letter: {len(letter['findings'])} invented claim(s) removed, edit kept, saved next to cv.pdf")
+
+        prep = server.call("POST", f"/api/leads/{lead['id']}/interview-prep", {})["interview_prep"]
+        check(len(prep["questions"]) >= 3 and all(q["bullets"] for q in prep["questions"]), "prep questions lack bank bullets")
+        check(server.get(f"/api/leads/{lead['id']}")["docs"]["interview_prep"] == prep, "the prep sheet is not stored")
+        step(f"interview prep: {len(prep['questions'])} questions tied to bank bullets, {len(prep['gaps'])} gap(s), stored")
+
+        cvs = server.get("/api/cvs")["cvs"]
+        check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
+              f"the base documents are not listed: {[c['name'] for c in cvs]}")
+        check([c["lead_id"] for c in cvs if c["kind"] == "tailored"] == [lead["id"]], "the saved tailored CV is not listed")
+        status, headers, bank = server.request("GET", "/api/cvs/bank/pdf")
+        check(status == 200 and headers.get("content-type") == "application/pdf", f"the bank PDF answered {status}")
+        check("ALEX EXAMPLE" in pypdf.PdfReader(io.BytesIO(bank)).pages[0].extract_text(), "the bank PDF is not the bank")
+        check(server.request("GET", "/api/cvs/bank/pdf")[2] == bank, "the cached bank PDF differs")
+        tailored = next(c for c in cvs if c["kind"] == "tailored")
+        check(server.request("GET", tailored["pdf_url"])[2] == (folder / "cv.pdf").read_bytes(), "the tailored preview is not cv.pdf")
+        reports = server.get("/api/reports")["reports"]
+        check(len(reports) == 1 and reports[0]["title"].startswith("Aim for AI deployment roles"), f"reports: {reports}")
+        report = server.get("/api/reports/" + urllib.parse.quote(reports[0]["name"]))
+        check("<script>" in report["markdown"], "the report is not returned as raw markdown data")
+        step(f"CVs view: {len(cvs)} documents, bank compiled on demand and cached; Research: 1 report as data")
         tmp = server.tmp
     check(not tmp.exists(), "the temp state was not cleaned up")
     step("server stopped, temp state removed")

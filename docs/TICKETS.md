@@ -45,7 +45,7 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 20 | T20 German CV | T10 | E2 | done |
 | 21 | T21 Cover letter | T13, T16 | E2 | done |
 | 22 | T22 Interview prep | T17 | E2 | done |
-| 23 | T23 CVs + Research views | T03, T05 | E2 | open |
+| 23 | T23 CVs + Research views | T03, T05 | E2 | done |
 | 24 | T24 Real-world verification pass | T12, T16 | E2 | open |
 | 25 | T25 Apply checklist + follow-up draft | T18, T21 | E3 | open |
 | 26 | T26 Posting from the browser (LinkedIn) | T16 | E3 | open |
@@ -280,7 +280,7 @@ Parallel lanes after T01: {T02→T03}, {T04→T05, T07}, {T06}. T11/T12 can run 
 
 ### T23 — CVs and Research views
 **Goal:** parity with the old dashboard. (Story 40)
-**Build:** `GET /api/cvs` (general CV, bank, base CVs, saved tailored CVs; compiled on demand and cached by mtime in `data/cv/base/`), `GET /api/cvs/{name}/pdf`, `GET /api/reports`, CVs view (preview cards), Research view (markdown via vendored `marked`, links open in a new tab, `http(s)` only).
+**Build:** `GET /api/cvs` (general CV, bank, base CVs, saved tailored CVs; compiled on demand and cached by mtime in `data/cv/base/`), `GET /api/cvs/{name}/pdf`, `GET /api/reports`, CVs view (preview cards), Research view (markdown via vendored `marked` — built instead: own renderer `web/js/md.js`, see the commit — links open in a new tab, `http(s)` only).
 **AC:** all five base documents and saved tailored CVs are listed with working previews; a changed `.tex` recompiles on next request; report markdown with a `<script>` tag does not execute (CSP + sanitised links).
 **Tests (S2, one `@tectonic`).**
 

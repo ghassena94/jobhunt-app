@@ -96,8 +96,9 @@ jobhunt-app/
     posting.py             fetch_posting(), working_student_check()
     analysis.py            analyse_fit(), keyword_coverage()
     letters.py  prep.py
-    api/{leads,cv,applications,settings,extras,docs,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
-    web/index.html  web/app.css  web/js/*.js  web/vendor/marked.min.js
+    library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
+    api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
+    web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
   scripts/smoke.py  scripts/screenshot.py
   data/                    gitignored: jobhunt.db, cv/, build/, logs/
@@ -416,7 +417,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
-| `GET /cvs` · `GET /cvs/{name}/pdf` · `GET /reports` | Base CVs/general CV previews · research reports (markdown) |
+| `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` |
+| `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
 ---
 
@@ -426,7 +428,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 - **Secrets.** API key only in `~/.jobhunt/config.json` (0600, dir 0700), written atomically. Never returned by any endpoint (only `has_key` + `key_hint` = first 7 and last 4 chars), never logged (logging filter replaces `sk-ant-[A-Za-z0-9_-]+` with `sk-ant-***`; request bodies of `/settings` are not logged), never passed to subprocesses (the CLI adapter strips it from the env). The subscription path stores nothing: credentials stay inside Claude Code.
 - **Untrusted text → AI.** Lead fields and Postings are attacker-controllable. They are delimited and declared data in the prompt, but safety does not rely on that: the AI can only return a schema-bound draft whose facts are checked against the Bank, whose markup is escaped, and whose headers are not AI-written. Worst case of a prompt injection = odd wording, visible in the Change report.
 - **Untrusted text → LaTeX.** All AI and lead text goes through `rich_to_tex`/`tex_escape`; tectonic runs without shell-escape, with a timeout, in a throwaway dir.
-- **Untrusted text → browser.** UI inserts text with `textContent`/an `esc()` helper only; report markdown is rendered by vendored `marked` under the CSP above; link `href`s are allowed only for `http(s):`.
+- **Untrusted text → browser.** UI inserts text with `textContent`/an `esc()` helper only; report markdown is rendered by the app's own `js/md.js` (every character escaped first, only its own tags come out, so raw HTML in a report is shown as text) under the CSP above; link `href`s are allowed only for `http(s):`.
 - **Filesystem.** Folder names come from `slug()` (no dots, slashes, or leading dashes); every write path is resolved and asserted to be inside the CV repo's `application_cvs/` or the data dir. PDFs are served by id lookup, never by client-supplied path.
 - **Subprocesses.** `tectonic`, `claude`, `git` are called with argument lists (no shell), fixed binaries, timeouts. Prompts go via stdin. Git touches only explicit paths, never `add -A`, never force-push, only on an explicit click.
 - **Posting fetch (SSRF).** `http/https` only; hostname resolved and refused if loopback/private/link-local; redirects followed manually (max 3) with the same check; 10 s timeout; 2 MB cap; no cookies; a plain browser-like User-Agent with no personal data; at most three links of one lead per user click (no crawling); `trust_env` off (no proxy or `.netrc` credentials); only `text/html` is read. Known limit: the address is checked before the request and the HTTP client resolves the name again (DNS rebinding could slip between the two); accepted for a local single-user tool, because the response is only ever turned into posting text.

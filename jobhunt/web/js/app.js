@@ -6,11 +6,12 @@ import { renderHome } from './views/home.js';
 import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
+import { renderCvs } from './views/cvs.js';
+import { renderResearch } from './views/research.js';
 import './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
-const SOON = { cvs: 'CVs', research: 'Research' };
 let pageHash = '#/home';          // the page under the drawer
 
 function parse(hash) {
@@ -27,7 +28,9 @@ function renderPage(hash) {
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
   else if (view === 'settings') renderSettings(main);
   else if (view === 'pipeline') renderPipeline(main);
-  else main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>${SOON[view] || 'Not found'}</h2><div class="empty">${SOON[view] ? 'This view is not built yet.' : 'Unknown page.'}</div>`;
+  else if (view === 'cvs') renderCvs(main);
+  else if (view === 'research') renderResearch(main);
+  else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
 
 function route() {

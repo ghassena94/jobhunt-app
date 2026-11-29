@@ -171,6 +171,7 @@ def create_app(deps: Deps) -> FastAPI:
         return {"ok": True, "version": __version__}
 
     from .api import (applications as applications_api, cv as cv_api, docs as docs_api, extras as extras_api, leads as leads_api,
+                      library as library_api,
                       settings as settings_api, sync as sync_api)
     from .cv.runs import RunService
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
@@ -178,7 +179,7 @@ def create_app(deps: Deps) -> FastAPI:
                                 clock=deps.clock, executor=deps.executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url))
     app.state.runs.recover()
-    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, sync_api):
+    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api):
         app.include_router(api.router)
 
     app.state.import_error = None

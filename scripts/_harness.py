@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_REPO = ROOT / "tests" / "fixtures" / "cv_repo"
+FIXTURE_REPORTS = ROOT / "tests" / "fixtures" / "reports"
 
 
 class Failure(Exception):
@@ -65,6 +66,7 @@ class Server:
 
     def __enter__(self) -> "Server":
         shutil.copytree(FIXTURE_REPO, self.cv_repo)
+        shutil.copytree(FIXTURE_REPORTS, self.tmp / "reports")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
         env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")       # the user's git config plays no part
         self.git_env = env.copy()

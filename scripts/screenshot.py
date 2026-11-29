@@ -1,6 +1,7 @@
 """S12 — the UI in headless Chrome against a throwaway server (see scripts/smoke.py).
 
-Clicks through Make CV like a user, then writes Home, Jobs, CV studio and Settings screenshots to
+Clicks through Make CV like a user (and since T20–T23: cover letter, interview prep, a German CV,
+the CVs view and a research report with hostile markdown), then writes the screenshots to
 data/screens/ (gitignored) and checks: job cards rendered, brand present, no page errors, the PNGs
 are real and the page background is the dashboard's #191919.     uv run python scripts/screenshot.py
 """
@@ -130,6 +131,36 @@ def run() -> None:
             chrome.wait_for_selector(".timeline li")
             shoot(chrome, "activity")
 
+            # Cover letter: written by the fake, the invented sentence removed, then saved next to the CV
+            chrome.js(f"location.hash = '{lead_hash}/letter'")
+            chrome.wait_for_selector("#letter-write")
+            chrome.fill("#letter-comment", "mention that I can start in January [fake:invent]")
+            chrome.click("#letter-write")
+            chrome.wait_for("document.querySelector('#letter-text').value.length > 100", "the cover letter", timeout=60)
+            letter = chrome.js("document.querySelector('#letter-text').value")
+            check("Globex" not in letter and "Kind regards" in letter, "the letter kept the invented claim or has no closing")
+            check(chrome.js("document.querySelectorAll('.findings li').length") >= 1, "the removed sentence is not reported")
+            chrome.click("#letter-save")
+            chrome.wait_for("document.querySelector('.letter .acts .note').textContent.includes('Saved:')", "the saved letter")
+            shoot(chrome, "letter")
+
+            chrome.js(f"location.hash = '{lead_hash}/prep'")
+            chrome.wait_for_selector("#prep-run")
+            chrome.click("#prep-run")
+            chrome.wait_for_selector(".prepq", timeout=60)
+            check(chrome.js("document.querySelectorAll('.prepq ul.yes li').length") >= 3, "prep questions show no bank bullets")
+            shoot(chrome, "prep")
+
+            # German CV with the language toggle
+            chrome.js(f"location.hash = '{lead_hash}/cv'")
+            chrome.wait_for_selector('[data-lang="de"]')
+            chrome.click('[data-lang="de"]')
+            chrome.click("#cv-generate")
+            chrome.wait_for("!!document.querySelector('.vbar .chip') && document.querySelector('.vbar .chip').textContent === 'DE'",
+                            "the German version", timeout=180)
+            time.sleep(2.5)                                          # the PDF viewer paints
+            shoot(chrome, "cv-german")
+
             chrome.js("location.hash = '#/pipeline'")
             chrome.wait_for_selector(".kanban .kcard")
             check(chrome.js("document.querySelectorAll('.kcol').length") == 6, "the board does not have six columns")
@@ -163,6 +194,28 @@ def run() -> None:
             chrome.wait_for_selector(".hero")
             shoot(chrome, "home-after")
 
+            chrome.js("location.hash = '#/cvs'")
+            chrome.wait_for("document.querySelectorAll('.cv iframe').length >= 6", "the CV preview cards")
+            titles = chrome.js("[...document.querySelectorAll('.cv .b b')].map(b => b.textContent)")
+            check(titles[:5] == ["General CV", "Bullet bank", "Technical base", "Hybrid base", "Business base"], f"CV cards: {titles}")
+            for name in ("general", "bank", "base-technical", "base-hybrid", "base-business"):   # compiled on demand
+                status, headers, _ = server.request("GET", f"/api/cvs/{name}/pdf")
+                check(status == 200 and headers.get("content-type") == "application/pdf", f"/api/cvs/{name}/pdf answered {status}")
+            chrome.js("document.querySelectorAll('.cv iframe').forEach(f => { f.loading = 'eager'; f.src = f.src; })")
+            time.sleep(4.0)                                          # five PDF viewers paint
+            shoot(chrome, "cvs")
+
+            chrome.js("location.hash = '#/research'")
+            chrome.wait_for_selector(".report h1")
+            check(chrome.js("document.querySelectorAll('.report table tr').length") == 4, "the report's table is not rendered")
+            check(chrome.js("document.querySelectorAll('.report li').length") >= 8, "the report's lists are not rendered")
+            check(chrome.js("typeof window.__pwned") == "undefined", "a <script> inside a report was executed")
+            check(chrome.js("document.querySelectorAll('.report script, .report a:not([href^=\"http\"])').length") == 0,
+                  "a report produced a script element or a link that is not http(s)")
+            check("<script>window.__pwned = 1</script>" in chrome.js("document.querySelector('.report').innerText"),
+                  "the report's raw HTML is not shown as text")
+            shoot(chrome, "research")
+
             chrome.js("location.hash = '#/settings'")
             chrome.wait_for_selector(".settings .rcard")
             chrome.wait_for_selector(".health .hp")
@@ -178,6 +231,16 @@ def run() -> None:
                   "jobs-narrow.png: the sidebar did not collapse or the theme is broken")
             check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), "the narrow layout scrolls sideways")
             step("jobs-narrow.png  (430 px wide)")
+            for name, hash_, selector in (("research-narrow", "#/research", ".report h1"),
+                                          ("letter-narrow", f"{lead_hash}/letter", "#letter-text")):
+                chrome.js(f"location.hash = '{hash_}'")
+                chrome.wait_for_selector(selector)
+                chrome.js("document.querySelector('#toast').classList.remove('show')")
+                time.sleep(0.5)
+                chrome.screenshot(SCREENS / f"{name}.png")
+                check(chrome.js("document.documentElement.scrollWidth <= window.innerWidth + 1"), f"{name}: the page scrolls sideways")
+                check(not chrome.console, f"{name}: page errors: {chrome.console[:3]}")
+                step(f"{name}.png  (430 px wide)")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
     print(f"SCREENSHOTS OK → {SCREENS}")
