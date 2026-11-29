@@ -313,6 +313,18 @@ def read_back(text: str, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
     return report(found, checked)
 
 
+def _keyword_list(keywords: Iterable[str]) -> list[str]:
+    """The keywords `read_back` would check, in its order: no repeats, none without a word, at most MAX_KEYWORDS."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for keyword in keywords:
+        keyword = str(keyword).strip()
+        if keyword_words(keyword) and keyword.casefold() not in seen and len(out) < MAX_KEYWORDS:
+            seen.add(keyword.casefold())
+            out.append(keyword)
+    return out
+
+
 def ats_check(pdf: bytes, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
     """Read the PDF back and compare it with its `cv.tex`. Never raises for a bad PDF."""
     try:
@@ -327,8 +339,20 @@ def ats_check(pdf: bytes, tex: str, keywords: Iterable[str] = ()) -> AtsReport:
 def version_report(version: dict[str, Any], data_dir: Path, keywords: Iterable[str] = ()) -> dict[str, Any] | None:
     """The report stored with a CV version — or, for a version stored before the check existed, the
     check of its PDF now. None when the PDF is gone."""
-    if version.get("ats"):
-        return version["ats"]
+    stored = version.get("ats")
+    if stored:
+        # The report was made with the keywords of that day. An analysis made since (the usual order for a
+        # first CV) has others: the keyword part is read again from the stored text — no PDF, nothing else
+        # changes (review 3).
+        wanted = _keyword_list(keywords)
+        if wanted and [k.casefold() for k in wanted] != [str(k.get("keyword", "")).casefold() for k in stored.get("keywords", [])] \
+                and len(stored.get("text", "")) < MAX_TEXT_CHARS:
+            fresh = read_back(stored["text"], version["tex"], wanted)
+            kept = [f for f in stored.get("findings", []) if f.get("rule") != "keywords"]
+            added = [f.model_dump() for f in fresh.findings if f.rule == "keywords"]
+            return {**stored, "keywords": [k.model_dump() for k in fresh.keywords], "findings": kept + added,
+                    "ok": not any(f.get("severity") == "error" for f in kept + added)}
+        return stored
     data_dir = Path(data_dir).resolve()
     path = (data_dir / version["pdf_path"]).resolve()
     if not path.is_relative_to(data_dir) or not path.is_file():

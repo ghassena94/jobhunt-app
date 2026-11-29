@@ -22,6 +22,7 @@ export function renderPrepTab(body, ctx) {
       <div class="q"><span class="n">${i + 1}</span><b>${esc(q.question)}</b></div>
       ${q.why ? `<p class="note">Why they ask: ${esc(q.why)}</p>` : ''}
       ${q.talking_points ? `<p>${esc(q.talking_points)}</p>` : ''}
+      ${q.unverified?.length ? `<p class="note amber">⚠ Not in your bullet bank: ${q.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')} — the AI wrote this; say it only if it is true.</p>` : ''}
       ${q.bullets.length ? `<ul class="plain yes">${q.bullets.map(b => `<li>${rich(b.text)} <span class="note">— ${esc(b.entry)}</span></li>`).join('')}</ul>`
         : '<p class="note amber">No bullet of your bank answers this one directly — think of an example before the interview.</p>'}
     </li>`;

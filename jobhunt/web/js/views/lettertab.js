@@ -82,7 +82,10 @@ export async function letterClick(e, ctx, rerender) {
     return true;
   }
   if (t.id === 'letter-write') {
+    // a letter the user edited and kept is theirs too (review 3): the pack keeps it for that reason, so must this button
+    const mine = !dirty && ctx.detail.docs?.cover_letter?.edited;
     if (dirty && !window.confirm('Replace the letter? Your unsaved edits are lost.')) return true;
+    if (mine && !window.confirm('Replace the letter? It has your own edits — a new one is written from scratch.')) return true;
     const leadId = ctx.leadId;
     Object.assign(ctx, { lettering: true, letterError: '' });
     rerender();

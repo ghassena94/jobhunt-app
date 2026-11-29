@@ -7,6 +7,8 @@ import re
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
+from .cv.guard import check_text
+from .letters import allowed_names, job_words
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile
 
@@ -15,16 +17,32 @@ MAX_ITEMS = 8
 MAX_TEXT = 600
 
 
-class PrepQuestion(BaseModel):
+class AskedQuestion(BaseModel):
+    """A question as the AI returns it."""
+
     question: str
     why: str                    # why an interviewer would ask it for this job
     bullet_ids: list[str]       # Bank bullets the answer can be built on
     talking_points: str         # how to answer, from those bullets
 
 
+class PrepQuestion(AskedQuestion):
+    # Numbers, technologies and titles of `talking_points` that the Bank does not state (review 3). The text
+    # is advice and stays as it is; the sheet shows these so the user does not repeat them in the interview.
+    unverified: list[str] = []
+
+
 class PrepGap(BaseModel):
     topic: str                  # something the posting wants and the Bank does not show
     how_to_prepare: str
+
+
+class AskedSheet(BaseModel):
+    """What the AI returns."""
+
+    questions: list[AskedQuestion]
+    questions_to_ask: list[str]
+    gaps: list[PrepGap]
 
 
 class PrepSheet(BaseModel):
@@ -61,22 +79,35 @@ def _text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()[:MAX_TEXT]
 
 
+def _excerpts(found) -> list[str]:
+    """What the errors point at, each once; "7 years" is not listed beside "7"."""
+    out: list[str] = []
+    for excerpt in dict.fromkeys(f.excerpt for f in found if f.severity == "error"):
+        if not any(other in excerpt for other in out):
+            out.append(excerpt)
+    return out
+
+
 def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
                    provider: AIProvider) -> tuple[PrepSheet, AIResult]:
     """Raises AIError subclasses. The answer is cleaned in code: bullet ids that are not in the
-    Profile are dropped, as are empty questions, repeats and anything over the limits."""
+    Profile are dropped, as are empty questions, repeats and anything over the limits; what the talking
+    points say about the candidate goes through the letter's fact check (`unverified`)."""
     user = "\n\n".join([
         job_block(lead),
         posting_block(posting_text, "(no posting text — prepare from the job title only)"),
         "Prepare the interview sheet.",
     ])
-    raw, result = ask(provider, "interview_prep", system_prompt(profile), user, PrepSheet, max_tokens=8000)
+    raw, result = ask(provider, "interview_prep", system_prompt(profile), user, AskedSheet, max_tokens=8000)
     questions = []
     for q in raw.questions:
         if _text(q.question):
             ids = list(dict.fromkeys(i for i in q.bullet_ids if i in profile.bullets))[:3]
-            questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids,
-                                          talking_points=_text(q.talking_points)))
+            points = _text(q.talking_points)
+            found = check_text(points, profile, "talking points", allowed=allowed_names(profile, lead),
+                               mention_only=job_words(lead))
+            questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids, talking_points=points,
+                                          unverified=_excerpts(found)))
     asks: dict[str, str] = {}
     for item in raw.questions_to_ask:
         if _text(item):
