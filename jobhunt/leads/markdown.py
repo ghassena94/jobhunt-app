@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 ROW = re.compile(r"^\| \d+ \|")
@@ -52,8 +53,16 @@ def parse_link(cell: str) -> tuple[str, str]:
 
 
 def parse_date(cell: str) -> tuple[str | None, bool]:
+    """(the day, whether it is approximate) — (None, False) for a cell without a date or with one that
+    is no day of the calendar (2026-02-30): everything that reads a stored date relies on it being real."""
     m = DATE.match(cell.strip())
-    return (m.group(2), bool(m.group(1))) if m else (None, False)
+    if not m:
+        return None, False
+    try:
+        date.fromisoformat(m.group(2))
+    except ValueError:
+        return None, False
+    return m.group(2), bool(m.group(1))
 
 
 def strip_gender(text: str) -> str:
