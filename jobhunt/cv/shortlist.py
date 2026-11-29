@@ -61,6 +61,10 @@ class NothingToPrepare(Exception):
     """No saved job is waiting for its documents."""
 
 
+class _Skip(Exception):
+    """A waiting job is left out; the message is what the queue shows."""
+
+
 class PackQueue:
     def __init__(self, *, store: Store, runs: RunService, executor: Any, clock: Callable[[], datetime]):
         self.store, self.runs, self.executor, self.clock = store, runs, executor, clock
@@ -159,6 +163,20 @@ class PackQueue:
         self.store.set_state(STATE_KEY, json.dumps(self._view(), ensure_ascii=False))
 
     # ---- the worker ------------------------------------------------------------------------
+    def _no_longer_wanted(self, lead_id: int) -> str | None:
+        """Why a waiting job is not worth its AI requests any more (REVIEW SPEC-10) — the user applied,
+        took it out of Saved or hid it after the queue was started. None: still wanted."""
+        lead = self.store.get_lead(lead_id)
+        if lead is None:
+            return None                                 # `run_now` says so (UnknownLead)
+        if lead["application_status"] not in (None, "to-apply"):
+            return "You have applied to this job in the meantime — nothing was written."
+        if not lead["saved"]:
+            return "This job is not in Saved any more — nothing was written."
+        if lead["hidden"]:
+            return "You have hidden this job — nothing was written."
+        return None
+
     def _step(self) -> None:
         """Run the next queued job, then hand the one after it to the executor."""
         with self._lock:
@@ -169,9 +187,14 @@ class PackQueue:
             self._save()
         outcome: dict[str, Any]
         try:
+            unwanted = self._no_longer_wanted(item["lead_id"])
+            if unwanted:                                # decided while the job waited: no AI request for it
+                raise _Skip(unwanted)
             run = self.runs.get(self.runs.run_now(item["lead_id"], pack=True))
             outcome = {"status": "done" if run["status"] == "done" else "failed", "run_id": run["id"],
                        "result": run["pack_result"], "error": run["error"]["message"] if run["error"] else None}
+        except _Skip as skip:
+            outcome = {"status": "skipped", "error": str(skip)}
         except RunConflict:
             outcome = {"status": "skipped", "error": "A CV is already being made for this job."}
         except UnknownLead:

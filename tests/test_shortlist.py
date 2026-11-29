@@ -190,3 +190,22 @@ def test_a_job_whose_deadline_has_passed_is_no_candidate(app):
     assert [c["company"] for c in queue(client)["candidates"]] == [B, C]
     assert client.post("/api/pack-queue", json={"n": 5}).status_code == 202
     assert statuses(client) == [(B, "done"), (C, "done")]
+
+
+# ---- REVIEW SPEC-10: a job the user dealt with while it waited is not paid for ---------------------------
+
+def test_a_waiting_job_that_was_applied_to_unsaved_or_hidden_meanwhile_is_skipped_without_an_ai_call(held):
+    client, provider, ids, executor, run_next = held
+    assert client.post("/api/pack-queue", json={"n": 3}).status_code == 202
+    put(client, {"id": ids[A]}, status="applied", confirm_duplicate=True)   # sent by hand while the queue waited
+    client.patch(f"/api/leads/{ids[B]}", json={"saved": False})
+    executor.jobs[1:] = []                                                 # (the automatic analyses are not the point here)
+    provider.requests.clear()
+    run_next()
+    run_next()
+    run_next()
+    items = queue(client)["queue"]["items"]
+    assert [(i["company"], i["status"]) for i in items] == [(A, "skipped"), (B, "skipped"), (C, "done")]
+    assert "applied" in items[0]["error"] and "Saved" in items[1]["error"]
+    assert [r.task for r in provider.requests] == ["cv_draft", "cover_letter", "form_answers"]       # C only
+    assert docs(client, ids[A]) == docs(client, ids[B]) == (0, False, False)
