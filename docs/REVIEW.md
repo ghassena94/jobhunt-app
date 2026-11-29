@@ -139,3 +139,87 @@ Paid, behaviour-preserving unless a test says otherwise: STD-10 (T46), STD-7 (T4
 | a local variable named like the new `stamp()` in `library.cv_pdf` | reading the T46 diff | `T46: no local named like the clock's stamp()` |
 
 Still open from the review: STD-9 (category / language / status types — the largest remaining smell, untouched), STD-12 (`app.state.import_error` / `last_pull` written by a thread and by routers; `gitrepo.py` reads `os.environ`), STD-13 (one test computes its expectation with the code under test), STD-14, STD-15, the rest of STD-5 (above), SPEC-5 (→ IDEAS #37), SPEC-7, SPEC-9. Not reviewed by a second pair of eyes: iteration 4 itself — the next review should start at `f4a2a50`.
+
+---
+
+# Second review — iterations 2–4 (`ac368fa...e8ef814`, T29–T49)
+
+Date: 2026-11-29 (iteration 5, T50). Scope: `git diff ac368fa...HEAD -- jobhunt tests scripts` — 49 commits,
+about 6 900 added lines, 782 tests green before it. The first review ended at `ac368fa`; nothing after it
+had a second reader, so the fixed point is that commit and not `f4a2a50` as the last section suggested.
+
+Method and its limit, said plainly: `.claude/skills/code-review` asks for two parallel sub-agents with fresh
+context (Standards, Spec). They were started, together with a third for security, and all three were cut
+off by a usage limit before reporting. The review below was then done by the lead engineer in one pass per
+axis, reading the new modules in full (`cv/shortlist`, `today`, `analysis.AutoAnalyser`, `ics`, `cv/ats`,
+`cv/compile`, `pack`, `setup`, `leads/view`, `api/docs`, `api/applications`, `api/today`, `api/cv` queue and
+inbox routes, `posting/store`, `app.py`, `shortlist.js`, `views/home.js`) and sampling the rest
+(`cv/guard` T35, `leads/importer` + `store` history of T39, `applications` T43/T45, `views/cvtab.js` ATS
+part). **So this is not an independent second pair of eyes for the sampled parts** — the same person wrote
+iterations 2–4. "Confirmed" = reproduced by a failing test before the fix; "read" = from the code only.
+
+| Axis | High | Medium | Low |
+|---|---|---|---|
+| Security | 1 | 1 | 1 |
+| Spec | 0 | 1 | 2 |
+| Standards | 0 | 1 | 4 |
+
+## Security
+
+Checked and sound: every new route is registered on a router behind the one middleware (Host, `X-JobHunt`,
+Origin); no `GET` changes state or starts AI work (`GET /calendar.ics`, `/today`, `/pack-queue`, `/meta` are
+reads). `ics.escape` handles `\`, `;`, `,`, CR/LF and control characters, lines are folded by octets, the
+file name is fixed, UIDs are built from integer ids. `<my_facts>` is in `prompts.TAGS` and its values pass
+`untrusted()`; the facts reach LaTeX only through the AI's text and `rich_to_tex`. New JS (`shortlist.js`,
+Today, setup card, ATS tab) puts every string through `esc()`; numbers interpolated raw are server-computed
+integers. `ats.version_report` resolves the PDF path inside `data/`. pypdf only ever reads PDFs tectonic
+or the fetcher (2 MB cap) produced. The setup card shows provider name and model, never a key.
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| SEC-8 | **High** | **Starting the app spends AI requests nobody asked for.** T41 made `PackQueue.resume()` go on with a stored queue at every start, however old: a queue of 5 jobs interrupted on Monday made up to 15 AI requests (CV, letter, answers per job) when the app was opened on Friday — on the owner's plan or key, without a click, for jobs that may be gone. Confirmed (the T41 tests asserted exactly this for "the next morning"). | fixed — `T51: No AI call after a restart without a click` (resumes within 10 minutes, else `paused` + a question on Today) |
+| SEC-9 | Medium | **The bookmarklet token can be used to spend AI requests in a loop.** SEC-5 accepted that the job page can read the token because the hand-over only stores text. Since T32 a hand-over with new text for a saved job also starts a fit analysis; a page that kept the token can open `…/#/inbox/…` again and again with changed text — one AI request each time. Confirmed: 6 hand-overs → 6 requests. | fixed — `Fix: text handed over from the browser starts at most one automatic analysis per job in ten minutes` |
+| SEC-10 | Low | **`AutoAnalyser.consider` runs `provider.check()` inside the request** — for the CLI provider a `claude --version` subprocess (timeout 15 s) on every bookmark click and every posting save. No injection (argument list, fixed binary), but a hung CLI blocks a worker thread per click. Read. | open — measure first; the answer of the route ("analysing…") depends on the check |
+
+## Spec
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| SPEC-10 | Medium | **A queued pack is made for a job the user has dealt with meanwhile.** T38: "the saved jobs worth a pack: … not applied to". The queue chose at start and never looked again: a job applied to by hand, removed from Saved or hidden while it waited still got its three AI requests. Worse with T51, where the wait can be days. Confirmed. | fixed — `Fix: a queued pack is not made for a job the user applied to, unsaved or hid while it waited` (`skipped`, with the reason) |
+| SPEC-11 | Low | **A resumed job can write its form answers twice.** `make_documents` writes answers "always new"; if the process ends after the answers were stored and before the queue item is marked done, the resumed run writes them again (one request; the CV and letter are kept). Read. | open — a window of milliseconds; making answers "only if missing" would change T33's regenerate |
+| SPEC-12 | Low | **T49 step 2 says "N bullets in your bank" from the last category read** (`setup._repo_step` overwrites `bullets` in the loop). The three profiles share `master_cv.tex`, so the number is the same today. Read. | open — cosmetic |
+
+Checked and sound: `today_view` lists a job once (follow-ups → deadlines → closed → ready → new); the "Seen"
+mark compares stamps of one format; `closing()` survives a date that is none; `set_status` validates both
+dates before storing (the board cannot be broken through the API, SPEC-3 stays fixed); T43's question is
+asked on every path into a sent status; `calendar_file` skips passed deadlines; T44's order is urgency, then
+score, then label; `ats.read_back` never raises for a bad PDF.
+
+## Standards
+
+| # | Sev | Kind | Finding | Status |
+|---|---|---|---|---|
+| STD-16 | Medium | hard | **A test suite that pinned the wrong behaviour**: `tests/test_shortlist_restart.py` asserted that a queue resumes "the next morning" and makes 6 requests — the acceptance criterion of T41 as written, and the opposite of what the owner wants. Not a code smell but a spec the tests made permanent; the review rule "tests describe behaviour the user wants" (tdd skill) caught it only because the owner said so. | fixed with T51 (tests rewritten: within 10 minutes / later) |
+| STD-17 | Low | judgement | **Duplicated Code**: the fit-label order `{"high": 0, …}` was copied into `today`, `setup` and `cv.shortlist`. | fixed — `FIT_RANK` in `leads.view` (`Review: the fit-label order is written once …`) |
+| STD-18 | Low | judgement | **Mysterious Name**: `today_view` used `applied` first for the companies applied to and then, inside the loop, for a line of text. Harmless only because of the order of the statements. | fixed (same commit) |
+| STD-19 | Low | judgement | **Primitive Obsession, growing**: the queue's status (`idle / running / paused / done / cancelled`) and the item status are strings compared in Python and in `shortlist.js`; `notes[]` items are dicts with optional keys (`detail`, `actions`). Same family as STD-9. | open — with STD-9 |
+| STD-20 | Low | hard | **DESIGN "routers are thin"**: the cover-letter upsert in `api/docs.py` (the open rest of STD-5). | fixed — `T54: Letter routes are thin` (`letters.keep_edit`) |
+
+## Summary
+
+Security 3 (worst: SEC-8, a restart spends AI requests), Spec 3 (worst: SPEC-10, packs for jobs already
+dealt with), Standards 5 (worst: STD-16, tests that pinned the unwanted behaviour). Every High and Medium is
+fixed test-first; the four open Lows say why.
+
+## Found while building T51–T54
+
+| What | Found by | Fix |
+|---|---|---|
+| The fixture's own header (`main.tex` address line) is 30 pt overfull in every compile — a margin check that reported every warning would have flagged every CV | the first real tectonic probe for T52 | `cv.overflow.body_overfull` only counts lines read after the first section starts; a `@tectonic` test pins the Base CV at "nothing reported" |
+| "Prozess" and "Prozesse" had different stems (the plural rule removed the second s of "-ss") | the T53 tests | in `T53` — no `-s` after `-ss` |
+
+Still open after this review: STD-9 + STD-19 (status / category / language types), STD-12, STD-13, STD-14,
+STD-15, SPEC-5 (→ IDEAS #37), SPEC-7, SPEC-9, SPEC-11, SPEC-12, SEC-10. STD-5 is closed. The sampled modules
+named above deserve a reader who did not write them — the sub-agent review should be run again when the
+usage limit allows (IDEAS #64).
+
