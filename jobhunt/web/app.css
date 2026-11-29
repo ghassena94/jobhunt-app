@@ -422,6 +422,11 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 /* Today: what the shortlist queue made (T41) */
 .tnote{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px;padding:9px 12px;border-radius:10px;border:1px solid #9cee6955;background:#9cee6914;color:#b9f293;font-size:13px;text-decoration:none}
 .tnote span{color:var(--accent);white-space:nowrap;font-weight:600}
+/* T51: a note that asks (a shortlist found unfinished at start) */
+.tnote.ask{flex-wrap:wrap}
+.tnote.ask .twho{display:flex;flex-direction:column;gap:2px;flex:1 1 320px;min-width:0;white-space:normal}
+.tnote.ask .twho span{color:var(--muted);font-weight:400;white-space:normal}
+.tacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .urgent{color:#ffcf9a;font-weight:600}
 .trow.quiet{opacity:.78}.trow.quiet b{font-weight:500}
 

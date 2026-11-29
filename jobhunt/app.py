@@ -164,7 +164,7 @@ def create_app(deps: Deps) -> FastAPI:
     from .cv.shortlist import PackQueue
     app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock)
     app.state.runs.recover()
-    app.state.shortlist.resume()                                # a queue that was running goes on (T41)
+    app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api):
         app.include_router(api.router)
 

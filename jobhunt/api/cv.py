@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..cv.ats import version_report
 from ..cv.runs import RunConflict, UnknownLead, UnknownVersion
 from ..analysis import HAND_OVER_GAP
-from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, QueueBusy
+from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
 from ..leads.view import shown
@@ -94,10 +94,19 @@ def start_queue(body: QueueBody, request: Request):
     try:
         view = request.app.state.shortlist.start(body.n)
     except QueueBusy:
-        raise ApiError(409, "queue_busy", "Your shortlist is already being prepared — wait for it or cancel it.") from None
+        raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.") from None
     except NothingToPrepare:
         raise ApiError(409, "nothing_to_prepare", "No saved job is waiting for its documents — bookmark a few jobs first.") from None
     return JSONResponse({"queue": view}, status_code=202)
+
+
+@router.post("/pack-queue/resume", status_code=202)
+def resume_queue(request: Request):
+    """Go on with a queue that was found unfinished at start and is waiting for this click (T51)."""
+    try:
+        return JSONResponse({"queue": request.app.state.shortlist.go_on()}, status_code=202)
+    except NotPaused:
+        raise ApiError(409, "not_paused", "There is no paused shortlist to go on with.") from None
 
 
 @router.delete("/pack-queue")

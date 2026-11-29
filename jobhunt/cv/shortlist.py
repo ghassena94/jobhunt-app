@@ -3,15 +3,19 @@
 `PackQueue` runs ordinary apply-pack runs (T33) for the best saved jobs strictly one after another on
 the shared executor — each job submits the next when it has finished, so a queue never holds more
 than one worker and can be cancelled between two jobs. The queue is kept in the store (T41,
-`app_state.pack_queue`, written on every change): `resume()` at start lets a queue that was running
-go on where it stopped; what it made (CV versions, letters, answers) is in the store anyway.
+`app_state.pack_queue`, written on every change); what it made (CV versions, letters, answers) is in
+the store anyway.
+
+Starting the app never spends AI requests nobody just asked for (T51): `resume()` lets a queue that was
+running go on by itself only when its last change is at most `RESUME_WITHIN` old — the app was
+restarted, not left. Otherwise the queue is `paused` and waits for `go_on()` (a click) or `cancel()`.
 """
 from __future__ import annotations
 
 import json
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from ..leads.view import CLOSING_SOON_DAYS, FIT_RANK, closing
@@ -24,7 +28,10 @@ MAX_JOBS = 10
 DEFAULT_JOBS = 5
 COMPLETE = {"cover_letter", "form_answers"}
 STATE_KEY = "pack_queue"
-_IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None}
+RESUME_WITHIN = timedelta(minutes=10)           # a restart; anything longer is "I was away" and needs a click
+_IDLE = {"status": "idle", "items": [], "started_at": None, "finished_at": None, "resumed_at": None,
+         "touched_at": None,                    # the last change of the queue — its last sign of life
+         "stopped_at": None}                    # paused: the last sign of life before the app was closed
 
 
 def stored_view(store: Store) -> dict[str, Any]:
@@ -52,8 +59,27 @@ def finished_note(store: Store, since: str | None) -> dict[str, str] | None:
     return {"key": "shortlist", "text": f"Your shortlist finished{how}: {', '.join(parts)}.", "href": "#/saved"}
 
 
+def paused_note(store: Store) -> dict[str, Any] | None:
+    """The Today line of a paused queue (T51): the question, and the two answers as actions."""
+    view = stored_view(store)
+    waiting = sum(i.get("status") == "queued" for i in view["items"] if isinstance(i, dict))
+    if view["status"] != "paused" or not waiting:
+        return None
+    since = f" (last activity {str(view['stopped_at'])[:16].replace('T', ' ')} UTC)" if view["stopped_at"] else ""
+    return {"key": "shortlist_paused", "text": f"Resume preparing {waiting} pack{'s' if waiting != 1 else ''}?",
+            "detail": f"JobHunt was closed while your shortlist was being prepared{since}. Nothing is sent to the AI "
+                      "until you say so — up to three AI requests per job.",
+            "href": "#/saved",
+            "actions": [{"label": "Resume", "method": "POST", "path": "/pack-queue/resume"},
+                        {"label": "Don't", "method": "DELETE", "path": "/pack-queue"}]}
+
+
 class QueueBusy(Exception):
-    """A shortlist queue is still running."""
+    """A shortlist queue is still running, or paused and waiting for an answer."""
+
+
+class NotPaused(Exception):
+    """There is no paused queue to go on with."""
 
 
 class NothingToPrepare(Exception):
@@ -69,10 +95,12 @@ class PackQueue:
         self.store, self.runs, self.executor, self.clock = store, runs, executor, clock
         self._lock = threading.Lock()
         self._items: list[dict[str, Any]] = []
-        self._status = "idle"                       # idle | running | done | cancelled
+        self._status = "idle"                       # idle | running | paused | done | cancelled
         self._started: str | None = None
         self._finished: str | None = None
         self._resumed: str | None = None            # when a restart picked the queue up again (T41)
+        self._touched: str | None = None
+        self._stopped: str | None = None
 
     def _now(self) -> str:
         return stamp(self.clock())
@@ -105,20 +133,22 @@ class PackQueue:
         """Queue the packs of the top `n` candidates. Raises QueueBusy, NothingToPrepare."""
         chosen = self.candidates(n)
         with self._lock:
-            if self._status == "running":
+            if self._status in ("running", "paused"):
                 raise QueueBusy()
             if not chosen:
                 raise NothingToPrepare()
             self._items = [{**c, "status": "queued", "run_id": None, "result": None, "error": None} for c in chosen]
             self._status, self._started, self._finished, self._resumed = "running", self._now(), None, None
+            self._stopped = None
             self._save()
         self.executor.submit(self._step)
         return self.view()
 
     def cancel(self) -> dict[str, Any]:
-        """Jobs that have not started are dropped; the one that is running finishes."""
+        """Jobs that have not started are dropped; the one that is running finishes. Also the "Don't"
+        of a paused queue."""
         with self._lock:
-            if self._status == "running":
+            if self._status in ("running", "paused"):
                 for item in self._items:
                     if item["status"] == "queued":
                         item["status"] = "cancelled"
@@ -127,15 +157,17 @@ class PackQueue:
         return self.view()
 
     def resume(self) -> bool:
-        """At start: load the stored queue. One that was running goes on — the job that was being
-        written when the process ended is queued again (a pack run makes only what is missing), jobs
-        that are finished stay as they are. A cancelled or finished queue is only shown. True when it resumed."""
+        """At start: load the stored queue. One that was running and changed at most `RESUME_WITHIN`
+        ago goes on — the job that was being written when the process ended is queued again (a pack
+        run makes only what is missing), jobs that are finished stay as they are. One that was left
+        longer (or has no readable last change, or one in the future) becomes `paused`: nothing is
+        submitted until `go_on()`. A cancelled or finished queue is only shown. True when it goes on."""
         saved = stored_view(self.store)
         with self._lock:
             self._items = [dict(i) for i in saved["items"] if isinstance(i, dict) and "lead_id" in i and "status" in i]
             self._status, self._started, self._finished = saved["status"], saved["started_at"], saved["finished_at"]
-            self._resumed = saved["resumed_at"]
-            if self._status != "running":
+            self._resumed, self._touched, self._stopped = saved["resumed_at"], saved["touched_at"], saved["stopped_at"]
+            if self._status not in ("running", "paused"):
                 return False
             for item in self._items:
                 if item["status"] == "running":
@@ -144,10 +176,34 @@ class PackQueue:
                 self._status, self._finished = "done", self._now()
                 self._save()
                 return False
+            if self._status == "paused":
+                self._save()
+                return False
+            if not self._fresh(self._touched):
+                self._status, self._stopped = "paused", self._touched or self._started
+                self._save()
+                return False
             self._resumed = self._now()
             self._save()
         self.executor.submit(self._step)
         return True
+
+    def _fresh(self, touched: str | None) -> bool:
+        try:
+            gap = self.clock() - datetime.fromisoformat(touched or "")
+        except (TypeError, ValueError):
+            return False
+        return timedelta(0) <= gap <= RESUME_WITHIN
+
+    def go_on(self) -> dict[str, Any]:
+        """The user's "Resume" for a paused queue. Raises NotPaused."""
+        with self._lock:
+            if self._status != "paused":
+                raise NotPaused()
+            self._status, self._resumed = "running", self._now()
+            self._save()
+        self.executor.submit(self._step)
+        return self.view()
 
     def view(self) -> dict[str, Any]:
         with self._lock:
@@ -155,10 +211,12 @@ class PackQueue:
 
     def _view(self) -> dict[str, Any]:
         return {"status": self._status, "items": [dict(i) for i in self._items], "started_at": self._started,
-                "finished_at": self._finished, "resumed_at": self._resumed}
+                "finished_at": self._finished, "resumed_at": self._resumed, "touched_at": self._touched,
+                "stopped_at": self._stopped}
 
     def _save(self) -> None:
         """Called with the lock held, after every change."""
+        self._touched = self._now()
         self.store.set_state(STATE_KEY, json.dumps(self._view(), ensure_ascii=False))
 
     # ---- the worker ------------------------------------------------------------------------

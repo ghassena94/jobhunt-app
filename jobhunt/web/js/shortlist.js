@@ -35,7 +35,7 @@ function itemRow(i) {
 
 function html() {
   if (!Q) return '';
-  const q = Q.queue, running = q.status === 'running', connected = !!state.meta?.provider?.connected;
+  const q = Q.queue, running = q.status === 'running', paused = q.status === 'paused', connected = !!state.meta?.provider?.connected;
   const left = Q.candidates.length;
   const startButton = `<button class="btn pri" id="shortlist-start" ${connected && left ? '' : 'disabled'}>⚡ Prepare my top ${Math.min(N, left) || N}</button>`;
   if (!q.items.length) {
@@ -45,11 +45,17 @@ function html() {
         : 'Every saved job already has its CV, cover letter and form answers — or nothing is saved yet.'}</p></div>${startButton}</div></div>`;
   }
   const done = q.items.filter(i => i.status === 'done').length;
+  const waiting = q.items.filter(i => i.status === 'queued').length;
   const title = running ? `Preparing your shortlist — ${done} of ${q.items.length} ready`
+    : paused ? `Paused — resume preparing ${waiting} pack${waiting === 1 ? '' : 's'}?`
     : q.status === 'cancelled' ? `Stopped — ${done} of ${q.items.length} ready` : `Shortlist prepared — ${done} of ${q.items.length} ready`;
   return `<div class="panel shortlist"><div class="shead"><div><div class="tag">${esc(title)}</div>
-      <p class="note">${q.resumed_at ? `Picked up again after JobHunt was restarted (${esc(String(q.resumed_at).slice(0, 16).replace('T', ' '))} UTC) — nothing was made twice. ` : ''}${running ? 'You can keep working: the packs are made in the background, one job at a time.' : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
-      ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>' : left && connected ? startButton : ''}</div>
+      <p class="note">${q.resumed_at ? `Picked up again after JobHunt was restarted (${esc(String(q.resumed_at).slice(0, 16).replace('T', ' '))} UTC) — nothing was made twice. ` : ''}${running ? 'You can keep working: the packs are made in the background, one job at a time.'
+        : paused ? `JobHunt was closed while this shortlist was being prepared${q.stopped_at ? ` (last activity ${esc(String(q.stopped_at).slice(0, 16).replace('T', ' '))} UTC)` : ''}. Nothing is sent to the AI until you say so — up to three AI requests per job.`
+        : 'Read each pack before you send it — the fact check is in the CV, Cover letter and Answers tabs.'}</p></div>
+      ${running ? '<button class="btn" id="shortlist-cancel" title="The job that is being written finishes; the rest is not started">Cancel the rest</button>'
+        : paused ? `<span class="tacts"><button class="btn pri" id="shortlist-resume" ${connected ? '' : 'disabled'}>Resume</button><button class="btn" id="shortlist-cancel" title="The waiting jobs are dropped; nothing is sent to the AI">Don’t</button></span>`
+        : left && connected ? startButton : ''}</div>
     <ul class="qlist">${q.items.map(itemRow).join('')}</ul></div>`;
 }
 
@@ -100,13 +106,27 @@ async function start() {
   timer = setTimeout(poll, 800);
 }
 
+document.addEventListener('jobhunt:queue', () => { if ($('#shortlist')) poll(); });
+
 document.addEventListener('click', async e => {
   if (e.target.id === 'shortlist-start') return start();
+  if (e.target.id === 'shortlist-resume') {       // T51: the click a queue found unfinished at start waits for
+    const r = await act(api('POST', '/pack-queue/resume', {}));
+    if (!r) return;
+    Q = { queue: r.queue, candidates: [] };
+    paint();
+    refreshToday();
+    toast('Going on — the packs are made in the background');
+    timer = setTimeout(poll, 800);
+    return;
+  }
   if (e.target.id !== 'shortlist-cancel') return;
+  const wasPaused = Q?.queue.status === 'paused';
   const r = await act(api('DELETE', '/pack-queue'));
   if (!r) return;
   Q = { queue: r.queue, candidates: Q?.candidates || [] };
   paint();
-  toast('Stopped — the job that is being written still finishes');
+  refreshToday();
+  toast(wasPaused ? 'Dropped — nothing was sent to the AI' : 'Stopped — the job that is being written still finishes');
   timer = setTimeout(poll, 1500);
 });

@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any
 
 from .applications import pipeline_view
-from .cv.shortlist import finished_note
+from .cv.shortlist import finished_note, paused_note
 from .leads.view import FIT_RANK, applied_companies, present
 from .store import Store
 
@@ -129,6 +129,7 @@ def today_view(store: Store, today: date) -> dict[str, Any]:
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key)} for key, title in TITLES]
-    note = finished_note(store, since)             # what the shortlist queue made since "Seen" (T41)
+    # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
+    notes = [note for note in (paused_note(store), finished_note(store, since)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out, "count": sum(len(s["items"]) for s in out),
-            "notes": [note] if note else []}
+            "notes": notes}

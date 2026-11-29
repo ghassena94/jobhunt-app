@@ -42,7 +42,12 @@ function todayHtml() {
   const sections = T.sections.filter(s => s.items.length);
   const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : 'nothing waiting'}</span></h2>
     <a class="btn" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines and follow-up dates for your calendar app">📅 Calendar file</a></div>`;
-  const notes = (T.notes || []).map(n => `<a class="tnote" href="${esc(n.href)}">⚡ ${esc(n.text)} <span>Open →</span></a>`).join('');
+  // A note with actions is a question (T51: a shortlist found unfinished at start) — nothing happens without a click.
+  const notes = (T.notes || []).map(n => (n.actions?.length
+    ? `<div class="tnote ask" data-note="${esc(n.key)}"><span class="twho"><b>⚡ ${esc(n.text)}</b><span>${esc(n.detail || '')}</span></span>
+        <span class="tacts">${n.actions.map((a, i) => `<button class="btn ${i ? '' : 'pri'}" data-note-act data-method="${esc(a.method)}" data-path="${esc(a.path)}">${esc(a.label)}</button>`).join('')}
+        <a class="btn" href="${esc(n.href)}">Show</a></span></div>`
+    : `<a class="tnote" href="${esc(n.href)}">⚡ ${esc(n.text)} <span>Open →</span></a>`)).join('');
   if (!sections.length) {
     return `<section class="today">${head}${notes}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${esc((T.since || '').slice(0, 10) || 'the first import')}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
   }
@@ -61,6 +66,16 @@ function paintToday() {
 }
 
 document.addEventListener('click', async e => {
+  if (e.target.matches?.('[data-note-act]')) {     // T51: Resume / Don't for a paused shortlist
+    const { method, path } = e.target.dataset;
+    const r = await act(api(method, path, method === 'POST' ? {} : undefined));
+    if (!r) return;
+    toast(r.queue?.status === 'running' ? 'Going on — the packs are made in the background' : 'Dropped — nothing was sent to the AI');
+    await refreshToday();
+    paintToday();
+    document.dispatchEvent(new Event('jobhunt:queue'));
+    return;
+  }
   if (e.target.id === 'today-bulk') {              // T45: saved jobs that have closed or left the lists
     const view = await act(api('POST', e.target.dataset.path, {}));
     if (!view) return;
