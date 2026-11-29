@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import tempfile
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Mapping
@@ -129,6 +130,17 @@ def install_log_redaction() -> None:
 
     def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
         record = current(*args, **kwargs)
+        # The traceback under a `log.exception` is text of the record too (review 2): it is written out
+        # here, masked, and kept as `exc_text` — which every Formatter prints instead of formatting again.
+        if record.exc_info and record.exc_info[0] is not None and not record.exc_text:
+            try:
+                text = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
+            except Exception:
+                text = ""
+            if "sk-ant-" in text:
+                record.exc_text = redact(text)
+        if record.stack_info and "sk-ant-" in record.stack_info:
+            record.stack_info = redact(record.stack_info)
         try:
             message = record.getMessage()
         except Exception:
