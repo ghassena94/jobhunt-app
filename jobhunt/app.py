@@ -182,6 +182,9 @@ def create_app(deps: Deps) -> FastAPI:
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api):
         app.include_router(api.router)
 
+    from .posting import backfill_facts
+    backfill_facts(deps.store)                                  # postings saved before facts existed (T28)
+
     app.state.import_error = None
     app.state.last_pull = None
     if deps.import_on_start:

@@ -50,7 +50,7 @@ Enhancements:  T15←T13   T16←T10   T17←T16   T18←T13   T19←T03,T13
 | 25 | T25 Apply checklist + follow-up draft | T18, T21 | E3 | done |
 | 26 | T26 Posting from the browser (LinkedIn) | T16 | E3 | done |
 | 27 | T27 Bank variants in Settings | T07 | E3 | done |
-| 28 | T28 Posting facts as chips (hours, pay, start) | T16 | E3 | open |
+| 28 | T28 Posting facts as chips (hours, pay, start) | T16 | E3 | done |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 

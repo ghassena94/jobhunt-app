@@ -113,7 +113,8 @@ def fetch_posting_route(lead_id: int, request: Request):
     except PostingError as exc:
         raise ApiError(409, "posting_blocked", str(exc)) from None
     return {"posting": save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
-                                    deps.clock().isoformat(timespec="seconds"), url=found.url)}
+                                    deps.clock().isoformat(timespec="seconds"), url=found.url,
+                                    meta=getattr(found, "meta", None))}
 
 
 # ---- posting from the browser (T26) ---------------------------------------------------------------

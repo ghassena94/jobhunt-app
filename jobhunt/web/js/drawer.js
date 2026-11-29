@@ -1,6 +1,7 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Prep, Activity.
 import { $, esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
+import { factChips } from './card.js';
 import { CATEGORY, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
@@ -40,6 +41,7 @@ function renderPosting(body) {
   body.innerHTML = `<div class="panel">
     <div class="tag">Job posting text</div>
     ${wsBanner(p)}
+    ${p?.facts && factChips(p.facts) ? `<div class="chips" id="posting-facts" style="margin:8px 0">${factChips(p.facts)}${p.facts.employment ? `<span class="chip fact" title="Employment type the site lists">${esc(p.facts.employment.join(' · ').toLowerCase().replaceAll('_', '-'))}</span>` : ''}${p.facts.valid_through ? `<span class="chip fact">apply until ${esc(p.facts.valid_through)}</span>` : ''}</div>` : ''}
     <p class="note">The text of the job ad. It is used to tailor the CV and is treated as untrusted data. Fetching works on many company sites. LinkedIn is never fetched: copy the text there and use “Paste from clipboard”, or send it with the bookmarklet from <a href="#/settings">Settings</a>.</p>
     ${ctx.fetchError ? `<div class="errbox soft">${esc(ctx.fetchError)}</div>` : ''}
     <textarea id="posting-text" class="ta tall" placeholder="Paste the job posting here…">${esc(typed)}</textarea>

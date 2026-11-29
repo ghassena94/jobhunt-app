@@ -100,7 +100,7 @@ function renderSidebar() {
 
 function go(target) {
   const F = state.F;
-  F.age = new Set(); F.fit = 'all';
+  F.age = new Set(); F.fit = 'all'; F.max20 = false; F.hasPay = false;
   if (target === 'fresh') { F.age = new Set(['this week']); F.fit = 'high+'; target = 'jobs/all'; }
   else if (target === 'high') { F.fit = 'high'; target = 'jobs/all'; }
   else if (['berlin', 'remote', 'alerts'].includes(target)) target = 'jobs/' + target;
@@ -127,6 +127,7 @@ document.addEventListener('click', async e => {
     const F = state.F, k = t.dataset.f, v = t.dataset.val;
     if (k === 'age') { F.age.has(v) ? F.age.delete(v) : F.age.add(v); }
     else if (k === 'hideDone') F.hideDone = !F.hideDone;
+    else if (k === 'max20' || k === 'hasPay') F[k] = !F[k];
     else if (k === 'scope' && !pageHash.startsWith('#/saved')) { location.hash = '#/jobs/' + v; return; }
     else F[k] = v;
     return rerender();

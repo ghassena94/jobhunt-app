@@ -59,6 +59,9 @@ MIGRATIONS: list[str] = [
     ALTER TABLE applications ADD COLUMN created_on TEXT;
     ALTER TABLE applications ADD COLUMN tracker_row TEXT;
     """,
+    """
+    ALTER TABLE postings ADD COLUMN facts TEXT;
+    """,
 ]
 
 # Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
@@ -68,6 +71,7 @@ LEAD_SELECT = """
     SELECT l.*, a.status AS application_status,
            (SELECT MAX(n) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_versions,
            (SELECT p.ws_check FROM postings p WHERE p.lead_id = l.id) AS ws_check,
+           (SELECT p.facts FROM postings p WHERE p.lead_id = l.id) AS posting_facts,
            (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
@@ -111,6 +115,7 @@ class Store:
         d["cv_versions"] = d["cv_versions"] or 0
         check = d.pop("ws_check")
         d["posting_warning"] = bool(check) and not json.loads(check).get("ok", True)
+        d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
         return d
 
     def upsert_lead(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
@@ -212,13 +217,22 @@ class Store:
 
     # ---- postings ------------------------------------------------------------------------
     def put_posting(self, lead_id: int, text: str, source: str, at: str, url: str | None = None,
-                    ws_check: dict | None = None) -> dict[str, Any]:
+                    ws_check: dict | None = None, facts: dict | None = None) -> dict[str, Any]:
         with self._tx() as db:
-            db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at, ws_check) VALUES (?,?,?,?,?,?) "
+            db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at, ws_check, facts) VALUES (?,?,?,?,?,?,?) "
                        "ON CONFLICT(lead_id) DO UPDATE SET text=excluded.text, source=excluded.source, "
-                       "url=excluded.url, fetched_at=excluded.fetched_at, ws_check=excluded.ws_check",
-                       (lead_id, text, source, url, at, json.dumps(ws_check, ensure_ascii=False) if ws_check else None))
+                       "url=excluded.url, fetched_at=excluded.fetched_at, ws_check=excluded.ws_check, facts=excluded.facts",
+                       (lead_id, text, source, url, at, json.dumps(ws_check, ensure_ascii=False) if ws_check else None,
+                        json.dumps(facts, ensure_ascii=False) if facts else None))
         return self.get_posting(lead_id)
+
+    def postings_without_facts(self) -> list[tuple[int, str]]:
+        with self._tx() as db:
+            return [(r["lead_id"], r["text"]) for r in db.execute("SELECT lead_id, text FROM postings WHERE facts IS NULL")]
+
+    def set_posting_facts(self, lead_id: int, facts: dict) -> None:
+        with self._tx() as db:
+            db.execute("UPDATE postings SET facts=? WHERE lead_id=?", (json.dumps(facts, ensure_ascii=False), lead_id))
 
     def delete_posting(self, lead_id: int) -> None:
         with self._tx() as db:
@@ -231,6 +245,7 @@ class Store:
             return None
         d = dict(row)
         d["ws_check"] = json.loads(d["ws_check"]) if d["ws_check"] else None
+        d["facts"] = json.loads(d["facts"]) if d["facts"] else None
         return d
 
     # ---- fit analyses --------------------------------------------------------------------

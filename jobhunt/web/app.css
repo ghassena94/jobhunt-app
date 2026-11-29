@@ -338,3 +338,6 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .variants{margin-top:8px;font-size:13px}
 .variants summary{cursor:pointer}
 .variants .vg{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#1c1c1c}
+
+/* posting facts (T28) */
+.chip.fact{background:#6bb6ff1a;color:#a9d4ff}

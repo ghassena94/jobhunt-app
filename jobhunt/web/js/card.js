@@ -5,6 +5,14 @@ import { AGE_ICON, CATEGORY, isApplied } from './state.js';
 const LIST_NAME = { berlin: 'Berlin', remote: 'Remote', alerts: 'Alerts', app: 'Added', tracker: 'Tracker' };
 const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 
+// Chips for what the stored posting states (hours, pay, start); nothing when it does not say it.
+export function factChips(f) {
+  if (!f) return '';
+  return [f.hours ? `<span class="chip fact" title="Hours per week stated in the posting">⏱ ${esc(f.hours)}</span>` : '',
+          f.pay ? `<span class="chip fact" title="Pay stated in the posting">💶 ${esc(f.pay)}</span>` : '',
+          f.start ? `<span class="chip fact" title="Start stated in the posting">▶ ${f.start === 'now' ? 'start now' : 'start ' + esc(f.start)}</span>` : ''].join('');
+}
+
 export function card(j) {
   const url = safeUrl(j.url);
   const title = url
@@ -31,6 +39,7 @@ export function card(j) {
         <span class="chip ${esc(j.listing_status)}">${esc(j.listing_status)}</span>
         ${j.scopes.includes('alerts') ? '<span class="chip">📬 alert</span>' : ''}${where}
         ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}
+        ${factChips(j.posting_facts)}
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}

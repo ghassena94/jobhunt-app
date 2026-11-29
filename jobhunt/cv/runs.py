@@ -179,7 +179,8 @@ class RunService:
         except Exception:
             log.exception("posting fetch crashed for lead %s", lead["id"])
             return None
-        return save_posting(self.store, lead["id"], found.text[:200_000], "fetched", self._now(), url=found.url)
+        return save_posting(self.store, lead["id"], found.text[:200_000], "fetched", self._now(), url=found.url,
+                            meta=getattr(found, "meta", None))
 
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,

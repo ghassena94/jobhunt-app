@@ -13,7 +13,7 @@ export const state = {
   meta: null,
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
-       plat: 'all', sort: 'new', hideDone: true },
+       plat: 'all', sort: 'new', hideDone: true, max20: false, hasPay: false },
 };
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));

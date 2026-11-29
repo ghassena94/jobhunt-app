@@ -16,6 +16,8 @@ export function filtered(list, { showDone = false } = {}) {
     (F.status === 'all' || j.listing_status === F.status) &&
     (F.remote === 'all' || j.remote === F.remote) &&
     (F.plat === 'all' || j.platforms.some(p => p.name === F.plat)) &&
+    (!F.max20 || (j.posting_facts?.max_hours != null && j.posting_facts.max_hours <= 20)) &&
+    (!F.hasPay || !!j.posting_facts?.pay) &&
     (showDone || !F.hideDone || (!j.hidden && !isApplied(j))) &&
     (!q || `${j.title} ${j.company} ${j.label} ${j.location}`.toLowerCase().includes(q)));
   if (F.sort === 'new') r.sort((a, b) => ageIdx(a) - ageIdx(b) || dateNum(b) - dateNum(a) || fitRank(a) - fitRank(b));
@@ -51,6 +53,7 @@ export function renderJobs(main, { savedOnly = false } = {}) {
     <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
     <select class="sel" id="sort" aria-label="Sort"><option value="new" ${F.sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${F.sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="co" ${F.sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
     <div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you hid or already applied to">Hide hidden / applied</button></div>
+    <div class="fgroup" title="From the stored posting of a job — jobs without a posting are not shown"><button class="f ${F.max20 ? 'on' : ''}" data-f="max20" data-val="toggle">⏱ ≤ 20 h</button><button class="f ${F.hasPay ? 'on' : ''}" data-f="hasPay" data-val="toggle">💶 has pay</button></div>
     <span class="count">${r.length} of ${list.length} jobs</span>
   </div>
   ${r.length ? `<div class="grid">${r.map(card).join('')}</div>` : `<div class="empty">${list.length ? 'No jobs match these filters.' : savedOnly ? 'Nothing saved yet — use the bookmark on a job card.' : 'No leads imported yet.'}</div>`}`;

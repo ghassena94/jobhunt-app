@@ -13,6 +13,7 @@ import ipaddress
 import json
 import re
 import socket
+from datetime import date
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any, Callable, Iterable
@@ -53,6 +54,7 @@ class PostingTooLarge(PostingError):
 class PostingText:
     text: str
     url: str                        # where the text finally came from (after redirects)
+    meta: dict = field(default_factory=dict)   # structured fields of a JSON-LD JobPosting (see `_meta`)
 
 
 # ---- SSRF guard ---------------------------------------------------------------------------------
@@ -216,45 +218,109 @@ def pdf_to_text(data: bytes) -> str | None:
     return text if len(text) >= MIN_CHARS else None
 
 
-def _job_posting_description(node: Any, depth: int = 0) -> str | None:
+def _job_posting(node: Any, depth: int = 0) -> dict | None:
+    """The first schema.org JobPosting with a description in a JSON-LD value."""
     if depth > 6:
         return None
     if isinstance(node, list):
-        return next((d for d in (_job_posting_description(n, depth + 1) for n in node) if d), None)
+        return next((d for d in (_job_posting(n, depth + 1) for n in node) if d), None)
     if not isinstance(node, dict):
         return None
     kind = node.get("@type")
     kinds = kind if isinstance(kind, list) else [kind]
     if "JobPosting" in kinds and isinstance(node.get("description"), str):
-        return node["description"]
-    return _job_posting_description(node.get("@graph"), depth + 1)
+        return node
+    return _job_posting(node.get("@graph"), depth + 1)
 
 
-def extract_posting(markup: str) -> str | None:
-    """The posting text of an HTML page: JSON-LD `JobPosting.description` if it has one, else the
-    visible text of <main>, <article> or the body. None when there is less than 400 characters."""
+_UNITS = {"HOUR": "h", "DAY": "day", "WEEK": "week", "MONTH": "month", "YEAR": "year"}
+
+
+def _amount(value: float) -> str:
+    return str(int(value)) if value == int(value) else f"{value:.2f}"
+
+
+def _money(low: float, high: float, currency: str, unit: str) -> str:
+    amount = _amount(low) if low == high else f"{_amount(low)}–{_amount(high)}"
+    return f"{amount} {'€' if currency == 'EUR' else currency}/{unit}"
+
+
+def _number_of(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(str(value).replace(",", ".")) if isinstance(value, (int, float, str)) else None
+    except ValueError:
+        return None
+    return number if number is not None and 0 < number < 10_000_000 else None
+
+
+def _iso_day(value: Any) -> str | None:
+    if not isinstance(value, str) or not re.match(r"\d{4}-\d{2}-\d{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+def _meta(job: dict) -> dict:
+    """What a JobPosting states as data: employment type(s), dates, remote, pay. A field that is
+    missing or not in the expected shape is left out — nothing is inferred."""
+    meta: dict[str, Any] = {}
+    kinds = job.get("employmentType")
+    kinds = [kinds] if isinstance(kinds, str) else kinds if isinstance(kinds, list) else []
+    kinds = [k.strip().upper().replace(" ", "_").replace("-", "_") for k in kinds if isinstance(k, str)]
+    kinds = [k for k in kinds if re.fullmatch(r"[A-Z_]{3,20}", k)]
+    if kinds:
+        meta["employment"] = list(dict.fromkeys(kinds))
+    for key, field_name in (("posted", "datePosted"), ("valid_through", "validThrough")):
+        day = _iso_day(job.get(field_name))
+        if day:
+            meta[key] = day
+    if job.get("jobLocationType") == "TELECOMMUTE":
+        meta["remote"] = True
+    salary = job.get("baseSalary")
+    value = salary.get("value") if isinstance(salary, dict) else None
+    if isinstance(value, dict) and isinstance(salary.get("currency"), str) and re.fullmatch(r"[A-Z]{3}", salary["currency"]):
+        unit = _UNITS.get(str(value.get("unitText", "")).upper())
+        low = _number_of(value.get("minValue", value.get("value")))
+        high = _number_of(value.get("maxValue", value.get("value")))
+        if unit and low is not None and high is not None and low <= high:
+            meta["pay"] = _money(low, high, salary["currency"], unit)
+    return meta
+
+
+def _extract(markup: str) -> tuple[str | None, dict]:
     parser = _Text()
     try:
         parser.feed(markup)
         parser.close()
     except Exception:                                             # a broken page is a blocked page
-        return None
+        return None, {}
     for block in parser.json_ld:
         try:
-            description = _job_posting_description(json.loads(block))
+            job = _job_posting(json.loads(block))
         except (ValueError, RecursionError):
             continue
-        if description:
+        if job:
+            description = job["description"]
             if "<" not in description and "&lt;" in description:  # HTML escaped twice
                 description = html.unescape(description)
             text = html_to_text(description)
             if len(text) >= MIN_CHARS:
-                return text
+                return text, _meta(job)
     for region in ("main", "article", "all"):
         text = parser.text(region)
         if len(text) >= MIN_CHARS:
-            return text
-    return None
+            return text, {}
+    return None, {}
+
+
+def extract_posting(markup: str) -> str | None:
+    """The posting text of an HTML page: JSON-LD `JobPosting.description` if it has one, else the
+    visible text of <main>, <article> or the body. None when there is less than 400 characters."""
+    return _extract(markup)[0]
 
 
 # ---- fetch --------------------------------------------------------------------------------------
@@ -304,10 +370,10 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
                 if text is None:
                     raise PostingBlocked("the PDF has no readable text (a scan?)")
                 return PostingText(text=text, url=current)
-            text = extract_posting(markup)
+            text, meta = _extract(markup)
             if text is None:
                 raise PostingBlocked("the page shows no posting text (a login wall, or it needs JavaScript)")
-            return PostingText(text=text, url=current)
+            return PostingText(text=text, url=current, meta=meta)
         raise PostingBlocked("too many redirects")
     finally:
         if own:
@@ -406,8 +472,9 @@ def _weekly_hours(text: str) -> tuple[float, float] | None:
     return fallback
 
 
-def working_student_check(text: str) -> WsCheck:
-    """Deterministic: does the posting look like something a working student (≤ 20 h/week) can take?"""
+def working_student_check(text: str, employment: Iterable[str] = ()) -> WsCheck:
+    """Deterministic: does the posting look like something a working student (≤ 20 h/week) can take?
+    `employment`: the employment types the site states as data (JSON-LD), e.g. ["FULL_TIME"]."""
     reasons: list[str] = []
     is_ws = bool(_WS.search(text))
     week = _weekly_hours(text)
@@ -417,13 +484,101 @@ def working_student_check(text: str) -> WsCheck:
         hours = (f"{_fmt(low)}–{_fmt(high)}" if low != high else _fmt(high)) + " h/week"
         if high > MAX_HOURS:
             reasons.append(f"Asks for {hours} — a working student may work at most {MAX_HOURS} h/week during the semester.")
+    kinds = set(employment)
     if _FULL_TIME.search(text) and not is_ws:
         reasons.append("Looks like a full-time role: it says full-time / Vollzeit and never mentions working students.")
+    elif "FULL_TIME" in kinds and not kinds & {"PART_TIME", "INTERN", "TEMPORARY", "PER_DIEM"} and not is_ws:
+        reasons.append("The site lists it as a full-time job and the text never mentions working students.")
     if _INTERNSHIP.search(text) and not is_ws:
         reasons.append("Looks like an internship (Praktikum), not a working-student job.")
     return WsCheck(ok=not reasons, reasons=reasons, hours=hours)
 
 
-def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str | None = None) -> dict:
-    """Store the posting of a lead together with its working-student check."""
-    return store.put_posting(lead_id, text, source, at, url=url, ws_check=working_student_check(text).to_dict())
+# ---- posting facts: what a card can show without opening the posting (T28) ---------------------------
+
+_AMOUNT = r"\d{1,3}(?:[.,]\d{1,2})?"
+_CUR = r"(?:€|EUR\b|Euro\b)"
+_RANGE = rf"(?P<a>{_AMOUNT})\s*(?:{_CUR}\s*)?(?:(?:-|–|—|bis|to)\s*(?P<b>{_AMOUNT})\s*)?"
+_PER_HOUR = r"(?:(?:/|pro|per|je|die|an|a)\s*)(?:Stunde|Std\b\.?|hour|hr|h)\b"
+_PAY = [re.compile(p, re.IGNORECASE) for p in (
+    rf"(?<![\d.,]){_RANGE}{_CUR}\s*{_PER_HOUR}",                                   # 15 € pro Stunde · 13-15 EUR/hour
+    rf"(?:€|EUR)\s*(?P<a>{_AMOUNT})(?:\s*(?:-|–|—|to|bis)\s*(?:€\s*)?(?P<b>{_AMOUNT}))?\s*{_PER_HOUR}",   # €18 per hour
+    rf"(?:Stundenlohn|Stundensatz|Stundenvergütung|hourly\s+(?:rate|wage|pay|salary))\D{{0,25}}?{_RANGE}{_CUR}",
+)]
+_MONTHS = {name: n for n, names in enumerate((
+    ("january", "januar", "jan"), ("february", "februar", "feb"), ("march", "märz", "maerz", "mar"), ("april", "apr"),
+    ("may", "mai"), ("june", "juni", "jun"), ("july", "juli", "jul"), ("august", "aug"), ("september", "sep", "sept"),
+    ("october", "oktober", "oct", "okt"), ("november", "nov"), ("december", "dezember", "dec", "dez")), start=1)
+    for name in names}
+_MONTH = "(?:" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b\.?"
+_START_KEY = (r"(?:\b(?:start\w*(?:\s+date)?|beginn\w*|eintritt\w*)\b[:\s]*(?:(?:ab(?:\s+dem)?|zum|am|from|on)\s+)?"
+              r"|\bab(?:\s+dem)?\s+)")
+_START_DATE = re.compile(
+    _START_KEY + rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
+    rf"|(?P<d2>\d{{1,2}})\.?\s+(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
+    rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))", re.IGNORECASE)
+_START_NOW = re.compile(
+    r"\bab\s+sofort\b|\bzum\s+nächstmöglichen\s+(?:zeitpunkt|termin|eintritt)\w*|\bimmediate\s+start\b|"
+    r"\b(?:start\w*|beginn\w*|eintritt\w*|available|verfügbar)\b\W{0,3}(?:date\W{0,3})?(?:from\s+)?"
+    r"(?:sofort\b|immediately\b|as\s+soon\s+as\s+possible\b|asap\b|now\b)", re.IGNORECASE)
+
+
+def _hourly_pay(text: str) -> str | None:
+    """An hourly wage the text states with currency and "per hour" (or after "Stundenlohn"/"hourly rate")."""
+    for pattern in _PAY:
+        for m in pattern.finditer(text):
+            low = _number(m.group("a"))
+            high = _number(m.group("b")) if m.group("b") else low
+            if 5 <= low <= high <= 150:
+                return _money(low, high, "EUR", "h")
+    return None
+
+
+def _start(text: str) -> str | None:
+    """When the job starts, if the text says so next to a start word: "now", an ISO day, or
+    "<month> <year>" as written."""
+    dated, now = _START_DATE.search(text), _START_NOW.search(text)
+    if dated and (now is None or dated.start() < now.start()):
+        try:
+            if dated.group("d"):
+                return date(int(dated.group("y")), int(dated.group("m")), int(dated.group("d"))).isoformat()
+            if dated.group("d2"):
+                month = _MONTHS[dated.group("mon").rstrip(".").casefold()]
+                return date(int(dated.group("y2")), month, int(dated.group("d2"))).isoformat()
+        except ValueError:
+            return "now" if now else None
+        return f"{dated.group('mon3').rstrip('.')} {dated.group('y3')}"
+    return "now" if now else None
+
+
+def posting_facts(text: str, meta: dict | None = None) -> dict[str, Any]:
+    """Hours, pay, start and the site's structured fields — each one only if the posting states it.
+    Always the same keys; a missing fact is None."""
+    meta = meta or {}
+    week = _weekly_hours(text)
+    high = week[1] if week else None
+    return {
+        "hours": working_student_check(text).hours,
+        "max_hours": (int(high) if high == int(high) else high) if high is not None else None,
+        "pay": meta.get("pay") or _hourly_pay(text),
+        "start": _start(text),
+        "employment": meta.get("employment"),
+        "posted": meta.get("posted"),
+        "valid_through": meta.get("valid_through"),
+        "remote": meta.get("remote"),
+    }
+
+
+def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str | None = None,
+                 meta: dict | None = None) -> dict:
+    """Store the posting of a lead together with its working-student check and its facts."""
+    check = working_student_check(text, (meta or {}).get("employment") or ())
+    return store.put_posting(lead_id, text, source, at, url=url, ws_check=check.to_dict(), facts=posting_facts(text, meta))
+
+
+def backfill_facts(store) -> int:
+    """Postings stored before facts existed get them from their text (once, at start)."""
+    rows = store.postings_without_facts()
+    for lead_id, text in rows:
+        store.set_posting_facts(lead_id, posting_facts(text))
+    return len(rows)
