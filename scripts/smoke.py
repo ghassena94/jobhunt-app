@@ -8,6 +8,7 @@ tracker row exist → mark applied → … → German CV → cover letter → in
 from __future__ import annotations
 
 import io
+import json
 import shutil
 import sys
 import urllib.parse
@@ -393,7 +394,7 @@ def run() -> None:
         step(f"margin: real tectonic reports the 130-letter word — “{margin[0]['message'][:60]}…” on its bullet; an ordinary CV has no such warning")
 
         server.call("PUT", f"/api/leads/{free[1]['id']}/posting",
-                    {"text": "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes"})
+                    {"text": "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung"})
         server.wait_for("the fit analysis with German keywords", lambda: (
             lambda d: d["analysis"] and "Agenten" in d["analysis"]["keywords"] and not d["auto_analysis"]["pending"])(server.get(f"/api/leads/{free[1]['id']}")))
         german = server.make_cv(free[1]["id"], comment="")
@@ -403,6 +404,66 @@ def run() -> None:
         ats_kw = {k["keyword"]: k["status"] for k in german["ats"]["keywords"]}
         check(ats_kw.get("Agenten") == "word_form" and ats_kw.get("Python") == "found", f"German word forms in the ATS check: {ats_kw}")
         step("keywords: “Agenten” and “Supportworkflows” count as in the CV in another word form (≈), “Python” exactly, “Kubernetes” not at all; the ATS check says word_form")
+
+        # T58: a German keyword that an English CV has in English is a translation, not a gap
+        items = {i["keyword"]: i for i in server.get(f"/api/cv-versions/{german['id']}")["coverage"]["items"]}
+        check(items["Automatisierung"].get("translation") == "automation" and items["Automatisierung"]["status"] == "in_cv",
+              f"“Automatisierung” against an English CV: {items['Automatisierung']}")
+        check(items["Lagerverwaltung"]["status"] == "not_in_bank" and "translation" not in items["Lagerverwaltung"],
+              f"a word the table does not know: {items['Lagerverwaltung']}")
+        via = {k["keyword"]: (k["status"], k["via"]) for k in german["ats"]["keywords"]}
+        check(via.get("Automatisierung") == ("translation", "automation"), f"the ATS check on a translated keyword: {via}")
+        step("keywords: “Automatisierung” is in the English CV as “automation” (translation, in coverage and in the ATS check); “Lagerverwaltung” stays missing")
+
+        # T60: the switch is a setting; with it on an ordinary CV is still made (the Bank's own names are no new names)
+        check(server.get("/api/settings")["strict_names"] is False, "strict names is not off by default")
+        server.call("PUT", "/api/settings", {"strict_names": True})
+        strict = server.make_cv(free[1]["id"], comment="")
+        check(strict["guard"]["ok"] and not [f for f in strict["guard"]["findings"] if f["rule"] == "new-capitalised"],
+              f"strict names found a new name in a CV made of the Bank: {strict['guard']['findings']}")
+        server.call("PUT", "/api/settings", {"strict_names": False})
+        step("strict names: off by default, a setting; on, a CV of the Bank's own words passes unchanged")
+
+        # T59: the daily budget — counted, a hard stop before anything is sent, the queue pauses, raising the limit goes on
+        before = server.get("/api/meta")["ai_budget"]
+        check(before["limit"] == 0 and before["left"] is None and before["used"] > 40, f"the session's requests were not counted: {before}")
+        fresh = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
+                 and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+        check(len(fresh) == 2, f"two untouched leads are needed for the budget check: {len(fresh)}")
+        server.call("PUT", "/api/settings", {"auto_analyse": False})
+        for l in fresh:
+            server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
+        used = server.get("/api/meta")["ai_budget"]["used"]
+        server.call("PUT", "/api/settings", {"ai_daily_budget": used + 3})                  # one pack: CV, letter, answers
+        picked = [c["lead_id"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
+        check(set(picked) >= {l["id"] for l in fresh}, f"the saved jobs are not candidates: {picked}")
+        server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
+        paused = server.wait_for("the queue to pause at the budget", lambda: (
+            lambda q: q if q["status"] == "paused" else None)(server.get("/api/pack-queue")["queue"]), timeout=180)
+        states = [i["status"] for i in paused["items"]]
+        check(paused["paused_for"] == "budget" and "failed" not in states and states.count("queued") >= 1
+              and states.count("queued") + states.count("done") == len(picked),
+              f"the queue did not pause cleanly at the budget: {paused['paused_for']} {states}")
+        meta = server.get("/api/meta")["ai_budget"]
+        check(meta["left"] == 0 and meta["used"] == meta["limit"] == used + 3, f"the counter at the limit: {meta}")
+        status, _, raw = server.request("POST", f"/api/leads/{fresh[0]['id']}/interview-prep", {})
+        refused = json.loads(raw)["error"]
+        check(status == 429 and refused["code"] == "budget_reached" and f"{used + 3} of {used + 3} AI requests today" in refused["message"],
+              f"a request over the budget answered {status}: {refused}")
+        check(server.get("/api/meta")["ai_budget"]["used"] == used + 3, "a refused request was counted")
+        notes = {n["key"]: n for n in server.get("/api/today")["notes"]}
+        check("ai_budget" in notes and "shortlist_paused" in notes and "budget" in notes["shortlist_paused"]["detail"],
+              f"Today does not say the budget is used up: {list(notes)}")
+        status, _, raw = server.request("POST", "/api/pack-queue/resume", {})
+        check(status == 409 and json.loads(raw)["error"]["code"] == "budget_reached", f"Resume without budget answered {status}")
+        server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
+        server.call("POST", "/api/pack-queue/resume", {}, expect=202)
+        final = server.wait_for("the resumed queue to finish", lambda: (
+            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
+        check(all(i["status"] == "done" for i in final["items"]), f"after raising the limit: {[i['status'] for i in final['items']]}")
+        server.call("PUT", "/api/settings", {"auto_analyse": True})
+        step(f"AI budget: {before['used']} requests counted; at the limit the queue paused with {states.count('queued')} job(s) waiting and none failed, "
+             f"request {used + 4} was refused before it was sent (“{refused['message'][:44]}…”), Resume was refused, and after raising the limit the queue finished")
 
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],

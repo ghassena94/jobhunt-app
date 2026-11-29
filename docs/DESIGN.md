@@ -135,7 +135,7 @@ jobhunt-app/
 | Provider (tests only) | from config | `JOBHUNT_PROVIDER=fake` |
 | Posting fetch | on | `JOBHUNT_NO_FETCH=1` (smoke/screenshot scripts; tests inject a fake fetcher through `Deps.fetch_posting`) |
 
-`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true, "application_facts": {"earliest_start"?, "hours_per_week"?, "pay"?, "notice"?}}`. **Application facts (T34):** one line each (≤ 120 characters), only stated ones are kept; `prompts.facts_block` puts them into the user prompt of the cover letter and the form answers as `<my_facts>` (never into a system prompt, never into the CV prompt), `check_text` allows their words and numbers like the comment's, and the stored letter / answers remember them (`facts`) so the UI can say "from your settings". `RunService(facts=…)` reads them for an apply-pack run.
+`config.json`: `{"provider": "anthropic"|"claude_cli"|null, "anthropic_api_key": str|null, "model": "claude-fable-5-2", "cv_repo": str|null, "pull_on_start": true, "auto_analyse": true, "application_facts": {"earliest_start"?, "hours_per_week"?, "pay"?, "notice"?}, "ai_daily_budget": 40, "strict_names": false}`. **AI budget (T59):** `ai_daily_budget` is the number of AI requests per local calendar day (0 = no limit, at most 500) — see §3.5a. **Strict names (T60):** `strict_names` makes the `new-capitalised` rule an error (§3.7); default off. **Application facts (T34):** one line each (≤ 120 characters), only stated ones are kept; `prompts.facts_block` puts them into the user prompt of the cover letter and the form answers as `<my_facts>` (never into a system prompt, never into the CV prompt), `check_text` allows their words and numbers like the comment's, and the stored letter / answers remember them (`facts`) so the UI can say "from your settings". `RunService(facts=…)` reads them for an apply-pack run.
 If no key is saved, `ANTHROPIC_API_KEY` from the environment is used and shown as "from environment".
 
 ---
@@ -230,6 +230,17 @@ Rules: no `temperature/top_p/top_k`, no `budget_tokens`, no assistant prefill, `
 
 Error codes: `AIAuthError` `provider_auth`, `AIRateLimited` `provider_rate_limited`, `AIRefused` `provider_refused`, `AITruncated` and `AIInvalidOutput` `invalid_output`, `AIUnavailable` `provider_unavailable` (or `no_provider`), `AITimeout` `provider_timeout`, `AIBadRequest` `provider_bad_request`. Only invalid output is retried by `ask`; every other error passes through unchanged.
 
+### 3.5a `budget` — the daily limit of AI requests (T59)
+```python
+class AiBudget(store, *, limit: Callable[[], int], today: Callable[[], date])
+    usage() -> {"used", "limit", "left", "day"}     # left is None without a limit; kept in app_state["ai_usage"] per local day
+    spend()                                          # +1, or AIBudgetReached (code "budget_reached") — and nothing is counted
+    reached() -> AIBudgetReached | None
+class BudgetedProvider(inner, budget)                # complete_json: spend(), then the provider; everything else is the inner provider's
+def budgeted(factory, budget) -> factory             # create_app wraps Deps.provider_factory once — the one seam every AI request passes
+```
+Every request that reaches a provider counts (the retry of an invalid answer too; the connection test too). A request that never reached a model — no CLI, rejected credentials — is given back. At the limit the error is raised **before** the provider is called: a CV run fails with `budget_reached` and the message "You have used 40 of 40 AI requests today — raise the limit in Settings or go on tomorrow. Nothing was sent."; synchronous routes answer `429 budget_reached`. `AutoAnalyser` does nothing without budget. **The shortlist queue pauses instead of failing** (`PackQueue`, `paused_for: "budget"`): before each job it asks `budget.left()`; a pack that ran out in the middle is queued again (a pack run makes only what is missing); `go_on()` raises `NoBudget` (→ `409 budget_reached`) while nothing is left; a queue paused for the budget stays paused over a restart. `GET /meta` → `ai_budget`, `GET /settings` → `ai_usage`, Today → note `ai_budget` when it is used up.
+
 ### 3.6 `cv.draft`
 ```python
 class BulletDraft(BaseModel): source_id: str; text: str; priority: int      # 1 = must keep … 5 = drop first
@@ -246,7 +257,8 @@ unknown `entry_id`/`source_id` or a source bullet that belongs to another entry 
 
 ### 3.7 `cv.guard`
 ```python
-def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] = frozenset()) -> GuardReport
+def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] = frozenset(), *, strict_names=False) -> GuardReport
+# strict_names (T60, a setting): `new-capitalised` is an error instead of a warning — the pipeline then repairs or reverts
 # GuardReport: findings: list[Finding]; ok: bool — no error that is still standing (action == "flagged");
 #              errors the pipeline repaired / reverted / removed stay in the report as history
 # Finding (defined in cv.draft, shared with normalise): rule, severity, where ("summary" | bullet source_id |
@@ -263,9 +275,11 @@ Pure and deterministic. Rules:
 | `experience` | (T35) A word the Bank has, claimed where the Bank does not have it. In a CV: a technology-shaped term in a bullet that neither its source bullet nor any bullet or header of its own entry names (a skills-list word that becomes work at that employer). In free text (`check_text`): a sentence with usage wording (“used”, “experience with”, “in Projekten eingesetzt” …) around a term that is only in the skills list, or only in a bullet of a degree while the sentence has no word of studying, or with work wording (“at work”, “als Werkstudent”, an employer's name) around either — unless the sentence denies it (“not”, “nicht”, “kein”) or the user's own comment / facts name the term. Never removes or reverts: the user reads it. | warning |
 | `drift` | (English only) content-word overlap between bullet and source < 0.3 → "heavily reworded, please read". | warning |
 | `length` | Bullet > 200 chars or summary > 550 chars. | warning |
-| `new-capitalised` | (English only) capitalised mid-sentence word not in vocabulary. | warning |
+| `new-capitalised` | A name the Bank does not have. English: every capitalised mid-sentence word not in the vocabulary. German (T60 — every noun is capitalised there): only a word where a name stands — after `bei / für / von`, before `GmbH / AG / SE …`, after `Frau / Herr` (`guard.named`) — that is no ordinary noun (`guard.ordinary_german_noun`: a list of CV nouns, noun endings, compounds ending in one). It can miss a name and can flag a rare noun; that is why it is a warning by default. | warning — **error when `strict_names` is on** (the owner's switch, Settings → Fact check; review 2 R2-5) |
 
 The guard never edits; the pipeline acts on its report (§4.1).
+
+**Free text — `check_text(text, profile, where, *, language, allowed, mention_only, known, strict_names)`** (cover letter, form answers, follow-up, the prep sheet's talking points; review 3). The same vocabulary of rules without a source bullet: `number` (digits **and** number words, against every value the Bank states), `term`, `seniority` (the CV's list against the whole Bank; `lead` / `expert(s)` / `expertise` are only a warning in prose; "B.Sc." covers "Bachelor"), `experience` (T35, warning), `new-capitalised` by context in both languages (warning, or error when strict). `allowed` — texts whose words and numbers are free (the company, the user's name, the comment, the application facts); `mention_only` — texts whose words may be *named* but not claimed (the job title: "the DevOps (Kubernetes) position" passes, "I have used Kubernetes" is a `term` error, a warning when the sentence is about the position); `known` — texts a name may come from (the posting, the pasted questions). `letters.unknown_people` adds the `contact` rule for the greeting: a person nobody named is not greeted. The callers remove a sentence with an error and keep one with a warning.
 
 ### 3.8 `cv.render`
 ```python
@@ -359,16 +373,21 @@ def fetch_for_lead(lead, fetch, limit=3) -> PostingText           # the lead's l
 def working_student_check(text) -> WsCheck                        # deterministic: ok, reasons[], hours ("16–20 h/week") — full-time, internship-only, >20 h
 def save_posting(store, lead_id, text, source, at, url=None)      # stores the Posting with its check (pasted and fetched alike)
 def analyse_fit(lead, posting_text, profile, provider) -> (FitAnalysis, AIResult)   # task "fit_analysis"; score clamped, lists trimmed in code
-def keyword_coverage(keywords, cv_plain_text, profile) -> Coverage   # {items: [{keyword, status, form?}], in_cv, in_bank_not_in_cv, not_in_bank}
+def keyword_coverage(keywords, cv_plain_text, profile) -> Coverage   # {items: [{keyword, status, form?, translation?}], in_cv, in_bank_not_in_cv, not_in_bank}
+# translation: "<phrase>" (T58) — there only in the other language: bilingual.match(keyword, WordSet) → ("exact"|"form"|"translation"|None, phrase).
+# `bilingual.PAIRS` is a fixed DE↔EN table of the owner's domain (84 pairs), looked up by T53's stems, a compound by its two parts
+# ("Datenqualität" → data quality), a phrase word by word ("KI-Agenten" → ai agents). ATS keywords have the status `translation` + `via`.
+# Only keyword coverage and the ATS check import it — never the guard, the letters or the pipeline (a test pins that).
 # form: true (T53) — matched only as another German word form or as the parts of a compound: words.WordSet(text_words).match(keyword_words)
 # → "exact" | "form" | None; words.german_stem removes one ending (no dictionary). The ATS keywords have the status `word_form` for it.
 # The fact-guard never uses word forms.
 def cv_plain_text(draft, profile) -> str                          # summary, entry headers, bullets, skill labels and items
 def bank_coverage(keywords, profile) -> dict                      # before a CV exists: in_bank | not_in_bank
-def write_cover_letter(lead, posting_text, profile, comment, language, provider) -> (CoverLetter, AIResult)
-    # CoverLetter(language, text, findings). `guard.check_text` (number + term against the whole Bank; company, job
-    # title and the user's name allowed) runs per sentence: a failing sentence is removed (finding `removed`), a
-    # failing greeting/closing is replaced by a plain one. No AI repair round.
+def write_cover_letter(lead, posting_text, profile, comment, language, provider, *, facts=None, strict_names=False) -> (CoverLetter, AIResult)
+    # CoverLetter(language, text, findings). `guard.check_text` (§3.7 "Free text": allowed = company, the user's name,
+    # the comment, the facts; mention_only = the job title; known = the posting) runs per sentence: a failing sentence is
+    # removed (finding `removed`), a failing greeting/closing — or a greeting with a person nobody named (`contact`) — is
+    # replaced by a plain one. No AI repair round.
     # `check_text` also returns `experience` warnings (T35): such a sentence stays, its finding is `flagged`.
     # `guard.errors_and_warnings(found)` splits the two for every caller.
 def check_letter(text, profile, lead, language) -> list[Finding]   # the same rules on the user's edit: flagged, never removed
@@ -389,8 +408,9 @@ def make_documents(lead, info, posting_text, profile, provider, *, store, now, c
     # {"letter": made|kept|failed, "answers": made|failed, "errors": {step: message}}
 def save_form_answers(lead_id, markdown, *, store, cv_repo, clock) -> Path   # applications.py: form_answers.md next to cv.pdf
 def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResult)
-    # PrepSheet(questions[{question, why, bullet_ids, talking_points}], questions_to_ask[], gaps[{topic, how_to_prepare}]);
-    # bullet ids that are not in the Profile are dropped. `prep.with_bullets(sheet, profile)` adds each bullet's text
+    # PrepSheet(questions[{question, why, bullet_ids, talking_points, unverified[]}], questions_to_ask[], gaps[{topic, how_to_prepare}]);
+    # bullet ids that are not in the Profile are dropped. `unverified` (review 3): what `check_text` finds in the talking
+    # points — advice is never edited, the tab shows "Not in your bullet bank: …". The AI is asked for `AskedSheet` (no such field). `prep.with_bullets(sheet, profile)` adds each bullet's text
     # when the sheet is read, from the Bank as it is then.
 ```
 
@@ -492,12 +512,13 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo, profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
-| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
+| `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?, ai_daily_budget?, strict_names?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
 | `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md` into the Application folder (`409 no_application` before a CV is saved) |
 | `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /pack-queue?n=` · `POST /pack-queue {n}` · `DELETE /pack-queue` | **Shortlist packs (T38)**, `cv.shortlist.PackQueue`: `{queue: {status idle\|running\|done\|cancelled, items[{lead_id, company, title, fit_score, status queued\|running\|done\|failed\|skipped\|cancelled, run_id, result, error}], started_at, finished_at}, candidates[]}` · start packs for the top `n` (1–10, default 5) candidates → `202`; `409 queue_busy` while one runs, `409 nothing_to_prepare` · cancel: queued jobs become `cancelled`, the running one finishes. Candidates: saved, not hidden, not applied to, not complete (CV + letter + answers), not queued, deadline not passed; **jobs closing within 7 days first, soonest first (T44)**, then best analysis score, then the list's fit label; each carries `closes_in_days`. Each job is an ordinary apply-pack run made with `RunService.run_now` (the caller's thread); a job submits the next one when it has finished, so the queue never uses more than one of the two workers. **Kept in the store (T41):** the view is written to `app_state.pack_queue` on every change; `PackQueue.resume()` at start (after `RunService.recover()`) loads it — a queue that was `running` goes on: the job that was being written is queued again (its run was failed as `interrupted`; a pack run makes only what is missing, so nothing is made twice), finished jobs stay, `resumed_at` is set; a cancelled or finished queue is only shown; an unreadable state is an idle queue. **Never without a click (T51):** the stored view carries `touched_at` (its last change); a queue found `running` at start goes on only when that is 0–10 minutes old (`RESUME_WITHIN`), otherwise — also without `touched_at` or with one in the future — it becomes `paused` (`stopped_at` = the last change): nothing is submitted, `POST /pack-queue/resume` → `PackQueue.go_on()` (`409 not_paused` otherwise), `DELETE /pack-queue` drops the waiting jobs, `POST /pack-queue` answers `409 queue_busy`; `shortlist.paused_note(store)` gives Today `notes[]` the question "Resume preparing 3 packs?" with `actions[{label, method, path}]`. When a job's turn comes the queue looks at the lead again: applied to, unsaved or hidden since → `skipped` without an AI request (REVIEW SPEC-10). `shortlist.finished_note(store, since)` gives Today one line (`notes[]`: "Your shortlist finished [after a restart]: 3 packs are ready to review, 1 could not be made.") for a queue that finished after the "Seen" mark |
+| `POST /pack-queue/resume` | go on with a paused queue (T51: found unfinished at start; T59: paused for the budget). `409 not_paused`; `409 budget_reached` while today's requests are used up — nothing is sent. The queue view has `paused_for: "restart" \| "budget" \| null`. |
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf`; `404` unknown name, `502 compile_failed` · `GET /cvs/{name}/ats` → `{name, ats}`: that PDF read back (T40) |
 | `GET /calendar.ics` | `ics.calendar_file(store, today, now, base_url)` (T37): an iCalendar file (attachment `jobhunt.ics`) with one all-day event per deadline of a job that is saved or `to-apply` (not hidden, not applied to, not passed; alarm 09:00 the day before) and one per follow-up date of an open application. UIDs `jobhunt-deadline-<lead>` / `jobhunt-followup-<lead>` are stable, so a newer file updates the events. CRLF, 75-octet folding, TEXT escaping; nothing is sent anywhere |
 | `GET /today` · `POST /today/seen` · `POST /today/unsave-closed` | the Today view (T36) · move the "new since" mark to now, returns the view · remove the saved jobs of the `closed` section from Saved (T45) → the view plus `removed` |
@@ -563,7 +584,7 @@ Toasts as today (lime pill, bottom centre). Responsive rules of the dashboard ar
 
 1. **Anthropic SDK surface** — exact kwarg names for `output_config.format` + `fallbacks="default"` on `client.beta.messages.stream`, and which models accept `fallbacks`, are taken from the `claude-api` skill docs, not from a live call. The adapter isolates this in one function with a request-shape test; the implementer verifies with one real call (ticket T11).
 2. **Guard heuristics** — the `experience` rule (T35) judges a sentence by word lists (usage, work, studying, denial) in two languages: it can miss a claim worded differently and flag an honest one (two such cases from the first real run are fixed, VERIFICATION §6); it is a warning for that reason and never removes anything. The `term` rule can false-positive (e.g. a hyphenated compound) or miss lower-case tools. Errors only cause a revert to the user's own bullet, so the failure mode is "less tailored", never "false claim".
-3. **German CVs** — entry titles stay in the Bank's language; `drift`/`new-capitalised` are off for `de`; a reverted bullet falls back to English with a `language` warning in Fact check; a weaker variant is replaced by the better Bank wording only through one extra AI call (repair round) that translates it, otherwise it stays with a `variant` warning. Acceptable for v1; a bilingual Bank is the real fix (out of scope).
+3. **German CVs** — entry titles stay in the Bank's language; `drift` is off for `de`, `new-capitalised` works there by context only (T60, §3.7); a reverted bullet falls back to English with a `language` warning in Fact check; a weaker variant is replaced by the better Bank wording only through one extra AI call (repair round) that translates it, otherwise it stays with a `variant` warning. Acceptable for v1; a bilingual Bank is the real fix (out of scope).
 4. **Posting fetch** — LinkedIn and several boards block automated reads; paste is the dependable path.
 5. **Tectonic** needs network on its very first run to fetch its bundle (already primed on this machine).
 6. **Subscription limits** — `claude -p` shares the user's plan limits and its output shape may change between CLI versions; the adapter checks `--version` and fails with a clear message.

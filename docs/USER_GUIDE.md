@@ -31,6 +31,13 @@ plan. The app never makes a request you did not ask for: if you close it while i
 jobs and come back later, Home asks **"Resume preparing 3 packs?"** and waits for **Resume** or
 **Don't**.
 
+**AI budget.** The app counts its requests and stops at a daily limit — 40 by default, about ten jobs with
+their packs. **Settings → AI budget** shows "N of 40 used today" and lets you change the number (0 = no
+limit); the sidebar shows the same counter beside *Settings*. At the limit nothing more is sent: the button
+you pressed answers *"You have used 40 of 40 AI requests today — raise the limit in Settings or go on
+tomorrow"*, and a shortlist that is being prepared **pauses** (nothing fails, what was made is kept) until
+you press **Resume** the next day or after raising the limit.
+
 ## 3. Check your CV repo (1 minute)
 
 Step 2 of the card should be green: *Found at …/cv_auto_edit · N bullets in your bank · 3 base CVs
@@ -75,12 +82,17 @@ questions in one run (up to three requests).
 
 ## 6. Review the fact check and the ATS check (5 minutes — do not skip)
 
-Under the PDF there are four tabs:
+To the right of the PDF, below the Generate box, there are four tabs:
 
 - **What changed** — every bullet compared with your base CV: kept, reworded, added, dropped.
 - **Fact check** — everything in the CV must trace to your bullet bank. What the AI invented was
   reverted or removed before you saw it; the list says what and where. Read the entries marked
   *flagged*: only you know whether they are true.
+  A **company or person name that is not in your bank** ("for Globex and Siemens") is such a flagged entry
+  — a warning, the sentence stays. If you would rather have it rejected, switch on **Settings → Fact check
+  → Strict: treat new company names as errors**: the bullet then goes back to your own wording (in a letter
+  the sentence is removed). In German the check looks only where a name stands (after bei / für / von,
+  before GmbH / AG) — read German bullets yourself all the same.
   If a line of the PDF sticks out of the right margin you see **⚠ 1 line too wide** beside *1 page ✓*
   and a `margin` entry naming the bullet. Type "shorten the bullet about …" in the feedback box and
   **Regenerate**.
@@ -88,6 +100,9 @@ Under the PDF there are four tabs:
   your bank (never claimed). A chip with **≈** is there in another word form ("automatisiert" for
   "Automatisierung"): fine for a human reader, but a strict keyword search would not find it — if the
   posting's own word is true for you, ask for it in the feedback box.
+  **Automatisierung ≈ automation** means the keyword is there in the other language (a German posting, your
+  English CV): a recruiter reads it as covered, a keyword search for the German word does not find it. For a
+  German posting, make the German CV (language **DE**) — then the posting's own words are in it.
 - **ATS** — the text a company's applicant-tracking system reads from the PDF. You want
   **ATS-readable ✓** above the PDF. A red **⚠ ATS** says what a machine would misread.
 
@@ -98,9 +113,18 @@ judge whether the CV is the one you want to send.
 
 ## 7. Save (1 minute)
 
-**Save to applications** writes `application_cvs/<category>/<company>-<role>/` with `cv.tex`, `cv.pdf`
-and `job.md`, and adds the job to `tracker.md` as *to-apply*. Nothing leaves your computer yet.
+**Save to applications** (above the PDF, and again at the end of the review column) writes
+`application_cvs/<category>/<company>-<role>/` with `cv.tex`, `cv.pdf` and `job.md`, and adds the job to
+`tracker.md` as *to-apply*. Nothing leaves your computer yet.
 If you made a cover letter or answers, their tabs have **Save next to the CV**.
+
+**Read the letter and the answers before you save them.** Their fact check works sentence by sentence: a
+sentence with a number (also "ten years", "doubled"), a tool, a title or a degree that your bank does not
+state is **removed** and quoted in the list under the text, so you can put it back by hand if it was true.
+A sentence marked *read* was kept but may say more than your bank does. A greeting names a person only if
+the posting (or your comment) does. In the **Prep** tab, "⚠ Not in your bullet bank: …" under a talking
+point means the AI wrote something about you that your bank does not show — do not repeat it in the
+interview unless it is true.
 
 ## 8. Apply, then mark applied (the application itself)
 
@@ -163,6 +187,8 @@ Overleaf PDF is the one you send, look at it once before sending.
 - **"JobHunt is not running"** — the terminal with `./run.sh` was closed. Start it again; nothing is lost.
 - **A CV run fails** — the message names the cause (AI limit reached, posting missing, bank unreadable).
   Nothing half-made is stored. Try again.
+- **"You have used 40 of 40 AI requests today"** — the app's own daily budget, not your Claude plan. Nothing
+  was sent. Raise the number in Settings → AI budget, or go on tomorrow.
 - **The app was closed while it prepared several jobs** — Home asks whether to resume. **Don't** costs
   nothing.
 - **A lead is missing** — **Sync** in the sidebar re-reads the lists from the CV repo.

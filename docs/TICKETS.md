@@ -85,12 +85,12 @@ Iteration 6:   T57 (review of the unread modules)   T58←T53,T40   T59←T51,T3
 | 54 | T54 Letter routes are thin (rest of REVIEW STD-5) | T48 | I5 | done |
 | 55 | T55 User guide for the first real session | — | I5 | done |
 | 56 | T56 Smoke, screenshots, statuses, ideas | T50–T55 | I5 | done (828 tests, smoke, 55 PNGs) |
-| 57 | T57 Third review: letters, prep, ATS check, change report, JS views | — | I6 | todo |
-| 58 | T58 German keyword, English CV (a fixed DE↔EN table) | T53, T40 | I6 | todo |
-| 59 | T59 A daily budget for AI requests | T51, T38 | I6 | todo |
-| 60 | T60 "Strict: new company names are errors" (a setting); German warns like English | T35 | I6 | todo |
-| 61 | T61 First-session polish from the screenshots | T55 | I6 | todo |
-| 62 | T62 Smoke, screenshots, statuses, ideas | T57–T61 | I6 | todo |
+| 57 | T57 Third review: letters, prep, ATS check, change report, JS views | — | I6 | done (10 findings: 3 High, 5 Medium, 2 Low — all fixed; `REVIEW.md` “Review 3”) |
+| 58 | T58 German keyword, English CV (a fixed DE↔EN table) | T53, T40 | I6 | done (84 pairs; real bank → `VERIFICATION.md` §9) |
+| 59 | T59 A daily budget for AI requests | T51, T38 | I6 | done (default 40; the queue pauses) |
+| 60 | T60 "Strict: new company names are errors" (a setting); German warns like English | T35 | I6 | done (default off; no xfail left) |
+| 61 | T61 First-session polish from the screenshots | T55 | I6 | done (5 things, listed below) |
+| 62 | T62 Smoke, screenshots, statuses, ideas | T57–T61 | I6 | done (1006 tests, smoke, 58 PNGs) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -625,3 +625,11 @@ taken while the owner was asleep are in the commits.
 
 ### T62 — Verification gate
 **Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T58–T60; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md`, `USER_GUIDE.md`, `VERIFICATION.md`, README updated.
+
+### Built differently from the ticket text (iteration 6)
+- **T57:** one commit per group of findings that share a function, not one per finding as in review 2 (R3-1…R3-5 are all `guard.check_text` and `letters.checked_text`); the tests are one file per finding. Severity of a claim in a letter: an **error** removes the sentence (as rule 1 of the prompts always said), except the words that in prose are usually about the reader (`lead`, `expertise`) and a job-title technology in a sentence about the position — those are warnings. R3-8 (a new employer or person in a letter) was fixed with T60's switch.
+- **T58:** the matching function is `bilingual.match(keyword, WordSet)` (not `words.match_keyword` — `words` must not import the table it is used by). A translation counts as covered (`in_cv`) and is *shown* as a translation; the AC "counts unchanged for existing matches" holds, the count of covered keywords grows by the translations. A translated phrase needs all its words, in any order and place — as every multi-word keyword in this app does (IDEAS #71).
+- **T59:** a request that never reached a model (no CLI, rejected credentials) is given back to the budget; a rate-limited or failed one counts. Synchronous routes answer `429`. The counter is also on the CV tab under the Generate button. The harness of `smoke.py` / `screenshot.py` starts the server with the budget off (`Server(budget=0)`, a scripted session makes 50+ fake requests) and sets a limit where it checks it.
+- **T60:** German names are found by context **and** by not being an ordinary noun (a list of ~200 CV nouns, noun endings, compounds ending in one) — the ticket's "by its context" alone flagged "für Kunden und Partner". `mit` is no name context ("mit Python"). In English the rule is unchanged (every new capitalised word), so strict mode there is as broad as the warning was. The same rule runs on letters, answers and follow-ups (by context in both languages).
+- **T61:** (1) **Save to applications** is also above the PDF — it was only at the end of a long review column; (2) the first-run card says what the app does by itself (pull on start, never an AI request or a push without a click; review 2's remark under Consent); (3) the three fact-check boxes of letter / answers / follow-up say the same thing in the same words; (4) the keyword legend is three short lines instead of one paragraph; (5) `USER_GUIDE.md` said the review tabs are "under the PDF" — they are to its right. Found by reading the new PNGs: “Open PDF ↗” wrapped under the version buttons once the Save button was there (now “PDF ↗”, the two stay together).
+- **T62:** no real Claude CLI call was made (two were allowed): T58 and T60 are deterministic and were run against a temp copy of the real CV repo; T59 counts requests whoever answers them. Not shown in a screenshot: a queue paused for the budget (the smoke script checks it against the real server) and the prep tab's “Not in your bullet bank” line (the fake provider's talking points have nothing to flag; unit-tested).

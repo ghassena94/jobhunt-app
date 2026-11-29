@@ -54,8 +54,11 @@ def free_port() -> int:
 class Server:
     """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
 
-    def __init__(self, git: bool = False, provider: str | None = "fake") -> None:
+    def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0) -> None:
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
+        # T59: a scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
+        # switched off in the temp home; the scripts set a limit where they check it. None: the app's default.
+        self.budget = budget
         self.provider = provider          # None: a first start — no AI connected (T49)
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
@@ -83,6 +86,10 @@ class Server:
                    JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1")
         if self.provider:
             env.update(JOBHUNT_PROVIDER=self.provider)
+        if self.budget is not None:
+            home = self.tmp / "home"
+            home.mkdir(mode=0o700, exist_ok=True)
+            (home / "config.json").write_text(json.dumps({"ai_daily_budget": self.budget}), encoding="utf-8")
         self.env = env
         try:
             self._start()

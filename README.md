@@ -80,6 +80,19 @@ Good to know:
   *Fact check* with its bullet — ask for a shorter wording in the feedback box and regenerate.
 - **≈ on a keyword** means it is in your CV in another German word form ("automatisiert" for
   "Automatisierung") or as the parts of a compound: fine for a reader, not found by a strict keyword search.
+  **Automatisierung ≈ automation**: there in the other language (a German posting, your English CV) — a
+  small fixed table, used for the keyword chips and the ATS check only, never to allow a claim.
+- **AI budget.** The app counts its AI requests and stops at a daily limit (40 by default; Settings → AI
+  budget, 0 = no limit). The sidebar shows "12 / 40 today". At the limit nothing more is sent — the button
+  says so — and a shortlist that is being prepared pauses instead of failing; **Resume** goes on the next
+  day or after you raise the limit.
+- **Letters and answers are checked like the CV.** A sentence with a number (also "ten years", "doubled"),
+  a tool, a title or a degree your bank does not state is removed and quoted under the text; a technology
+  that is only in the job title may be named, not claimed; a greeting names a person only if the posting
+  does. The Prep tab marks talking points that say more than your bank.
+- **Strict: treat new company names as errors** (Settings → Fact check, off by default). Off: a company or
+  person name that is not in your bank is a warning and stays — now in German CVs too. On: the bullet goes
+  back to your own wording, a letter loses the sentence.
 - **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
   bottom of Today lists saved jobs whose deadline has passed or that left the lists; **Remove from Saved**
   clears them — nothing is deleted.

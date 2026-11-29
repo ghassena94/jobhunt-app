@@ -320,3 +320,94 @@ Open: R2-5 (a new company name is only a warning — a design decision). Accepte
 Not reviewed line by line: `letters.py`, `prep.py`, `cv/ats.py`, `cv/changes.py`, the JS views beyond their
 HTML sinks, `scripts/screenshot.py` (run after the CSP change of R2-7: every screen and the framed PDFs still pass).
 
+
+# Review 3 — the modules nobody had read line by line (T57)
+
+Date: 2026-11-29. Scope: what Independent review 2 named as not read — `letters.py`, `prep.py`, `cv/ats.py`,
+`cv/changes.py` and the JS views beyond their HTML sinks — with the same questions: can an invented fact
+reach a letter, a form answer or the prep sheet; is there a sink for outside text; does anything spend AI or
+write without a click. Reviewer: the lead engineer (who did not write these modules in this session, but is
+the same author as before — an independent pass is still IDEAS #64). Method as in review 2: every finding
+reproduced first with the fake provider, written as a failing test (`tests/test_review3_*.py`, 41 tests; R3-8 in `tests/test_strict_names.py`),
+then fixed. 896 tests + 1 strict xfail before the iteration; 1006 passed, no xfail after.
+
+| Area | High | Medium | Low |
+|---|---|---|---|
+| Letters, answers, follow-ups (facts) | 3 | 3 | 0 |
+| Interview prep (facts) | 0 | 1 | 0 |
+| ATS check | 0 | 1 | 0 |
+| JS views | 0 | 0 | 2 |
+| Change report, XSS sinks, consent | 0 | 0 | 0 |
+
+**Worst:** R3-3 — every word of the job title was allowed anywhere in a letter. A lead titled "Working Student
+DevOps (Kubernetes, Terraform)" made "I have used Kubernetes and Terraform in production" pass the fact check
+with a green box, for a Bank that has neither. Titles come from the lead lists, i.e. from outside.
+
+## Letters, form answers, follow-up e-mails — can an invented fact reach a saved letter?
+
+Yes, in six ways before this review. All of them go through `guard.check_text`, which review 2 had noted as
+weaker than `check` (R2-6, accepted then). Each was a draft the fake provider returned and the stored text
+contained it with no finding.
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R3-1 | **High** | **Numbers written as words pass in free text.** "I bring ten years of experience", "doubled the throughput", "a dozen teams", "thousands of hours", "zwanzig Mitarbeiter" — review 2 fixed this for the CV (`number_words`) and not for letters, answers and follow-ups. | fixed — `check_text` applies `number_words` against every value the Bank states (and the comment, the application facts, the job fields); "in half" for a Bank that says 50% and "ninety percent" for 90% still pass |
+| R3-2 | **High** | **Rank, credentials and degrees pass in free text.** "As a senior engineer", "certified", "head of", "Teamleiter", "I hold a doctorate" had no finding; only `PhD` was caught, by the shape of the word. Rule 1 of all three prompts promises a checker for "degree or level of seniority". | fixed — the CV's `_SENIORITY` list, checked against the whole Bank, the job fields, the comment and neutral phrases ("Hiring Manager"); "B.Sc." in the Bank covers "Bachelor". `lead`, `expert(s)`, `expertise` are a **warning** in prose ("your expertise", "which lead to" are not about the candidate): the sentence stays and is listed |
+| R3-3 | **High** | **A technology of the job title is allowed as experience.** `allowed_names` put `lead.title` into the words every sentence may use. | fixed — the title is `mention_only`: naming the job is fine ("the DevOps (Kubernetes) position"), a sentence that says *used / built / in production / beruflich* with such a word is a `term` error and removed; when the same sentence is about the position ("I am applying for … because I have built …") it is kept with a warning; "I have not used Kubernetes yet" is no claim |
+| R3-4 | Medium | **What the comment states was removed from the letter.** The prompt says start date and hours may come from the comment; `pack.py` allowed the comment, `letters.py` did not — "I can start on 15 January 2027" lost its sentence although the user wrote it into the box. | fixed — the comment is in `allowed`, as in the form answers |
+| R3-5 | Medium | **A contact person nobody named.** "Dear Ms. Schneider," for a posting that names no one was stored as it came; rule 3 of the prompt ("only if the posting names one") had no check. A follow-up ("neutral, no name") likewise. | fixed — `letters.unknown_people`: a capitalised word of the greeting that is no greeting word and in neither company, job title, posting nor comment → the plain greeting and a `contact` finding; a follow-up never greets a person |
+| R3-8 | Medium | **An employer or a person the Bank does not name.** "Previously I worked at Siemens and Deutsche Bank", "As discussed with Ms. Weber" — no finding at all (the free-text twin of R2-5). | fixed in T60 — `new-capitalised` by context (after at / for / from, bei / für / von, before GmbH / AG, after Ms. / Frau): a **warning** by default, an error that costs the sentence when Settings → "Strict: treat new company names as errors" is on. Names of the Bank, the company, the job title, the posting, the comment and the pasted questions are fine |
+
+Still true and accepted (as R2-6): a Bank number passes whatever it is attached to ("50 dealerships"); an
+invented event with no number, name or technology in it ("as discussed in our interview") cannot be found by a
+deterministic rule. The letter is text the user reads before sending; the fact check says what it removed.
+
+## Interview prep
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R3-6 | Medium | **`talking_points` is AI text about the candidate that nothing checked.** "Mention your 7 years with Kubernetes as a senior engineer" was stored and shown as advice; the module's header says "advice for the user's eyes only" — but the user repeats it in the interview. | fixed — the talking points go through `check_text`; nothing is removed (it is advice), each question carries `unverified` (what the Bank does not state) and the Prep tab shows "⚠ Not in your bullet bank: 7, Kubernetes, senior". The AI's schema is unchanged (`AskedSheet`; a test pins it). `why`, `questions_to_ask` and `gaps` are about the employer and stay unchecked |
+
+## ATS check
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R3-7 | Medium | **The stored report never learns the keywords.** `version_report` returned the report stored with the version, made with the keywords of that day. The usual order for a first CV — Make CV, then the fit analysis — left the ATS tab saying "After a fit analysis this also checks …" for good; a re-analysis with other keywords was ignored too. | fixed — when the latest analysis has other keywords than the stored report, the keyword part is read again from the stored text (no PDF, nothing else changes) |
+
+Read line by line and sound: `expected_text` leaves out what it does not understand instead of guessing;
+`_squash` keeps ß; the PDF path is confined to the data dir; a PDF that cannot be read is a report, not an
+exception. One edge left as it is: a compound whose first part lost its umlaut can still match by its parts
+(`Qualita¨tssicherung` → `qualita` + `tssicherung` is not a match, `Qualita¨ts-sicherung` across a line end
+is) — the `characters` rule reports the garbled word in that case, so the report is not green.
+
+## Change report (`cv/changes.py`)
+
+No finding. It raises `KeyError` for a bullet whose source is not in the Bank, but its only caller hands it a
+draft that `normalise` has already cleaned (a `structure` finding removes such a bullet first).
+
+## JS views
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R3-9 | Low | **"Write again" replaced an edited letter without a question.** The confirmation covered unsaved edits only; a letter whose edits were kept (`edited: true`) was overwritten — the apply pack keeps an existing letter for exactly that reason. | fixed — the button asks for both |
+| R3-10 | Low | **The fact-check boxes described every finding in the words of one rule.** The follow-up panel counted a kept warning as "removed"; the Letter tab said "your edit is kept" for a letter nobody had edited; the Answers tab called every warning "a course or skill word". | fixed — one `factCheckBox` for the three views: removed / kept for you to read / yours and flagged |
+
+Read and sound: every `href` built from data is a `#/…` route made by the server (`today.py`, `setup.py`) or
+passes `safeUrl` (http/https only) and carries `rel="noopener noreferrer"`; `md.js` escapes before it adds
+its own tags; `data-path` / `data-method` of the Today notes are server constants; no `eval`, no `innerHTML`
+without `esc`, no storage, no cookie; every `POST` / `PUT` / `DELETE` in the views is inside a click or change
+handler (one exception by design: `portal-opened` rides on the click that opens the job page). No view starts
+an AI request while it renders.
+
+## Consent
+
+No finding in these modules: `write_cover_letter`, `write_form_answers`, `write_follow_up` and `interview_prep`
+are called from write routes and from the pack run only. New in this iteration (T59): every one of them now
+goes through the daily budget.
+
+## Summary
+
+10 findings: 3 High, 5 Medium, 2 Low — all fixed (R3-8 with the switch of T60, by default as a warning).
+R2-5 of review 2 is no longer open: it is the owner's setting, default off (a warning in English **and**
+German), and the xfail is a test of both positions (`tests/test_strict_names.py`).
+Not reviewed again: the modules review 2 read. Still wanted: a reviewer who is not the author (IDEAS #64).

@@ -312,7 +312,9 @@ def run() -> None:
             chrome.wait_for_selector(".findings .st.flagged", timeout=60)
             kept = chrome.js("document.querySelector('.qas').innerText")
             check("in several projects" in kept, "the flagged sentence was removed instead of kept")
-            check("course or skill word" in chrome.js("document.querySelector('.okbox.warn').innerText"), "no warning about the experience claim")
+            check("kept but may say more than your bullet bank" in chrome.js("document.querySelector('.okbox.warn').innerText"), "no warning about the experience claim")
+            check("course or skill" in chrome.js("document.querySelector('.findings').innerText") or "skills list" in chrome.js("document.querySelector('.findings').innerText"),
+                  "the finding does not say what the claim is")
             chrome.js("document.querySelector('.findings').scrollIntoView({block: 'center'})")
             shoot(chrome, "answers-flagged")
             chrome.js(f"location.hash = '#/lead/{blue}/letter'")
@@ -409,7 +411,7 @@ def run() -> None:
                     and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
             check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
             texts = ("Werkstudent Data, 20 h/Woche. Python, SQL.",
-                     "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes")
+                     "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung")
             for l, text in zip(free, texts):
                 server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": text})
                 server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
@@ -468,8 +470,11 @@ def run() -> None:
             chrome.click('[data-sub="keywords"]')
             chrome.wait_for_selector(".review .chip.kw.wform")
             forms = chrome.js("[...document.querySelectorAll('.review .chip.kw.wform')].map(c => c.textContent)")
-            check(forms == ["Agenten ≈", "Supportworkflows ≈"], f"keywords matched by word form: {forms}")
-            check("another word form" in chrome.js("document.querySelector('.review .legend').innerText"), "the legend does not explain ≈")
+            check(forms == ["Agenten ≈", "Supportworkflows ≈", "Automatisierung ≈ automation"], f"keywords matched by word form or translation: {forms}")   # T58
+            legend = chrome.js("[...document.querySelectorAll('.review .legend')].map(p => p.innerText).join(' ')")
+            check("another word form" in legend and "in the other language" in legend, f"the legend does not explain ≈: {legend!r}")
+            check("Lagerverwaltung" in chrome.js("[...document.querySelectorAll('.review .chip.kw.not_in_bank')].map(c => c.textContent).join('|')"),
+                  "a keyword the table does not know is not shown as missing")
             widths = chrome.js("[...document.querySelectorAll('.review .chip.kw')].map(c => Math.round(c.getBoundingClientRect().width))")
             check(max(widths) < 220, f"a keyword chip is stretched: {widths}")       # found by reading the PNG: the class name hit the form grid
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
@@ -504,6 +509,44 @@ def run() -> None:
             chrome.wait_for_selector(".settings .rcard")
             chrome.wait_for_selector(".health .hp")
             shoot(chrome, "settings")
+            # T59 / T60: the daily budget with today's counter, and the owner's switch for new names
+            used = chrome.js("document.querySelector('#budget b').textContent")
+            check(used.isdigit() and int(used) > 0, f"Settings does not show today's AI requests: {used!r}")
+            check(chrome.js("document.querySelector('#set-budget').value") == "0", "the budget field does not show the limit of this run (0)")
+            check(chrome.js("document.querySelector('#set-strict').checked") is False, "strict names is not off by default")
+            chrome.click("#set-strict")
+            chrome.wait_for("document.querySelector('#factcheck .note b').textContent === 'On.'", "the strict switch")
+            check(server.get("/api/settings")["strict_names"] is True, "the strict switch was not saved")
+            chrome.click("#set-strict")
+            chrome.wait_for("document.querySelector('#factcheck .note b').textContent.startsWith('Off')", "the strict switch off again")
+            chrome.fill("#set-budget", "40")
+            chrome.click("#save-budget")
+            chrome.wait_for("document.querySelector('#n-ai').textContent.includes('/ 40 today')", "the sidebar counter")
+            check(server.get("/api/settings")["ai_daily_budget"] == 40, "the budget was not saved")
+            chrome.js("document.querySelector('#budget').scrollIntoView({block: 'start'})")
+            shoot(chrome, "settings-budget")
+            # at the limit: Today says so, the sidebar counter turns amber, the CV tab says where to raise it
+            spent = server.get("/api/meta")["ai_budget"]["used"]
+            server.call("PUT", "/api/settings", {"ai_daily_budget": min(500, spent)})
+            chrome.js("location.hash = '#/home'")
+            chrome.js("location.reload()")
+            chrome.wait_for("[...document.querySelectorAll('.today .tnote')].some(n => n.innerText.includes('AI budget is used up'))",
+                            "Today's line about the used-up budget")              # the page before the reload has other notes
+            check(chrome.js("document.querySelector('#n-ai').classList.contains('full')"), "the sidebar counter is not marked full")
+            chrome.js("document.querySelector('.today').scrollIntoView()")
+            shoot(chrome, "home-budget")
+            chrome.js(f"location.hash = '#/lead/{free[1]['id']}/prep'")
+            chrome.wait_for_selector("#prep-run")
+            chrome.click("#prep-run")
+            chrome.wait_for_selector(".errbox")
+            refused = chrome.js("document.querySelector('.errbox').innerText")
+            check("AI requests today" in refused and "Nothing was sent" in refused, f"the refusal at the limit: {refused!r}")
+            shoot(chrome, "budget-reached")
+            server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
+            chrome.js("location.hash = '#/settings'")
+            chrome.js("location.reload()")
+            chrome.wait_for_selector(".settings .rcard")
+            chrome.wait_for_selector(".health .hp")
             check(chrome.js("document.querySelector('#bookmarklet').getAttribute('href')").startswith("javascript:"), "no bookmarklet in Settings")
             check(chrome.js("document.querySelector('#set-auto').checked") is True, "the automatic-analysis toggle is missing or off")
             chrome.js("(() => { const d = document.querySelector('.variants'); d.open = true; d.scrollIntoView(); })()")

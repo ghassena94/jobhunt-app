@@ -237,3 +237,24 @@ kept for the owner's first session — the Keywords tab of a German CV should sh
 §3 and §4 — both are in `docs/USER_GUIDE.md` as "Two checks only you can do": a run with an Anthropic API
 key, and the first real Commit & push with the pull into Overleaf.
 
+## 9. Iteration 6: letters checked like CVs, German keywords against the English bank, the AI budget (T57–T60)
+
+**Real Claude CLI calls in this iteration: 0** (two were allowed). What was built is deterministic or counts
+requests regardless of who answers; the real-data checks ran on a temp copy of `../cv_auto_edit` (without
+`.git`, nothing written back).
+
+| What | How | Result |
+|---|---|---|
+| German keywords against the real English bank (T58) | `keyword_coverage` of 22 German keywords against the three real Base CVs — the same call that reported 7 of them missing in §8 | technical 15 of 22 covered, hybrid 16, business 17. `Automatisierung` → "automation", `Datenanalyse` → "data analytics", `Schnittstellen` → "api", `KI` / `Künstliche Intelligenz` → "ai", `Wirtschaftsinformatik` → "information systems", `Prozessmanagement` → "process management", `Projektmanagement`, `Deutsch` / `Englisch` → the language line; `Softwareentwicklung` only where the CV says "software development" (hybrid). Still missing, correctly: `Qualitätssicherung`, `Datenbanken`, `Teamarbeit`, `Lagerverwaltung` (the CVs do not say it in English either). **Limit seen:** a two-word translation needs both words anywhere in the CV, not side by side — "process management" can be "process" from one bullet and "management" from another (IDEAS #71). |
+| Strict names on the real bank (T60) | `guard.check(base_draft, strict_names=True)` for the three Base CVs, as `en` and as `de` | 6 of 6 pass with no finding: the Bank's own names are never new names, so switching strict on cannot break a CV that is made of the owner's wording |
+| Budget against the real server (T59) | `scripts/smoke.py`: 48 fake requests counted over the session; limit set to used + 3; a 2-job shortlist started | the first pack is made, the queue is `paused` (`paused_for: budget`), nothing failed; the next request is refused with `429` before it is sent ("You have used 51 of 51 AI requests today — …") and is not counted; Resume answers `409`; after raising the limit Resume finishes the queue |
+| Translation in the UI (T58) | `scripts/screenshot.py`, `cv-keywords-form.png` | chip "Automatisierung ≈ automation" (dashed, green), "Lagerverwaltung" as not in the bank, the legend explains both ≈ |
+| Budget in the UI (T59) | `settings-budget.png`, `home-budget.png`, `budget-reached.png` | Settings "N of 40 used today" with the field; the sidebar "N / 40 today" (amber at the limit); Today's line when it is used up; the Prep tab's refusal with the message |
+
+Not executed with a real AI — worth a look in the owner's first session:
+- a **real cover letter** after review 3: the fact check is now as strict as the CV's (number words, titles,
+  job-title technologies, names). A real letter may lose a sentence that was true ("in the last two years");
+  the finding quotes it. If that happens often, IDEAS #75 (put a removed sentence back with one click).
+- a **German CV by the real AI** with strict names on: the German name rule is a heuristic (DESIGN §3.7).
+- Still open from §3 and §4: a run with an Anthropic API key, and the first real Commit & push.
+
