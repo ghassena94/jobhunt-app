@@ -77,13 +77,13 @@ Iteration 5:   T50 (review of T29–T49)   T51←T41,T32   T52←T08,T40   T53�
 | 47 | T47 `posting` as a package (REVIEW STD-7) | — | I4 | done |
 | 48 | T48 Thin routers and confined paths (REVIEW STD-5, SEC-7, STD-6) | — | I4 | done (the cover-letter upsert stays in its route) |
 | 49 | T49 First-run setup card | T11, T36 | I4 | done |
-| 50 | T50 Second review of T29–T49, fixes test-first | T49 | Iteration 5 | todo |
-| 51 | T51 No AI call after a restart without a click | T41, T32 | Iteration 5 | todo |
-| 52 | T52 Lines that stick out of the margin | T08, T40 | Iteration 5 | todo |
-| 53 | T53 German word forms and compounds in keyword matching | T17, T40 | Iteration 5 | todo |
-| 54 | T54 Letter routes are thin (rest of REVIEW STD-5) | T48 | Iteration 5 | todo |
-| 55 | T55 User guide for the first real session | — | Iteration 5 | todo |
-| 56 | T56 Smoke, screenshots, statuses, ideas | T50–T55 | Iteration 5 | todo |
+| 50 | T50 Second review of T29–T49, fixes test-first | T49 | I5 | done (11 findings; the sub-agent pass was cut off by a usage limit — one reader) |
+| 51 | T51 No AI call after a restart without a click | T41, T32 | I5 | done (10 minutes) |
+| 52 | T52 Lines that stick out of the margin | T08, T40 | I5 | done (repair without rewording; rest flagged) |
+| 53 | T53 German word forms and compounds in keyword matching | T17, T40 | I5 | done |
+| 54 | T54 Letter routes are thin (rest of REVIEW STD-5) | T48 | I5 | done |
+| 55 | T55 User guide for the first real session | — | I5 | done |
+| 56 | T56 Smoke, screenshots, statuses, ideas | T50–T55 | I5 | done (828 tests, smoke, 55 PNGs) |
 
 The Status column is the source of truth for what is left; deviations from a ticket are in its commit message.
 
@@ -575,3 +575,11 @@ the commits.
 
 ### T56 — Verification gate
 **Build:** `scripts/smoke.py` and `scripts/screenshot.py` cover T51–T53; every new or changed PNG is read; statuses, `IDEAS.md`, `REVIEW.md`, `VERIFICATION.md`, README updated.
+
+### Built differently from the ticket text (iteration 5)
+- **T50:** the skill's two parallel sub-agents (and a third for security) were started and all three stopped at a usage limit before reporting. The review was made by the lead engineer alone — full reading of the new modules, sampling of the rest; REVIEW.md says which. IDEAS #64 keeps the independent pass on the list.
+- **T51:** the resume-by-click method is `PackQueue.go_on()` (the name `resume` was taken by the start-up step). A paused queue blocks a new one (`409 queue_busy`) — the owner answers the question first. Besides the ticket: a job the user applied to, unsaved or hid while it waited is `skipped` (REVIEW SPEC-10), which matters most for a queue that waited a day.
+- **T52:** the automatic repair is spacing only (`\emergencystretch`); "rewording" is the next regenerate, where the `margin` finding reaches the AI with its bullet — an AI request stays a click. The header block is never reported: the fixture's and the real `main.tex` both have a 30 pt warning in the address line. The excerpt is the long word, cut at 60 letters.
+- **T53:** `WordSet(words).match(needed)` instead of a function `match_keyword`; -ierung / -ieren / -iert lose the whole ending (so `Analyse` ~ `analysieren`); a short keyword matches a longer form of itself (`Agent` ~ `Agenten`); compound parts need 5 letters. Not done, and now known from the real bank (VERIFICATION §8): a German keyword against an **English** CV or bank (`Automatisierung` vs "automation") — that is translation, not stemming (IDEAS #65).
+- **T56:** no real Claude CLI call was made (two were allowed): the features of this iteration have no AI in them, the real-data checks ran on a temp copy of the CV repo with tectonic only, and the session had just hit a usage limit.
+

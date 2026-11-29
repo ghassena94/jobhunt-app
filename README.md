@@ -6,6 +6,9 @@ test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 
 ## Getting started
 
+**First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — start to "Commit & push to
+Overleaf" in ten short steps, and the two checks only you can do.
+
 On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
 It disappears after your first CV.
 
@@ -67,9 +70,16 @@ Good to know:
   your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
   sending. The **CVs** view shows the same per document; your own Base CVs carry a note "ligature signs"
   (their PDF text says "workﬂow"): harmless for most systems, and the CVs the app makes do not have it.
-- **A night's queue survives a restart.** "Prepare my top 5" goes on where it stopped when JobHunt is
-  started again (the job that was being written is made again, nothing twice) and Today says what it made.
+- **No AI request without a click — also after a restart.** If JobHunt is restarted within ten minutes,
+  "Prepare my top 5" goes on where it stopped (nothing is made twice). If it was closed for longer, the
+  queue waits: Today asks **"Resume preparing 3 packs?"** with **Resume** and **Don't**, and nothing is
+  sent to the AI until you answer. A job you applied to, unsaved or hid in the meantime is skipped.
   Jobs that close within a week are prepared first.
+- **⚠ 1 line too wide** beside *1 page ✓* means a line of the PDF sticks out of the right margin (usually
+  one very long word). The app first tries looser word spacing by itself; what is left is named in
+  *Fact check* with its bullet — ask for a shorter wording in the feedback box and regenerate.
+- **≈ on a keyword** means it is in your CV in another German word form ("automatisiert" for
+  "Automatisierung") or as the parts of a compound: fine for a reader, not found by a strict keyword search.
 - **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
   bottom of Today lists saved jobs whose deadline has passed or that left the lists; **Remove from Saved**
   clears them — nothing is deleted.
@@ -111,7 +121,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → closed saved job removed
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed
 uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
@@ -120,8 +130,9 @@ inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checkli
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
 application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
-the ATS tab, the "apply twice" question, "Closed or gone" on Today, Settings — and a first start without an AI
-(its own server) for the setup card — and writes 50 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
+the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
+a CV with a line past the margin, keywords matched by word form, Settings — and a first start without an AI
+(its own server) for the setup card — and writes 55 PNGs from `home.png` to `first-run-narrow.png`. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
 Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
 Both scripts exit non-zero with a one-line reason.

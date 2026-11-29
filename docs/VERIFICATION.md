@@ -219,3 +219,21 @@ made twice, with the fake provider), the first-run card (no AI in it), T42–T45
 from §3 and §4: a run with an Anthropic API key, and a real Commit & push into Overleaf — and with T40 one
 more thing only the owner can do: compile a pushed `cv.tex` on Overleaf and look at it once (the ligature
 line is skipped by pdfLaTeX by construction; that was not executed, no pdfLaTeX on this machine).
+
+## 8. Iteration 5: consent after a restart, the margin, German word forms (T51–T53)
+
+**Real Claude CLI calls in this iteration: 0** (two were allowed). Nothing built here calls an AI, and the
+session had just run into a usage limit; the checks below use real files and the real compiler instead.
+
+| What | How | Result |
+|---|---|---|
+| No AI request after a restart without a click (T51) | `scripts/smoke.py`: the real server is killed while a 2-job queue runs, the stored queue is aged 20 h in the database, the server is started again | `paused`; Today: "Resume preparing 2 packs?" with Resume / Don't; nothing changed in 4 s; a second queue → 409; after `POST /pack-queue/resume` both packs made, no CV twice. A restart at once (the T41 step, unchanged) still goes on by itself. |
+| Margin check on the real CV repo (T52) | temp copy of `../cv_auto_edit` (without `.git`), the three Base CVs rendered in `en` and `de`, real tectonic | 6 of 6 compile to one page. tectonic reports one overfull line in each — 30 pt at source line 26, the address block of the owner's own `main.tex` — which the check leaves out by design; **no line of the body is too wide**. Worth a look by the owner: the header line of the real CV is 30 pt wider than the text block (centred, so it may look fine). |
+| Margin check with a word no line can hold (T52) | `scripts/smoke.py` + `screenshot.py`, fake AI with `[fake:wide]`, real tectonic | "A line of this text sticks 179 pt out of the right margin" on the right bullet, "⚠ 1 line too wide" beside "1 page ✓" (`cv-margin.png` shows the word running off the page and the mark above it). |
+| German word forms on the real bank (T53) | `keyword_coverage` of 12 German and English keywords against the real technical Base CV | `Agenten` → in the CV, by word form (the CV says "agents"); `Python`, `Kubernetes`, `Workflows` exact. **`Automatisierung`, `Qualitätssicherung`, `Datenanalyse`, `Softwareentwicklung`, `Schnittstellen`, `Datenqualität` → not in bank**: the bank and the Base CV are English, and "automation" is a translation, not a word form. T53 works where it was asked for — a German CV against German keywords (unit tests; the real German run of §7 had "automatisiert" / "Automatisierung") — and does nothing for a German posting against an English CV. That gap is IDEAS #65. |
+
+Not executed: a German CV made by the real AI and read back with T53 (one CLI call would have shown it;
+kept for the owner's first session — the Keywords tab of a German CV should show ≈ chips). Still open from
+§3 and §4 — both are in `docs/USER_GUIDE.md` as "Two checks only you can do": a run with an Anthropic API
+key, and the first real Commit & push with the pull into Overleaf.
+
