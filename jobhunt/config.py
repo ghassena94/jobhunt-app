@@ -80,6 +80,7 @@ class Config(BaseModel):
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
     strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
+    default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
 
     @field_validator("strict_names", "pull_on_start", "auto_analyse", mode="before")
     @classmethod
@@ -122,7 +123,7 @@ class Config(BaseModel):
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
-                f"strict_names={self.strict_names!r})")
+                f"strict_names={self.strict_names!r}, default_language={self.default_language!r})")
 
     __str__ = __repr__
 
@@ -253,5 +254,5 @@ class ConfigStore:
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
-                "strict_names": effective.strict_names,
+                "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

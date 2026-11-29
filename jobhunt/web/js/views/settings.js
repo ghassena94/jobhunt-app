@@ -95,6 +95,15 @@ function syncCard() {
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
+// T63: what "Auto" means for the language of a CV, a letter, the answers, the prep sheet and the follow-up
+function languageCard() {
+  const options = [['auto', 'Same as the posting (default)'], ['en', 'Always English'], ['de', 'Always German']];
+  return `<div class="panel" id="language"><div class="tag">Language</div>
+    <label class="ctlrow">When a language button is on “Auto”, write in
+      <select class="sel" id="set-language">${options.map(([k, label]) => `<option value="${k}" ${k === (S.default_language || 'auto') ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    <p class="note">One rule for the CV, the cover letter, the form answers, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
+}
+
 // T60: what a name the bank does not have costs — the owner's switch (review 2, R2-5).
 function guardCard() {
   return `<div class="panel" id="factcheck"><div class="tag">Fact check</div>
@@ -141,7 +150,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${guardCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${guardCard()}${languageCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
 }
 
 async function reload() {
@@ -203,6 +212,7 @@ document.addEventListener('change', async e => {
   if (!root || !e.target.closest('.settings')) return;
   if (e.target.name === 'provider') await save({ provider: e.target.value }, 'AI connection changed');
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
+  else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
   else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
   else if (e.target.id === 'set-strict') await save({ strict_names: e.target.checked }, e.target.checked ? 'Strict: a new name is an error from the next CV or letter on' : 'A new name is a warning again');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');

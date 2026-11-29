@@ -1,6 +1,7 @@
 // Answers tab (T33) — answers to the questions of an application form: three standard ones and up to
 // five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
 // copy into the form. Every string is escaped.
+import { commentChanged, languageNote } from '../language.js';
 import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
@@ -48,9 +49,10 @@ export function renderAnswersTab(body, ctx) {
         <textarea id="answers-questions" class="ta" placeholder="Questions from the form — one per line, up to 5. e.g. When can you start?">${esc(ctx.answersQuestions || '')}</textarea>
         <textarea id="answers-comment" class="ta" placeholder='Only for this job — e.g. "I know the team from a meetup". Start, hours and pay come from Settings.'>${esc(ctx.answersComment || '')}</textarea>
         <div class="ctlrow">
-          <div class="fgroup" title="Language of the answers. Auto: the language of the posting.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
+          <div class="fgroup" title="Language of the answers. Auto: the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="answers-write" ${connected && !ctx.answering ? '' : 'disabled'}>${ctx.answering ? 'Writing…' : doc ? 'Write again' : 'Write answers'}</button>
         </div>
+        ${languageNote(ctx, 'answersLanguageView', lang(ctx), 'answers-lang-line')}
         ${ctx.answersError ? `<div class="errbox">${esc(ctx.answersError)}</div>` : ''}
         ${doc?.model ? `<p class="note">${esc(doc.model)} · ${esc((doc.created_at || '').slice(0, 10))}</p>` : ''}
       </div>
@@ -96,5 +98,5 @@ export async function answersClick(e, ctx, rerender) {
 
 export function answersInput(e, ctx) {
   if (e.target.id === 'answers-questions') ctx.answersQuestions = e.target.value;
-  if (e.target.id === 'answers-comment') ctx.answersComment = e.target.value;
+  if (e.target.id === 'answers-comment') { ctx.answersComment = e.target.value; commentChanged(ctx, 'answersLanguageView', ctx.answersComment, () => lang(ctx), 'answers-lang-line'); }
 }

@@ -98,7 +98,7 @@ async function start() {
     ok: 'Start',
     body: `<ol class="plain qpick">${Q.candidates.map(c => `<li><b>${esc(c.company)}</b> — ${esc(c.title)}
         <span class="note">${closesText(c) ? `<b class="urgent">${closesText(c)} — first</b> · ` : ''}${c.fit_score != null ? `fit ${esc(c.fit_score)}/100` : 'no fit score yet'}${c.has_cv ? ' · has a CV (kept)' : ''}</span></li>`).join('')}</ol>
-      <p class="note">One job after another: a CV (if the job has none), a cover letter (if it has none) and answers to the three usual form questions — up to three AI requests per job, counted against your plan or key. The language follows the posting. Start date, hours and pay are written only as stated in <a href="#/settings">Settings → Application facts</a>${facts ? '' : ' (nothing stated yet)'}.</p>`,
+      <p class="note">One job after another: a CV (if the job has none), a cover letter (if it has none) and answers to the three usual form questions — up to three AI requests per job, counted against your plan or key. CV, letter and answers of a job are in one language: the posting’s, or your default in Settings. Start date, hours and pay are written only as stated in <a href="#/settings">Settings → Application facts</a>${facts ? '' : ' (nothing stated yet)'}.</p>`,
   });
   if (!ok) return;
   const r = await act(api('POST', '/pack-queue', { n: Q.candidates.length }));

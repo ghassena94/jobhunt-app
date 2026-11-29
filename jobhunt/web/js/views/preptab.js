@@ -1,5 +1,6 @@
 // Prep tab — interview questions tied to the bullets of the bank that answer them. Advice only;
 // every string is escaped (rich() escapes and only turns **x** into <b>).
+import { languageNote } from '../language.js';
 import { esc, toast } from '../util.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
@@ -15,7 +16,7 @@ export function renderPrepTab(body, ctx) {
   if (!p) {
     body.innerHTML = `<div class="panel"><div class="tag">Interview prep</div>
       <p class="note">Likely questions for this job, each with the bullets of your bank you can answer from, questions you can ask, and the gaps to read up on before the interview.</p>
-      ${hint}${error}<div class="acts" style="margin-top:10px">${button}</div></div>`;
+      ${hint}${error}${languageNote(ctx, 'prepLanguageView')}<div class="acts" style="margin-top:10px">${button}</div></div>`;
     return;
   }
   const question = (q, i) => `<li class="prepq">
@@ -36,7 +37,7 @@ export function renderPrepTab(body, ctx) {
         ${p.gaps.length ? `<ul class="plain no">${p.gaps.map(g => `<li><b>${esc(g.topic)}</b> — ${esc(g.how_to_prepare)}</li>`).join('')}</ul>` : '<p class="note">The posting asks for nothing your bank does not show.</p>'}</div>
     </div>
     <div class="panel">${hint}${error}
-      <div class="acts" style="align-items:center">${button}<span class="note">${esc(p.model || '')} · ${esc((p.created_at || '').slice(0, 10))} · green bullets are quoted from your bullet bank</span></div></div>
+      <div class="acts" style="align-items:center">${button}<span class="note">${esc(p.model || '')} · ${esc((p.created_at || '').slice(0, 10))} · ${p.language === 'de' ? 'German' : 'English'} · green bullets are quoted from your bullet bank</span></div>${p.language && p.language !== ctx.detail.language?.choices?.auto?.language ? languageNote(ctx, 'prepLanguageView') : ''}</div>
   </div>`;
 }
 

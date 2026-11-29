@@ -1,4 +1,5 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
+import { languageNote } from './language.js';
 import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
@@ -96,6 +97,7 @@ function followUpPanel(d, board) {
       : `<p class="note">A short, polite e-mail that asks about your application of ${esc(a.applied_on)}. Facts come only from your bullet bank.</p>`}
     ${connected ? '' : '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> to have it written.</p>'}
     ${ctx.followError ? `<div class="errbox">${esc(ctx.followError)}</div>` : ''}
+    ${languageNote(ctx, 'followLanguageView')}
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
       <button class="btn ${board?.follow_up_due && !mail ? 'pri' : ''}" id="followup-write" ${connected && !ctx.following ? '' : 'disabled'}>${ctx.following ? 'Writing…' : mail ? 'Write again' : 'Write follow-up e-mail'}</button>
       ${mail ? '<button class="btn pri" id="followup-copy">Copy</button>' : ''}

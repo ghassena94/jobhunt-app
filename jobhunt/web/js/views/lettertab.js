@@ -1,10 +1,19 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
+import { commentChanged, languageNote } from '../language.js';
 import { $, esc, factCheckBox, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
 const lang = ctx => ctx.letterLanguage || 'auto';
+
+// T63: a letter in another language than the newest CV of the job is almost never meant
+function cvLanguageWarning(ctx) {
+  const cv = ctx.detail.versions?.[ctx.detail.versions.length - 1];
+  const v = (lang(ctx) === 'auto' && ctx.letterLanguageView) || ctx.detail.language?.choices?.[lang(ctx)];
+  if (!cv || !v || cv.language === v.language) return '';
+  return `<p class="note amber">⚠ Your CV v${esc(cv.n)} for this job is ${cv.language === 'de' ? 'German' : 'English'} — choose ${cv.language === 'de' ? 'DE' : 'EN'} here for a letter in the same language.</p>`;
+}
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
 const findingsBox = letter => factCheckBox(letter.findings, 'Every number, tool and title in this letter is in your bullet bank.');
@@ -36,9 +45,10 @@ export function renderLetterTab(body, ctx) {
         ${hint}
         <textarea id="letter-comment" class="ta" placeholder='Optional — e.g. "mention I can start in January", "address it to Ms Weber"'>${esc(ctx.letterComment || '')}</textarea>
         <div class="ctlrow">
-          <div class="fgroup" title="Language of the letter. Auto: the language of the posting.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
+          <div class="fgroup" title="Language of the letter. Auto: the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="letter-write" ${canWrite ? '' : 'disabled'}>${ctx.lettering ? 'Writing…' : letter ? 'Write again' : 'Write letter'}</button>
         </div>
+        ${languageNote(ctx, 'letterLanguageView', lang(ctx), 'letter-lang-line')}${cvLanguageWarning(ctx)}
         ${letter && !ctx.lettering ? '<p class="note">“Write again” replaces the text on the left.</p>' : ''}
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
@@ -102,6 +112,7 @@ export async function letterClick(e, ctx, rerender) {
 }
 
 export function letterInput(e, ctx) {
+  if (e.target.id === 'letter-comment') commentChanged(ctx, 'letterLanguageView', e.target.value, () => lang(ctx), 'letter-lang-line');
   if (e.target.id === 'letter-text') {
     const was = $('#letter-keep')?.disabled;
     ctx.letterDraft = e.target.value;

@@ -1,4 +1,5 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
+import { commentChanged, languageNote } from '../language.js';
 import { $, esc, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
@@ -224,11 +225,12 @@ function controls() {
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
-      <div class="fgroup" title="Language of the CV. Auto: English, unless your comment asks for German. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
+      <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || !connected() ? 'disabled' : ''}>${busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
       <button class="btn big" id="cv-pack" ${busy() || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
     </div>
+    ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line')}
     <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
     <p class="note">${connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''}</p>
     ${connected() ? '' : cta}
@@ -299,7 +301,7 @@ export async function renderCvTab(body, drawerCtx) {
 
 $('#drawer').addEventListener('input', e => {
   if (!ctx) return;
-  if (e.target.id === 'cv-comment') ctx.comment = e.target.value;
+  if (e.target.id === 'cv-comment') { ctx.comment = e.target.value; commentChanged(ctx, 'cvLanguageView', ctx.comment, lang, 'cv-lang-line'); }
   if (e.target.id === 'cv-feedback') ctx.feedback = e.target.value;
 });
 
@@ -341,8 +343,8 @@ $('#drawer').addEventListener('click', async e => {
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
-    // a German CV stays German unless the feedback (or the toggle) says otherwise
-    return startRun({ comment: ctx.feedback, language: lang() === 'auto' ? ctx.version.language : lang(), category: ctx.version.category,
+    // Auto: the server keeps the language of the version unless the feedback asks for another (T63)
+    return startRun({ comment: ctx.feedback, language: lang(), category: ctx.version.category,
                       parent_version_id: ctx.versionId });
   }
 });

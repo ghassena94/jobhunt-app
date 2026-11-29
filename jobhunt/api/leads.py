@@ -1,9 +1,9 @@
 """Leads routes — thin: validate, call the store, shape the answer."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
@@ -12,6 +12,7 @@ from .docs import shown_prep
 from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import not_found
+from ..language import choices, view
 from ..setup import first_run
 from ..leads.view import applied_companies, counts, present, shown
 
@@ -49,8 +50,21 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
+    # what each language button gives for this job — shown before a request is spent (T63)
+    detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language())
     detail["auto_analysis"] = auto
     return detail
+
+
+@router.get("/leads/{lead_id}/language")
+def get_language(lead_id: int, request: Request, asked: Literal["auto", "en", "de"] = "auto",
+                 comment: Annotated[str, Query(max_length=2000)] = ""):
+    """The language a document for this job would be written in, and why (T63). Reads only; no AI."""
+    deps = request.app.state.deps
+    lead = deps.store.get_lead(lead_id)
+    if lead is None:
+        raise not_found("Lead")
+    return view(deps.language(lead, deps.store.get_posting(lead_id), asked, comment))
 
 
 @router.post("/leads/{lead_id}/portal-opened")

@@ -80,6 +80,9 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE cv_versions ADD COLUMN ats TEXT;
     """,
+    """
+    ALTER TABLE postings ADD COLUMN language TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -288,14 +291,26 @@ class Store:
 
     # ---- postings ------------------------------------------------------------------------
     def put_posting(self, lead_id: int, text: str, source: str, at: str, url: str | None = None,
-                    ws_check: dict | None = None, facts: dict | None = None) -> dict[str, Any]:
+                    ws_check: dict | None = None, facts: dict | None = None, language: str | None = None) -> dict[str, Any]:
+        """`language`: what `language.detect` says about the text ("de" | "en" | None = neither); stored as
+        "" when it was looked at and is neither, so the backfill does not look again (T63)."""
         with self._tx() as db:
-            db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at, ws_check, facts) VALUES (?,?,?,?,?,?,?) "
+            db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at, ws_check, facts, language) "
+                       "VALUES (?,?,?,?,?,?,?,?) "
                        "ON CONFLICT(lead_id) DO UPDATE SET text=excluded.text, source=excluded.source, "
-                       "url=excluded.url, fetched_at=excluded.fetched_at, ws_check=excluded.ws_check, facts=excluded.facts",
+                       "url=excluded.url, fetched_at=excluded.fetched_at, ws_check=excluded.ws_check, facts=excluded.facts, "
+                       "language=excluded.language",
                        (lead_id, text, source, url, at, json.dumps(ws_check, ensure_ascii=False) if ws_check else None,
-                        json.dumps(facts, ensure_ascii=False) if facts else None))
+                        json.dumps(facts, ensure_ascii=False) if facts else None, language or ""))
         return self.get_posting(lead_id)
+
+    def postings_without_language(self) -> list[tuple[int, str]]:
+        with self._tx() as db:
+            return [(r["lead_id"], r["text"]) for r in db.execute("SELECT lead_id, text FROM postings WHERE language IS NULL")]
+
+    def set_posting_language(self, lead_id: int, language: str | None) -> None:
+        with self._tx() as db:
+            db.execute("UPDATE postings SET language=? WHERE lead_id=?", (language or "", lead_id))
 
     def postings_without_facts(self) -> list[tuple[int, str]]:
         with self._tx() as db:
@@ -323,6 +338,7 @@ class Store:
         d = dict(row)
         d["ws_check"] = json.loads(d["ws_check"]) if d["ws_check"] else None
         d["facts"] = json.loads(d["facts"]) if d["facts"] else None
+        d["language"] = d.get("language") or None
         return d
 
     # ---- fit analyses --------------------------------------------------------------------

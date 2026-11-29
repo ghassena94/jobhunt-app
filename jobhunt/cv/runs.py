@@ -22,6 +22,7 @@ from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CannotFitOnePage, CvRequest, Previous, generate_cv
 from ..clock import stamp
+from ..language import for_lead
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -64,7 +65,9 @@ class RunService:
     def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
-                 facts: Callable[[], dict] = dict, strict_names: Callable[[], bool] = lambda: False):
+                 facts: Callable[[], dict] = dict, strict_names: Callable[[], bool] = lambda: False,
+                 default_language: Callable[[], str] = lambda: "auto"):
+        self.default_language = default_language                       # Settings: what "Auto" means (T63)
         self.fetch_posting, self.facts = fetch_posting, facts          # facts: the application facts of Settings (T34)
         self.strict_names = strict_names                               # Settings: new names are errors (T60)
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
@@ -158,6 +161,11 @@ class RunService:
             info = LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
                             location=lead["location"], url=lead["url"])
             posting_text = posting["text"] if posting else None
+            # One language for everything this run writes (T63): resolved here, after the posting is known — the
+            # AI is sent "en" or "de", never "auto". A regenerate stays in the language of the version it revises.
+            parent = store.get_version(run["parent_version_id"]) if run["parent_version_id"] else None
+            language = for_lead(lead, posting, self.default_language(), run["language"], comment=run["comment"],
+                                previous=parent["language"] if parent else None).language
             model = getattr(provider, "model", None)
             pack_result = None
             keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
@@ -165,7 +173,7 @@ class RunService:
                 comment, previous = self._previous(run)
                 request = CvRequest(
                     lead=info, posting_text=posting_text, category=category, comment=comment,
-                    language=run["language"], previous=previous,
+                    language=language, previous=previous,
                     keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                     strict_names=self.strict_names())
                 result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
@@ -188,7 +196,7 @@ class RunService:
             if run["pack"]:
                 pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
                     lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
-                    language=run["language"], questions=run["pack_questions"] or [], facts=self.facts(),
+                    language=language, questions=run["pack_questions"] or [], facts=self.facts(),
                     on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names())}
                 store.update_run(run_id, pack_result=pack_result)
             store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)

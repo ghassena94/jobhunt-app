@@ -100,8 +100,8 @@ should stay under 200 characters, the summary under 500.
 8. `skills`: keep the base draft's groups; you may reorder items inside a group and drop items that \
 do not matter for this job. Use only items of that group in the bank. Keep the languages group as it is.
 9. `summary`: 2–3 sentences built from the bank's summaries and bullets, aimed at this job.
-10. `language`: the value of <language> when it is "en" or "de"; when it is "auto": "en", unless the \
-comment or the feedback asks for a German CV — then "de". For "de" translate the summary and every \
+10. `language`: the value of <language> when it is "en" or "de"; \
+when it is "auto": the language of the posting if that is German or English, else "en". For "de" translate the summary and every \
 bullet into natural, professional German CV style (no "ich", no "Sie"); keep the meaning and every \
 number. Do not translate names of tools, technologies, products and companies, and do not translate \
 skill items, ids or anything in an entry header: skill items stay exactly as in the bank, and the app \

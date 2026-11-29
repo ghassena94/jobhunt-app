@@ -1,0 +1,140 @@
+"""Language — the one rule for the language of everything written for an application (T63).
+
+A CV, its cover letter, the form answers, the prep sheet and the follow-up of one job are in one
+language. `detect` reads the language of a posting once, when it is stored; `resolve` decides, in one
+fixed order, what "Auto" means — and every caller that spends an AI request sends the result ("en" or
+"de"), never "auto": the AI does not choose.
+
+The order: the EN / DE button → a comment that asks for a language → (on a regenerate) the language of
+the version being revised → the default of Settings → the posting's language → a German job title when
+there is no posting → English.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+LANGUAGES = ("en", "de")
+NAMES = {"en": "English", "de": "German"}
+
+# Function words that are frequent in one language and (almost) absent from the other. Left out on
+# purpose: in, an, was, so, also, war, hat, will, am, man, bin, hier, all, fast, gift — words of both.
+_DE = frozenset("""der die das den dem des und oder ist sind nicht mit für von wir sie du ein eine einen einem einer
+eines auf im zu zum zur sich als auch bei werden wird unser unsere unserem unseren unserer dich dir dein deine deinen
+deinem deiner wie sowie über durch nach aus dass ihr ihre ihren ihrem ihnen uns bist hast haben kannst können bieten
+suchen sehr gute guten erste ersten bereits während innerhalb eines oder aber wenn dann noch nur mehr diese dieser
+dieses diesem unterstützt arbeitest bringst mitbringst""".split())
+_EN = frozenset("""the and of to is are not with for from we you your our a on that this these those as at by be will
+have has it its their they or an if then than who what which about into within during while can could would should
+looking join work working support build help skills experience team role are were been being more most very
+strong good""".split())
+_WORD = re.compile(r"[^\W\d_]+")
+MIN_HITS = 8            # fewer function words than this: too little text to say
+MARGIN = 1.5            # the winner has this many times the hits of the other language
+MIN_SHARE = 0.18        # … and its function words are at least this share of all words (French text has neither)
+
+# A job title is too short for function words: German by the words German titles are made of.
+_DE_TITLE = re.compile(
+    r"werkstudent|praktik|studentische|mitarbeiter|entwickl|abschlussarbeit|im\s+bereich|\bfür\b|\bund\b|\bim\b|"
+    r"\(\s*[mwd]\s*/\s*[mwd]\s*/\s*[mwd]\s*\)|\b[mwd]\s*/\s*[mwd]\s*/\s*[mwd]\b|[äöüß]|ung\b|tät\b|schaft\b",
+    re.IGNORECASE)
+_EN_PARITY = re.compile(r"\(\s*[mf]\s*/\s*[mf]\s*/\s*[dx]\s*\)|\b(?:all\s+genders|f\s*/\s*m\s*/\s*[dx])\b", re.IGNORECASE)
+
+# A comment *asks* for a language when it names it as the language of the text — not when it merely
+# mentions one ("my German level", "German market").
+_THING = r"(?:cv|resume|résumé|version|letter|cover\s+letter|answers?|text|e-?mail|mail|lebenslauf|anschreiben|bewerbung|antworten|fassung)"
+_ASKS = {
+    "de": re.compile(rf"\b(?:auf|in)\s+(?:deutsch\b|german\b)|\bgerman\s+{_THING}\b|\bdeutsche[rsnm]?\s+{_THING}\b|"
+                     rf"\b{_THING}\s+(?:auf|in)\s+(?:deutsch|german)\b|\bto\s+german\b|\bins\s+deutsche\b", re.IGNORECASE),
+    "en": re.compile(rf"\b(?:auf|in)\s+(?:englisch\b|english\b)|\benglish\s+{_THING}\b|\benglische[rsnm]?\s+{_THING}\b|"
+                     rf"\b{_THING}\s+(?:auf|in)\s+(?:englisch|english)\b|\bto\s+english\b|\bins\s+englische\b", re.IGNORECASE),
+}
+
+
+def detect(text: str | None) -> str | None:
+    """"de" or "en" when the text is clearly one of them, else None (too short, mixed, another language).
+    Counts function words; tool names and English job titles in a German posting do not matter."""
+    words = [w.casefold() for w in _WORD.findall(text or "")]
+    german = sum(w in _DE for w in words)
+    english = sum(w in _EN for w in words)
+    best, other, language = (german, english, "de") if german >= english else (english, german, "en")
+    if best < MIN_HITS or best < MARGIN * other or best < MIN_SHARE * len(words):
+        return None
+    return language
+
+
+def title_language(title: str | None) -> str | None:
+    """"de" when a job title is German by its words ("Werkstudent (m/w/d) Datenqualität"), else None —
+    an English-looking title says nothing ("Working Student" is used in German ads too)."""
+    title = title or ""
+    if _EN_PARITY.search(title) and not re.search(r"werkstudent|praktik|[äöüß]", title, re.IGNORECASE):
+        return None
+    return "de" if _DE_TITLE.search(title) else None
+
+
+def asked_in_comment(comment: str | None) -> str | None:
+    """The language a comment or feedback asks for; None when it asks for none or for both."""
+    found = [code for code in LANGUAGES if _ASKS[code].search(comment or "")]
+    return found[0] if len(found) == 1 else None
+
+
+@dataclass(frozen=True)
+class Resolved:
+    language: str           # "en" | "de"
+    reason: str             # chosen | comment | previous | default | posting | title | unknown | fallback
+
+
+def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", posting_language: str | None = None,
+            has_posting: bool | None = None, title: str = "", previous: str | None = None) -> Resolved:
+    """What `asked` ("auto" | "en" | "de") means for this job. `default`: Settings ("auto" = same as the
+    posting); `posting_language`: what `detect` stored; `has_posting`: there is a posting text (defaults to
+    "its language is known"); `previous`: the language of the CV version a regenerate revises."""
+    if asked in LANGUAGES:
+        return Resolved(asked, "chosen")
+    wanted = asked_in_comment(comment)
+    if wanted:
+        return Resolved(wanted, "comment")
+    if previous in LANGUAGES:
+        return Resolved(previous, "previous")
+    if default in LANGUAGES:
+        return Resolved(default, "default")
+    if posting_language in LANGUAGES:
+        return Resolved(posting_language, "posting")
+    if has_posting:
+        return Resolved("en", "unknown")
+    if title_language(title):
+        return Resolved("de", "title")
+    return Resolved("en", "fallback")
+
+
+def describe(resolved: Resolved) -> str:
+    """The sentence the user reads before generating: "German — the posting is German"."""
+    name = NAMES[resolved.language]
+    why = {
+        "chosen": "you chose it",
+        "comment": "your comment asks for it",
+        "previous": "like the version you are revising",
+        "default": "your default in Settings",
+        "posting": f"the posting is {name}",
+        "title": "the job title is German (no posting text yet)",
+        "unknown": "the posting is neither German nor English",
+        "fallback": "no posting text yet",
+    }[resolved.reason]
+    return f"{name} — {why}"
+
+
+def view(resolved: Resolved) -> dict:
+    return {"language": resolved.language, "reason": resolved.reason, "text": describe(resolved)}
+
+
+def for_lead(lead: dict, posting: dict | None, default: str, asked: str = "auto", *, comment: str = "",
+             previous: str | None = None) -> Resolved:
+    """`resolve` for a stored lead and its stored posting — the one call every route and run makes."""
+    return resolve(asked, comment=comment, default=default, posting_language=(posting or {}).get("language"),
+                   has_posting=bool(posting), title=lead.get("title") or "", previous=previous)
+
+
+def choices(lead: dict, posting: dict | None, default: str) -> dict:
+    """What the lead detail carries: the posting's language, the default, and what each button gives."""
+    return {"posting": (posting or {}).get("language"), "default": default,
+            "choices": {asked: view(for_lead(lead, posting, default, asked)) for asked in ("auto", *LANGUAGES)}}

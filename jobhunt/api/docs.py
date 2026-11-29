@@ -1,5 +1,5 @@
 """Routes of the documents around an application: cover letter (T21), form answers (T33), follow-up
-(T25) and interview prep (T22). Thin: each validates, calls one function of `letters` / `pack` / `prep` /
+(T25) and interview prep (T22). The language of each is `Deps.language` — the one rule (T63). Thin: each validates, calls one function of `letters` / `pack` / `prep` /
 `applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
@@ -69,8 +69,9 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     posting = deps.store.get_posting(lead_id)
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
-                                            body.comment.strip(), body.language, deps.provider_factory(),
-                                            facts=_facts(deps), strict_names=_strict(deps))
+                                            body.comment.strip(),
+                                            deps.language(lead, posting, body.language, body.comment).language,
+                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
@@ -132,8 +133,9 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     posting = deps.store.get_posting(lead_id)
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
-                                             body.comment.strip(), body.language, deps.provider_factory(),
-                                             facts=_facts(deps), strict_names=_strict(deps))
+                                             body.comment.strip(),
+                                             deps.language(lead, posting, body.language, body.comment).language,
+                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
@@ -177,7 +179,8 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     profile = _profile(deps, lead)
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
-                                       body.language, deps.provider_factory(), strict_names=_strict(deps))
+                                       deps.language(lead, deps.store.get_posting(lead_id), body.language).language,
+                                       deps.provider_factory(), strict_names=_strict(deps))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}
@@ -192,15 +195,21 @@ def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:
     return with_bullets(sheet, profile)
 
 
+class PrepBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["auto", "en", "de"] = "auto"
+
+
 @router.post("/leads/{lead_id}/interview-prep")
-def make_prep(lead_id: int, request: Request):
+def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
-                                       deps.provider_factory())
+                                       deps.provider_factory(),
+                                       language=deps.language(lead, posting, body.language if body else "auto").language)
     except AIError as exc:
         raise ai_failed(exc) from None
     stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())

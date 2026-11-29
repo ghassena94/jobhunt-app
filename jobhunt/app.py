@@ -56,6 +56,15 @@ class Deps:
         """The user's calendar day (`clock.local_day`)."""
         return local_day(self.clock())
 
+    def default_language(self) -> str:
+        """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de" (T63)."""
+        return self.config.load().default_language if self.config is not None else "auto"
+
+    def language(self, lead: dict, posting: dict | None, asked: str = "auto", comment: str = ""):
+        """The language of a document for this lead (`language.resolve`): every route that writes one asks here."""
+        from .language import for_lead
+        return for_lead(lead, posting, self.default_language(), asked, comment=comment)
+
     def cv_repo(self) -> Path:
         """The CV repo in use: JOBHUNT_CV_REPO if given, else the Settings path, else the default."""
         if not self.paths.cv_repo_pinned and self.config is not None:
@@ -169,7 +178,8 @@ def create_app(deps: Deps) -> FastAPI:
                                 clock=deps.clock, executor=executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url),
                                 facts=lambda: deps.config.load().application_facts if deps.config is not None else {},
-                                strict_names=lambda: deps.config is not None and deps.config.load().strict_names)
+                                strict_names=lambda: deps.config is not None and deps.config.load().strict_names,
+                                default_language=deps.default_language)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
