@@ -22,7 +22,7 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.commentfacts import _FUNCTION, _stems, stated
+from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, stated, told_tokens
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
@@ -283,32 +283,24 @@ def _same_action(stem: str, raw: str, theirs: set[str], verbs: set[str]) -> bool
     return raw.casefold().endswith(("ed", "ing")) and any(_action_noun_of(other, stem) for other in theirs if other[0] == stem[0])
 
 
-def _told(clauses: Sequence[str]) -> set[str]:
-    """Every token of the candidate's text as it is compared: whole ("ci/cd"), in its parts, without a final dot."""
-    out = set()
-    for clause in clauses:
-        for token in _TOLD_TOKEN.findall(visible(clause).replace("**", "")):
-            for form in (token, *re.split(r"[/-]", token)):
-                out.add(form.casefold().strip("."))
-    return out
-
-
 def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     """The words of `text`, as written and in its order of kinds, that the candidate's own text (`said`) does not
     have: content words (a corrected spelling, the noun of an action they wrote — "extension" for "extended" — and
     an abbreviation written out are the same word), numbers in digits and in words, and short or technical tokens
     ("AI", "C#", "S3"). What a clause denies ("I did not lead …") is not stated."""
-    clauses = stated(said)
+    clauses = stated(said, own_text=True)
     if clauses:
         clauses = [*clauses, _written_out(clauses)]
     theirs = _stems(" ".join(clauses))
-    told, verbs = _told(clauses), _verbs(clauses)
+    told, verbs = told_tokens(clauses), _verbs(clauses)
+    neutral = lambda raw: neutral_verb(raw, clauses)
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
         if raw.casefold() in _FUNCTION:
             continue
         for stem in _stems(raw):
-            if stem not in theirs and not _respelled(stem, theirs) and not _same_action(stem, raw, theirs, verbs) and raw not in out:
+            if stem not in theirs and not _respelled(stem, theirs) and not _same_action(stem, raw, theirs, verbs) and raw not in out \
+                    and not neutral(raw):
                 out.append(raw)
     said_numbers = {(value, percent) for clause in clauses for _, value, percent in numbers(clause)}
     for excerpt, value, percent in numbers(text):                 # "50%" is not their "50 images"

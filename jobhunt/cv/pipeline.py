@@ -160,7 +160,11 @@ such a fact into another bullet or into the summary instead, and do not refuse i
 The app checks the bullet against the comment, shows it as "from your comment" and offers it to the candidate \
 for the bank. <comment_bullets> lists the bullets proposed in earlier revisions: they are still usable, by \
 their id, like bank bullets. Everything else stays under rule 2: the posting is never a source of facts, and \
-what the candidate did not state you do not guess. A project of their own that fits no bank entry is still \
+what the candidate did not state you do not guess. A statement is something they say they DID ("I built", "we \
+used", "add that I led", "my part was …", also in German). A request to emphasise ("emphasize SAP"), a question \
+("is it ok to mention SAP?"), a wish or a plan ("I want to learn Spark"), somebody else's work ("my teammate \
+built …") and a denial are NOT statements: propose no bullet from them (a question you cannot answer goes to \
+`not_done`). A project of their own that fits no bank entry is still \
 returned this way, under the closest entry — the app then offers to move it into a project entry of its own. \
 Return [] when the comment states no new fact.
 13. `not_done` — one item for every request of the comment or the feedback that this draft does NOT carry out: \
