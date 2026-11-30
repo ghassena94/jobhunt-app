@@ -255,6 +255,10 @@ class RunService:
                     kept, gone = list(entry_draft.bullets), gone - {b.source_id for b in entry_draft.bullets}
             entry_draft.bullets = kept
         draft.entries = [e for e in draft.entries if e.bullets]
+        if not new and not gone:                                # it was the only bullet its entry can have: it stays
+            raise EntryRefused("This bullet is the only one its entry has in your bullet bank, so it can not be taken out here — "
+                               "regenerate the CV and say which one to keep.")
+        same_as = {old: now for old, now in (same_as or {}).items() if old in gone}
         for bullet_id in new:
             bullet = profile.bullets[bullet_id]
             home = next((e for e in draft.entries if e.entry_id == bullet.entry_id), None)

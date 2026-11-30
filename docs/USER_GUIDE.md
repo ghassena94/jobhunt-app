@@ -214,6 +214,8 @@ state nothing, and no bullet is made from them:
 - a wish or a plan — "I want to learn Spark";
 - somebody else's work — "my teammate built the dashboard";
 - a denial — "I did not lead the team".
+- something tried, almost done or only supposed — "I tried to build …", "if I had used …";
+- what you heard or read — "I heard the company built …".
 
 When a comment mixes them ("I built the dashboard and I want to learn Spark"), only the stating part counts. If
 a fact of yours was refused with *"Your comment states nothing as something you did"*, say it as a sentence

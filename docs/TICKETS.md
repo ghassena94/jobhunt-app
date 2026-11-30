@@ -1084,7 +1084,7 @@ two were built.
 **AC:** `tests/test_followup_tracking.py` — day 6 nothing, day 7 "one week", day 14 "two weeks"; a planned follow-up, an answer or news of the week end it; a due follow-up is one line; the rate per category of the CV made for the job.
 
 ### T124 — Verification gate
-**Build:** an independent review of the diff, its verified findings fixed test-first; two real requests through the Claude CLI on a temp copy of the fixture bank (the CV prep; a CV draft with the tester's comment); smoke, screenshots; USER_GUIDE, SPEC D-35 / D-40 / D-43–D-46, DESIGN, IDEAS, VERIFICATION §17.
+**Build:** an independent review of the diff — eleven verified findings (an idea reached the bank through a pasted text; capitals read as function words; 25 non-statements and 22 language mentions that passed; an impossible drop recorded as done; …), each fixed test-first in `tests/test_review14.py` (VERIFICATION §17.2); two real requests through the Claude CLI on a temp copy of the fixture bank (the CV prep; a CV draft with the tester's comment); smoke, screenshots; USER_GUIDE, SPEC D-35 / D-40 / D-43–D-46, DESIGN, IDEAS, VERIFICATION §17.
 
 ### Built differently from the brief (iteration 14)
 - **`accept_added` is rejected by the schema, not silently ignored.** A client that still sends it gets `422`; either way nothing is written. Entries written with the tick in iteration 13 stay in `master_cv.tex` — the app does not edit what the user confirmed then.

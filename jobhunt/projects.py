@@ -22,7 +22,7 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, stated, told_tokens
+from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, shouted, stated, told_tokens
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
@@ -197,6 +197,20 @@ def same_as_idea(said: str, idea: Idea, entry: str = "") -> bool:
     return bool(theirs) and theirs <= _stems(idea_text(idea) + " " + entry)
 
 
+def own_text(said: str, suggestions: Sequence[str]) -> str:
+    """`said` without what is a suggestion's text and not the candidate's: a sentence whose every content word is
+    in `suggestions` (the ideas of the job, an entry the AI wrote from one) — unless it is their own first-person
+    statement ("I built a small dbt project"). Pasting an idea, with or without a word after it, states nothing."""
+    theirs = _stems(" ".join(suggestions))
+    kept = []
+    for sentence in re.split(r"(?<=[.;!?])\s+|\n+", said or ""):
+        words = _stems(sentence)
+        mine = re.search(r"\b(?:i|we|ich|wir|my|mein\w*)\b", sentence, re.IGNORECASE) and stated([sentence])
+        if sentence.strip() and (mine or not theirs or not words or not words <= theirs):
+            kept.append(sentence.strip())
+    return " ".join(kept)
+
+
 # ---- the candidate's own project ---------------------------------------------------------------------
 
 def clean_project(raw: AskedProject | Project) -> Project:
@@ -293,9 +307,14 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
         clauses = [*clauses, _written_out(clauses)]
     theirs = _stems(" ".join(clauses))
     told, verbs = told_tokens(clauses), _verbs(clauses)
-    neutral = lambda raw: neutral_verb(raw, clauses)
+    neutral = lambda raw: neutral_verb(raw, said)
+    said_shouted = {w for clause in clauses for w in re.findall(r"[^\W\d_]+", clause) if shouted(w)}
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
+        if shouted(raw) and raw.casefold() in _FUNCTION | {"a", "i"}:         # MIT, WHO, US, IT: a name, not "mit" / "who"
+            if raw not in said_shouted and raw not in out and len(raw) >= 2:
+                out.append(raw)
+            continue
         if raw.casefold() in _FUNCTION:
             continue
         for stem in _stems(raw):
@@ -311,7 +330,7 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
             out.append(excerpt)
     for token, _ in words(text):
         low = token.casefold()
-        if low in _FUNCTION or low in ("a", "i") or _PURE_NUMBER.match(token) or _stems(token):
+        if low in _FUNCTION or low in ("a", "i") or _PURE_NUMBER.match(token) or _stems(token) or token in out:
             continue                                  # a function word, or looked at above
         if low.strip(".") not in told and token not in out:
             out.append(token)
@@ -348,12 +367,25 @@ def _fact_stems(text: str) -> set[str]:
     return _stems(f"{text} {_written_out([text])}")
 
 
+def _named(text: str) -> set[str]:
+    """The names and tools a bullet has: words with a capital (not the first word), a digit or a technical sign."""
+    tokens = _TOLD_TOKEN.findall(visible(text).replace("**", ""))
+    return {t.casefold().strip(".-/") for i, t in enumerate(tokens)
+            if (i and t[:1].isupper()) or shouted(t) or re.search(r"\d|[+#]|\w[A-Z]", t)} - {""}
+
+
 def same_fact(one: str, other: str) -> bool:
-    """Do two bullets say the same thing? By their content words alone (an abbreviation and what it stands for are
-    one word): no AI, no guess about meaning — a hint the user decides on."""
+    """Does `other` (a bullet of a project) say what `one` (the bullet of a comment) says? By the words alone: enough
+    shared content words (an abbreviation and what it stands for are one word), and every number, tool and name of
+    `one` is in `other` too — "with Spark for 30 customers" is not "with Kafka for 500". No AI, no guess about
+    meaning: a hint the user decides on."""
     a, b = _fact_stems(one or ""), _fact_stems(other or "")
     shared = len(a & b)
-    return shared >= SAME_WORDS and shared >= SAME_SHARE * min(len(a), len(b)) and shared >= SAME_OF_LONGER * max(len(a), len(b))
+    if not (shared >= SAME_WORDS and shared >= SAME_SHARE * min(len(a), len(b)) and shared >= SAME_OF_LONGER * max(len(a), len(b))):
+        return False
+    if {(value, percent) for _, value, percent in numbers(one)} - {(value, percent) for _, value, percent in numbers(other)}:
+        return False
+    return _named(one) <= told_tokens([other, _written_out([other])])
 
 
 def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[dict]:
@@ -370,7 +402,7 @@ def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[
             entry, bullet = profile.entry(entry_id), profile.bullets.get(source_id)
             if entry is None or entry.section != "projects" or entry_id == fact["entry_id"] or bullet is None or bullet.origin != "bank":
                 continue
-            if same_fact(fact["text"], bullet.text) or same_fact(fact["text"], text):
+            if same_fact(fact["text"], bullet.text):
                 found.append({"bullet_id": fact["bullet_id"], "text": printed[fact["bullet_id"]][1],
                               "entry": " · ".join(p for p in (home.title, home.line2_left) if p) if home else fact["entry_id"],
                               "project_entry_id": entry_id, "project": entry.title, "project_bullet_id": source_id, "project_text": text})

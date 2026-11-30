@@ -209,7 +209,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     lang = language if language in ("en", "de") else raw.language
     # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers —
     # not what it only asks about, wishes, denies, asks to emphasise or tells of somebody else (T117)
-    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *stated([comment], own_text=True), *facts.values()),
+    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *stated([comment], own_text=True, wishes=True), *facts.values()),
                                   name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
                                   strict_names=strict_names, contact_stated=(comment,), employer=lead.company)

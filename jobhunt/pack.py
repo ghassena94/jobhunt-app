@@ -107,7 +107,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
     ])
     raw, result = ask(provider, "form_answers", with_bank(SYSTEM, profile), user, AnswersDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    allowed = (*allowed_names(profile, lead), *stated([comment], own_text=True), *facts.values())      # T117: what it states
+    allowed = (*allowed_names(profile, lead), *stated([comment], own_text=True, wishes=True), *facts.values())      # T117: what it states
     findings: list[Finding] = []
     answers: list[FormAnswer] = []
     for n, question in enumerate(asked, start=1):

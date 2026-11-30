@@ -812,3 +812,84 @@ project titles (the bank's ids are ASCII slugs, as for every entry the parser re
 none changed), about 90 s. Smoke green (4 new steps, also alone: `--projects`). Screenshots green, 110 PNGs
 (9 new).
 
+
+## 17. Iteration 14: the tester's findings, prep for the CV, follow-ups (T116–T124)
+
+2026-11-30. Rules of the iteration: the owner's Anthropic API key is not spent; at most three real requests through
+the Claude CLI, on a temp copy (two were made); `../jobHunt`, `data/jobhunt.db` and `~/.jobhunt` are not touched (not
+read either this time — the real requests ran on the test fixture's bank); nothing is pushed.
+
+**The rule that was put back.** §16 records that "never invent CV facts" was relaxed in the Projects panel because of
+a sentence taken for the owner's. The owner has not confirmed it. The relaxation is withdrawn (SPEC D-40): no request
+writes a word the user did not write, and an idea alone is never a fact. The alternative (a recorded, per-word
+confirmation) stays in SPEC D-40 and IDEAS #137 as the owner's option.
+
+### 17.1 The six findings
+
+| Finding | Verified by | Red before |
+|---|---|---|
+| 1 · added words block saving, no override (T116) | `tests/test_api_projects.py`: `…_block_saving`, `test_no_request_can_write_words_the_user_did_not_write` (5 edits × 2 targets × 6 bodies × preview / write: never 200, the bank byte-identical), `test_the_check_is_made_again_when_the_entry_is_written`, `test_a_suggestion_alone_is_never_saved`, `…saved_once_every_word_is_in_the_users_own_text`; `tests/test_real_run_v7.py` with a "yes" tried on the suggestion; smoke; screenshot `projects-from-idea` (no tick, "Start from this idea") | yes — the old tests asserted the opposite and were rewritten first |
+| 2 · a statement of doing (T117) | `tests/test_comment_statements.py`: 19 non-statements, 10 statements (EN / DE), the mixed comment, 4 letter comments, the Projects panel | 33 of 45 |
+| 3 · the sign after the last word (T118) | the same file: 7 endings; "?" is a question | "." and ".)": "“Odoo” is in your bullet bank at another entry" |
+| 4 · language phrases (T120) | `tests/test_language_phrases.py`: 35 requests, 19 mentions, 6 unclear, the yellow box over HTTP | yes |
+| 5 · the same fact twice (T121) | `tests/test_duplicate_fact.py`; smoke; screenshots `projects-in-cv` (the box), `projects-duplicate-dropped` | yes (no such thing) |
+| 6 · neutral verbs (T119) | `test_a_neutral_verb_…` (two) | "Wrote" was marked |
+
+### 17.2 The independent review of the diff
+
+A fresh agent reviewed `44b8118..HEAD` read-only, with a reproduction for every finding. Eleven, all fixed test-first
+in `tests/test_review14.py` (92 cases, the reviewer's own inputs; 87 failed before the fixes):
+
+1. **An idea reached the bank** — the entry of an idea pasted into "You said" with one more word ("yes", "thanks",
+   a wish), or an idea's text sent without its id. Now `projects.own_text` takes every sentence that is a
+   suggestion's words out of "You said" (all ideas of the job, and the entry the AI made from one) unless it is a
+   first-person statement; beside a pasted idea only a statement of doing counts; a pasted idea alone is `422` before
+   any request is spent.
+2. **MIT, WHO, US, IT** passed as function words ("mit", "who") — a word in capitals is a name (`shouted`).
+3. **25 non-statements passed** ("I heard the company built …", "I tried to build …", "I almost built …", "if I had
+   used …", "remove the line that says I built …", "required: built …", "built by Tom: …", "add more about …",
+   "add keywords: …", German subjunctive and future). The verb of doing must now stand right after the subject;
+   tried / almost / hypothetical / retracting parts and parts that tell what somebody else did state nothing; ":" no
+   longer starts a new part; after a denial nothing of the sentence counts.
+4. **A neutral verb upgraded another action** ("I reviewed the rules" → "Developed the rules") — allowed only when
+   the user's own verbs of doing are neutral ones too, and never beside somebody else's work.
+5. **22 mentions switched the CV's language** ("add German, please", "the working language is English", "use German
+   for the dates") — "X, please" must be the whole clause; "language …" not of something ("working language"); no
+   other language in the clause; nothing may follow that the language describes.
+6. **"Keep only the project" kept the bullet and said it was taken out** when it was the only bullet its entry can
+   have — now `409`, no version, nothing recorded.
+7. **`same_fact` ignored tools and numbers** ("with Spark for 30" = "with Kafka for 500") — every number, tool and
+   name of the comment's bullet must be in the project's.
+8. **A start date said as a wish was dropped from letters** ("I would like to start on 15 January 2027") — in a
+   letter's and the answers' comment a wish that names a number counts; "not before …" denies nothing.
+9. **14 plain statements were refused** ("I want you to add that I built …", "I'm building …", "I am responsible
+   for …", German strong preterite, "… gebaut") — fixed.
+10. **"Tom built …", "the other team built …", "… was built by the platform team"** passed in "You said" — fixed.
+11. **"list German and English in the CV"** was called an unclear language request — the pair must be governed by
+    "in / auf / to", "make it …", or be the whole clause.
+
+Checked by the reviewer and found right: no body field writes added words; preview and write recompute; 50 odd tokens
+are all marked (but finding 2); the token normalisation; the drop route's refusals; the prep sheet (one story per
+bullet, `from_comment`, budget, escaping in `preptab.js`); days / nudge without off-by-one; one Today line per
+application; no leftover of the tick.
+
+### 17.3 Two real requests (Claude CLI, `claude-fable-5-2`, the owner's subscription; the fixture bank in a temp folder)
+
+| # | Task | What came back | What the app made of it |
+|---|---|---|---|
+| 1 | `cv_prep` — 8 lines of the fixture's base CV, the last one a fact "from a comment" | The schema was accepted. 8 stories, each line once and in order. 31 of 32 S/T/A/R fields say "Have ready: …" for what the line does not state ("Have ready: which suite it was, what you added, and what the dimensions of the benchmark were"); the comment's line got the sceptical question ("… what did the pipeline consist of, stage by stage?"). | `unverified` empty for all eight: nothing beyond the bank and the line. |
+| 2 | `cv_draft` with the tester's comment: "emphasize SAP. is it ok to mention SAP at Initech? I want to learn Spark and Airflow at Acme Motors. my teammate built a data quality dashboard. add that I built an end to end pipeline to test data cleaning on machine learning models." | One proposed bullet — the pipeline. `not_done`: "Emphasize SAP — your bank has no SAP experience …", "Is it ok to mention SAP at Initech? — I cannot answer this: … only you know", "Spark and Airflow at Acme Motors — wanting to learn them is a plan, not experience". The summary names none of SAP, Spark, Airflow, dashboard. | `stated` = the last sentence only; the pipeline bullet accepted, nothing else. Prompt and gate agree. |
+
+### 17.4 Not verified — the owner's to do
+- **The Anthropic API adapter with the `cv_prep` schema** (strings only; tested for what structured output accepts; the CLI accepted it).
+- **Entries written with the tick in iteration 13**, if any: they are in `master_cv.tex` as confirmed then. `git -C ../jobHunt log -p master_cv.tex` shows them; the app does not remove them.
+- **The real database**: no migration this time; old project drafts are checked again when they are previewed or written.
+- **Today on the real data**: applications sent 7–21 days ago without a follow-up date now appear under "Follow-ups due" — once each, until a date is set or the status changes.
+
+### 17.5 Known limits
+- `commentfacts.stated` is a fixed set of patterns. It errs towards refusing (the refusal says how to phrase a fact); a statement in a tense or with a verb it does not know is refused (IDEAS #138).
+- **"add X" counts as the user's statement** ("add SAP for order processing at Flavity" makes "SAP for order processing at Flavity" usable) — the owner's own comment of run v7 is of this form ("add an end to end pipeline …"). "add more / keywords / about …" does not. An open decision, listed in the report.
+- The duplicate hint compares words; "Tested … pipelines" and "Built … pipelines" look the same to it. It only offers.
+- A wish with a number in a *letter* comment makes its whole clause allowed text, tools included.
+
+**Numbers.** 2 209 tests (1 995 before; +214: statements 46, language 61, review 92, duplicate 3, CV prep 6, follow-ups 4, projects routes +2), about 92 s. Smoke green (the projects steps now also try a confirmation, the duplicate, the CV prep). Screenshots green; new: `prep-cv-lines`, `projects-duplicate-dropped`; changed and read: `projects-in-cv`, `projects-from-idea`, `projects-added-words`, `pipeline`, `session-today-start`.

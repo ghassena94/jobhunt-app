@@ -61,47 +61,68 @@ _KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the
 #                   a request to emphasise ("highlight SAP")
 #   a continuation of the part before it — anything else ("… and Airflow at CarOnSale").
 # A question and a sentence that denies state nothing at all.
-_PART = re.compile(r"(\s*[,:(){}\[\]–—]\s*|\s+(?:and|but|while|whereas|although|though|because|und|aber|während|obwohl|weil|sowie)\s+)", re.IGNORECASE)
+_PART = re.compile(r"(\s*[,(){}\[\]–—]\s*|\s+-\s+|\s+(?:and|but|while|whereas|although|though|because|und|aber|während|obwohl|weil|sowie)\s+)", re.IGNORECASE)
 _QUESTION = re.compile(r"\?\s*$|^\W*(?:is\s+it|would\s+it|can\s+(?:i|we|you)|could\s+(?:i|we|you)|should\s+(?:i|we|you)|may\s+i|shall\s+(?:i|we)|"
                        r"do\s+you|what\s+if|darf\s+ich|kann\s+ich|k[oö]nnte\s+ich|soll(?:te)?\s+ich|ist\s+es)\b", re.IGNORECASE)
 _ME = r"(?:i|we|ich|wir)"
 _WISH = re.compile(rf"\b{_ME}\s+(?:\w+\s+)?(?:want|wanted|would|wish|wished|hope|hoped|plan|planned|intend|intended|will|shall|aim|"
-                   rf"might|may|could|should|need|needed|möchte|möchten|will|wollen|wollte|würde|würden|plane|planen|werde|werden|"
-                   rf"hoffe|hoffen|könnte|sollte)\b|\b(?:i|we)['’](?:d|ll)\b|\bi['’]?m\s+(?:going|planning|hoping|learning|interested|"
+                   rf"möchte|möchten|will|wollen|wollte|würde|würden|plane|planen|werde|werden|hoffe|hoffen|hätte|hätten|wäre|wären)\b|"
+                   rf"\b(?:i|we)['’](?:d|ll)\b|\bi['’]?m\s+(?:going|planning|hoping|learning|interested|"
                    rf"eager|keen|about)\b|\b(?:am|are)\s+(?:going\s+to|planning|hoping|learning|interested|eager|keen)\b|"
                    rf"\b(?:would|'d)\s+(?:like|love)\b|\b(?:looking\s+forward|interested\s+in|eager\s+to|keen\s+to|in\s+order\s+to\s+learn|"
                    rf"lerne\s+gerade|habe\s+vor|vorhabe|interessiere)\b", re.IGNORECASE)
-_OTHERS = re.compile(r"\b(?:my|our|mein\w*|unser\w*|a|an|the|another|ein\w*|der|die)\s+(?:former\s+|old\s+|new\s+)?(?:team[\s-]?mates?|colleagues?|"
-                     r"co-?workers?|team\s+lead\w*|boss|manager|supervisor|professor|advisor|friends?|classmates?|fellow\s+students?|"
-                     r"brother|sister|predecessor|interns?|kolleg\w+|chef\w*|betreuer\w*|teamleiter\w*|freund\w*|kommiliton\w+|vorgänger\w*|"
-                     r"mitarbeiter\w*)\b|\b(?:my|our|mein|unser)\s+(?:team|company|firma|abteilung|department)\b|"
-                     r"\b(?:he|she|they|someone|somebody|someone\s+else|jemand)\b", re.IGNORECASE)
+# not done (yet), not really, or not meant as a claim: nothing of such a part is a fact
+_NOT_DONE = re.compile(r"\b(?:tried|try|trying|failed|attempted|almost|nearly|hardly|barely|scarcely|supposed|pretend\w*|false|untrue|wrong|"
+                       r"stop|remove|delete|drop|soon|tomorrow|bald|morgen|demnächst|fast|beinahe|kaum|versucht\w*|lösche\w*|entferne\w*|streiche\w*)\b|"
+                       r"\b(?:next|coming|nächste\w*|kommende\w*)\s+(?:week|month|semester|term|year|woche|monat|semester|jahr)\b|"
+                       r"^\W*(?:if|wenn|falls)\b|\b(?:if|wenn|falls)\s+(?:i|we|ich|wir)\b", re.IGNORECASE)
+_THAT_I = re.compile(rf"\b(?:that|dass)\s+(?={_ME}\b)", re.IGNORECASE)
+_OTHER = (r"(?:(?:my|our|mein\w*|unser\w*|a|an|the|another|other|that|ein\w*|der|die|das)\s+(?:\w+\s+)?(?:team[\s-]?mates?|colleagues?|"
+          r"co-?workers?|team\s+lead\w*|boss|manager|supervisor|professor|advisor|friends?|classmates?|fellow\s+students?|"
+          r"brother|sister|predecessor|interns?|team|company|department|kolleg\w+|chef\w*|betreuer\w*|teamleiter\w*|freund\w*|kommiliton\w+|"
+          r"vorgänger\w*|mitarbeiter\w*|firma|abteilung)|he|she|they|someone|somebody|someone\s+else|jemand)")
+_OTHERS = re.compile(rf"\b{_OTHER}\b", re.IGNORECASE)
+_BY_OTHER = re.compile(r"\b(?:by|von|durch)\s+(?!me\b|myself\b|us\b|mir\b|mich\b|uns\b)", re.IGNORECASE)
+_NAME_FIRST = re.compile(r"^\W*(?!(?:I|We|Ich|Wir|My|Our|Mein\w*|Then|Also|Later|First|Finally|And|But|Additionally|Thesis|Project|Coursework)\b)"
+                         r"([A-ZÄÖÜ][\w-]+)\s+([^\W\d_]+)")
 _EMPHASIS = re.compile(r"^\W*(?:please\s+|bitte\s+|also\s+|then\s+|just\s+|you\s+(?:can|could|should)\s+)*(?:emphasi[sz]e|highlight|stress|"
                        r"underline|focus|feature|foreground|showcase|prioriti[sz]e|lead\s+with|play\s+up|bring\s+out|betone|"
                        r"betonen|hervorheben|hebe|fokus\w*|more\s+(?:on|about|of))\b", re.IGNORECASE)
-_ADD = re.compile(r"\b(?:add(?:ing)?|include|insert|hinzufügen|hinzuzufügen|ergänze\w*|ergänzen|füge|aufnehmen)\b(?!\s+(?:it|them|this|that\s+one|these|those|es|sie|das)\b\s*(?:$|to\b|in\b))", re.IGNORECASE)
+# "add …" hands over a fact of the candidate's — not "add more about / keywords / it"
+_ADD = re.compile(r"\b(?:add(?:ing)?|include|insert|hinzufügen|hinzuzufügen|ergänze\w*|ergänzen|füge|aufnehmen)\b"
+                  r"(?!\s*:?\s*(?:(?:it|them|this|that\s+one|these|those|es|sie|das)\b\s*(?:$|to\b|in\b)|more\b|some\b|keywords?\b|about\b|"
+                  r"mehr\b|stichw\w+|schlagw\w+|etwas\b))", re.IGNORECASE)
 # past forms that are no "-ed": the doing a CV is made of
 _IRREGULAR = frozenset("""built led wrote written made ran run did done won taught gave given held took taken grew grown cut sold spoke
 spoken kept brought drove driven got began begun chose chosen sent spent drew drawn set rebuilt rewrote rewritten oversaw overseen
 undertook""".split())
-# "-ed" words that are no doing ("I need", "I am interested", "I wanted")
+# "-ed" words that are no doing ("I need", "I am interested", "I wanted", "I tried")
 _NO_DOING = frozenset("""need needed speed feed seed indeed hundred interested excited motivated thrilled pleased delighted wanted wished
 hoped planned intended wondered considered liked loved watched noticed supposed required expected allowed based called named advanced
-skilled related detailed experienced asked seemed looked sounded attached mentioned exceed proceed red bed shed""".split())
+skilled related detailed experienced asked seemed looked sounded attached mentioned exceed proceed red bed shed tried failed attempted
+pretended believed assumed guessed imagined decided""".split())
 _PRESENT = (r"(?:us(?:e|ing)|work(?:ing)?|build(?:ing)?|develop(?:ing)?|maintain(?:ing)?|lead(?:ing)?|run(?:ning)?|manag(?:e|ing)|"
             r"writ(?:e|ing)|design(?:ing)?|implement(?:ing)?|test(?:ing)?|automat(?:e|ing)|analy[sz](?:e|ing)|own|support(?:ing)?|"
             r"operat(?:e|ing)|deploy(?:ing)?|train(?:ing)?|creat(?:e|ing)|nutze|verwende|arbeite|entwickle|baue|leite|betreue|schreibe|teste)")
-_I_DO_NOW = re.compile(rf"\b{_ME}\s+(?:(?:am|are|currently|also|still|regularly|daily|mainly|mostly|derzeit|aktuell|täglich)\s+){{0,2}}{_PRESENT}\b",
-                       re.IGNORECASE)
+# between the subject and its verb: auxiliaries and adverbs — nothing that changes what is said
+_BETWEEN = (r"(?:(?:have|had|has|'ve|am|are|was|were|been|have\s+been|'ve\s+been|also|then|later|first|recently|already|successfully|"
+            r"personally|both|just|currently|still|regularly|daily|mainly|mostly|initially|originally|derzeit|aktuell|täglich|auch|bereits)\s+){0,3}")
+_I_DID = re.compile(rf"\b(?:i|we)\s+{_BETWEEN}([^\W\d_]+)", re.IGNORECASE)
+_I_M_DOING = re.compile(rf"\b(?:i['’]?m|we['’]?re|i['’]ve\s+been|we['’]ve\s+been)\s+(?:\w+\s+)?{_PRESENT}\b", re.IGNORECASE)
+_I_DO_NOW = re.compile(rf"\b(?:i|we|ich|wir)\s+{_BETWEEN}{_PRESENT}\b", re.IGNORECASE)
+_RESPONSIBLE = re.compile(r"\b(?:i|we)\s+(?:am|are|was|were)\s+(?:also\s+)?(?:responsible|in\s+charge)\b|"
+                          r"\b(?:ich|wir)\s+(?:war|waren|bin|sind)\b.*\b(?:verantwortlich|zuständig)\b", re.IGNORECASE)
 _I = re.compile(rf"\b{_ME}\b(?!\.e)", re.IGNORECASE)
 _GERMAN_DONE = re.compile(r"\b(?:ge\w{2,}(?:t|en)|\w{3,}iert|(?:be|ver|ent|er|zer|über|unter|auf|ein|aus|um|an|ab|mit|vor)\w{3,}(?:t|en))\b", re.IGNORECASE)
+_GERMAN_LINE = re.compile(r"\b(?:ge\w{2,}(?:t|en)|\w{3,}iert)\W*$", re.IGNORECASE)                 # "… Dashboard gebaut"
 _GERMAN_HAVE = re.compile(r"\b(?:habe|haben|hab|hatte|hatten)\b", re.IGNORECASE)
-_GERMAN_PAST = re.compile(r"\b(?:ich|wir)\s+\w{3,}ten?\b|\b(?:ich|wir)\s+war(?:en)?\s+(?:verantwortlich|zuständig)\b", re.IGNORECASE)
+_GERMAN_PAST = re.compile(r"\b(?:ich|wir)\s+(?:\w{3,}ten?|schrieb\w*|hielt\w*|entwarf\w*|schuf\w*|übernahm\w*|gewann\w*|lief\w*|"
+                          r"fand\w*|gab\w*|nahm\w*)\b", re.IGNORECASE)
 _MY_PART = re.compile(r"\b(?:my|our|mein\w*)\s+(?:own\s+)?(?:part|role|task|tasks|job|responsibilit\w+|contribution|work|focus|aufgabe\w*|teil|"
-                      r"rolle|beitrag|schwerpunkt)\b[^.;]*?\b(?:was|were|included|covered|war|waren|umfasste)\b|"
-                      r"\b(?:i|we)\s+(?:was|were)\s+(?:responsible|in\s+charge)\b", re.IGNORECASE)
+                      r"rolle|beitrag|schwerpunkt)\b[^.;]*?\b(?:was|were|included|covered|war|waren|umfasste)\b", re.IGNORECASE)
 _LEAD_IN = re.compile(r"^\W*(?:(?:and|und|but|aber|that|also|then|later|first|there|dass|dann|auch|zuerst|additionally|furthermore)\s+)*", re.IGNORECASE)
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?")
+_NOT_BEFORE = re.compile(r"\b(?:not\s+before|no\s+earlier\s+than|nicht\s+vor|frühestens)\b", re.IGNORECASE)
 
 
 def _done(word: str) -> bool:
@@ -110,42 +131,72 @@ def _done(word: str) -> bool:
     return low in _IRREGULAR or (len(low) >= 4 and low.endswith("ed") and low not in _NO_DOING)
 
 
-def _states(part: str) -> bool | None:
-    """True: the part states something the candidate did; False: it states nothing; None: it continues the part before."""
-    if _WISH.search(part):
-        return False
-    words = _WORD.findall(part)
-    me = _I.search(part)
-    if me is not None:
-        after = _WORD.findall(part[me.end():])
-        if any(_done(w) for w in after) or _I_DO_NOW.search(part) or _GERMAN_PAST.search(part) \
-                or (_GERMAN_HAVE.search(part) and _GERMAN_DONE.search(part)):
-            return True
-    if _MY_PART.search(part):
+def _other_did(part: str) -> bool:
+    """Does the part tell what somebody else did? "my teammate built", "Tom built", "built by the platform team"."""
+    if _BY_OTHER.search(part):
         return True
-    if _OTHERS.search(part):
+    for other in _OTHERS.finditer(part):
+        before = part[:other.start()].rstrip().casefold()
+        if before.endswith((" for", " with", " to", " für", " mit", " an")) or re.match(r"\s+(?:and|und|&)\s+(?:i|me|ich|we|wir)\b", part[other.end():], re.IGNORECASE):
+            continue                                        # "for my team", "my teammate and I"
+        after = _WORD.findall(part[other.end():])[:3]
+        if any(_done(w) or w.casefold() in ("has", "have", "had", "did", "does", "is", "was", "hat", "haben", "hatte") for w in after):
+            return True
+    name = _NAME_FIRST.match(part)
+    return bool(name and _done(name.group(2)) and not _done(name.group(1)))
+
+
+def _i_did(part: str) -> bool:
+    """First person with its verb: a past form of doing right after the subject (auxiliaries and adverbs between),
+    a present form of the short list, German perfect / simple past, "I was responsible for"."""
+    if any(_done(m.group(1)) for m in _I_DID.finditer(part)):
+        return True
+    if _I_DO_NOW.search(part) or _I_M_DOING.search(part) or _RESPONSIBLE.search(part) or _GERMAN_PAST.search(part):
+        return True
+    return bool(re.search(r"\b(?:ich|wir)\b", part, re.IGNORECASE) and _GERMAN_HAVE.search(part) and _GERMAN_DONE.search(part))
+
+
+def _states(part: str, wishes: bool = False) -> bool | None:
+    """True: the part states something the candidate did; False: it states nothing; None: it continues the part
+    before. `wishes`: a wish is not "nothing" (a letter's comment: "I would like to start on 1 March")."""
+    wish = _WISH.search(part)
+    if wish:
+        that = _THAT_I.search(part, wish.end())             # "I want you to add that I built …": what follows "that"
+        if that:
+            return _states(part[that.end():], wishes)
+        if not wishes or not re.search(r"\d", part):         # a letter's wish with a date or hours in it: "start on 1 March"
+            return False
+    if _NOT_DONE.search(part) or _other_did(part):
         return False
+    if _i_did(part) or _MY_PART.search(part):
+        return True
     if _EMPHASIS.search(part):
         return False
     if _ADD.search(part):
         return True
-    first = _WORD.findall(_LEAD_IN.sub("", part))[:1]
-    if first and _done(first[0]):
+    rest = _LEAD_IN.sub("", part)
+    first = _WORD.findall(rest)[:1]
+    if (first and _done(first[0]) and not re.match(r"\W*\w+\s+(?:by|von)\b", rest, re.IGNORECASE)) or (_GERMAN_LINE.search(part) and not _I.search(part)):
         return True
     return None
 
 
-def _stated_of(sentence: str, default: bool) -> list[str]:
-    """The stating stretches of one sentence: its parts, each joined to the next while both state something."""
+def _stated_of(sentence: str, default: bool, wishes: bool) -> list[str]:
+    """The stating stretches of one sentence: its parts, each joined to the next while both state something. After
+    a part that denies, nothing of the sentence states anything any more."""
     pieces = _PART.split(sentence)
-    out, run, state = [], "", default
+    out, run, state, denied = [], "", default, False
     for i in range(0, len(pieces), 2):
         part, glue = pieces[i], pieces[i - 1] if i else ""
-        verdict = _states(part) if part.strip() else None
+        if _DENIES.search(part):
+            denied = True
+        verdict = False if denied else _states(part, wishes) if part.strip() else None
         if verdict is not None:
             state = verdict
-        if state and verdict is True and _ADD.search(part) and not (_I.search(part) and any(_done(w) for w in _WORD.findall(part))):
+        if state and verdict is True and _ADD.search(part) and not _i_did(part):
             part = part[_ADD.search(part).start():]                 # "you could remove X and add Y": Y
+        elif state and verdict is True and _WISH.search(part) and _THAT_I.search(part) and not wishes:
+            part = part[_THAT_I.search(part).end():]                # "I want you to add that I built Y": I built Y
         if state:
             run += (glue if run else "") + part
         elif run:
@@ -156,14 +207,15 @@ def _stated_of(sentence: str, default: bool) -> list[str]:
     return [text for text in out if text.strip()]
 
 
-def stated(said: Sequence[str], *, own_text: bool = False) -> list[str]:
+def stated(said: Sequence[str], *, own_text: bool = False, wishes: bool = False) -> list[str]:
     """What of the candidate's texts counts as their own statement of something they did.
 
     A comment (`own_text` False): only a statement of doing — see `_states`. Not the lines the "+ keyword" chip wrote
-    (the posting's words), no question, no clause that denies ("I did not lead the team"), no wish, nobody else's
-    work, no request to emphasise.
+    (the posting's words), no question, nothing after a denial ("I did not lead the team"), no wish or plan, nothing
+    tried, almost done or hypothetical, nobody else's work, no request to emphasise or to remove.
     A text that is about the candidate's own work by its place — "You said" of the Projects panel, the comment of a
-    cover letter (`own_text` True): everything but those."""
+    cover letter (`own_text` True): everything but those. `wishes` (the letter and the answers): a wish that names a number counts —
+    there a start date is said as one ("I would like to start on 1 March"), and "not before 1 March" denies nothing."""
     out = []
     for text in said:
         for line in (text or "").splitlines():
@@ -171,9 +223,11 @@ def stated(said: Sequence[str], *, own_text: bool = False) -> list[str]:
                 continue
             for clause in re.split(r"(?<=[.;!?])\s+", line.replace("’", "'").replace("‘", "'")):
                 kept = _WITHOUT.sub("", clause)
-                if not kept.strip() or _DENIES.search(kept) or _QUESTION.search(kept.strip()):
+                if wishes:
+                    kept = _NOT_BEFORE.sub("from", kept)
+                if not kept.strip() or _QUESTION.search(kept.strip()):
                     continue
-                out += _stated_of(kept, own_text)
+                out += _stated_of(kept, own_text, wishes)
     return out
 
 
@@ -196,8 +250,21 @@ entwickelt gebaut erstellt implementiert geschrieben umgesetzt entworfen""".spli
 
 
 def neutral_verb(raw: str, said: Sequence[str]) -> bool:
-    """Is `raw` one of `NEUTRAL_VERBS`, and does the candidate's text state work of their own?"""
-    return raw.casefold() in NEUTRAL_VERBS and bool(stated(said))
+    """Is `raw` one of `NEUTRAL_VERBS`, and does the candidate's text state the work as theirs without saying what
+    else they did to it? "My part was the rules" and "I built the rules" do; "I reviewed the rules" (another
+    action) and a text that tells of somebody else's work do not."""
+    if raw.casefold() not in NEUTRAL_VERBS:
+        return False
+    theirs = stated(said)
+    if not theirs or any(_OTHERS.search(text or "") or _BY_OTHER.search(text or "") for text in said):
+        return False
+    did = {w.casefold() for clause in theirs for w in _WORD.findall(clause) if _done(w)}
+    return did <= NEUTRAL_VERBS
+
+
+def shouted(raw: str) -> bool:
+    """A word in capitals is a name, whatever it looks like in lower case: MIT, WHO, US, IT."""
+    return len(raw) >= 2 and raw.isupper()
 
 
 def _stems(text: str) -> set[str]:
@@ -220,9 +287,9 @@ def unknown_words(text: str, said: Sequence[str], profile: Profile, entry_id: st
     bank = _stems(" ".join(profile.vocabulary))
     out = []
     for raw in re.findall(r"[^\W\d_]+", text.replace("**", "")):
-        if raw.casefold() in _FUNCTION:
+        if raw.casefold() in _FUNCTION and not shouted(raw):
             continue
-        for stem in _stems(raw):
+        for stem in _stems(raw) or ({raw.casefold()} if shouted(raw) else ()):
             typo_of = stem in bank and any(w not in bank and w[0] == stem[0] for w in difflib.get_close_matches(stem, theirs, n=3, cutoff=TYPO))
             if stem not in theirs and stem not in own and not typo_of and raw not in out and not neutral_verb(raw, said):
                 out.append(raw)

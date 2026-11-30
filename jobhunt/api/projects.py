@@ -24,7 +24,8 @@ from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import EntryRefused, RunConflict, UnknownVersion, _stored_layout
 from ..errors import ApiError, not_found
 from ..profile import ProfileError
-from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, reformulate, same_as_idea, suggest_ideas
+from ..cv.commentfacts import stated
+from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, idea_text, own_text, reformulate, suggest_ideas
 from .docs import _lead, _profile, lead_info
 from .extras import ai_failed
 
@@ -88,12 +89,17 @@ def _view(deps, draft: dict) -> dict:
     return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None}
 
 
-def _source(said: str, idea: dict | None, entry: str = "") -> str:
-    """Whose words the entry is checked against: the user's ("said") — or nobody's ("idea"), when they wrote
-    nothing or only pasted the suggestion (or the entry made from it, `entry`) back."""
-    if idea is not None and (not said.strip() or same_as_idea(said, Idea.model_validate({k: idea[k] for k in Idea.model_fields}), entry)):
-        return "idea"
-    return "said"
+def _own(deps, lead_id: int, said: str, idea: dict | None, entry: str = "") -> tuple[str, str]:
+    """(what of "You said" is the user's own text, whose words the entry is checked against: "said" — or "idea",
+    when they wrote nothing of their own). A suggestion is never their text, however it got there: every idea of
+    the job and the entry the AI made from one (`entry`) are taken out sentence by sentence (`projects.own_text`),
+    and what is left must state something (a wish or a filler word after a pasted idea does not)."""
+    suggestions = [idea_text(Idea.model_validate({k: i[k] for k in Idea.model_fields})) for i in deps.store.list_project_ideas(lead_id)]
+    own = own_text(said, [*suggestions, entry])
+    pasted = own.strip() != (said or "").strip()
+    if not stated([own], own_text=not pasted) and (idea is not None or pasted or not own.strip()):
+        return "", "idea" if (idea is not None or pasted) else "said"      # beside a pasted idea only a statement of doing counts
+    return own, "said"
 
 
 def _job_layout(deps, lead_id: int) -> Layout:
@@ -155,13 +161,16 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
             raise not_found("Bullet from a comment")
         from_bullet = {"version_id": version["id"], "bullet_id": proposed["bullet_id"], "entry_id": proposed["entry_id"]}
         said = said or proposed["text"]                     # their own statement, checked when the CV was made
-    source = _source(said, idea)
+    own, source = _own(deps, lead_id, said, idea)
     if not said and idea is None:
         raise ApiError(422, "invalid_request", "Write what you built first — or start from one of the ideas.")
+    if not own and idea is None:                             # an idea's text pasted, nothing of their own: no request is spent
+        raise ApiError(422, "invalid_request", "That is the text of an idea, not something you wrote — an idea is not a fact. "
+                                               "Write what you built, in your own words.")
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
-        project, result = reformulate(said if source == "said" else "", profile, deps.provider_factory(), lead=lead_info(lead),
+        project, result = reformulate(own if source == "said" or idea is None else "", profile, deps.provider_factory(), lead=lead_info(lead),
                                       posting_text=posting["text"] if posting else None,
                                       idea=Idea.model_validate({k: idea[k] for k in Idea.model_fields}) if idea else None)
     except NothingStated as exc:
@@ -173,7 +182,7 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
     data = {"said": said, "source": source, "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
             # what the AI wrote from a suggestion alone: pasted into "You said" it is still the suggestion
             "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
-            "added": check_project(project, said if source == "said" else "", profile)}
+            "added": check_project(project, own, profile)}
     draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
@@ -190,9 +199,9 @@ def edit_draft(draft_id: int, body: EditBody, request: Request):
         raise ApiError(422, "invalid_request", "A project needs a title and at least one bullet (of at most 300 characters).")
     lead = _lead(deps, draft["lead_id"])
     said = body.said.strip()
-    source = _source(said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
+    own, source = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
     deps.store.update_project_draft(draft_id, deps.stamp(), said=said, source=source, project=project.model_dump(),
-                                    added=check_project(project, said if source == "said" else "", _profile(deps, lead)))
+                                    added=check_project(project, own, _profile(deps, lead)))
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
 
@@ -213,8 +222,8 @@ def _added_now(deps, draft: dict) -> tuple[list[dict], str]:
     """What the stored entry says beyond the user's own text — computed now, never taken from the stored row."""
     lead = _lead(deps, draft["lead_id"])
     said = (draft.get("said") or "").strip()
-    source = _source(said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
-    return check_project(Project.model_validate(draft["project"]), said if source == "said" else "", _profile(deps, lead)), source
+    own, source = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
+    return check_project(Project.model_validate(draft["project"]), own, _profile(deps, lead)), source
 
 
 def _planned(deps, draft: dict, body: TargetBody, action_entry, action_bullets) -> bank.EntryAddition:

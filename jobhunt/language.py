@@ -65,25 +65,31 @@ _NOT = re.compile(r"\b(?:not|nicht|kein\w*|no|never|don't|do\s+not|nie)\b[^,]{0,
 # "translate it into German", "use German", "language: German", and the name alone. Never after a possessive ("my
 # German, please") and never where a noun follows that the language describes ("use German keywords").
 _ITEM = rf"(?:it|this|that|everything|all|es|alles|das|(?:the|this|my|den|das|die|der)\s+{_THING})"
-_END = r"(?![-/])(?!\s+(?!please\b|pls\b|bitte\b|for\b|für\b|instead\b|now\b|and\b|und\b|then\b)[^\W\d_])"
+_PLEASE = r"(?![-/])(?!\s+(?!please\b|pls\b|bitte\b|instead\b|now\b)[^\W\d_])"          # nothing follows that the language describes
 _MORE = {code: re.compile(
-    rf"\b(?:make|turn|keep|have|want|need|mach\w*|halte)\s+{_ITEM}\s+(?:(?:in|to|into|auf)\s+)?{name}e?[rsnm]?\b|"
-    rf"(?<!\bmy\s)(?<!\bmein\s)(?<!\bmeine\s)\b{name}e?[rsnm]?\s*,?\s*(?:please|pls|plz|bitte)\b|"
-    rf"\b(?:please|bitte)\s+{name}e?[rsnm]?\b{_END}|"
-    rf"\b(?:into|ins)\s+{name}e?[rsnm]?\b|"
-    rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_END}|"
-    rf"\b(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_END}|"
+    rf"\b(?:make|turn|keep|want|need|mach\w*|halte)\s+{_ITEM}\s+(?:(?:in|to|into|auf)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
+    rf"^\W*{name}e?[rsnm]?\s*,?\s*(?:please|pls|plz|bitte)\W*$|"                   # the whole clause: "English, please"
+    rf"^\W*(?:please|bitte)\s+{name}e?[rsnm]?\W*$|"
+    rf"\b(?:into|ins)\s+{name}e?[rsnm]?\b{_PLEASE}|"
+    rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_PLEASE}|"
+    rf"(?<![\w-])(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_PLEASE}(?!\s*,)|"
     rf"^\W*{name}\W*$", re.IGNORECASE) for code, name in _NAME_OF.items()}
 _ANY = r"(?:deutsch|german|englisch|english)e?[rsnm]?"
-_EITHER = re.compile(rf"\b({_ANY})\s*(?:or|oder|and|und|/|&)\s*({_ANY})\b", re.IGNORECASE)
-_CUE = re.compile(rf"\b(?:in|auf|to|into)\s+{_ANY}\b|\b(?:make|write|translate|schreib\w*|mach\w*|übersetz\w*|version|fassung|cv|"
-                  rf"lebenslauf|language|sprache)\b|^\W*{_ANY}\s*(?:or|oder|and|und|/|&)\s*{_ANY}\W*$", re.IGNORECASE)
+# a language that is talked about, not asked for: "the working language is English", "programming language"
+_OF_SOMETHING = re.compile(r"\b(?:working|team|posting|job|course|programming|office|company|native|first|second|foreign|spoken)\s+language\b|"
+                           r"\b\w+sprache\b|\blanguages\b|\bsprachen\b", re.IGNORECASE)
+_PAIR = rf"({_ANY})\s*(?:or|oder|and|und|/|&)\s*({_ANY})"
+_EITHER = re.compile(rf"\b(?:in|auf|to|into)\s+{_PAIR}\b|\b(?:make|write|mach\w*|schreib\w*)\s+{_ITEM}\s+(?:(?:in|auf)\s+)?{_PAIR}\b|"
+                     rf"^\W*{_PAIR}\W*$", re.IGNORECASE)
 
 
 def _asks_for(code: str, clause: str) -> bool:
     found = [m for m in _ASKS[code].finditer(clause)]
     if not _ABOUT_ME.search(clause):
-        found += [m for m in _BARE[code].finditer(clause)] + [m for m in _MORE[code].finditer(clause.strip())]
+        found += [m for m in _BARE[code].finditer(clause)]
+        other = _NAME_OF["en" if code == "de" else "de"]
+        if not _OF_SOMETHING.search(clause) and not re.search(rf"\b{other}", clause, re.IGNORECASE):
+            found += [m for m in _MORE[code].finditer(clause.strip())]
     return any(not _NOT.search(clause[:m.start()]) for m in found)
 
 
@@ -101,8 +107,9 @@ def unclear_request(comment: str | None) -> str | None:
     None); a CV run says so in its "not done" box."""
     clauses = _clauses(comment)
     for clause in clauses:
-        both = _EITHER.search(clause)
-        if both and _code(both.group(1)) != _code(both.group(2)) and _CUE.search(clause.strip()) and not _ABOUT_ME.search(clause):
+        both = _EITHER.search(clause.strip())
+        names = [g for g in (both.groups() if both else ()) if g]
+        if len(names) == 2 and _code(names[0]) != _code(names[1]) and not _ABOUT_ME.search(clause) and not _OF_SOMETHING.search(clause):
             return clause.strip()
     asking = [clause.strip() for clause in clauses if any(_asks_for(code, clause) for code in LANGUAGES)]
     if len({code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)}) == 2:
