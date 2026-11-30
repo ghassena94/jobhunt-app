@@ -208,7 +208,24 @@ class RunService:
             raise
 
     # ---- bullets of the Bank into one CV, without the AI (T112) ------------------------------
-    def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = ()) -> int:
+    def drop_duplicate(self, version_id: int, bullet_id: str) -> int:
+        """"Keep only the project" (T121): a new version of that CV without the bullet of a comment that says what
+        a project entry of the Bank in the same CV says — the fact is the Bank's now. No AI request. Raises
+        UnknownVersion, EntryRefused (it is no such duplicate), and what `add_bullets` raises."""
+        from ..projects import duplicates
+        version = self.store.get_version(version_id)
+        if version is None:
+            raise UnknownVersion(version_id)
+        twice = next((d for d in duplicates(version["draft"], version["outcome"]["proposed"], self._profile_of(version))
+                      if d["bullet_id"] == bullet_id), None)
+        if twice is None:
+            raise EntryRefused("This bullet is not a fact of a comment that a project of this CV repeats.")
+        return self.add_bullets(version_id, [], replaces=[bullet_id], same_as={bullet_id: twice["project_bullet_id"]},
+                                note=f"Kept only the project “{twice['project']}”: the bullet from your comment under "
+                                     f"{twice['entry']} said the same and was taken out — no AI request.")
+
+    def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
+                    same_as: dict[str, str] | None = None, note: str = "") -> int:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
         out (a fact of a comment that was moved into the project). The fact-guard checks the result; when the
@@ -224,9 +241,9 @@ class RunService:
         draft = CvDraft.model_validate(version["draft"])
         used = {b.source_id for e in draft.entries for b in e.bullets}
         new = [i for i in dict.fromkeys(bullet_ids) if i not in used]
-        if not new:
-            raise EntryRefused("This CV version already has it.")
         gone = set(replaces) & used
+        if not new and not (gone and note):
+            raise EntryRefused("This CV version already has it.")
         base = {e.entry_id: e for e in profile.base_draft.entries}
         for entry_draft in draft.entries:
             kept = [b for b in entry_draft.bullets if b.source_id not in gone]
@@ -291,8 +308,12 @@ class RunService:
                    "applied": [f"Added “{title}” from your bullet bank ({sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new)} "
                                f"bullet{'s' if sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new) != 1 else ''}, word for word) — no AI request."
                                for title in titles]
+                              + ([note] if note else [])
                               + ([f"{len(dropped)} other bullet{'s were' if len(dropped) != 1 else ' was'} dropped to keep the CV on one page."] if dropped else []),
-                   "proposed": [{**p, "used": p["bullet_id"] in present} for p in version["outcome"]["proposed"]],
+                   # `same_as`: a fact taken out because a Bank bullet says it is in the Bank, in those words
+                   "proposed": [{**p, "used": p["bullet_id"] in present,
+                                 **({"added_as": same_as[p["bullet_id"]]} if p["bullet_id"] in (same_as or {}) else {})}
+                                for p in version["outcome"]["proposed"]],
                    # a request to find or add projects is settled by the project the user added themselves
                    "not_done": [n_ for n_ in version["outcome"]["not_done"]
                                 if not (n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}

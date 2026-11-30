@@ -13,9 +13,9 @@ from ..cv.ats import version_report
 from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
 from ..cv.pipeline import CannotFitOnePage
-from ..cv.runs import LayoutRefused, RunConflict, UnknownLead, UnknownVersion
+from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
 from ..profile import ProfileError, load_profile
-from ..projects import about_projects
+from ..projects import about_projects, duplicates
 from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
@@ -161,6 +161,7 @@ def _with_layout_and_bank(version: dict, deps) -> None:
         version["layout_view"] = None
         for proposed in version["outcome"]["proposed"]:
             proposed.update(in_bank=False, entry=proposed["entry_id"])
+        version["duplicates"] = []
         return
     try:
         own = Layout.parse(version["layout"])
@@ -171,6 +172,9 @@ def _with_layout_and_bank(version: dict, deps) -> None:
         entry = profile.entry(proposed["entry_id"])
         proposed["in_bank"] = proposed["bullet_id"] in profile.bullets or proposed.get("added_as") in profile.bullets
         proposed["entry"] = " · ".join(p for p in (entry.title, entry.line2_left) if p) if entry else proposed["entry_id"]
+    # T121: a fact of a comment that this CV also prints as a project of the Bank
+    version["duplicates"] = duplicates(version["draft"], version["outcome"]["proposed"], profile.with_bullets(
+        [(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"] if p["bullet_id"] not in profile.bullets]))
 
 
 class LayoutBody(BaseModel):
@@ -201,6 +205,31 @@ def set_layout(version_id: int, body: LayoutBody, request: Request):
         raise ApiError(409, "compile_failed", str(exc)) from None
     except CannotFitOnePage as exc:
         raise ApiError(409, "cannot_fit", f"{exc} Choose a shorter title.") from None
+
+
+class DuplicateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bullet_id: str = Field(max_length=400)
+
+
+@router.post("/cv-versions/{version_id}/duplicates/drop")
+def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
+    """"Keep only the project" (T121): a new version without the comment's bullet that a project of the same CV
+    repeats — made by the app, no AI request."""
+    try:
+        return {"version_id": request.app.state.runs.drop_duplicate(version_id, body.bullet_id)}
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except EntryRefused as exc:
+        raise ApiError(409, "not_a_duplicate", str(exc)) from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    except CompileError as exc:
+        raise ApiError(409, "compile_failed", str(exc)) from None
+    except CannotFitOnePage as exc:
+        raise ApiError(409, "cannot_fit", str(exc)) from None
 
 
 @router.get("/cv-versions/{version_id}/pdf")

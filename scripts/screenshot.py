@@ -1333,6 +1333,10 @@ def job_projects() -> None:
             result = chrome.js("document.querySelector('#cv-result').innerText")
             check("put in by the app" in result and "Added “End-to-End Data Cleaning Pipeline”" in result, f"the note of the version: {result!r}")
             check(not chrome.js("!!document.querySelector('#cv-not-done')"), "the search is still 'not done' although the user added their project")
+            # T121: the comment's bullet under the degree says the same as the project — the app says so
+            twice = chrome.js("document.querySelector('#cv-duplicates')?.innerText || ''")
+            check("says one thing twice" in twice and "Keep only the project" in twice and "End-to-End Data Cleaning Pipeline" in twice,
+                  f"the duplicate is not shown: {twice!r}")
             chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
             time.sleep(1.5)
             shoot(chrome, "projects-in-cv")
@@ -1362,6 +1366,20 @@ def job_projects() -> None:
             check(bank_file.read_bytes() == after and not chrome.js("!!document.querySelector('.modal')"), "a suggestion reached the bank")
             chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
             shoot(chrome, "projects-from-idea")
+
+            # T121: one click keeps only the project — a new version, no AI request
+            used = server.get("/api/meta")["ai_budget"]["used"]
+            chrome.click('#cv-duplicates [data-drop-duplicate="0"]')
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v3' && !document.querySelector('#cv-duplicates')", "v3 without the duplicate", timeout=120)
+            check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Keep only the project' cost an AI request")
+            result = chrome.js("document.querySelector('#cv-result').innerText")
+            check("Kept only the project" in result, f"the note of the version: {result!r}")
+            v3 = server.get(f"/api/leads/{lead['id']}")["versions"][-1]
+            tex = server.request("GET", f"/api/cv-versions/{v3['id']}/tex")[2].decode()
+            check(tex.count("ipeline") == 2 and "\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in tex, "v3: the fact is not printed exactly once (title and bullet)")
+            chrome.js("document.querySelector('#cv-result').scrollIntoView({block: 'start'})")
+            time.sleep(1.5)
+            shoot(chrome, "projects-duplicate-dropped")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
     step("projects: from 'not done' to the panel, ideas, own project with marked words, diff → write, in the CV without AI, moved bullet, a suggestion is never saved")

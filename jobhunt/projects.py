@@ -335,3 +335,44 @@ def check_project(project: Project, said: str, profile: Profile) -> list[dict]:
     if project.link and _address(project.link) not in {_address(m.group(0)) for m in _URL.finditer(said or "")}:
         found.append({"field": "link", "text": project.link, "words": [project.link]})
     return found
+
+
+# ---- a fact printed twice (T121) ------------------------------------------------------------------------
+
+SAME_WORDS = 3                  # two bullets say the same thing when they share at least this many content words …
+SAME_SHARE = 0.6                # … and those are this share of the shorter one's
+SAME_OF_LONGER = 0.4            # … and this share of the longer one's ("Trained ML models" is not the pipeline that tests them)
+
+
+def _fact_stems(text: str) -> set[str]:
+    return _stems(f"{text} {_written_out([text])}")
+
+
+def same_fact(one: str, other: str) -> bool:
+    """Do two bullets say the same thing? By their content words alone (an abbreviation and what it stands for are
+    one word): no AI, no guess about meaning — a hint the user decides on."""
+    a, b = _fact_stems(one or ""), _fact_stems(other or "")
+    shared = len(a & b)
+    return shared >= SAME_WORDS and shared >= SAME_SHARE * min(len(a), len(b)) and shared >= SAME_OF_LONGER * max(len(a), len(b))
+
+
+def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[dict]:
+    """The facts of a comment that a CV draft prints twice: as the comment's own bullet and as a bullet of a project
+    entry of the Bank (the project the user wrote afterwards). `[{bullet_id, text, entry, project_entry_id,
+    project, project_bullet_id, project_text}]` — the first project bullet that says it, per fact."""
+    printed = {b["source_id"]: (e["entry_id"], b["text"]) for e in draft.get("entries", []) for b in e["bullets"]}
+    found = []
+    for fact in proposed:
+        if fact["bullet_id"] not in printed:
+            continue
+        home = profile.entry(fact["entry_id"])
+        for source_id, (entry_id, text) in printed.items():
+            entry, bullet = profile.entry(entry_id), profile.bullets.get(source_id)
+            if entry is None or entry.section != "projects" or entry_id == fact["entry_id"] or bullet is None or bullet.origin != "bank":
+                continue
+            if same_fact(fact["text"], bullet.text) or same_fact(fact["text"], text):
+                found.append({"bullet_id": fact["bullet_id"], "text": printed[fact["bullet_id"]][1],
+                              "entry": " · ".join(p for p in (home.title, home.line2_left) if p) if home else fact["entry_id"],
+                              "project_entry_id": entry_id, "project": entry.title, "project_bullet_id": source_id, "project_text": text})
+                break
+    return found

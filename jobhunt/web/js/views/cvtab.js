@@ -199,11 +199,18 @@ function outcomeBox(v) {
         <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
         ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button> <button class="btn sm" data-project-move="${i}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this bullet becomes a project entry of its own (title, type line, bullets) for you to read, edit and add to your bank.">Move into a new project…</button>`}</li>`).join('')}</ul>
       <p class="note">You stated this in a comment, so this CV may say it. Without “Add to bank” the next CV does not know it.</p></div>` : '';
+  // T121: a fact of a comment that this CV also prints as a project of the bank — said, with one click to keep the project
+  const twice = (v.duplicates || []).length ? `<div class="notdone" id="cv-duplicates" role="status">
+      <b>⚠ This CV says ${v.duplicates.length === 1 ? 'one thing' : `${v.duplicates.length} things`} twice</b>
+      <ul>${v.duplicates.map((d, i) => `<li><div><b>From your comment</b> <span class="note">(${esc(d.entry)})</span>: ${rich(d.text)}</div>
+        <div><b>Project “${esc(d.project)}”</b>: ${rich(d.project_text)}</div>
+        <button class="btn sm pri" data-drop-duplicate="${i}" ${busy() ? 'disabled' : ''} title="A new version of this CV without the bullet from your comment. The project stays, word for word. No AI request.">Keep only the project — no AI request</button></li>`).join('')}</ul>
+      <p class="note">Found by comparing the words of the two bullets — no AI. If they are two different things, leave both.</p></div>` : '';
   const l = o.language;
   const [name, ...why] = l ? l.text.split(' — ') : [];
   const language = l ? `<p class="note langline" id="cv-why-language">Language of this CV: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}
       <button class="btn small" data-switch-lang="${OTHER[v.language][0]}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this CV again, in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button></p>` : '';
-  return notDone + done + facts + language;
+  return notDone + twice + done + facts + language;
 }
 
 function layoutPanel(v) {
@@ -441,7 +448,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -454,6 +461,17 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.dataset.projectsOpen !== undefined) return openProjects();
+  if (t.dataset.dropDuplicate !== undefined) {            // T121: the app takes the comment's bullet out — no AI request
+    const twice = ctx.version.duplicates[Number(t.dataset.dropDuplicate)], leadId = ctx.leadId;
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/duplicates/drop`, { bullet_id: twice.bullet_id }));
+    if (ctx.leadId !== leadId) return;
+    if (!r) { t.disabled = false; return; }
+    await reloadDetail();
+    await selectVersion(r.version_id);
+    toast(`CV v${ctx.version.n} keeps only the project “${twice.project}”`);
+    return render();
+  }
   if (t.dataset.projectMove !== undefined) return moveBullet(ctx.versionId, ctx.version.outcome.proposed[Number(t.dataset.projectMove)].bullet_id);
   if (t.dataset.layoutOpen !== undefined) {
     ctx.layoutOpen = true;
