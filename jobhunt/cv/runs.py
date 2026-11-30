@@ -28,7 +28,7 @@ from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import MAX_FIT_ROUNDS, CannotFitOnePage, CvRequest, Previous, _tighten_once, generate_cv
 from ..clock import local_day, stamp
-from ..language import for_lead, view as language_view
+from ..language import describe, for_lead, unclear_request, view as language_view
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -387,7 +387,7 @@ class RunService:
                     dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
                     now=self._now(), ats=result.ats.model_dump() if result.ats else None,
                     layout=result.layout.model_dump(),
-                    outcome={**result.outcome.model_dump(), "language": language_view(resolved)})
+                    outcome=_with_language(result.outcome.model_dump(), resolved, run))
                 if result.ats is not None and not result.ats.ok:      # the CV is kept: the user decides, but must see it
                     log.warning("CV v%s of lead %s is not ATS-readable: %s", n, lead["id"],
                                 "; ".join(f"{f.rule}: {f.excerpt or f.message}" for f in result.ats.findings[:5]))
@@ -432,6 +432,18 @@ class RunService:
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,
                               finished_at=self._now())
+
+
+def _with_language(outcome: dict[str, Any], resolved, run: dict[str, Any]) -> dict[str, Any]:
+    """The outcome with why the CV is in its language — and, when the comment asked for a language without saying
+    which one (T120) and no button decided, that request as "not done"."""
+    unclear = unclear_request(run["comment"]) if run["language"] not in ("en", "de") else None
+    undone = [{"request": unclear[:300], "kind": "language", "source": "app", "entry_id": "", "text": "",
+               "reason": f"Your comment names both German and English, so the app could not tell which one you want. This CV is in "
+                         f"{describe(resolved)}.",
+               "how_to_fix": "Choose EN or DE with the language buttons — or name one language in the comment (“in German "
+                             "please”) — and regenerate."}] if unclear else []
+    return {**outcome, "not_done": [*outcome.get("not_done", []), *undone], "language": language_view(resolved)}
 
 
 def _stored_layout(version: dict[str, Any] | None) -> Layout:

@@ -61,11 +61,53 @@ _ABOUT_ME = re.compile(r"\b(?:fluen\w+|fließend\w*|flüssig\w*|speak\w*|spoke\w
 _NOT = re.compile(r"\b(?:not|nicht|kein\w*|no|never|don't|do\s+not|nie)\b[^,]{0,25}$", re.IGNORECASE)
 
 
+# More ways to say it (T120, the independent tester's list): "make it English", "English please", "bitte Deutsch",
+# "translate it into German", "use German", "language: German", and the name alone. Never after a possessive ("my
+# German, please") and never where a noun follows that the language describes ("use German keywords").
+_ITEM = rf"(?:it|this|that|everything|all|es|alles|das|(?:the|this|my|den|das|die|der)\s+{_THING})"
+_END = r"(?![-/])(?!\s+(?!please\b|pls\b|bitte\b|for\b|für\b|instead\b|now\b|and\b|und\b|then\b)[^\W\d_])"
+_MORE = {code: re.compile(
+    rf"\b(?:make|turn|keep|have|want|need|mach\w*|halte)\s+{_ITEM}\s+(?:(?:in|to|into|auf)\s+)?{name}e?[rsnm]?\b|"
+    rf"(?<!\bmy\s)(?<!\bmein\s)(?<!\bmeine\s)\b{name}e?[rsnm]?\s*,?\s*(?:please|pls|plz|bitte)\b|"
+    rf"\b(?:please|bitte)\s+{name}e?[rsnm]?\b{_END}|"
+    rf"\b(?:into|ins)\s+{name}e?[rsnm]?\b|"
+    rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_END}|"
+    rf"\b(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_END}|"
+    rf"^\W*{name}\W*$", re.IGNORECASE) for code, name in _NAME_OF.items()}
+_ANY = r"(?:deutsch|german|englisch|english)e?[rsnm]?"
+_EITHER = re.compile(rf"\b({_ANY})\s*(?:or|oder|and|und|/|&)\s*({_ANY})\b", re.IGNORECASE)
+_CUE = re.compile(rf"\b(?:in|auf|to|into)\s+{_ANY}\b|\b(?:make|write|translate|schreib\w*|mach\w*|übersetz\w*|version|fassung|cv|"
+                  rf"lebenslauf|language|sprache)\b|^\W*{_ANY}\s*(?:or|oder|and|und|/|&)\s*{_ANY}\W*$", re.IGNORECASE)
+
+
 def _asks_for(code: str, clause: str) -> bool:
     found = [m for m in _ASKS[code].finditer(clause)]
     if not _ABOUT_ME.search(clause):
-        found += [m for m in _BARE[code].finditer(clause)]
+        found += [m for m in _BARE[code].finditer(clause)] + [m for m in _MORE[code].finditer(clause.strip())]
     return any(not _NOT.search(clause[:m.start()]) for m in found)
+
+
+def _clauses(comment: str | None) -> list[str]:
+    return [c for c in re.split(r"[.;!?\n]+", comment or "") if c.strip()]
+
+
+def _code(name: str) -> str:
+    return "de" if name.casefold().startswith(("deutsch", "german")) else "en"
+
+
+def unclear_request(comment: str | None) -> str | None:
+    """The part of a comment that asks for a language without saying which one — it names both ("in English or
+    German", "German version. English version") — or None. Such a comment decides nothing (`asked_in_comment` is
+    None); a CV run says so in its "not done" box."""
+    clauses = _clauses(comment)
+    for clause in clauses:
+        both = _EITHER.search(clause)
+        if both and _code(both.group(1)) != _code(both.group(2)) and _CUE.search(clause.strip()) and not _ABOUT_ME.search(clause):
+            return clause.strip()
+    asking = [clause.strip() for clause in clauses if any(_asks_for(code, clause) for code in LANGUAGES)]
+    if len({code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)}) == 2:
+        return ". ".join(asking)
+    return None
 
 
 def detect(text: str | None) -> str | None:
@@ -90,8 +132,10 @@ def title_language(title: str | None) -> str | None:
 
 
 def asked_in_comment(comment: str | None) -> str | None:
-    """The language a comment or feedback asks for; None when it asks for none or for both."""
-    clauses = [c for c in re.split(r"[.;!?\n]+", comment or "") if c.strip()]
+    """The language a comment or feedback asks for; None when it asks for none or for both (`unclear_request`)."""
+    if unclear_request(comment):
+        return None
+    clauses = _clauses(comment)
     found = [code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)]
     return found[0] if len(found) == 1 else None
 
