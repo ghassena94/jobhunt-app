@@ -64,7 +64,7 @@ function todayHtml() {
   return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
-        ${s.bulk ? `<button class="btn" id="today-bulk" data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
+        ${s.bulk ? `<button class="btn" id="${s.key === 'best5' ? 'today-best-seen' : 'today-bulk'}" data-today-bulk data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
       ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, and the skills of your bullet bank it names — no internships, no full-time jobs, nothing above 20 h a week. Nothing was sent to the AI; “Make CV” is the first request. A new pick every Monday.</p>' : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with: open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
@@ -105,7 +105,7 @@ document.addEventListener('click', async e => {
     location.hash = e.target.dataset.href;
     return;
   }
-  if (e.target.id === 'today-bulk') {              // T45: saved jobs that have closed or left the lists; T133: this week's five
+  if (e.target.matches?.('[data-today-bulk]')) {    // T45: saved jobs that have closed or left the lists; T133: this week's five
     const view = await act(api('POST', e.target.dataset.path, {}));
     if (!view) return;
     setToday(view);
