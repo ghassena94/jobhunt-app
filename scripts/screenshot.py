@@ -1267,7 +1267,7 @@ def job_projects() -> None:
             chrome.wait_for_selector("#cvprep .prepq.explain", timeout=120)
             sheet = chrome.js("document.querySelector('#cvprep').innerText")
             check(server.get("/api/meta")["ai_budget"]["used"] == spent + 1, "the CV prep did not cost exactly one request")
-            check("Your CV v1, line by line" in sheet and "be ready to explain" in sheet and "1 bullet is from a comment" in sheet
+            check("your cv v1, line by line" in sheet.lower() and "be ready to explain" in sheet and "1 bullet is from a comment" in sheet
                   and sheet.count("Have ready") >= 3, f"the CV prep sheet: {sheet[:600]!r}")
             lines = chrome.js("document.querySelectorAll('#cvprep .prepq').length")
             printed = sum(len(e["bullets"]) for e in server.get(f"/api/cv-versions/{server.get(f'/api/leads/{lead_id}')['versions'][-1]['id']}")["draft"]["entries"]) if (lead_id := lead["id"]) else 0

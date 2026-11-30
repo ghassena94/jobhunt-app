@@ -98,12 +98,15 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
 
     for app in pipeline_view(store, today):
-        if not (app["follow_up_due"] or app["possibly_ghosted"]):
+        if not (app["follow_up_due"] or app["possibly_ghosted"] or app["nudge"]):
             continue
         sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
         if app["follow_up_due"]:
             due_today = app["follow_up_on"] == today.isoformat()
             detail, label = ("follow-up is due today" if due_today else f"follow-up was due on {app['follow_up_on']}"), "Draft e-mail"
+        elif app["nudge"]:                                    # T123: one / two weeks without a reply, nothing planned
+            advice = "one week: a short follow-up is fine now" if app["nudge"] < 14 else "two weeks: follow up once more, or move on"
+            detail, label = f"{app['days_since_applied']} days ago, no reply — {advice}", "Draft e-mail"
         else:
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         sections["follow_ups"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],

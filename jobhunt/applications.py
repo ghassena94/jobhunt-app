@@ -508,6 +508,9 @@ def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
 
 GHOSTED_AFTER_DAYS = 21
 OPEN_STATUSES = ("applied", "interview")
+NUDGE_DAYS = (7, 14)            # T123: days after an application without a reply at which Today reminds
+SENT_STATUSES = ("applied", "interview", "offer", "rejected", "ghosted")
+REPLIED_STATUSES = ("interview", "offer", "rejected")
 
 
 def _local_day(text: str) -> date:
@@ -536,6 +539,13 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
             and app["status"] in OPEN_STATUSES
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
+        # T123: how long ago it was sent — and, with no reply, no follow-up planned and a quiet week, the reminder
+        # of one week (7) or two (14). After three quiet weeks "possibly ghosted" is the line.
+        since = (today - date.fromisoformat(app["applied_on"])).days if app["applied_on"] and app["status"] != "to-apply" else None
+        app["days_since_applied"] = max(0, since) if since is not None else None
+        waiting = (app["status"] == "applied" and since is not None and not app["follow_up_on"] and not app["possibly_ghosted"]
+                   and quiet >= NUDGE_DAYS[0])
+        app["nudge"] = max((n for n in NUDGE_DAYS if since >= n), default=None) if waiting else None
         out.append(app)
 
     def urgency(app: dict[str, Any]) -> tuple:
@@ -547,6 +557,28 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         return (0, 1, "") if days is None else (0, 0, app["closes_on"]) if days >= 0 else (0, 2, app["closes_on"])
 
     return sorted(out, key=urgency)
+
+
+def reply_rates(store: Store) -> list[dict[str, Any]]:
+    """Of the applications that were sent, how many got an answer — per CV category (the category of the newest CV
+    made for the job, else the job's) and for all ("all", last). `replied`: interview, offer or rejection;
+    `interviews`: interview or offer; `rate`: replied in per cent of sent, None when nothing was sent. Counted
+    from the statuses as they are now — a hint about which CV works, not a statistic."""
+    counts: dict[str, dict[str, int]] = {}
+    for app in store.list_applications():
+        if app["status"] not in SENT_STATUSES:
+            continue
+        versions = store.list_versions(app["lead_id"])
+        category = versions[-1]["category"] if versions else app["category"]
+        for key in (category, "all"):
+            row = counts.setdefault(key, {"sent": 0, "replied": 0, "interviews": 0})
+            row["sent"] += 1
+            row["replied"] += app["status"] in REPLIED_STATUSES
+            row["interviews"] += app["status"] in ("interview", "offer")
+    counts.setdefault("all", {"sent": 0, "replied": 0, "interviews": 0})
+    order = [c for c in CATEGORIES if c in counts] + sorted(c for c in counts if c not in (*CATEGORIES, "all")) + ["all"]
+    return [{"category": c, **counts[c], "rate": round(100 * counts[c]["replied"] / counts[c]["sent"]) if counts[c]["sent"] else None}
+            for c in order]
 
 
 # ---- apply checklist (T25) -----------------------------------------------------------------------

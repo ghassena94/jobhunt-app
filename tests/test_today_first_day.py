@@ -16,7 +16,9 @@ def test_first_day_offers_the_best_leads_to_start_with(client):
     assert "fit: high" in first["detail"]
     ranks = [i["detail"].split(" · ")[0] for i in start["items"]]
     assert ranks == sorted(ranks, key=["fit: high", "fit: med-high", "fit: med", "fit: med-low", "fit: low"].index)
-    assert view["count"] == 0                                                    # a suggestion, not something that is waiting
+    waiting = [i["company"] for sec in view["sections"] if sec["key"] != "start" for i in sec["items"]]
+    assert waiting == ["Wingtip Consulting"]                                     # T123: sent on 20 Nov, a week without a reply
+    assert view["count"] == 1                                                    # a suggestion is not something that is waiting
 
 
 def test_seen_ends_the_first_day(client):
@@ -47,6 +49,7 @@ def test_follow_up_due_today_says_today(client, clock):
     lead = lead_of(client, "Northwind AG")
     put(client, lead, status="applied")                                          # follow up on 2026-12-05
     at(clock, 2026, 12, 5)
-    assert section(client, "follow_ups")[0]["detail"] == "applied on 2026-11-28 · follow-up is due today"
+    mine = lambda: next(i for i in section(client, "follow_ups") if i["company"] == "Northwind AG")
+    assert mine()["detail"] == "applied on 2026-11-28 · follow-up is due today"
     at(clock, 2026, 12, 7)
-    assert section(client, "follow_ups")[0]["detail"] == "applied on 2026-11-28 · follow-up was due on 2026-12-05"
+    assert mine()["detail"] == "applied on 2026-11-28 · follow-up was due on 2026-12-05"

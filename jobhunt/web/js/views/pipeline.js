@@ -18,7 +18,8 @@ export function appCard(a, { compact = false } = {}) {
     <a class="ktitle" href="#/lead/${a.lead_id}/activity"><b>${esc(a.company)}</b><span>${esc(a.title)}</span></a>
     <div class="chips">
       <span class="chip">${esc(CATEGORY[a.category] || a.category)}</span>
-      ${a.applied_on ? `<span class="chip" title="Applied on ${esc(a.applied_on)}">applied ${esc(shortDate(a.applied_on))}</span>` : ''}
+      ${a.applied_on ? `<span class="chip" title="Applied on ${esc(a.applied_on)}">applied ${esc(shortDate(a.applied_on))}${a.days_since_applied ? ` · ${a.days_since_applied} day${a.days_since_applied === 1 ? '' : 's'} ago` : ''}</span>` : ''}
+      ${a.nudge ? `<span class="chip due" title="No reply and no follow-up planned">⏰ ${a.nudge >= 14 ? 'two weeks' : 'one week'} without a reply</span>` : ''}
       ${follow}
       ${a.status === 'to-apply' ? deadlineChip(a) : ''}
       ${a.possibly_ghosted ? `<span class="chip due" title="No news for ${a.days_quiet} days">👻 quiet for ${a.days_quiet} days</span>` : ''}
@@ -26,10 +27,18 @@ export function appCard(a, { compact = false } = {}) {
     ${a.next_step ? `<div class="note">Next: ${esc(a.next_step)}</div>` : ''}
     <div class="kacts">
       ${compact ? '' : `<select class="sel" data-move="${a.lead_id}" aria-label="Status of ${esc(a.company)}">${STATUSES.map(([s, label]) => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${label}</option>`).join('')}</select>`}
-      ${a.follow_up_due ? `<a class="btn" href="#/lead/${a.lead_id}/activity" title="Open a short follow-up e-mail draft">Draft e-mail</a>` : ''}
-      ${a.follow_up_due ? `<button class="btn" data-snooze="${a.lead_id}" title="You followed up: remind again in 7 days">Done · +7 days</button>` : ''}
+      ${a.follow_up_due || a.nudge ? `<a class="btn" href="#/lead/${a.lead_id}/activity" title="Open a short follow-up e-mail draft">Draft e-mail</a>` : ''}
+      ${a.follow_up_due || a.nudge ? `<button class="btn" data-snooze="${a.lead_id}" title="You followed up: remind again in 7 days">Done · +7 days</button>` : ''}
       ${a.possibly_ghosted ? `<button class="btn" data-ghost="${a.lead_id}">Mark ghosted</button>` : ''}
     </div></div>`;
+}
+
+// T123: of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
+function replyRates() {
+  const rows = (state.replyRates || []).filter(r => r.sent);
+  if (!rows.length) return '';
+  const cell = r => `<span class="chip ${r.category === 'all' ? '' : esc(r.category)}" title="${r.sent} sent · ${r.replied} answered (interview, offer or rejection) · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}"><b>${esc(r.category === 'all' ? 'All' : CATEGORY[r.category] || r.category)}</b> ${r.replied}/${r.sent} answered${r.rate === null ? '' : ` · ${r.rate}%`}${r.interviews ? ` · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}` : ''}</span>`;
+  return `<p class="note" id="reply-rates">Replies by CV category: ${rows.map(cell).join(' ')}</p>`;
 }
 
 export function renderPipeline(main) {
@@ -38,6 +47,7 @@ export function renderPipeline(main) {
   main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
     <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span>
       <a class="btn more" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines of the jobs you saved or want to apply to, and your follow-up dates — open the file in your calendar app. Download it again after changes: the events are updated, not doubled.">📅 Calendar file</a></h2>
+    ${replyRates()}
     ${apps.length ? '' : '<div class="empty">No applications yet — save a CV or press “Mark applied” on a job.</div>'}
     <div class="kanban" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => {
       const cards = apps.filter(a => a.status === s);

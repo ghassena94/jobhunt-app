@@ -10,6 +10,7 @@ export const fitRank = j => FIT[j.fit] ?? 5;
 export const state = {
   leads: [],
   applications: [],
+  replyRates: [],          // T123: per CV category — sent, replied, interviews, rate
   meta: null,
   today: null,          // GET /today — what to do today (T36)
   // Jobs filters (same set as the old dashboard, plus hideDone)
@@ -28,6 +29,7 @@ export async function loadAll() {
   state.today = today;
   state.meta = meta;
   state.applications = apps.applications;
+  state.replyRates = apps.reply_rates || [];
 }
 
 export async function patchLead(id, patch) {
@@ -88,6 +90,8 @@ export async function refreshMeta() {
 }
 
 export async function refreshApplications() {
-  state.applications = (await api('GET', '/applications')).applications;
+  const fresh = await api('GET', '/applications');
+  state.applications = fresh.applications;
+  state.replyRates = fresh.reply_rates || [];
   return state.applications;
 }

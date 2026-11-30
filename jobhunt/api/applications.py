@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish,
+from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish, reply_rates,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError, remote_of
 from ..ics import calendar_file
@@ -82,7 +82,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
 @router.get("/applications")
 def list_applications(request: Request):
     deps = request.app.state.deps
-    return {"applications": pipeline_view(deps.store, deps.today())}
+    return {"applications": pipeline_view(deps.store, deps.today()), "reply_rates": reply_rates(deps.store)}
 
 
 @router.get("/calendar.ics")
