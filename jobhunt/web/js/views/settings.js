@@ -135,7 +135,10 @@ function budgetCard() {
   return `<div class="panel" id="budget"><div class="tag">AI budget</div>
     <label class="ctlrow">At most <input class="inp num" type="number" id="set-budget" min="0" max="500" step="1" value="${esc(S.ai_daily_budget)}" aria-label="AI requests per day"> AI requests per day <button class="btn" id="save-budget">Save</button></label>
     <p class="note ${full ? 'amber' : ''}"><b>${esc(u.used)}${u.limit ? ` of ${esc(u.limit)}` : ''}</b> used today${full ? ' — the limit is reached: nothing more is sent to the AI today, and a shortlist that is being prepared pauses. Raise the number to go on.' : '.'}</p>
-    <p class="note">Every request counts: a CV is 1–3, an apply pack up to 5, a fit analysis, a letter, the answers, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>`;
+    <p class="note">Every request counts: a CV is 1–3, an apply pack up to 5, a fit analysis, a letter, the answers, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>
+    <div class="panel" id="goal"><div class="tag">Weekly goal</div>
+    <label class="ctlrow">I want to send <input class="inp num" type="number" id="set-goal" min="0" max="50" step="1" value="${esc(S.weekly_goal)}" aria-label="Applications per week"> applications per week <button class="btn" id="save-goal">Save</button></label>
+    <p class="note">Today shows how many you have sent this week (Monday to Sunday, by the day you marked them applied) beside this number. Nothing else depends on it. 0 = no goal.</p></div>`;
 }
 
 const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
@@ -232,6 +235,10 @@ document.addEventListener('click', async e => {
     const n = Number($('#set-budget').value);
     if (!Number.isInteger(n) || n < 0 || n > 500) return toast('A whole number from 0 (no limit) to 500');
     await save({ ai_daily_budget: n }, n ? `At most ${n} AI requests per day` : 'No daily limit for AI requests');
+  } else if (id === 'save-goal') {
+    const n = Number($('#set-goal').value);
+    if (!Number.isInteger(n) || n < 0 || n > 50) return toast('A whole number from 0 (no goal) to 50');
+    await save({ weekly_goal: n }, n ? `Goal: ${n} applications per week` : 'No weekly goal');
   } else if (id === 'bookmarklet') {
     e.preventDefault();
     toast('Drag this button to your bookmarks bar — clicking it here does nothing');

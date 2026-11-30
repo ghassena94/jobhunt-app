@@ -68,6 +68,7 @@ MAX_FACT_CHARS = 120
 
 DEFAULT_AI_BUDGET = 40          # a first CV with its pack is 3–5 requests: about ten jobs a day
 MAX_AI_BUDGET = 500
+DEFAULT_WEEKLY_GOAL, MAX_WEEKLY_GOAL = 5, 50
 
 MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
@@ -98,6 +99,7 @@ class Config(BaseModel):
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
+    weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal (T141)
     strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
     ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
@@ -123,6 +125,13 @@ class Config(BaseModel):
     def _budget_in_range(cls, value: Any) -> int:
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_AI_BUDGET:
             raise ValueError(f"a whole number from 0 (no limit) to {MAX_AI_BUDGET}")
+        return value
+
+    @field_validator("weekly_goal", mode="before")
+    @classmethod
+    def _goal_in_range(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_WEEKLY_GOAL:
+            raise ValueError(f"a whole number from 0 (no goal) to {MAX_WEEKLY_GOAL}")
         return value
 
     @field_validator("application_facts", mode="before")
@@ -310,7 +319,7 @@ class ConfigStore:
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
-                "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget,
+                "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
                 "cv_layout": effective.cv_layout,

@@ -16,7 +16,7 @@ import json
 import logging
 import threading
 from datetime import datetime, timedelta
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from ..leads.view import CLOSING_SOON_DAYS, FIT_RANK, closing
 from ..store import Store
@@ -141,9 +141,15 @@ class PackQueue:
                  "fit_score": l["fit_score"], "has_cv": l["cv_versions"] > 0, "closes_in_days": days[l["id"]]}
                 for l in found[:n]]
 
-    def start(self, n: int = DEFAULT_JOBS) -> dict[str, Any]:
-        """Queue the packs of the top `n` candidates. Raises QueueBusy, NothingToPrepare."""
-        chosen = self.candidates(n)
+    def start(self, n: int = DEFAULT_JOBS, *, lead_ids: Sequence[int] | None = None) -> dict[str, Any]:
+        """Queue the packs of the top `n` candidates — or of exactly `lead_ids`, in that order, where they are
+        candidates (saved, not applied to, not complete): "Prepare all five" (T140). Raises QueueBusy,
+        NothingToPrepare."""
+        if lead_ids is None:
+            chosen = self.candidates(n)
+        else:
+            by_id = {c["lead_id"]: c for c in self.candidates(10 ** 6)}
+            chosen = [by_id[i] for i in lead_ids if i in by_id]
         with self._lock:
             if self._status in ("running", "paused"):
                 raise QueueBusy()

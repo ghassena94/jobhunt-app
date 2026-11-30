@@ -46,11 +46,27 @@ function todayRow(i, key) {
     <span class="tacts">${main}${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
 }
 
+// T141: the applications sent this week beside the goal of Settings — a count, nothing else.
+function weekChip(week) {
+  if (!week || (!week.goal && !week.sent)) return '';
+  const reached = week.goal && week.sent >= week.goal;
+  return `<a class="chip week ${reached ? 'fit-high' : ''}" id="today-week" href="#/settings" title="Applications you marked as sent from ${esc(week.from)} to ${esc(week.to)}. The goal is yours — change it in Settings.">${esc(week.sent)} sent this week${week.goal ? ` / goal ${esc(week.goal)}${reached ? ' ✓' : ''}` : ''}</a>`;
+}
+
+// T140: "Prepare all five" — said before the click: how many jobs, about how many AI requests, how many are left today.
+function prepareButton(p) {
+  if (!p) return '';
+  const left = p.left === null || p.left === undefined ? 'no daily limit' : `${p.left} left today`;
+  return `<button class="btn" id="today-best-prepare" data-today-prepare data-path="${esc(p.path)}" data-jobs="${esc(p.jobs)}" data-requests="${esc(p.requests)}" data-left="${esc(left)}"
+    title="Saves these ${esc(p.jobs)} jobs and makes for each the CV, the cover letter and the form answers, one after another in the background. Nothing is sent before you confirm.">${esc(p.label)} — about ${esc(p.requests)} AI requests (${esc(left)})</button>`;
+}
+
 function todayHtml() {
   const T = state.today;
   if (!T) return '';
   const sections = T.sections.filter(s => s.items.length);
   const head = `<div class="today-head"><h2>Today <span class="count">${esc(longDate(T.date))} · ${T.count ? `${T.count} thing${T.count === 1 ? '' : 's'} to do` : sections.some(s => s.key === 'start') ? 'your first day — start with these' : 'nothing waiting'}</span></h2>
+    ${weekChip(T.week)}
     <a class="btn" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines and follow-up dates for your calendar app">📅 Calendar file</a></div>`;
   // A note with actions is a question (T51: a shortlist found unfinished at start) — nothing happens without a click.
   const notes = (T.notes || []).map(n => (n.actions?.length
@@ -64,8 +80,9 @@ function todayHtml() {
   return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
+        ${s.key === 'best5' ? prepareButton(s.prepare) : ''}
         ${s.bulk ? `<button class="btn" id="${s.key === 'best5' ? 'today-best-seen' : 'today-bulk'}" data-today-bulk data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
-      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, and the skills of your bullet bank it names — no internships, no full-time jobs, nothing above 20 h a week. Nothing was sent to the AI; “Make CV” is the first request. A new pick every Monday.</p>' : ''}
+      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week. Nothing was sent to the AI; “Make CV” — or “Prepare all” — is the first request. A new pick every Monday.</p>' : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with: open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
@@ -103,6 +120,20 @@ document.addEventListener('click', async e => {
     const r = await act(api('POST', e.target.dataset.path, {}));
     if (!r) { e.target.disabled = false; return; }
     location.hash = e.target.dataset.href;
+    return;
+  }
+  if (e.target.matches?.('[data-today-prepare]')) {   // T140: the five into the pack queue — the click that spends the requests
+    const d = e.target.dataset;
+    if (!window.confirm(`Prepare all ${d.jobs}?\n\nThe ${d.jobs} jobs are saved, and for each the app makes the CV, the cover letter and the form answers — about ${d.requests} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.`)) return;
+    e.target.disabled = true;
+    const r = await act(api('POST', d.path, {}));
+    if (!r) { e.target.disabled = false; return; }
+    setToday(r);
+    paintToday();
+    await loadAll();
+    document.dispatchEvent(new Event('jobhunt:leads'));
+    document.dispatchEvent(new Event('jobhunt:queue'));
+    toast(`Preparing ${d.jobs} jobs in the background — see Saved`);
     return;
   }
   if (e.target.matches?.('[data-today-bulk]')) {    // T45: saved jobs that have closed or left the lists; T133: this week's five

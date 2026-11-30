@@ -163,3 +163,72 @@ def test_a_german_comment_and_an_english_bank_bullet_are_one_fact(german, englis
 def test_a_german_fact_about_something_else_is_not_the_english_bullet():
     assert not same_fact("Automatisierung der Datenanalyse für den Vertrieb mit Python.", "Automated the data analysis for finance with Python.")
     assert not same_fact("Entwicklung von KI-Agenten zur Automatisierung von Arbeitsabläufen.", "Built a dashboard for sales KPIs with Power BI.")
+
+
+# ---- T140: "Prepare all five" — the best five into the pack queue on one click; nothing is sent before it ---------------
+
+from tests.test_api_projects import counted, used               # noqa: E402
+from tests.test_pipeline_board import put                        # noqa: E402
+from tests.test_today import today                                # noqa: E402
+
+
+def five_jobs(client) -> list[int]:
+    clear(client)
+    ids = [add_job(client, f"Company {n}", fit="high", location="Berlin", title="Werkstudent AI Agents")["id"] for n in range(6)]
+    client.post("/api/today/seen", json={})
+    return ids
+
+
+def test_prepare_all_five_says_what_it_costs_and_sends_nothing_before_the_click(client, deps):
+    counted(deps)
+    five_jobs(client)
+    spent = used(deps)
+    view = next(s for s in today(client)["sections"] if s["key"] == "best5")
+    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 15,
+                               "left": deps.budget.usage()["left"]}
+    assert used(deps) == spent and client.get("/api/pack-queue").json()["queue"]["status"] == "idle"
+
+
+def test_prepare_all_five_queues_exactly_the_five_and_saves_them(client, deps):
+    counted(deps)
+    ids = five_jobs(client)
+    five = [i["lead_id"] for i in best(client)]
+    r = client.post("/api/today/best5/prepare", json={})
+    assert r.status_code == 202, r.text
+    queue = client.get("/api/pack-queue").json()["queue"]
+    assert [i["lead_id"] for i in queue["items"]] == five and {i["status"] for i in queue["items"]} == {"done"}
+    leads = {l["id"]: l for l in client.get("/api/leads").json()["leads"]}
+    assert all(leads[i]["saved"] and leads[i]["cv_versions"] == 1 for i in five)
+    sixth = next(i for i in ids if i not in five)
+    assert not leads[sixth]["saved"] and leads[sixth]["cv_versions"] == 0
+    assert used(deps) >= 15
+
+
+def test_prepare_all_five_is_refused_while_a_queue_runs_and_when_there_is_nothing(client, deps):
+    counted(deps)
+    clear(client)
+    r = client.post("/api/today/best5/prepare", json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_prepare"
+
+
+# ---- T141: the week's goal -------------------------------------------------------------------------------------------
+
+def test_today_counts_the_applications_sent_this_week_against_the_goal(client, clock):
+    assert today(client)["week"] == {"sent": 0, "goal": 5, "from": "2026-11-23", "to": "2026-11-29"}       # 28 Nov 2026 is a Saturday
+    first, second, third = (lead_of(client, name) for name in ("Northwind AG", "Contoso Energy", "Fabrikam"))
+    put(client, first, status="applied")                                         # today
+    put(client, second, status="applied", applied_on="2026-11-23")               # Monday of this week
+    put(client, third, status="applied", applied_on="2026-11-22")                # Sunday before: last week
+    assert today(client)["week"]["sent"] == 2
+    put(client, first, status="rejected")                                        # an answer does not unsend it
+    assert today(client)["week"]["sent"] == 2
+
+
+def test_the_goal_is_a_setting(client):
+    assert client.get("/api/settings").json()["weekly_goal"] == 5
+    assert client.put("/api/settings", json={"weekly_goal": 3}).status_code == 200
+    assert today(client)["week"]["goal"] == 3
+    assert client.put("/api/settings", json={"weekly_goal": 0}).status_code == 200            # 0: no goal
+    assert today(client)["week"]["goal"] == 0
+    for bad in (-1, 51, "five", True, 2.5):
+        assert client.put("/api/settings", json={"weekly_goal": bad}).status_code == 422, bad

@@ -9,7 +9,7 @@ them from Saved. A job is listed once. Nothing here is stored except the mark of
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from . import bilingual
@@ -227,6 +227,28 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
     return out
 
 
+PACK_REQUESTS = 3               # of one apply pack, at least: the CV, the cover letter, the form answers
+
+
+def prepare_offer(items: list[dict], budget: dict[str, Any] | None) -> dict[str, Any] | None:
+    """"Prepare all five" (T140): what the click would do, said before it — how many jobs, about how many AI
+    requests, how many are left today (None: no daily limit). None when the list is empty."""
+    if not items:
+        return None
+    return {"label": f"Prepare all {len(items)}", "path": "/today/best5/prepare", "jobs": len(items),
+            "requests": PACK_REQUESTS * len(items), "left": (budget or {}).get("left")}
+
+
+def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
+    """T141: the applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
+    became of them since), beside the goal of Settings (0: none)."""
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    sent = sum(1 for app in store.list_applications()
+               if app["status"] != "to-apply" and monday.isoformat() <= (app["applied_on"] or "") <= sunday.isoformat())
+    return {"sent": sent, "goal": goal, "from": monday.isoformat(), "to": sunday.isoformat()}
+
+
 def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
     """One line when today's AI budget is used up (T59) — every AI button would answer with the same message."""
     if not budget or budget.get("left") != 0:
@@ -237,8 +259,9 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
 
 
 def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
-               skills: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
-    """`skills`: category → the skills of the bullet bank (for "this week's best 5"); None: no bank to read."""
+               skills: Callable[[str], list[str]] | None = None, weekly_goal: int = 0) -> dict[str, Any]:
+    """`skills`: category → the skills of the bullet bank (for "this week's best 5"); None: no bank to read.
+    `weekly_goal`: the applications per week the user aims at (Settings; 0: none)."""
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
     by_id = {lead["id"]: lead for lead in leads}
@@ -311,9 +334,10 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                              for l in start[:MAX_START]]
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
-            "bulk": BULK.get(key)} for key, title in TITLES]
+            "bulk": BULK.get(key), **({"prepare": prepare_offer(sections[key], budget)} if key == "best5" else {})}
+           for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
     notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out,
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),      # a suggestion is not something that waits
-            "notes": notes}
+            "notes": notes, "week": week_sent(store, today, weekly_goal)}

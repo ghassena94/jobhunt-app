@@ -587,3 +587,4 @@ pre.diff .dat{color:var(--dim)}
 .ticks .tick.editing .inp{flex:1 1 240px}
 .ticks.flash{outline:2px solid var(--accent)}
 details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
+.chip.week{font-size:12.5px;padding:5px 11px;text-decoration:none}
