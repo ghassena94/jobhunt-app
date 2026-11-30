@@ -1977,7 +1977,7 @@ def iteration_19() -> None:
             chrome.js("document.querySelector('[data-today=\"best5\"]').scrollIntoView({block: 'start'})")
             time.sleep(0.5)
             label = chrome.js("document.querySelector('#today-best-company').innerText")
-            check("LinkedIn-only" in label, f"the search button: {label!r}")
+            check("Find the company's posting for 4 jobs" in label, f"the search button: {label!r}")
             shoot(chrome, "i19-today-five")
             narrow("i19-today-five-narrow", "Today's five", '[data-today="best5"]')
 
