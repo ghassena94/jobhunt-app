@@ -267,7 +267,8 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
             "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
             "added": check_project(project, stated, profile)}
     draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
-    if idea and source == "said" and (idea.get("todo") or {}).get("build_by") and not idea["todo"].get("done_on"):
+    wrote = bool(body.said.strip())                         # a bullet moved from a CV is no "what you built" for an idea
+    if idea and source == "said" and wrote and (idea.get("todo") or {}).get("build_by") and not idea["todo"].get("done_on"):
         # T132 / T135: the user wrote what they built AND ticked it "I did this" — only then is the to-do done
         deps.store.update_project_idea(idea["id"], todo={**idea["todo"], "done_on": deps.today().isoformat()})
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}

@@ -1248,3 +1248,112 @@ D-47–D-49, DESIGN (routes, Today), IDEAS (#130, #136 done; #141–#146), VERIF
   asks for. The comment says so; keeping the bank's commit with a version → IDEAS #141.
 - **Not built:** marking in the UI which stretches of a text counted as statements (IDEAS #146, next); a parser in
   place of the patterns (#145).
+
+## Iteration 16 — the user's tick replaces the patterns; language, the best five, one fact twice
+
+The independent review of iteration 15 measured `commentfacts.stated` on 112 fresh English and German sentences:
+CV comment precision 0.94 / recall 0.82, "You said" precision 0.86 / recall 0.98 — and the leaks were semantic
+("Next step is to deploy it on AWS" and "I am thinking about building …" reached `master_cv.tex` and closed a to-do;
+"… das Frontend hat mein Kollege mit Svelte gemacht"; "The startup I applied to uses dbt and Snowflake"; "I learned
+that Netflix uses Spark"). Three iterations of patterns had not converged. Decision of the orchestrating session
+(SPEC D-50): the user is the authority — a sentence is a fact only when they tick "I did this".
+
+### T135 — A sentence of the user's own text is a fact only with its tick (SPEC D-50)
+**Build:** `commentfacts`: the pattern machinery is deleted (`_WISH`, `_PLAN*`, `_MODAL_ONLY`, `_HYPOTHETICAL`,
+`_THIRD_DID`, `_OTHER(S)`, `_BY_OTHER`, `_USED_BY`, `_NAME_FIRST`, `_EMPHASIS`, `_ADD*`, `_POSTING_TALK`,
+`_IRREGULAR` / `_NO_DOING`, `_I_*`, `_GERMAN_*`, `_states`, `_stated_of`, `_unmade`, `stated` — 413 lines out, 156
+in) with its call sites (`pack`, `letters`, `projects`, `api/projects`; `projects.own_text` / `same_as_idea`). In
+their place: `sentences(text)` (the tickable pieces, EN + DE, also "…, das Frontend hat mein Kollege …" and "add that |
+I …"), `hint(sentence)` (plan / someone else / not / question — never decides), `ticked(stated, texts)` — the gate:
+a tick is a whole-word stretch of the user's own text, else `NotYourText` → `422 not_your_text`. Requests carry
+`stated: […]` (CV run, apply pack, cover letter, form answers, both project-draft routes); only ticked sentences are
+the prompt's `<my_facts_stated>` (rule 12 rewritten), `said` of `adopt` / `refusal`, the allowed text of a letter and
+of the answers, `said` of `added_words`, and what ends an idea's to-do. A chain's ticks add up; a sentence of an
+earlier comment can be ticked afterwards (`version.said`, one more run). Stored: `cv_runs.stated` (migration 11),
+`stated` in the letter's and answers' docs and in a draft. Word provenance (`refusal`, `unknown_words`,
+`misattributed`, `check_text`, `added_words`) is unchanged. `neutral_verb` keeps one word-shape test (`_past_form`).
+**Done when:** unticked text reaches no CV, letter, bank or to-do, whatever it says and whatever the AI makes of it;
+ticked text does; the five leak sentences cannot reach the bank or close a to-do without a tick; a tick that is not
+the user's text is 422 before anything runs; the owner's real comments (read-only) work with a tick —
+`tests/test_ticks.py` (45 tests). The tests that pinned patterns are removed (`test_comment_statements.py`, the
+pattern cases of `test_review14/15.py`, `test_tester15.py`); what they tested downstream is kept with ticks.
+
+### T136 — The tick in the page
+**Build:** `web/js/ticks.js` — one list under a text box, split by `POST /api/sentences` (no AI, nothing stored):
+"I did this" under the CV comment and the feedback (before the request is spent), "Did you do something you wrote
+before?" on a result (tick afterwards, regenerate without typing), "This is a fact" under the letter's and the
+answers' comment, "All of this is done" plus per-sentence ticks in "You said" (new text and every draft). Nothing is
+pre-ticked; a hint is a chip; ✎ rewords a piece and rewrites that stretch of the user's text.
+**Done when:** screenshots `i16-*` (also 390 px), smoke `--i16`.
+
+### T137 — Language: asked for in other words, never passed over in silence (SPEC D-51)
+**Build:** `language`: a concession about the posting is cut before reading ("write in english even though the
+posting is german" → English), "dont do german", "write English", "EN please" / "in DE"; `language_ish` → a "not
+done" item (kind `language`) for what talks about the language without a request the app reads. The page: each
+version's header says its language; the line under Generate is about the next CV; Regenerate says what it keeps.
+**Done when:** `tests/test_iteration16.py` (language: 49 cases), the earlier language tests unchanged.
+
+### T138 — The best five: place, subject, the bank's words in both languages (SPEC D-52)
+**Build:** `today.best_five`: Berlin 10 / remote 8; subject of title and label through `bilingual` (AI / ML 15, data
+10, business / product engineering 6); bank skills through `bilingual.match` (4 each, at most 4); equal scores by
+closing day, then newest posting; shown from the first day on (a lead in one list only).
+**Done when:** the owner's five rebuilt in a test rank IFA / Siemens Energy / contentbird above the Deloitte audit
+internship and Proalpha ERP Support; on a copy of the real data (read-only): Siemens Energy "AI agent development"
+3rd, IFA "AI & Automation" 4th, contentbird 12th, Deloitte audit 25th, Proalpha 53rd of 475.
+
+### T139 — One fact twice (SPEC D-53)
+**Build:** `projects.same_fact`: two bullets are one fact only when one says nothing the other does not ("for sales"
+/ "for HR", "pricing team" / "marketing team" are two); a word and its translation are one word (`bilingual`), so a
+German comment and an English bank bullet are compared.
+**Done when:** `tests/test_iteration16.py` (12 cases), `test_duplicate_fact.py` and the smoke duplicate unchanged.
+
+### T140 — "Prepare all five" (IDEAS #144)
+**Build:** `POST /today/best5/prepare`: the five as the server computes them are saved and queued
+(`PackQueue.start(lead_ids=)`); the section says before the click how many jobs, about how many requests (3 per job)
+and what is left of today's budget; the page asks once.
+**Done when:** nothing is sent before the click; exactly the five are queued and saved; 409 when there is nothing.
+
+### T141 — The week's goal
+**Build:** `today.week_sent` (applications with `applied_on` in this Monday–Sunday) beside `weekly_goal` of Settings
+(default 5, 0 = none): "3 sent this week / goal 5" in Today's head.
+**Done when:** the count follows the day sent, not the status; the goal is validated (0–50).
+
+### T142 — Verification gate
+**Build:** full suite, smoke (`iteration_16`: 4 steps against the real process and tectonic), screenshots (`--i16`:
+8 pictures, two at 390 px, read); an independent review of the diff — twelve verified findings, three of them high
+(a reworded or edited sentence stayed ticked where the user could not see it; `neutral_verb` lent "Built" for
+"I'm maintaining …"), ten fixed test-first in `tests/test_review16.py` (54 cases), two recorded as limits
+(VERIFICATION §19.2); USER_GUIDE ("How facts from your comments work: tick 'I did this'"), SPEC D-50–D-53 (D-35's
+statement-of-doing rule replaced), DESIGN (3.14a, 3.17, 3.18, routes, data model), IDEAS (#144–#146 closed,
+#147–#152), VERIFICATION §19.
+
+### Built differently from the brief (iteration 16)
+- **A reworded piece changes the user's text.** The brief: "allow the user to edit the split text of a tickable item
+  before ticking" *and* "the server verifies each is a substring of the user's text". Both hold because ✎ rewrites
+  that stretch of the text box; a tick is always on words that stand in the text that is sent.
+- **Any stretch of the text may be ticked**, not only the pieces of the split (the split is a suggestion; the server
+  checks whole words of the user's text). The page offers the pieces.
+- **The lines of the "+ keyword" chip ("work in: …") cannot be ticked** — they are the posting's words; the gate
+  takes them out before it compares.
+- **A pasted idea's sentence can be ticked** (hinted "the text of an idea"). Iteration 14 dropped such sentences by a
+  rule (`own_text`) that used the deleted patterns; with "the user is the authority" the tick decides. Open for the
+  owner (SPEC D-50).
+- **A denial inside a ticked sentence is not removed.** The split offers "without … / but … / aber …" as pieces of
+  their own and hints "says not"; one ticked piece that still contains a denial makes its words the user's. Open for
+  the owner (IDEAS #149).
+- **`neutral_verb` keeps a small word-shape test** (`_past_form`: "-ed", a short irregular list, German participles)
+  — the brief listed `_IRREGULAR` for deletion. It is no fact detection: it only decides whether "Built / Wrote" may
+  be lent, and an over-count withholds the verb.
+- **Old project drafts are not treated as ticked** (the brief: old *versions* are). An unwritten draft from before
+  would ask for its tick once; the owner's database has none. Old CV versions keep their facts as before.
+- **The letter's tick says "This is a fact"**, not "I did this" — "I can start on 1 March" is not something done.
+- **Language-ish is said only when it could matter**: not when a button decided, and not when the language the
+  comment names is the one the CV is in ("german is fine" on a German CV).
+- **"Prepare all five" saves the five** — the pack queue prepares saved jobs and drops a job that is no longer saved.
+- **Best 5 beside "Start here"**: a lead is in one of the two lists (the best five take it).
+- **No real AI request was made** (the brief allowed two): the contract is enforced by the app's own checks, which
+  the tests drive with an adversarial scripted AI; whether the real model follows rule 12 as rewritten is the
+  owner's to see (VERIFICATION §19.4).
+- **Tests were not all written first.** The tick contract (T135) was implemented, then pinned by `test_ticks.py`,
+  and the tests were shown to fail against two reverted pieces of the implementation (the whole comment as `said`;
+  the route without the no-tick refusal). T137–T141 and the review's findings were test-first.

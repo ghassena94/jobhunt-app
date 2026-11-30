@@ -77,7 +77,7 @@ _OWN_CLAUSE = (r"(?:i|we|he|she|they|my|our|his|her|their|it|this|that|ich|wir|e
 _CONTRAST = r"(?:but|while|whereas|although|though|however|without|except|aber|jedoch|während|obwohl|sondern|allerdings|ohne|außer)"
 # … and where an instruction hands over what was done: "you can add that I extended …", "please add a pipeline to …"
 _HANDS_OVER = (r"(?:(?:^|(?<=\band)|(?<=\bund)|(?<=\bplease)|(?<=\bbitte)|(?<=\bcan)|(?<=\bcould)|(?<=\bshould)|(?<=\balso)|(?<=,))\s*"
-               r"(?:add|include|mention|ergänze|erwähne)\s+(?:(?:that|dass)\s+)?|\s+(?:that|dass)\s+(?=(?:i|we|ich|wir)\b))")
+               r"\b(?:add|include|mention|ergänze|erwähne)\s+(?:(?:that|dass)\s+)?|\s+(?:that|dass)\s+(?=(?:i|we|ich|wir)\b))")
 _CLAUSE = re.compile(rf"\s*,\s*(?=(?:(?:and|und|oder|or)\s+)?{_CONTRAST}\b)|\s+(?={_CONTRAST}\s)|"
                      rf"\s*,\s*(?=[^,]*\b{_OWN_CLAUSE}\b)|"
                      rf"\s+(?=(?:and|und)\s+(?:i|we|you|ich|wir|du|my|our|mein\w*|unser\w*|he|she|they|er|sie)\b)|{_HANDS_OVER}", re.IGNORECASE)
@@ -113,9 +113,15 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").replace("’", "'").replace("‘", "'")).strip()
 
 
-def _own_lines(text: str) -> list[str]:
-    """The lines of a text that are the user's — not the ones the "+ keyword" chip wrote (the posting's words)."""
-    return [line for line in (text or "").splitlines() if line.strip() and not _KEYWORD_LINE.match(line)]
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ufffc]")
+_NOT_THEIRS = "\ufffc"                    # stands where a line that is not the user's was: no tick reaches across it
+
+
+def _own_lines(text: str, gap: bool = False) -> list[str]:
+    """The lines of a text that are the user's — not the ones the "+ keyword" chip wrote (the posting's words; with
+    `gap` such a line leaves a mark no tick can match). Signs nobody sees are spaces."""
+    lines = [_NOT_THEIRS if _KEYWORD_LINE.match(line) else line for line in _CONTROL.sub(" ", text or "").splitlines()]
+    return [line for line in lines if line.strip() and (gap or line != _NOT_THEIRS)]
 
 
 def _clauses(sentence: str) -> list[str]:
@@ -168,14 +174,14 @@ def ticked(stated: Sequence[str] | None, texts: Sequence[str], *, stored: bool =
     spaces and line breaks do not matter) — so nothing the AI or a posting wrote can be handed in as their statement.
     Raises NotYourText. Empty and repeated ones are dropped. `stored`: ticks read back from the database — one that
     is no stretch of the text (any more) is dropped instead of raised."""
-    own = [_flat(" ".join(_own_lines(text))) for text in texts]
+    own = [_flat(" ".join(_own_lines(text, gap=True))) for text in texts]
     out: list[str] = []
     for raw in stated or ():
-        sentence = _flat(raw)
+        sentence = _flat(_CONTROL.sub(" ", raw or ""))
         if not _WORD.search(sentence) or sentence in out:
             continue
         if len(sentence) > MAX_TICK or len(out) >= MAX_TICKS or not any(
-                re.search(rf"(?<!\w){re.escape(sentence)}(?!\w)", text) for text in own):
+                re.search(rf"(?<!\w)(?<!\d[.,]){re.escape(sentence)}(?!\w)(?![.,]\d)", text) for text in own):       # whole words, whole numbers
             if stored:
                 continue
             raise NotYourText(sentence)
@@ -213,20 +219,39 @@ def _past_form(word: str) -> bool:
     return low in _IRREGULAR or low in NEUTRAL_VERBS or (len(low) >= 4 and low.endswith("ed")) or bool(_PAST_DE.fullmatch(low))
 
 
+# what somebody does TO a thing that is there, said without a past form: no making of it
+_TAKES_PART = frozenset("mitarbeit mitwirkung unterstützung betreuung pflege wartung support maintenance".split())
+_BEING = frozenset("m am are re been was were is be".split())                 # "I'm maintaining", "we're using", "I've been testing"
+
+
+def _own_action(words: Sequence[str]) -> bool:
+    """Does the ticked text name an action of its own that is no making — a first person with a verb ("I maintain",
+    "we're using"), an "-ing" as its verb ("Reviewing pull requests", "I've been testing"), taking part ("Mitarbeit
+    an …")? `words`: lower case, a contraction in its parts."""
+    if any(w in ("i", "we", "ich", "wir") for w in words) or any(w in _TAKES_PART for w in words):
+        return True
+    return any(w.endswith("ing") and len(w) >= 6 and (i == 0 or words[i - 1] in _BEING) for i, w in enumerate(words))
+
+
 def neutral_verb(raw: str, said: Sequence[str]) -> bool:
     """Is `raw` one of `NEUTRAL_VERBS`, and may a bullet use it for what the candidate ticked (`said`)? A tick says
-    "I did this" — so a verb that says only that is theirs where the ticked text names no other action: "My part was
-    the rules" and "I built the rules" lend "Wrote"; "I reviewed the rules" (another action, in the past) and "I
-    maintain the pipeline" (a first person with a verb of its own) do not. "Worked" needs only a ticked sentence."""
+    "I did this" — so a verb that says only THAT the thing was made is theirs where the ticked text says so itself
+    ("I built the rules" lends "Developed") or names the thing and no action at all ("My part was the rules", "a
+    dashboard with Grafana"). It is not lent where the text names another action: "I reviewed / I maintain / I'm
+    testing / I worked on the rules", "Reviewing pull requests", "Mitarbeit an …" (review 16). "Worked" needs only a
+    ticked sentence."""
     low = raw.casefold()
     theirs = [text for text in said if text and text.strip()]
     if low not in NEUTRAL_VERBS or not theirs:
         return False
-    words = [w.casefold() for clause in theirs for w in _WORD.findall(clause)]
-    did = {w for w in words if _past_form(w)}
-    if did:
-        return did <= NEUTRAL_VERBS
-    return low == "worked" or not any(w in ("i", "we", "ich", "wir") for w in words)
+    if low == "worked":
+        return True
+    for clause in theirs:
+        words = [w.casefold() for w in re.findall(r"[^\W\d_]+", clause)]
+        did = {w for w in words if _past_form(w)}
+        if (did - {"worked"} and did <= NEUTRAL_VERBS) or (not did and not _own_action(words)):
+            return True
+    return False
 
 
 def shouted(raw: str) -> bool:

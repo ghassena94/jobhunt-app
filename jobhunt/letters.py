@@ -215,7 +215,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
     # meeting); the rest of it is an instruction — the app does not guess which of its sentences is true of them
     text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *stated, *facts.values()),
                                   name, today=today,
-                                  mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
+                                  mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", *stated),
                                   strict_names=strict_names, contact_stated=tuple(stated), employer=lead.company)
     findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result

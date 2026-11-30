@@ -124,16 +124,23 @@ SAVED_POINTS = 5
 # T138: where the job is — the owner looks in Berlin, or remote within Germany
 BERLIN_POINTS, REMOTE_POINTS = 10, 8
 _BERLIN = re.compile(r"\bberlin\b", re.IGNORECASE)
+_NOT_REMOTE = re.compile(r"\b(?:no|not|kein\w*|ohne|without)\s+(?:\w+\s+)?(?:remote|home[\s-]?office)", re.IGNORECASE)
 _REMOTE = re.compile(r"\bremote\b|\bhome[\s-]?office\b|\bdeutschlandweit\b|\bortsunabhängig\b|\bmobiles\s+arbeiten\b", re.IGNORECASE)
 # … and what it is about, read from the title and the label in both languages (`bilingual`): the first group that
 # names it counts. (the name shown, its points, the words that say it — as an English CV writes them)
 FOCUS: tuple[tuple[str, int, tuple[str, ...]], ...] = (
     ("AI / ML", 15, ("AI", "artificial intelligence", "machine learning", "ML", "LLM", "GenAI", "generative AI", "agents", "agentic",
-                     "automation", "NLP", "data science", "deep learning", "chatbot", "copilot")),
+                     "automation", "Automatisierungstechnik", "NLP", "data science", "deep learning", "chatbot", "copilot")),
     ("data", 10, ("data", "analytics", "analysis", "BI", "business intelligence", "database", "SQL", "reporting")),
-    ("business / product engineering", 6, ("product", "product management", "software", "engineering", "engineer", "developer",
-                                           "development", "process optimization", "digitalization", "requirements")),
+    ("business / product engineering", 6, ("product", "product management", "software", "Softwareentwicklung", "engineering",
+                                           "engineer", "developer", "development", "process optimization", "digitalization",
+                                           "requirements")),
 )
+# words of a subject that mean something else in these titles: a travel agent is no AI agent, data entry is no data work,
+# sales development develops no software (review 16)
+_OTHER_MEANING = re.compile(r"\b(?:travel|mail|call|sales|insurance|estate|booking|service|customer|reise|versicherungs)[\s-]+agent\w*|"
+                            r"\bdata\s+entry\b|\bdatene(?:ingabe|rfassung)\b|"
+                            r"\b(?:sales|business|real\s+estate|property|people|talent|personal|customer)\s+develop\w+", re.IGNORECASE)
 
 
 # what a title says that a working student can not take: a senior or lead role, an apprenticeship, a thesis, a
@@ -166,6 +173,7 @@ def _bank_matches(text: str, skills: list[str]) -> list[str]:
 
 def _focus(text: str) -> tuple[str, int]:
     """(the subject a title names — "AI / ML", "data", "business / product engineering" — and its points); ("", 0)."""
+    text = _OTHER_MEANING.sub(" ", text)
     words = WordSet(text_words(text), [text])
     for name, points, terms in FOCUS:
         if any(bilingual.match(term, words)[0] for term in terms):
@@ -178,6 +186,8 @@ def _place_points(lead: dict) -> int:
     location = lead.get("location") or ""
     if _BERLIN.search(location):
         return BERLIN_POINTS
+    if _NOT_REMOTE.search(location):
+        return 0
     return REMOTE_POINTS if _REMOTE.search(location) or "remote" in (lead.get("scopes") or ()) else 0
 
 

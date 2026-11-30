@@ -37,7 +37,8 @@ def test_leads_the_user_has_dealt_with_are_not_offered(client):
     put(client, {"id": applied}, status="applied")
     left = [i["lead_id"] for i in section(client, "start")]
     assert not {saved, hidden, applied} & set(left)
-    assert left[:len(offered) - 3] == offered[3:]                                # the others keep their order
+    # the others keep their order (a lead may join from the best five, whose pick changed with the application — T138)
+    assert [i for i in left if i in offered[3:]] == offered[3:]
 
 
 def test_a_lead_that_arrives_later_is_new_not_a_start(client, clock):

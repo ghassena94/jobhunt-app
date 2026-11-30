@@ -87,9 +87,11 @@ _MORE = {code: re.compile(
     rf"^\W*{name}e?[rsnm]?\s*,?\s*(?:please|pls|plz|bitte)\W*$|"                   # the whole clause: "English, please"
     rf"^\W*(?:please|bitte)\s+{name}e?[rsnm]?\W*$|"
     rf"\b(?:into|ins)\s+{name}e?[rsnm]?\b{_PLEASE}|"
+    rf"\b{_THING}\s+(?:should|must|shall|has\s+to|needs\s+to)\s+be\s+(?:in\s+)?{name}e?[rsnm]?\b{_PLEASE}|"         # "the CV should be English"
     rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_PLEASE}|"
     # "write English", "dont do german" — never what somebody can do ("I can write German", "we do German reports")
-    rf"(?<!\bi\s)(?<!\bwe\s)(?<!\bcan\s)(?<!\bich\s)(?<!\bwir\s)\b(?:write|do|schreib\w*)\s+(?:(?:it|this|es)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
+    # only as an instruction: the first words of the clause, or after "please" / "don't" (review 16)
+    rf"(?:^\W*|(?<=\bplease\s)|(?<=\bbitte\s)|(?<=\bdont\s)|(?<=\bdon't\s)|(?<=\bdo\snot\s))(?:write|do|schreib\w*)\s+(?:(?:it|this|es)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
     rf"(?<![\w-])(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_PLEASE}(?!\s*,)|"
     rf"^\W*{name}\W*$", re.IGNORECASE) for code, name in _NAME_OF.items()}
 _ANY = r"(?:deutsch|german|englisch|english)e?[rsnm]?"
@@ -139,30 +141,37 @@ def _asks_for(code: str, clause: str) -> bool:
 
 # What is conceded about the posting or the company says nothing about the text to write: "… even though the posting
 # is German", "Although the company is German, …" (T137) — the concession runs to the next comma or the clause's end.
-_CONCEDED = re.compile(r"\b(?:even\s+though|even\s+if|although|though|whereas|despite|obwohl|auch\s+wenn|obgleich|trotz)\b[^,]*,?", re.IGNORECASE)
+_SUBJECT_OF = r"(?:posting|job\s+ad|ad|advert|job|role|company|team|anzeige|stellenanzeige|stelle|firma|ausschreibung)"
+_CONCEDED = re.compile(rf"\b(?:even\s+though|even\s+if|although|though|whereas|despite|obwohl|auch\s+wenn|obgleich|trotz)\b"
+                       # … to the thing conceded and what is said of it ("the posting is German", "die Anzeige englisch ist") —
+                       # the request may follow without a comma (review 16); else to the next comma or the clause's end
+                       rf"(?:[^,]*?\b{_SUBJECT_OF}\b(?:\s+(?:is|are|was|ist|war)\s+(?:in\s+|auf\s+)?{_ANY}\b|\s+{_ANY}\s+(?:ist|war)\b)?\s*,?|[^,]*,?)",
+                       re.IGNORECASE)
 # "<language> posting, but …": the posting described, then the request
-_DESCRIBED = re.compile(rf"\b{_ANY}\s+(?:posting|job\s+ad|ad|company|anzeige|stelle|firma)\b\s*,?", re.IGNORECASE)
-# The buttons' own names for the languages: "EN please", "in DE", "EN version" — the two letters in capitals, or alone
-_CODE_ALONE = re.compile(r"^\W*(?:(?:please|pls|bitte)\s+)?(en|de)(?:\s*,?\s*(?:please|pls|plz|bitte))?\W*$", re.IGNORECASE)
-_CODE_NAMED = re.compile(rf"\b(?:in|auf|to|into)\s+(EN|DE)\b|\b(EN|DE)\s+(?=(?i:{_THING}|please|pls|bitte)\b)")
+_DESCRIBED = re.compile(rf"\b{_ANY}\s+(?:posting|job\s+ad|ad|company|anzeige|stelle|firma)\b\s*,?(?:\s*(?:but|aber)\b)?", re.IGNORECASE)
+# The buttons' own names for the languages, only where nothing else can be meant: alone ("EN please", "in DE", "write
+# it in EN"), or before the thing ("EN version") — never a country ("I moved to DE", "Kunden in DE")
+_CODE_ALONE = re.compile(rf"^\W*(?:(?:please|pls|bitte)\s+)?(?:(?:write|make|do|schreib\w*|mach\w*)\s+)?(?:(?:it|this|es|(?:the\s+|my\s+)?{_THING})\s+)?"
+                         r"(?:(?:in|auf|to|into)\s+)?(en|de)(?:\s*,?\s*(?:please|pls|plz|bitte))?\W*$", re.IGNORECASE)
+_CODE_NAMED = re.compile(rf"\b(EN|DE)\s+(?=(?i:{_THING})\b)")
 
 
 def _spelled_out(clause: str) -> str:
     """A clause with "EN" / "DE" written as the language's name, where the two letters stand for it."""
     name = lambda code: "English" if code.casefold() == "en" else "German"
     alone = _CODE_ALONE.match(clause)
-    if alone:
+    if alone and (alone.group(1).isupper() or len(clause.split()) <= 2):       # "en" / "de bitte"; in a longer clause only "EN"
         return f"{name(alone.group(1))} please"
-    return _CODE_NAMED.sub(lambda m: m.group(0).replace(m.group(1) or m.group(2), name(m.group(1) or m.group(2))), clause)
+    return _CODE_NAMED.sub(lambda m: name(m.group(1)) + " ", clause)
 
 
 def _clauses(comment: str | None) -> list[str]:
     said = re.sub(rf"\b({_ANY})\s*\?\s*(?:no|nope|nein|nah|nö)\b", r"not \1", comment or "", flags=re.IGNORECASE)    # "German? no, English"
-    clauses = [_DESCRIBED.sub(" ", _CONCEDED.sub(" ", _spelled_out(c))) for c in re.split(r"[.;!?\n]+", said)]
+    clauses = [_spelled_out(_DESCRIBED.sub(" ", _CONCEDED.sub(" ", c)).strip()) for c in re.split(r"[.;!?\n]+", said)]
     return [c for c in clauses if c.strip()]
 
 
-_TALKS_OF_LANGUAGE = re.compile(r"\b(?:language|sprache|translat\w*|übersetz\w*)\b", re.IGNORECASE)
+_TALKS_OF_LANGUAGE = re.compile(r"\b(?:language|sprache|translate[ds]?|übersetz\w*)\b", re.IGNORECASE)
 
 
 def language_ish(comment: str | None, language: str) -> str | None:
@@ -174,10 +183,13 @@ def language_ish(comment: str | None, language: str) -> str | None:
     if asked_in_comment(comment) or unclear_request(comment):
         return None
     other = _NAME_OF["en" if language == "de" else "de"]
+    # the other language named as the language of something — not as a description of a noun ("the german market")
+    named = re.compile(rf"\b{other}e?[rsnm]?\b(?=\W*$|\s+(?:is|would|could|should|please|pls|bitte|too|also|as|fine|ok|okay|instead|ist|wäre|geht|auch)\b)",
+                       re.IGNORECASE)
     for clause in re.split(r"[.;!?\n]+", comment or ""):
-        if _ABOUT_ME.search(clause) or _OF_SOMETHING.search(clause):
-            continue
-        if _TALKS_OF_LANGUAGE.search(clause) or re.search(rf"\b{other}e?[rsnm]?\b", clause, re.IGNORECASE):
+        if _ABOUT_ME.search(clause) or _OF_SOMETHING.search(clause) or re.search(r"\b(?:i|we|ich|wir)\b", clause, re.IGNORECASE):
+            continue                                        # what the candidate does or did: a fact, not a request
+        if _TALKS_OF_LANGUAGE.search(clause) or named.search(clause):
             return clause.strip()
     return None
 

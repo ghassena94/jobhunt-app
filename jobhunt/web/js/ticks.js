@@ -4,15 +4,13 @@
 // plan") only warns. Nothing is ever ticked for the user.
 import { $, esc } from './util.js';
 import { api } from './api.js';
+import { resplit, reword, stated } from './tickcore.js';
 
-const flat = text => String(text || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
-const within = (piece, text) => flat(text).includes(flat(piece));
+export { stated };
 
 // One list: `items` — what the server made of the text; `on` — the ticked pieces; `editing` — the row being reworded.
 export const newTicks = () => ({ items: [], on: [], editing: null, text: '' });
 
-// What is sent with a request: the ticked pieces that are still in the text.
-export const stated = (ticks, text) => (ticks ? ticks.on.filter(piece => within(piece, text)) : []);
 
 const WORDS = {
   cv: ['Did you do something you wrote here?', 'Tick it — only a ticked sentence may become a fact on your CV and be offered for your bullet bank. The rest is an instruction for the AI. Nothing is ticked for you.', 'I did this'],
@@ -54,17 +52,9 @@ export function refreshTicks(id, ticks, text, delay = 400) {
       try { items = (await api('POST', '/sentences', { text: text.slice(0, 4000) })).sentences; } catch { return; }
     }
     if (ticks.text !== text) return;                       // typed on since
-    ticks.items = items;
-    ticks.on = ticks.on.filter(piece => within(piece, text));
-    ticks.editing = null;
+    resplit(ticks, items);                                 // a tick stays only on a piece that is still shown
     redraw(id, ticks);
   }, delay);
-}
-
-// The piece `old` of `text`, replaced by `now` — whatever spaces and line breaks the text has inside it.
-function reworded(text, old, now) {
-  const pattern = flat(old).split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’‘]")).join('\\s+');
-  return text.replace(new RegExp(pattern), () => now);
 }
 
 // A click or a change inside the list `id`. `setText(text)`: the user reworded a sentence — their text box follows.
@@ -88,15 +78,10 @@ export function tickEvent(e, id, ticks, getText, setText) {
   if (t.dataset.tickEdit !== undefined) { ticks.editing = Number(t.dataset.tickEdit); redraw(id, ticks); $(`#${id} [data-tick-text]`)?.focus(); return true; }
   if (t.dataset.tickCancel !== undefined) { ticks.editing = null; redraw(id, ticks); return true; }
   if (t.dataset.tickSave !== undefined) {
-    const old = item(t.dataset.tickSave).text, typed = flat($(`#${id} [data-tick-text]`).value);
-    const end = /[.;!?]$/.exec(old);                     // the sentence keeps its end: the next one must not run into it
-    const now = typed && end && !/[.;!?]$/.test(typed) ? typed + end[0] : typed;
-    const was = ticks.on.includes(old);
-    ticks.editing = null;
-    if (!now || now === old) { redraw(id, ticks); return true; }
-    const text = reworded(getText(), old, now);
-    ticks.on = ticks.on.filter(p => p !== old).concat(was ? [now] : []);
-    setText(text);
+    const before = getText();
+    const text = reword(ticks, item(t.dataset.tickSave).text, $(`#${id} [data-tick-text]`).value, before);
+    if (text === before) { redraw(id, ticks); return true; }
+    setText(text);                                         // the reworded sentence is unticked: the user ticks what it became
     refreshTicks(id, ticks, text, 0);
     return true;
   }

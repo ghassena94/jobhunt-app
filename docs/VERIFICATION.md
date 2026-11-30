@@ -1011,3 +1011,91 @@ this session refused further CLI calls after the first. They are the owner's to 
 five). Screenshots green (123 steps); new and read: `i15-twice-two-comments`, `i15-prep-version`,
 `i15-idea-planned`, `i15-today`, `i15-today-narrow` (430 px), `i15-built-empty`, `i15-built-done`; changed and read:
 `home-after` (the best five under "New").
+
+## 19. Iteration 16: the tick "I did this" replaces the patterns; language, the best five, one fact twice (T135–T142)
+
+2026-11-30. Rules of the iteration: the owner's Anthropic API key is not spent; at most two real requests through
+the Claude CLI on temp copies (**none** was made — 19.4); `../jobHunt` (with the owner's uncommitted change) and
+`~/.jobhunt` are not touched (`../jobHunt/master_cv.tex` was *read* once, for the skills list of the bank, to check
+the best five); `data/jobhunt.db` is not written — it was opened with `?immutable=1` (the owner's comments, in a
+test) and copied once into the scratch folder (the ranking of the 475 leads); nothing is pushed.
+
+### 19.1 What was verified, and how
+| Claim | How |
+|---|---|
+| Unticked text reaches no CV, bank, letter, answer or to-do | `tests/test_ticks.py`: an adversarial scripted AI proposes a bullet from each of the five leak sentences of the measurement — refused, not in the `.tex`, not offered, listed as "not done" with "tick …"; the same over HTTP for "You said" (422 `nothing_ticked`, no request counted, no draft, the bank's bytes unchanged, the to-do open); letter and answers lose a sentence that states an unticked line |
+| Ticked text does | the same tests with the tick: the bullet is in the `.tex`, "New from your comment", the letter keeps the sentence, the draft is written to the bank, the to-do is done |
+| Ticking one's own part does not let the rest in | "I built a REST API with FastAPI." ticked, the AI writes "… and deployed it on AWS": `added` = deployed, AWS; write → 409; German: "Ich habe die API gebaut" ticked, "Frontend mit Svelte" refused |
+| A tick is only on the user's own words | `ticked`: AI text, another text, a part of a word, a part of a number, the "+ keyword" line and a stretch across it → `NotYourText`; every route → 422 before a request (`cv-runs`, `apply-pack`, `cover-letter`, `form-answers`, both draft routes) |
+| A hint never decides | a hinted plan that is ticked is accepted; an unhinted sentence without a tick is refused |
+| Every piece of the split can be ticked | property test over the leak sentences, odd punctuation and control characters; the reviewer's 90 000 fuzz cases found two odd inputs (19.2, 9) — fixed |
+| The owner's real comments work with a tick | the three comments of `data/jobhunt.db` that state work (runs 4, 5, 8; read-only): the piece of the split is accepted by the gate and by `refusal`, makes the fact with the tick and none without; all 8 stored comments split into tickable pieces |
+| The tests are sensitive | two parts of the implementation reverted for a moment (the whole comment as `said`; the route's no-tick refusal): 7 and 6 tests of `test_ticks.py` failed |
+| Old data | a database of the version before opens; old runs read `stated == []`; their versions keep `outcome.proposed` |
+| Language, best five, one fact twice, prepare, the week | `tests/test_iteration16.py` (66), red first; the ranking on a copy of the real data: Siemens Energy "AI agent development" 3rd, IFA "AI & Automation" 4th, contentbird 12th — Deloitte audit internship 25th, Proalpha ERP Support 53rd (before: Deloitte 1st, Proalpha 5th, the other three not in the five) |
+| End to end | `scripts/smoke.py` (all sections; `iteration_16`: 4 steps with the real tectonic); `scripts/screenshot.py` (all sections; `--i16`: 8 pictures, read — tick list, tick afterwards, "You said", an unticked draft blocked, Today with the week's chip and "Prepare all", Settings; the comment and Today at 390 px without sideways scroll) |
+
+Suite: 2 417 tests (before the iteration 2 479: the pattern cases went, 46 + 66 + 54 came).
+
+### 19.2 The independent review of the diff
+A separate agent (read-only, its own probes — it ran `ticks.js` in node against the real gate) reviewed
+`f85bb3b..HEAD`. Twelve verified findings; each fixed one has the reviewer's inputs in `tests/test_review16.py`
+(54 cases, red first).
+
+| # | Finding | Severity | What was done |
+|---|---|---|---|
+| 1 | A reworded sentence stayed ticked — invisibly, with a part the user never ticked ("I built the API" → "…, but my colleague did the whole frontend": both rows unticked, the whole sentence sent and accepted) | high | **Fixed.** `web/js/tickcore.js`: a tick exists only while its sentence is one of the pieces shown; a reworded sentence is unticked. Tested with node |
+| 2 | Stale ticks after an edit: sent unseen (substring of the new text), or a 422 the user could not clear | high | **Fixed** by the same rule (`resplit`, `stated`) |
+| 3 | `neutral_verb` lent "Designed / Built" for "I'm maintaining …", "I've been testing …", "I worked on …", "Reviewing …", "Mitarbeit an …" — looser than before | high | **Fixed.** A verb of making is lent only where the ticked sentence says the thing was made or names no action; contractions, an "-ing" as the verb, taking part and "worked" lend nothing but "worked" |
+| 4 | The whole comment was still the letter's source of names (an unticked "interned at Siemens with Ms Weber" kept the sentence) | medium | **Fixed.** `people` gets the ticked sentences |
+| 5 | Language regressions of T137: "I moved to DE", "Kunden in DE" → German; "I also write German", "They write English" → a request; "German posting, but English please" → nothing | medium | **Fixed.** "EN / DE" only alone or before the thing; "write / do <language>" only as an instruction; "but" after the described posting is dropped |
+| 6 | A concession without a comma swallowed the request ("although the posting is english please write german") | medium | **Fixed.** The concession ends at what is conceded |
+| 7 | `language_ish` listed plain facts ("I do German tutoring", "focus on the german market") | low–medium | **Fixed.** Not a clause about what the candidate does; the language named as a language, not as a description |
+| 8 | Sub-sentence ticks are accepted; a tick could reach across a removed "work in:" line or cut "500 hours" out of "1,500 hours" | low | **Partly fixed**: no tick across a line that is not the user's, none into a number. Any other whole-word stretch of the user's text stays tickable (the brief: "substring / split"; the page offers only the pieces) — **open for the owner** whether the server should accept pieces only |
+| 9 | Two odd inputs where a piece of the split was not tickable (a NUL in the text; "undadd that") | low | **Fixed** |
+| 10 | Best five: "Travel Agents", "Data Entry", "Sales Development" read as AI / data / engineering; "No remote work" got remote points; "Softwareentwicklung" got none | low | **Fixed** for these (`_OTHER_MEANING`, `_NOT_REMOTE`, two terms). The subject is read from words — a limit (19.5) |
+| 11 | A CV bullet moved into a project with an idea closed the idea's to-do without the user writing anything | low | **Fixed** |
+| 12 | `same_fact`: the comparison across languages works for the words of `bilingual`'s table only ("Kundendaten", "Rechnungsverarbeitung" are not in it); "Tested the pipeline" / "Built the pipeline" count as one fact because "built" says nothing | low | **Not fixed** — a hint the user decides on; recorded as limits (19.5) |
+
+Suspicions the reviewer read and did not run: the LinkedIn kit's free-text "focus" is an allowed source without a
+tick (unchanged this iteration — **not fixed, open**, 19.5); "Prepare all" saves the five before the queue starts,
+so a lost race leaves them saved with a 409 (not fixed: the route checks the queue first; a saved job is harmless);
+`reworded` replaces the first match of a piece (one piece twice in a text — not fixed); a chain longer than 50
+revisions loses older ticks (older behaviour).
+
+What the reviewer checked and found correct: the gate on every route (another lead's comment, the AI's rationale, a
+keyword line, a part of a word, an earlier comment without its version → 422 / 404); only ticked text in `adopt`,
+`refusal`, the guard's `comment`, the letter's and the answers' `allowed` and `contact_stated`, `check_project`;
+stored ticks checked again at preview and write; the migration on an existing database; every dynamic string of the
+new page code through `esc()`.
+
+### 19.3 What changed in numbers
+`git diff f85bb3b..HEAD`: `jobhunt/cv/commentfacts.py` 413 lines deleted, 156 added (before the review's fixes);
+the pattern machinery (`stated` and 30 regexes) is gone. The numbers of the final state are in the iteration's report.
+
+### 19.4 Not verified — the owner's to do
+- **No real AI request.** Whether the real model follows rule 12 as rewritten (propose only from
+  `<my_facts_stated>`; list the rest as "not done" with "tick it") was not tried. The app does not depend on it — an
+  unticked proposal is refused by `refusal` whatever the model does — but the *wording* of the "not done" line and
+  whether the model still uses a ticked fact well is for the first real run to show.
+- **The page by hand.** The screenshots drive the tick list with scripted clicks; typing fast, pasting a long text and
+  the ✎ rewording on a phone were not tried by a person.
+- **One 500** of `GET /api/cvs/general/pdf` in one of four full screenshot runs (code this iteration did not touch;
+  it did not recur in two later runs). Not investigated.
+- The weights of the best five and the three subject groups are the iteration's choice (SPEC D-52).
+
+### 19.5 Known limits
+- **A tick is trusted.** A ticked sentence that says "I built X but not Y" in one piece makes the words of Y the
+  user's; the split offers "but / without / aber / ohne …" as a piece of its own and hints "says not" (IDEAS #149).
+- **A pasted idea's sentence can be ticked** (hinted). The user is the authority (SPEC D-50, open for the owner).
+- **Any whole-word stretch of the user's text is accepted by the server**, not only the pieces of the split (19.2, 8).
+- **The split is simple**: sentence ends and a few clause markers in English and German. A piece that is wrong is
+  reworded with ✎ (IDEAS #148).
+- **Hints are four small patterns** and are wrong often ("the team" → "may be someone else's work"). They decide nothing.
+- **`neutral_verb` still looks at word shapes** (`_past_form`, "-ing" as the verb): what it gets wrong withholds or
+  lends one of eight verbs that say only "made" — never a tool, a number or a name.
+- **The language rules are still patterns** (`language.py`); the review found five regressions in the new ones in one
+  pass. What they cannot read is now said (T137), but a wrong reading is not.
+- **The best five read the subject from words** of the title and label; `same_fact` across languages knows the words
+  of `bilingual`'s table (19.2, 10 and 12).
+- **The LinkedIn kit's "focus"** text is an allowed source without a tick (19.2).

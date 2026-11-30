@@ -56,6 +56,7 @@ def shoot(chrome: Chrome, name: str, overlay: bool = False) -> None:
 def tick(chrome: Chrome, box: str, containing: str = "") -> None:
     """T135: tick "I did this" in the list `box` — the sentence that contains `containing`, or every sentence. The list
     comes from the server a moment after the text was typed."""
+    time.sleep(0.9)                                          # the list is split again 0.4 s after the last key
     chrome.wait_for(f"document.querySelectorAll('#{box} [data-tick]').length > 0", f"the tick list #{box}", timeout=20)
     done = chrome.js(f"""(() => {{ let n = 0;
         for (let i = 0; i < 40; i++) {{
