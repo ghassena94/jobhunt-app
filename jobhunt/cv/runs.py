@@ -28,7 +28,7 @@ from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import MAX_FIT_ROUNDS, CannotFitOnePage, CvRequest, Previous, _tighten_once, generate_cv
 from ..clock import local_day, stamp
-from ..language import describe, for_lead, unclear_request, view as language_view
+from ..language import describe as describe_language, for_lead, unclear_request, view as language_view
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -440,7 +440,7 @@ def _with_language(outcome: dict[str, Any], resolved, run: dict[str, Any]) -> di
     unclear = unclear_request(run["comment"]) if run["language"] not in ("en", "de") else None
     undone = [{"request": unclear[:300], "kind": "language", "source": "app", "entry_id": "", "text": "",
                "reason": f"Your comment names both German and English, so the app could not tell which one you want. This CV is in "
-                         f"{describe(resolved)}.",
+                         f"{describe_language(resolved)}.",
                "how_to_fix": "Choose EN or DE with the language buttons — or name one language in the comment (“in German "
                              "please”) — and regenerate."}] if unclear else []
     return {**outcome, "not_done": [*outcome.get("not_done", []), *undone], "language": language_view(resolved)}
