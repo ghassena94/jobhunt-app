@@ -184,14 +184,16 @@ def test_prepare_all_five_says_what_it_costs_and_sends_nothing_before_the_click(
     five_jobs(client)
     spent = used(deps)
     view = next(s for s in today(client)["sections"] if s["key"] == "best5")
-    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 15,
-                               "left": deps.budget.usage()["left"]}
+    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 0, "requests_max": 15,
+                               "no_posting": 5, "left": deps.budget.usage()["left"]}        # T152: none of them has a posting yet
     assert used(deps) == spent and client.get("/api/pack-queue").json()["queue"]["status"] == "idle"
 
 
 def test_prepare_all_five_queues_exactly_the_five_and_saves_them(client, deps):
     counted(deps)
     ids = five_jobs(client)
+    for lead_id in ids:                                      # T152: a job is prepared from its posting, not from its title
+        client.put(f"/api/leads/{lead_id}/posting", json={"text": "Werkstudent AI Agents (m/w/d) in Berlin, 20 hours per week. You build agents."})
     five = [i["lead_id"] for i in best(client)]
     r = client.post("/api/today/best5/prepare", json={})
     assert r.status_code == 202, r.text

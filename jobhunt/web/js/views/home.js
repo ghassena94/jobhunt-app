@@ -1,6 +1,7 @@
 import { esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
+import { dialog } from '../dialog.js';
 import { AGE, alertOnly, fitRank, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
@@ -54,11 +55,38 @@ function weekChip(week) {
 }
 
 // T140: "Prepare all five" — said before the click: how many jobs, about how many AI requests, how many are left today.
+// T152: and how many of them have no posting — those are read from the job page first and never prepared from the
+// title alone unless the user says so.
+const leftToday = left => (left === null || left === undefined ? 'no daily limit' : `${left} left today`);
 function prepareButton(p) {
   if (!p) return '';
-  const left = p.left === null || p.left === undefined ? 'no daily limit' : `${p.left} left today`;
-  return `<button class="btn" id="today-best-prepare" data-today-prepare data-path="${esc(p.path)}" data-jobs="${esc(p.jobs)}" data-requests="${esc(p.requests)}" data-left="${esc(left)}"
-    title="Saves these ${esc(p.jobs)} jobs and makes for each the CV, the cover letter and the form answers, one after another in the background. Nothing is sent before you confirm.">${esc(p.label)} — about ${esc(p.requests)} AI requests (${esc(left)})</button>`;
+  const left = leftToday(p.left), none = p.no_posting || 0;
+  const cost = none ? `${none} of ${p.jobs} ${none === 1 ? 'has' : 'have'} no posting · ${p.requests ? `about ${p.requests}–${p.requests_max}` : `up to ${p.requests_max}`} AI requests`
+    : `about ${p.requests} AI requests`;
+  return `<button class="btn" id="today-best-prepare" data-today-prepare data-path="${esc(p.path)}" data-jobs="${esc(p.jobs)}" data-requests="${esc(p.requests)}" data-max="${esc(p.requests_max)}" data-none="${esc(none)}" data-left="${esc(left)}"
+    title="Saves these jobs and makes for each the CV, the cover letter and the form answers, one after another in the background. A job without a posting is read from its page first; if that fails you are asked. Nothing is sent to the AI before you confirm.">${esc(p.label)} — ${esc(cost)} (${esc(left)})</button>`;
+}
+
+// T152: some of the five have no posting and it could not be read. The user chooses: only the ones with a posting
+// (the others are named, each with a link to paste its posting), or — explicitly — all, the rest from the title only.
+// Resolves with 'skip', 'title_only' or null (nothing is prepared).
+async function askAboutPostings(ask) {
+  const n = ask.missing.length, k = ask.with_posting;
+  const list = ask.missing.map(m => `<li><b>${esc(m.company)}</b> — ${esc(m.title)}<br><span class="note">${esc(m.why)}</span>
+      <a class="btn sm" data-m="cancel" href="${esc(m.href)}">Paste its posting →</a></li>`).join('');
+  const body = `<p>${k ? `${k} of ${ask.jobs} ${k === 1 ? 'has its' : 'have their'} posting.` : `None of the ${ask.jobs} has a posting.`}
+      For ${n === 1 ? 'this one' : `these ${n}`} the app found none and could not read it from the job page (LinkedIn is never read):</p>
+    <ul class="pmissing">${list}</ul>
+    <p class="note">Without the posting, the CV, the letter and the answers would be tailored to the job title alone — ${ask.requests_title_only} AI requests for little.
+      Nothing was sent to the AI so far (${esc(leftToday(ask.left))}).</p>`;
+  const title = `${n} of ${ask.jobs} ${n === 1 ? 'has' : 'have'} no posting`;
+  if (!k) {
+    const all = await dialog({ title, body, ok: `Prepare from the title only — about ${ask.requests_title_only} AI requests`, cancel: 'Cancel — I paste the postings first' });
+    return all === true ? 'title_only' : null;
+  }
+  const choice = await dialog({ title, body, ok: `Prepare the ${k} with a posting — about ${ask.requests} AI requests`, cancel: 'Cancel',
+                                extra: `Prepare all ${ask.jobs} — ${n} from the title only (+${ask.requests_title_only} requests)` });
+  return choice === true ? 'skip' : choice === 'extra' ? 'title_only' : null;
 }
 
 function todayHtml() {
@@ -123,17 +151,28 @@ document.addEventListener('click', async e => {
     return;
   }
   if (e.target.matches?.('[data-today-prepare]')) {   // T140: the five into the pack queue — the click that spends the requests
-    const d = e.target.dataset;
-    if (!window.confirm(`Prepare all ${d.jobs}?\n\nThe ${d.jobs} jobs are saved, and for each the app makes the CV, the cover letter and the form answers — about ${d.requests} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.`)) return;
+    const d = e.target.dataset, none = Number(d.none) || 0;
+    const posting = none ? `\n\n${none} of ${d.jobs} ${none === 1 ? 'has' : 'have'} no posting yet. The app first tries to read ${none === 1 ? 'it' : 'them'} from the job page (LinkedIn is never read). A job whose posting cannot be read is NOT prepared from its title alone — you are asked first.` : '';
+    const cost = none ? `at most ${d.max}` : `about ${d.requests}`;
+    if (!window.confirm(`Prepare all ${d.jobs}?\n\nThe jobs are saved, and for each the app makes the CV, the cover letter and the form answers — ${cost} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.${posting}`)) return;
     e.target.disabled = true;
-    const r = await act(api('POST', d.path, {}));
-    if (!r) { e.target.disabled = false; return; }
+    if (none) toast('Reading the missing postings from the job pages…');
+    let r = await act(api('POST', d.path, {}));
+    if (r?.ask) {                                    // nothing was saved, queued or sent: the user decides about the rest
+      setToday(r);
+      paintToday();
+      const without_posting = await askAboutPostings(r.ask);
+      if (!without_posting) { toast('Nothing was prepared — no AI request was sent'); return; }
+      r = await act(api('POST', d.path, { without_posting }));
+    }
+    if (!r) { const b = document.getElementById('today-best-prepare'); if (b) b.disabled = false; return; }
     setToday(r);
     paintToday();
     await loadAll();
     document.dispatchEvent(new Event('jobhunt:leads'));
     document.dispatchEvent(new Event('jobhunt:queue'));
-    toast(`Preparing ${d.jobs} jobs in the background — see Saved`);
+    const made = r.queue?.items?.length ?? d.jobs, skipped = r.skipped?.length || 0;
+    toast(`Preparing ${made} job${made === 1 ? '' : 's'} in the background — see Saved${skipped ? ` · ${skipped} without a posting left out` : ''}`);
     return;
   }
   if (e.target.matches?.('[data-today-bulk]')) {    // T45: saved jobs that have closed or left the lists; T133: this week's five

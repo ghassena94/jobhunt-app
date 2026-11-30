@@ -1,18 +1,46 @@
 """Today routes (T36) — thin: the view is `today.today_view`."""
 from __future__ import annotations
 
+import logging
 import re
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+
+from ..posting import PostingError, fetch_for_lead, save_posting
 
 from ..cv.shortlist import NothingToPrepare, QueueBusy
 from ..errors import ApiError
 
 from ..profile import ProfileError, load_profile
-from ..today import mark_best_seen, mark_seen, today_view, unsave_closed
+from ..today import PACK_REQUESTS, mark_best_seen, mark_seen, today_view, unsave_closed
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("jobhunt.today")
+MAX_POSTING = 200_000
+
+
+class PrepareBody(BaseModel):
+    """`without_posting` (T152) — what to do with the jobs of the five that have no posting: "ask" (the default: read
+    them from the job pages first; if one is still missing, prepare nothing and say which), "skip" (prepare the ones
+    that have a posting), "title_only" (the user's explicit choice: prepare all, the rest from the job title)."""
+    model_config = ConfigDict(extra="forbid")
+    without_posting: Literal["ask", "skip", "title_only"] = "ask"
+
+
+def _read_posting(deps, lead: dict) -> str:
+    """One quiet attempt to read a job's posting from its links (never LinkedIn). "" when it is stored now, else why not."""
+    try:
+        found = fetch_for_lead(lead, deps.fetch_posting, limit=2)
+    except PostingError as exc:
+        return str(exc)
+    except Exception:
+        log.exception("posting fetch crashed for lead %s", lead["id"])
+        return "Could not read the posting. Open the job page and paste the text here."
+    save_posting(deps.store, lead["id"], found.text[:MAX_POSTING], "fetched", deps.stamp(), url=found.url, meta=getattr(found, "meta", None))
+    return ""
 
 
 def _view(deps) -> dict:
@@ -55,17 +83,43 @@ def best_seen(request: Request):
 
 
 @router.post("/today/best5/prepare", status_code=202)
-def best_prepare(request: Request):
+def best_prepare(request: Request, body: PrepareBody | None = None):
     """"Prepare all five" (T140): this week's best five — as the server computes them now, never a list the page
     sends — go into the pack queue (T38): each is saved, then its CV, cover letter and answers are made one after
-    another. This click is what spends the AI requests; the daily budget pauses the queue as for any other."""
+    another. This click is what spends the AI requests; the daily budget pauses the queue as for any other.
+
+    T152: a job without a posting would be tailored to its title alone — three requests for little. So the postings
+    that are missing are read from the job pages first (no AI; LinkedIn is never read). If one is still missing, the
+    answer is a question (200, `ask`: which jobs, why, what each choice costs) and nothing is saved, queued or sent;
+    the page asks, and the second call says "skip" or — the user's explicit choice — "title_only"."""
     deps = request.app.state.deps
-    five = [i["lead_id"] for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
-    if not five:
+    mode = (body or PrepareBody()).without_posting
+    best = [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
+    if not best:
         raise ApiError(409, "nothing_to_prepare", "There is no best five to prepare right now.")
     shortlist = request.app.state.shortlist
     if shortlist.view()["status"] in ("running", "paused"):
         raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.")
+    missing = []
+    for item in best:
+        if deps.store.get_posting(item["lead_id"]):
+            continue
+        lead = deps.store.get_lead(item["lead_id"])
+        why = _read_posting(deps, lead) if mode == "ask" else "It has no posting."        # an answer to the question reads no page again
+        if why:
+            missing.append({"lead_id": item["lead_id"], "company": item["company"], "title": item["title"], "why": why,
+                            "href": f"#/lead/{item['lead_id']}/posting"})
+    with_posting = len(best) - len(missing)
+    if missing and mode == "ask":
+        left = deps.budget.usage().get("left") if deps.budget is not None else None
+        return JSONResponse({"ask": {"jobs": len(best), "with_posting": with_posting, "missing": missing, "left": left,
+                                     "requests": PACK_REQUESTS * with_posting, "requests_title_only": PACK_REQUESTS * len(missing)},
+                             **_view(deps)}, status_code=200)
+    left_out = {m["lead_id"] for m in missing} if mode == "skip" else set()
+    five = [i["lead_id"] for i in best if i["lead_id"] not in left_out]
+    if not five:
+        raise ApiError(409, "no_postings", "None of these jobs has a posting, so nothing was prepared and no AI request was sent. "
+                                           "Open a job, paste its posting, and prepare it there.")
     for lead_id in five:                                        # the queue prepares saved jobs: these are yours now
         deps.store.set_lead_flags(lead_id, saved=True)
     try:
@@ -74,7 +128,7 @@ def best_prepare(request: Request):
         raise ApiError(409, "queue_busy", "Your shortlist is already being prepared — wait for it or cancel it.") from None
     except NothingToPrepare:
         raise ApiError(409, "nothing_to_prepare", "These jobs have their documents already.") from None
-    return JSONResponse({"queue": queue, **_view(deps)}, status_code=202)
+    return JSONResponse({"queue": queue, "skipped": [m for m in missing if m["lead_id"] in left_out], **_view(deps)}, status_code=202)
 
 
 @router.post("/today/unsave-closed")

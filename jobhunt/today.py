@@ -240,13 +240,16 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
 PACK_REQUESTS = 3               # of one apply pack, at least: the CV, the cover letter, the form answers
 
 
-def prepare_offer(items: list[dict], budget: dict[str, Any] | None) -> dict[str, Any] | None:
-    """"Prepare all five" (T140): what the click would do, said before it — how many jobs, about how many AI
-    requests, how many are left today (None: no daily limit). None when the list is empty."""
+def prepare_offer(items: list[dict], budget: dict[str, Any] | None, no_posting: int = 0) -> dict[str, Any] | None:
+    """"Prepare all five" (T140): what the click would do, said before it — how many jobs, how many of them have no
+    posting yet (T152: those are read from the job page first, and never tailored to the title alone without the
+    user saying so), about how many AI requests (`requests`: for the jobs that have their posting; `requests_max`: if
+    every job is prepared), how many are left today (None: no daily limit). None when the list is empty."""
     if not items:
         return None
-    return {"label": f"Prepare all {len(items)}", "path": "/today/best5/prepare", "jobs": len(items),
-            "requests": PACK_REQUESTS * len(items), "left": (budget or {}).get("left")}
+    return {"label": f"Prepare all {len(items)}", "path": "/today/best5/prepare", "jobs": len(items), "no_posting": no_posting,
+            "requests": PACK_REQUESTS * (len(items) - no_posting), "requests_max": PACK_REQUESTS * len(items),
+            "left": (budget or {}).get("left")}
 
 
 def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
@@ -344,7 +347,9 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                              for l in start[:MAX_START]]
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
-            "bulk": BULK.get(key), **({"prepare": prepare_offer(sections[key], budget)} if key == "best5" else {})}
+            "bulk": BULK.get(key),
+            **({"prepare": prepare_offer(sections[key], budget, sum(1 for i in sections[key] if not store.get_posting(i["lead_id"])))}
+               if key == "best5" else {})}
            for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
     notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]

@@ -601,3 +601,8 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .today h3 .btn+.btn{margin-left:0}
 .today-head{flex-wrap:wrap}
 @media (max-width:820px){.today h3 .btn{white-space:normal;text-align:left}}
+
+/* T152: the jobs of the best five that have no posting */
+.pmissing{margin:8px 0;padding-left:18px;display:flex;flex-direction:column;gap:10px}
+.pmissing .btn{margin-top:4px}
+.modal .acts{flex-wrap:wrap}
