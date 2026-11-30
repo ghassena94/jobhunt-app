@@ -107,5 +107,5 @@ def test_the_users_comment_may_state_it(profile):
     answer = {"language": "en", "greeting": "Dear Globex team,", "closing": "Kind regards,\nAlex Example",
               "paragraphs": ["I received a scholarship and speak fluent French."]}
     letter, _ = write_cover_letter(LEAD, "We hire.", profile, "mention my scholarship and that I speak French", "en",
-                                   FakeProvider({"cover_letter": answer}), today=TODAY)
+                                   FakeProvider({"cover_letter": answer}), today=TODAY, stated=["my scholarship and that I speak French"])
     assert "scholarship" in letter.text

@@ -4,12 +4,17 @@ import io
 import pypdf
 
 from jobhunt.ai.fake import INVENTED, FakeProvider
+from jobhunt.cv.commentfacts import sentences
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 
 
 def start(client, lead_id, **body):
+    """Starts a run. A comment is sent with every sentence of it ticked "I did this" (T135) unless the test says
+    which ones are (`stated=[…]`; `stated=[]`: none)."""
+    if body.get("comment") and "stated" not in body:
+        body["stated"] = sentences(body["comment"])
     r = client.post(f"/api/leads/{lead_id}/cv-runs", json=body)
     assert r.status_code == 202, r.text
     return r.json()["run_id"]

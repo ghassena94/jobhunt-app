@@ -30,7 +30,7 @@ def profile(cv_repo):
 
 def write(profile, answers=None, language="en", questions=(), comment="", answer_language="en"):
     provider = FakeProvider({"form_answers": {"language": answer_language, "answers": answers}}) if answers is not None else FakeProvider()
-    result, _ = write_form_answers(LEAD, POSTING, profile, list(questions), comment, language, provider)
+    result, _ = write_form_answers(LEAD, POSTING, profile, list(questions), comment, language, provider, stated=[comment] if comment else ())
     return result, provider
 
 

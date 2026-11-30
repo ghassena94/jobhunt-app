@@ -29,6 +29,11 @@ def answer(profile, mutate=lambda draft: None, **extras) -> dict:
 
 
 def run(profile, response, **request):
+    """`generate_cv` with a scripted answer. Every comment and feedback of the request is ticked "I did this" as a
+    whole (T135) unless the test says what is (`stated=…`)."""
+    if "stated" not in request:
+        previous = request.get("previous")
+        request["stated"] = tuple(t for t in (request.get("comment", ""), *(previous.feedback if previous else ())) if t)
     provider = FakeProvider({"cv_draft": [response]})
     result = generate_cv(CvRequest(lead=LEAD, **request), profile=profile, provider=provider, compiler=FakeCompiler())
     return result, provider
@@ -285,15 +290,16 @@ def test_a_bullet_of_another_employer_is_not_a_fact_of_the_comment(profile):
 
 def test_a_keyword_of_the_posting_clicked_into_the_feedback_is_not_the_candidates_statement(profile):
     text = "Built AI agents on Kubernetes to automate support workflows."
-    result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment="work in: Kubernetes\nadd that i built AI agents to automate support workflows")
+    result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment="work in: Kubernetes\nadd that i built AI agents to automate support workflows",
+                    stated=("i built AI agents to automate support workflows",))          # the chip's line can not be ticked (`ticked`)
     assert result.outcome.proposed == [] and "Kubernetes" not in result.tex
 
 
-def test_a_corrected_typo_is_not_another_word_and_a_denial_is_not_a_statement(profile):
-    for said, text in (("add that the support tooling project was funded by the department", "Founded the support tooling project."),
-                       ("add that i was patient with the triage method for support", "Patented a triage method for support."),
-                       ("i did not lead the engineering team, do not say that", "Led the engineering team.")):
-        result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment=said)
+def test_a_corrected_typo_is_not_another_word_and_an_unticked_denial_is_not_a_statement(profile):
+    for said, text, ticks in (("add that the support tooling project was funded by the department", "Founded the support tooling project.", None),
+                              ("add that i was patient with the triage method for support", "Patented a triage method for support.", None),
+                              ("i did not lead the engineering team, do not say that", "Led the engineering team.", ())):
+        result, _ = run(profile, proposing(profile, text, entry_id=ACME), comment=said, **({} if ticks is None else {"stated": ticks}))
         assert result.outcome.proposed == [], text
 
 

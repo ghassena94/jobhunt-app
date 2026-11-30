@@ -19,7 +19,7 @@ JOB_FIELDS = ("company", "title", "label", "location")
 TAGS = ("bank", "job", "posting", "keywords", "base_draft", "comment", "language", "previous_draft",
         "previous_findings", "feedback", "draft", "findings", "better_wordings", "candidate", "applied_on",
         "length_budget", "final_cv", "dropped", "reverted", "first_rationale", "questions", "my_facts", "focus",
-        "layout", "comment_bullets", "previous_not_done", "gaps", "known_ideas", "said", "idea")
+        "layout", "comment_bullets", "previous_not_done", "gaps", "known_ideas", "said", "idea", "my_facts_stated")
 _OUR_TAGS = re.compile(r"</?\s*(?:" + "|".join(TAGS) + r")\s*>", re.IGNORECASE)
 
 
@@ -86,3 +86,8 @@ def stated_facts(facts: Mapping[str, str] | None) -> dict[str, str]:
 def facts_block(facts: Mapping[str, str] | None) -> str:
     lines = [f"{FACT_LABELS[name]}: {untrusted(text)}" for name, text in stated_facts(facts).items()]
     return "<my_facts>\n" + ("\n".join(lines) or "(none stated)") + "\n</my_facts>"
+
+
+def stated_block(stated: Sequence[str]) -> str:
+    """The sentences of the user's own text they ticked "I did this" (T135) — the only part of a comment that is a fact."""
+    return "<my_facts_stated>\n" + ("\n".join(f"- {untrusted(s)}" for s in stated if s and s.strip()) or "(nothing ticked)") + "\n</my_facts_stated>"

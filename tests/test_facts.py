@@ -110,6 +110,6 @@ def test_answers_route_and_pack_run_use_the_facts_from_settings(paths, clock):
     run = client.post(f"/api/leads/{lead['id']}/apply-pack", json={}).json()
     assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
     by_task = {r.task: r.user for r in provider.requests}
-    assert BLOCK in by_task["cover_letter"] and BLOCK in by_task["form_answers"] and "my_facts" not in by_task["cv_draft"]
+    assert BLOCK in by_task["cover_letter"] and BLOCK in by_task["form_answers"] and "<my_facts>" not in by_task["cv_draft"]
     assert client.get(f"/api/leads/{lead['id']}").json()["docs"]["cover_letter"]["facts"] == {
         "earliest_start": "1 February 2027", "hours_per_week": "16"}

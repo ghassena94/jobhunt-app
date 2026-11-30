@@ -202,7 +202,10 @@ class FakeProvider:
         proposed = []
         carried = {b["id"]: b for b in (_json_between(req.user, "comment_bullets") or [])}
         entries = bank.get("entries", [])
-        for verb, rest in cls._DID.findall(said):
+        # T135: only what the candidate ticked "I did this" (<my_facts_stated>) — never the rest of the comment
+        ticks = [line[2:].strip() for line in (_between(req.user, "my_facts_stated") or "").splitlines() if line.startswith("- ")]
+        facts = "\n".join(ticks)
+        for verb, rest in cls._DID.findall(facts):
             verb_low = verb.casefold()
             if verb_low in cls._NOT_WORK or not (verb_low.endswith("ed") or verb_low in cls._IRREGULAR) or not entries:
                 continue
@@ -219,7 +222,10 @@ class FakeProvider:
             home = max(entries, key=fit)
             proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
         # "add an end to end pipeline to test …" (run v7): the thing itself, in the candidate's words
-        for rest in cls._ADD.findall(said) if entries else []:
+        for tick in ticks if entries else []:               # a ticked thing without a verb: "an end to end pipeline to test …"
+            if not cls._DID.search(tick) and not cls._ADD.search(tick) and re.match(r"\s*(?:an?|the|my)\s+\S", tick, re.IGNORECASE):
+                facts += f"\nadd {tick}"
+        for rest in cls._ADD.findall(facts) if entries else []:
             text = rest.strip().rstrip(".,;")
             text = text[:1].upper() + text[1:] + "."
             if not any(p["text"] == text for p in proposed):

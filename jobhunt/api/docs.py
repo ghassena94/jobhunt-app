@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
 from ..applications import NoApplication, PathNotAllowed, save_cover_letter, save_form_answers
+from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
 from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
@@ -25,9 +26,18 @@ from .extras import ai_failed
 router = APIRouter(prefix="/api")
 
 
+def _ticks(comment: str, stated: list[str]) -> list[str]:
+    """The ticked sentences of a comment — each a stretch of it, else 422 (T135)."""
+    try:
+        return ticked(stated, [comment])
+    except NotYourText as exc:
+        raise ApiError(422, "not_your_text", str(exc)) from None
+
+
 class LetterBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     comment: str = Field(default="", max_length=2000)
+    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked as a fact (T135)
     language: Literal["auto", "en", "de"] = "auto"
 
 
@@ -69,16 +79,18 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
+    stated = _ticks(body.comment, body.stated)
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
-                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
+                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today(),
+                                            stated=stated)
     except AIError as exc:
         raise ai_failed(exc) from None
-    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip()),
+    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated),
                                                result.model, deps.stamp())}
 
 
@@ -275,6 +287,7 @@ class AnswersBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     questions: list[Question] = Field(default_factory=list, max_length=20)     # from the form; the first five count
     comment: str = Field(default="", max_length=2000)
+    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked as a fact (T135)
     language: Literal["auto", "en", "de"] = "auto"
 
 
@@ -283,16 +296,18 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     """Answer the standard questions and the ones pasted from the form. The stored answers are replaced."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
+    stated = _ticks(body.comment, body.stated)
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
                                              body.comment.strip(),
                                              deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
-                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today())
+                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today(),
+                                             stated=stated)
     except AIError as exc:
         raise ai_failed(exc) from None
-    return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip()),
+    return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip(), stated),
                                                result.model, deps.stamp())}
 
 

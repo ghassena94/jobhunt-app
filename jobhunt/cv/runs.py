@@ -10,14 +10,14 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from ..ai import AIError
 from ..posting import PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
 from .ats import ats_check
-from .commentfacts import CommentBullet
+from .commentfacts import CommentBullet, tickable, ticked
 from .compile import CompileError, Compiler
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
@@ -99,11 +99,13 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None) -> int:
-        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict.
+              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None,
+              stated: Sequence[str] = ()) -> int:
+        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict, NotYourText.
         `pack` (T33): an apply-pack run — the CV if the lead has none, then the cover letter if there
-        is none, then answers to the form's `questions`."""
-        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions)
+        is none, then answers to the form's `questions`. `stated` (T135): the sentences the user ticked "I did
+        this" — of this comment, or of an earlier text of the chain it revises; only they are facts of theirs."""
+        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions, stated=stated)
         self.executor.submit(self._execute, run_id)
         return run_id
 
@@ -117,16 +119,19 @@ class RunService:
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None, *,
-                pack: bool, questions: list[str] | None) -> int:
+                pack: bool, questions: list[str] | None, stated: Sequence[str] = ()) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
+        parent = None
         if parent_version_id is not None:
             parent = self.store.get_version(parent_version_id)
             if parent is None or parent["lead_id"] != lead_id:
                 raise UnknownVersion(parent_version_id)
+        # T135: a tick is only ever on the user's own words — of this text or of one the chain already has
+        stated = ticked(stated, [comment, *(text for text, _ in self._chain(parent))])
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
                                        parent_version_id=parent_version_id, now=self._now(), pack=pack,
-                                       questions=questions)
+                                       questions=questions, stated=stated)
         if run_id is None:
             raise RunConflict(lead_id)
         return run_id
@@ -138,7 +143,7 @@ class RunService:
         error = {"code": run["error_code"], "message": run["error_message"] or ""} if run["error_code"] else None
         return {"id": run["id"], "lead_id": run["lead_id"], "status": run["status"], "stage": run["stage"],
                 "error": error, "version_id": run["version_id"], "parent_version_id": run["parent_version_id"],
-                "comment": run["comment"], "provider": run["provider"], "model": run["model"],
+                "comment": run["comment"], "stated": run["stated"], "provider": run["provider"], "model": run["model"],
                 "pack": run["pack"], "pack_result": run["pack_result"],
                 "created_at": run["created_at"], "finished_at": run["finished_at"]}
 
@@ -343,25 +348,46 @@ class RunService:
                                      {b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]}])
 
     # ---- the job -------------------------------------------------------------------------
-    def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None]:
-        """(the Comment, the version to revise). On a regenerate the run's text is Feedback: the chain
-        is every Feedback since the first version, and the first run's Comment stays the Comment. A version
-        made without a comment (a layout change, T99) is a link of the chain like any other."""
-        if run["parent_version_id"] is None:
-            return run["comment"], None
-        parent = self.store.get_version(run["parent_version_id"])
-        feedback, comment, version = [run["comment"]], "", parent
+    def _chain(self, version: dict[str, Any] | None) -> list[tuple[str, list[str]]]:
+        """(the text, what of it was ticked "I did this") of every link of a chain — the first version's Comment
+        first, `version`'s Feedback last. A version made without a comment (a layout change, T99) is a link too."""
+        links: list[tuple[str, list[str]]] = []
         for _ in range(50):                                   # walk to the first version of the chain
             if version is None:
                 break
+            links.insert(0, (version["comment"] or "", version.get("stated") or []))
             if version["parent_version_id"] is None:
-                comment = version["comment"] or ""
                 break
-            feedback.insert(0, version["comment"] or "")
             version = self.store.get_version(version["parent_version_id"])
+        return links
+
+    def said(self, version: dict[str, Any]) -> list[dict]:
+        """The sentences of a version's comments (the whole chain) as they can be ticked: [{text, hint, hint_text,
+        ticked}] — for "tick afterwards and run again"."""
+        chain = self._chain(version)
+        done = {s for _, stated in chain for s in stated}
+        seen, out = set(), []
+        for text, _ in chain:
+            for item in tickable(text):
+                if item["text"] not in seen:
+                    seen.add(item["text"])
+                    out.append({**item, "ticked": item["text"] in done})
+        return out
+
+    def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None, list[str]]:
+        """(the Comment, the version to revise, every sentence of the chain the user ticked "I did this"). On a
+        regenerate the run's text is Feedback: the chain is every Feedback since the first version, and the first
+        run's Comment stays the Comment."""
+        if run["parent_version_id"] is None:
+            return run["comment"], None, list(run["stated"])
+        parent = self.store.get_version(run["parent_version_id"])
+        chain = self._chain(parent)
+        comment = chain[0][0] if chain else ""
+        feedback = [text for text, _ in chain[1:]] + [run["comment"]]
+        stated = list(dict.fromkeys([s for _, ticks in chain for s in ticks] + list(run["stated"])))
         previous = Previous(draft=CvDraft.model_validate(parent["draft"]), feedback=[f for f in feedback if f],
                             findings=[Finding.model_validate(f) for f in parent["guard"]["findings"]])
-        return comment, previous
+        return comment, previous, stated
 
     def _execute(self, run_id: int) -> None:
         store = self.store
@@ -389,7 +415,7 @@ class RunService:
             model = getattr(provider, "model", None)
             pack_result = None
             if not keep_cv:
-                comment, previous = self._previous(run)
+                comment, previous, stated = self._previous(run)
                 # T99: the layout of this job's CV stays — of the version revised, else of the job's newest one
                 existing = store.list_versions(lead["id"])
                 layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
@@ -400,7 +426,7 @@ class RunService:
                 before = parent["outcome"] if parent else {}
                 added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
                 request = CvRequest(
-                    added=added, lead=info, posting_text=posting_text, category=category, comment=comment,
+                    added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
                     language=language, previous=previous,
                     keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                     strict_names=self.strict_names(), default_layout=self.default_layout(),
@@ -428,6 +454,7 @@ class RunService:
             if run["pack"]:
                 pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
                     lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
+                    stated=run["stated"],
                     language=language, questions=run["pack_questions"] or [], facts=self.facts(),
                     on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names(),
                     today=local_day(self.clock()))}

@@ -66,5 +66,6 @@ def test_the_letter_loses_the_invented_referral_and_keeps_the_rest(profile):
     assert "Anna Weber" not in letter.text and "I am applying" in letter.text
     assert [(f.rule, f.action) for f in letter.findings if f.rule == "contact"] == [("contact", "removed")]
     kept, _ = write_cover_letter(LEAD, None, profile, "Anna Weber recommended the job to me", "en",
-                                 FakeProvider({"cover_letter": answer}), today=date(2026, 11, 29))
+                                 FakeProvider({"cover_letter": answer}), today=date(2026, 11, 29),
+                                 stated=["Anna Weber recommended the job to me"])
     assert "Anna Weber recommended this position to me." in kept.text

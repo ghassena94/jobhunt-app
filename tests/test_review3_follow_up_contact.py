@@ -68,7 +68,7 @@ def test_a_subject_names_no_person(profile):
 def letter(profile, sentence, comment=""):
     answer = {"language": "en", "greeting": "Dear Globex team,", "closing": "Kind regards,\nAlex Example",
               "paragraphs": ["I am applying for the position.", sentence]}
-    return write_cover_letter(LEAD, "We hire.", profile, comment, "en", FakeProvider({"cover_letter": answer}))[0]
+    return write_cover_letter(LEAD, "We hire.", profile, comment, "en", FakeProvider({"cover_letter": answer}), stated=[comment] if comment else ())[0]
 
 
 def test_a_letter_does_not_invent_a_call_but_may_repeat_the_comment(profile):

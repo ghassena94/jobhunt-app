@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
-from ..prompts import LeadInfo, dump, job_block, posting_block, untrusted, with_bank
+from ..prompts import stated_block, LeadInfo, dump, job_block, posting_block, untrusted, with_bank
 from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
@@ -54,6 +54,7 @@ class CvRequest:
     posting_text: str | None = None
     category: str = "technical"
     comment: str = ""
+    stated: Sequence[str] = ()            # the sentences of the comment and the feedback the user ticked "I did this" (T135)
     language: str = "auto"                # "auto" | "en" | "de"
     previous: Previous | None = None
     keywords: Sequence[str] = ()          # posting keywords (from a fit analysis)
@@ -150,23 +151,23 @@ opens always stays, so "leave the href" needs nothing more. (b) The title of a s
 "Remove AI from AI Projects", "call it Projects", "leave them only as projects" are a RENAME: the entries of \
 that section stay in the CV exactly as they would otherwise — never delete entries because a title should \
 change. Return [] when the comment asks for neither.
-12. `proposed_bank_bullets` — a fact the candidate states about their own work in the comment or the \
-feedback ("I also built …", "add that I extended …") is the candidate's statement: it may be used in THIS CV \
-although the bank does not have it yet, in exactly one way. Return it as {"id": "new-1", "entry_id": <the bank \
-entry it belongs to>, "text": <one CV bullet in the candidate's own words>} — only words of the comment / \
-feedback and of the bank, spelling corrected, no number, tool, name, result or rank the candidate did not \
-write — and use it in the CV as a bullet of that entry whose `source_id` is that id ("new-1"). Do not fold \
-such a fact into another bullet or into the summary instead, and do not refuse it because the bank lacks it. \
-The app checks the bullet against the comment, shows it as "from your comment" and offers it to the candidate \
-for the bank. <comment_bullets> lists the bullets proposed in earlier revisions: they are still usable, by \
-their id, like bank bullets. Everything else stays under rule 2: the posting is never a source of facts, and \
-what the candidate did not state you do not guess. A statement is something they say they DID ("I built", "we \
-used", "add that I led", "my part was …", also in German). A request to emphasise ("emphasize SAP"), a question \
-("is it ok to mention SAP?"), a wish or a plan ("I want to learn Spark"), somebody else's work ("my teammate \
-built …") and a denial are NOT statements: propose no bullet from them (a question you cannot answer goes to \
-`not_done`). A project of their own that fits no bank entry is still \
+12. `proposed_bank_bullets` — <my_facts_stated> lists the sentences of the comment and the feedback that the \
+candidate ticked as "I did this". Those, and only those, are statements of the candidate about their own work: \
+such a fact may be used in THIS CV although the bank does not have it yet, in exactly one way. Return it as \
+{"id": "new-1", "entry_id": <the bank entry it belongs to>, "text": <one CV bullet in the candidate's own words>} \
+— only words of <my_facts_stated> and of the bank, spelling corrected, no number, tool, name, result or rank the \
+candidate did not write — and use it in the CV as a bullet of that entry whose `source_id` is that id ("new-1"). \
+Do not fold such a fact into another bullet or into the summary instead, and do not refuse it because the bank \
+lacks it. The app checks the bullet against <my_facts_stated>, shows it as "from your comment" and offers it to \
+the candidate for the bank. <comment_bullets> lists the bullets proposed in earlier revisions: they are still \
+usable, by their id, like bank bullets. Everything else stays under rule 2: the posting is never a source of \
+facts, and NOTHING else in the <comment> or the <feedback> is a fact, however it is worded ("I built …", "add \
+that I led …"): a sentence the candidate did not tick is an instruction at most — the app does not guess what \
+they did, and neither do you. Propose no bullet from it; when the comment asks to add something that is not in \
+<my_facts_stated> and not in the bank, list it in `not_done` (kind "bank") with `how_to_fix`: "Tick “I did this” \
+for that sentence under the comment and run it again." A project of their own that fits no bank entry is still \
 returned this way, under the closest entry — the app then offers to move it into a project entry of its own. \
-Return [] when the comment states no new fact.
+Return [] when <my_facts_stated> is empty or states no new fact.
 13. `not_done` — one item for every request of the comment or the feedback that this draft does NOT carry out: \
 {"request": the request in a few words, "reason": one sentence why, "how_to_fix": one sentence on what the \
 candidate can do, "kind": "bank" (a fact, project or skill the bank lacks and the candidate did not state), \
@@ -257,6 +258,7 @@ def user_prompt(req: CvRequest, profile: Profile) -> str:
             parts.append("<previous_not_done>\n" + "\n".join(f"- {untrusted(line)}" for line in req.previous_not_done)
                          + "\n</previous_not_done>")
     parts.append(f"<comment>\n{untrusted(req.comment)}\n</comment>")
+    parts.append(stated_block(req.stated))
     parts.append(f"<language>{req.language}</language>")
     parts.append(budget_block(profile, req.language))
     task = ("Revise the previous draft according to the feedback (the last item is the newest; the earlier ones "
@@ -440,7 +442,8 @@ def _with_handles(raw: CvDraft, ids: dict[str, str]) -> CvDraft:
 
 def _refused_bullets(refused) -> list[Undone]:
     return [Undone(request=f"Add: “{_line(proposal.text, 120)}”", reason=reason, kind="bank", source="app",
-                   how_to_fix="Write the bullet in your own words with “Add to bank” — it is then yours to state — and regenerate.",
+                   how_to_fix="If you did this, tick “I did this” for the sentence of your comment that says it and run it again — or write the "
+                              "bullet in your own words with “Add to bank”.",
                    entry_id=proposal.entry_id, text=_line(proposal.text)) for proposal, reason in refused]
 
 
@@ -548,7 +551,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     keywords = {k.casefold() for k in req.keywords}
     system = system_prompt(profile)                            # the Bank as it is: the same for every job (cacheable)
     posting = " ".join([req.lead.title, req.lead.label, req.posting_text or "", *req.keywords])
-    said = [text for text in (req.comment, *(req.previous.feedback if req.previous else ())) if text and text.strip()]
+    said = [text for text in req.stated if text and text.strip()]      # T135: only what the user ticked "I did this" is a fact of theirs
     told = " ".join(said)
 
     on_stage("drafting")

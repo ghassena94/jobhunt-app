@@ -9,7 +9,7 @@ import sqlite3
 from datetime import date as _date
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterable, Iterator, Sequence
 
 MIGRATIONS: list[str] = [
     """
@@ -97,6 +97,11 @@ MIGRATIONS: list[str] = [
         idea_id INTEGER REFERENCES project_ideas(id), data TEXT NOT NULL, model TEXT,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE INDEX project_drafts_lead ON project_drafts(lead_id);
+    """,
+    # T135: the sentences of the run's comment the user ticked "I did this" (a JSON list). NULL: a run made before
+    # ticks existed — the facts it accepted from its comment stay with its versions (`outcome.proposed`).
+    """
+    ALTER TABLE cv_runs ADD COLUMN stated TEXT;
     """,
 ]
 
@@ -408,7 +413,7 @@ class Store:
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
                    parent_version_id: int | None, now: str, pack: bool = False,
-                   questions: list[str] | None = None) -> int | None:
+                   questions: list[str] | None = None, stated: Sequence[str] = ()) -> int | None:
         """A queued run for the lead, or None when the lead already has a queued/running one.
         `pack`: an apply-pack run (T33) with the `questions` of the form."""
         with self._tx() as db:
@@ -418,9 +423,10 @@ class Store:
                 return None
             cur = db.execute(
                 "INSERT INTO cv_runs(lead_id, parent_version_id, comment, language, category, status, stage, "
-                "created_at, pack, pack_questions) VALUES (?,?,?,?,?,'queued','queued',?,?,?)",
+                "created_at, pack, pack_questions, stated) VALUES (?,?,?,?,?,'queued','queued',?,?,?,?)",
                 (lead_id, parent_version_id, comment, language, category, now, int(pack),
-                 json.dumps(questions or [], ensure_ascii=False) if pack else None))
+                 json.dumps(questions or [], ensure_ascii=False) if pack else None,
+                 json.dumps(list(stated), ensure_ascii=False)))
             return cur.lastrowid
 
     def update_run(self, run_id: int, **changes: Any) -> None:
@@ -443,6 +449,7 @@ class Store:
         run["pack"] = bool(run["pack"])
         for key in ("pack_questions", "pack_result"):
             run[key] = json.loads(run[key]) if run[key] else None
+        run["stated"] = json.loads(run["stated"]) if run["stated"] else []
         return run
 
     def active_run(self, lead_id: int) -> dict[str, Any] | None:
@@ -471,6 +478,7 @@ class Store:
         d["layout"] = json.loads(d["layout"]) if d["layout"] else {"link_labels": {}, "section_titles": {}}
         d["outcome"] = json.loads(d["outcome"]) if d["outcome"] else {"not_done": [], "proposed": [], "applied": [], "language": None}
         d["fallback_used"] = bool(d["fallback_used"])
+        d["stated"] = json.loads(d["stated"]) if d.get("stated") else []     # T135: what of its comment was ticked "I did this"
         return d
 
     def count_versions(self) -> int:
@@ -500,7 +508,7 @@ class Store:
                  json.dumps(outcome, ensure_ascii=False) if outcome else None))
             return cur.lastrowid
 
-    _VERSION_SELECT = ("SELECT v.*, r.comment AS comment, r.parent_version_id AS parent_version_id "
+    _VERSION_SELECT = ("SELECT v.*, r.comment AS comment, r.parent_version_id AS parent_version_id, r.stated AS stated "
                        "FROM cv_versions v LEFT JOIN cv_runs r ON r.id = v.run_id")
 
     def get_version(self, version_id: int) -> dict[str, Any] | None:

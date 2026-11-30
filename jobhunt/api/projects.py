@@ -6,10 +6,12 @@
 - the user's own project: `POST /leads/{id}/projects/drafts` (one AI request), `PUT /projects/drafts/{id}` (their
   edit, checked again, no request), `…/preview` (the diff, writes nothing), `…/write` (the click: master_cv.tex),
   `…/use` (a new CV version with it, no AI request).
-What an entry says beyond the user's own text is stored with the draft (`added`) and checked again when it is
-previewed or written: such an entry is refused with `added_words` — always. There is no confirmation that writes
-words the user did not write (SPEC D-40: the relaxation of iteration 13 is withdrawn); the two ways out are to
-remove the words from the entry or to write them into "You said". An idea alone is never a fact.
+The user's own text is what they ticked "I did this" in "You said" (`stated`, SPEC D-50): the request carries the
+ticked sentences, each must be a stretch of "You said" (422 `not_your_text`), and a text with no tick states
+nothing — no request is spent on it, it reaches no entry, no bank and closes no to-do. What an entry says beyond
+the ticked text is stored with the draft (`added`) and checked again when it is previewed or written: such an
+entry is refused with `added_words` — always (SPEC D-40); the ways out are to remove the words from the entry or
+to write them into "You said" and tick them. An idea alone is never a fact.
 """
 from __future__ import annotations
 
@@ -27,8 +29,8 @@ from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import EntryRefused, RunConflict, UnknownVersion, _stored_layout
 from ..errors import ApiError, not_found
 from ..profile import ProfileError
-from ..cv.commentfacts import stated
-from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, idea_text, own_text, reformulate, suggest_ideas
+from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable, ticked
+from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, from_suggestion, idea_text, reformulate, suggest_ideas
 from .docs import _lead, _profile, lead_info
 from .extras import ai_failed
 
@@ -44,6 +46,7 @@ class IdeasBody(BaseModel):
 class DraftBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     said: str = Field(default="", max_length=MAX_SAID)
+    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked "I did this"
     idea_id: int | None = None
     version_id: int | None = None                                   # "move into a new project": the CV version …
     bullet_id: str | None = Field(default=None, max_length=400)     # … and its bullet from a comment
@@ -52,6 +55,7 @@ class DraftBody(BaseModel):
 class EditBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     said: str = Field(default="", max_length=MAX_SAID)
+    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked "I did this"
     title: str = Field(max_length=400)
     subtitle: str = Field(default="", max_length=400)
     bullets: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=10)
@@ -91,27 +95,47 @@ def _draft(deps, draft_id: int) -> dict:
     return draft
 
 
+def _suggestions(deps, lead_id: int, entry: str = "") -> list[str]:
+    """The texts that are a suggestion's, not the user's: every idea of the job and the entry the AI wrote from one."""
+    return [*(idea_text(Idea.model_validate({k: i[k] for k in Idea.model_fields})) for i in deps.store.list_project_ideas(lead_id)), entry]
+
+
+def _sentences(deps, lead_id: int, said: str, stated: list[str], entry: str = "") -> list[dict]:
+    """"You said" as it can be ticked: [{text, hint, hint_text, ticked}]. A hint never decides (T135)."""
+    suggestions = _suggestions(deps, lead_id, entry)
+    out = []
+    for item in tickable(said):
+        if from_suggestion(item["text"], suggestions):
+            item = {**item, "hint": "idea", "hint_text": "the text of an idea — tick it only if you built it"}
+        out.append({**item, "ticked": item["text"] in stated})
+    return out
+
+
+def _stored_ticks(draft: dict) -> list[str]:
+    """What of the draft's "You said" is ticked — read back, so a tick whose sentence is gone counts for nothing. A
+    draft stored before ticks existed has none: the user ticks once (documented in VERIFICATION §19)."""
+    return ticked(draft.get("stated") or [], [draft.get("said") or ""], stored=True)
+
+
 def _view(deps, draft: dict) -> dict:
     idea = deps.store.get_project_idea(draft["idea_id"]) if draft.get("idea_id") else None
     keep = ("id", "lead_id", "said", "source", "project", "added", "from_bullet", "written", "used_in", "model", "created_at", "updated_at")
-    said = (draft.get("said") or "").strip()
+    said, stated = (draft.get("said") or "").strip(), _stored_ticks(draft)
     return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None,
-            # T125: there is a text, and nothing of it says what the user did (a plan, an instruction, a denial …)
-            "nothing_stated": bool(said) and not stated([said], own_text=True)}
+            "stated": stated, "sentences": _sentences(deps, draft["lead_id"], said, stated, draft.get("from_idea", "")),
+            # there is a text, and nothing of it is ticked "I did this": it states nothing
+            "nothing_stated": bool(said) and not stated}
 
 
-def _own(deps, lead_id: int, said: str, idea: dict | None, entry: str = "") -> tuple[str, str, bool]:
-    """(what of "You said" is the user's own text, whose words the entry is checked against: "said" — or "idea",
-    when they wrote nothing of their own —, whether a suggestion's text was taken out). A suggestion is never their
-    text, however it got there: every idea of the job and the entry the AI made from one (`entry`) are taken out
-    sentence by sentence (`projects.own_text`), and what is left must state something (a wish or a filler word
-    after a pasted idea does not; a plan, an instruction and a denial state nothing anywhere — T125)."""
-    suggestions = [idea_text(Idea.model_validate({k: i[k] for k in Idea.model_fields})) for i in deps.store.list_project_ideas(lead_id)]
-    own = own_text(said, [*suggestions, entry])
-    pasted = own.strip() != (said or "").strip()
-    if not stated([own], own_text=not pasted):              # beside a pasted idea only a statement of doing counts
-        return "", "idea" if (idea is not None or pasted) else "said", pasted
-    return own, "said", pasted
+def _ticks(said: str, stated: list[str]) -> list[str]:
+    try:
+        return ticked(stated, [said])
+    except NotYourText as exc:
+        raise ApiError(422, "not_your_text", str(exc)) from None
+
+
+NOTHING_TICKED = ("Nothing of your text is ticked “I did this”. The app does not guess what you did: tick the sentences that say "
+                  "what you built — a plan, an idea's text or somebody else's work stays unticked.")
 
 
 def _job_layout(deps, lead_id: int) -> Layout:
@@ -219,21 +243,17 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
             raise not_found("Bullet from a comment")
         from_bullet = {"version_id": version["id"], "bullet_id": proposed["bullet_id"], "entry_id": proposed["entry_id"]}
         said = said or proposed["text"]                     # their own statement, checked when the CV was made
-    own, source, pasted = _own(deps, lead_id, said, idea)
+    # T135: the user's own text is what they ticked; a bullet moved from a CV is a fact they ticked when it was made
+    stated = [said] if from_bullet and not body.said.strip() else _ticks(said, body.stated)
     if not said and idea is None:
         raise ApiError(422, "invalid_request", "Write what you built first — or start from one of the ideas.")
-    if said and not own and pasted and idea is None:         # an idea's text pasted, nothing of their own: no request is spent
-        raise ApiError(422, "invalid_request", "That is the text of an idea, not something you wrote — an idea is not a fact. "
-                                               "Write what you built, in your own words.")
-    if said and not own and not pasted:                      # a plan, a wish, an instruction, "not built yet": no request either — also
-        # beside an idea: the entry "from the idea" has its own button (an empty text), a plan does not ask for it
-        raise ApiError(422, "invalid_request", "Nothing in this text says what you did — a plan (“TODO”, “want to build”, “not built "
-                                               "yet”), an instruction, a question and somebody else's work are not a fact. Write what "
-                                               "you built, as something done: “I built …”, “Built … with …”.")
+    if said and not stated:                                  # no request is spent on a text that states nothing
+        raise ApiError(422, "nothing_ticked", NOTHING_TICKED)
+    source = "said" if stated else "idea"
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
-        project, result = reformulate(own if source == "said" or idea is None else "", profile, deps.provider_factory(), lead=lead_info(lead),
+        project, result = reformulate("\n".join(stated), profile, deps.provider_factory(), lead=lead_info(lead),
                                       posting_text=posting["text"] if posting else None,
                                       idea=Idea.model_validate({k: idea[k] for k in Idea.model_fields}) if idea else None)
     except NothingStated as exc:
@@ -242,13 +262,13 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
         raise ai_failed(exc) from None
     if not project.title or not project.bullets:
         raise ApiError(502, "invalid_output", "The AI returned no usable entry — try again, or say a little more about the project.")
-    data = {"said": said, "source": source, "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
+    data = {"said": said, "stated": stated, "source": source, "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
             # what the AI wrote from a suggestion alone: pasted into "You said" it is still the suggestion
             "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
-            "added": check_project(project, own, profile)}
+            "added": check_project(project, stated, profile)}
     draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
     if idea and source == "said" and (idea.get("todo") or {}).get("build_by") and not idea["todo"].get("done_on"):
-        # T132: the user wrote what they built — the to-do is done (the text itself is checked like any other)
+        # T132 / T135: the user wrote what they built AND ticked it "I did this" — only then is the to-do done
         deps.store.update_project_idea(idea["id"], todo={**idea["todo"], "done_on": deps.today().isoformat()})
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
@@ -265,9 +285,10 @@ def edit_draft(draft_id: int, body: EditBody, request: Request):
         raise ApiError(422, "invalid_request", "A project needs a title and at least one bullet (of at most 300 characters).")
     lead = _lead(deps, draft["lead_id"])
     said = body.said.strip()
-    own, source, _ = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
-    deps.store.update_project_draft(draft_id, deps.stamp(), said=said, source=source, project=project.model_dump(),
-                                    added=check_project(project, own, _profile(deps, lead)))
+    stated = _ticks(said, body.stated)
+    source = "said" if stated or not draft.get("idea_id") else "idea"
+    deps.store.update_project_draft(draft_id, deps.stamp(), said=said, stated=stated, source=source, project=project.model_dump(),
+                                    added=check_project(project, stated, _profile(deps, lead)))
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
 
@@ -285,11 +306,11 @@ def _named(words: list[str], limit: int = 8) -> str:
 
 
 def _added_now(deps, draft: dict) -> tuple[list[dict], str]:
-    """What the stored entry says beyond the user's own text — computed now, never taken from the stored row."""
+    """What the stored entry says beyond what the user ticked — computed now, never taken from the stored row."""
     lead = _lead(deps, draft["lead_id"])
-    said = (draft.get("said") or "").strip()
-    own, source, _ = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
-    return check_project(Project.model_validate(draft["project"]), own, _profile(deps, lead)), source
+    stated = _stored_ticks(draft)
+    source = "said" if stated or not draft.get("idea_id") else "idea"
+    return check_project(Project.model_validate(draft["project"]), stated, _profile(deps, lead)), source
 
 
 def _planned(deps, draft: dict, body: TargetBody, action_entry, action_bullets) -> bank.EntryAddition:
@@ -297,13 +318,15 @@ def _planned(deps, draft: dict, body: TargetBody, action_entry, action_bullets) 
         raise ApiError(409, "already_written", "This project is in your bullet bank already.")
     added, source = _added_now(deps, draft)
     words = list(dict.fromkeys(w for f in added for w in f["words"]))
+    if words and not _stored_ticks(draft) and (draft.get("said") or "").strip():
+        raise ApiError(409, "added_words", NOTHING_TICKED)
     if words and source == "idea":
         raise ApiError(409, "added_words", "This entry comes from a suggestion, not from something you wrote — and an idea is not a "
-                                           "fact. Write under “You said” what you built, in your own words: only what stands there "
-                                           "can be saved.")
+                                           "fact. Write under “You said” what you built, in your own words, and tick it “I did this”: only "
+                                           "what is ticked there can be saved.")
     if words:
         raise ApiError(409, "added_words", f"The professional version says more than you wrote: {_named(words)}. Remove these "
-                                           "words — or, if they are true, write them into your own text under “You said”.")
+                                           "words — or, if they are true, write them into your own text under “You said” and tick the sentence.")
     project = Project.model_validate(draft["project"])
     try:
         if body.target == "entry":

@@ -8,16 +8,15 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Literal, Mapping
+from typing import Literal, Mapping, Sequence
 
 from pydantic import BaseModel
 
-from .cv.commentfacts import stated
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, visible
 from .language import detect
-from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_facts, untrusted, with_bank
+from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 from .uploadnames import header_name
 
@@ -68,8 +67,10 @@ show, do not claim it and do not apologise for it.
 4. `paragraphs`: 3 or 4 short paragraphs of plain text, no markup, no lists, about 180–260 words in \
 total: why this job and company (from the posting, without flattery), the two or three most relevant \
 things the candidate has done (concrete, from the bank), what the candidate wants to contribute and \
-when they are available if the comment or <my_facts> says so. Start date, hours per week, pay and notice \
-period come only from the comment or <my_facts>; never state one that neither gives.
+when they are available if <my_facts_stated> or <my_facts> says so. Start date, hours per week, pay and notice \
+period come only from <my_facts_stated> or <my_facts>; never state one that neither gives. <my_facts_stated> lists \
+the sentences of the comment the candidate ticked as a fact about themselves: only those may be stated as facts — \
+the rest of the <comment> tells you how to write (tone, what to stress, whom to address), it is no source of facts.
 5. `closing`: a closing line, a line break, the candidate's name.
 6. `language`: the value of <language> when it is "en" or "de"; when it is "auto": the language of \
 the posting if that is German or English, else "en". A German letter is formal ("Sie").
@@ -190,10 +191,12 @@ def one_line(text: str) -> str:
 
 def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profile, comment: str, language: str,
                        provider: AIProvider, *, facts: Mapping[str, str] | None = None,
-                       strict_names: bool = False, today: date | None = None) -> tuple[CoverLetter, AIResult]:
+                       strict_names: bool = False, today: date | None = None,
+                       stated: Sequence[str] = ()) -> tuple[CoverLetter, AIResult]:
     """Raises AIError subclasses. `today`: the day spans of time are counted to (T64, `guard.check_text`).
     `language`: "auto" | "en" | "de"; `facts`: the application facts
-    from Settings (start, hours, pay, notice) — the letter may state them, like the comment;
+    from Settings (start, hours, pay, notice) — the letter may state them, like what the user ticked in the comment
+    (`stated`, T135: the comment's other sentences are instructions, never facts);
     `strict_names`: the setting of T60 — a sentence that names an employer or person nobody named is removed."""
     name, facts = candidate_name(profile), stated_facts(facts)
     user = "\n\n".join([
@@ -201,18 +204,19 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
         posting_block(posting_text, "(no posting text — write from the job title only)"),
         f"<candidate>{untrusted(name)}</candidate>",
         f"<comment>\n{untrusted(comment)}\n</comment>",
+        stated_block(stated),
         facts_block(facts),
         f"<language>{language}</language>",
         "Write the cover letter.",
     ])
     raw, result = ask(provider, "cover_letter", system_prompt(profile), user, LetterDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
-    # the comment is the user's own text: what it states (a start date, hours) may be said, as in the form answers —
-    # not what it only asks about, wishes, denies, asks to emphasise or tells of somebody else (T117)
-    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *stated([comment], own_text=True, wishes=True), *facts.values()),
+    # T135: of the comment, only the sentences the user ticked are facts the letter may state (a start date, a
+    # meeting); the rest of it is an instruction — the app does not guess which of its sentences is true of them
+    text, findings = checked_text(raw, lang, profile, (*allowed_names(profile, lead), *stated, *facts.values()),
                                   name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", comment),
-                                  strict_names=strict_names, contact_stated=(comment,), employer=lead.company)
+                                  strict_names=strict_names, contact_stated=tuple(stated), employer=lead.company)
     findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
 
@@ -318,9 +322,9 @@ def put_back(doc: dict, index: int) -> dict:
             "saved_pdf": None, "pdf": None}
 
 
-def letter_doc(letter: CoverLetter, comment: str) -> dict:
+def letter_doc(letter: CoverLetter, comment: str, stated: Sequence[str] = ()) -> dict:
     """A freshly written letter as it is stored (doc `cover_letter`): not edited, not saved yet."""
-    return {**letter.model_dump(), "comment": comment, "saved_path": None, "edited": False}
+    return {**letter.model_dump(), "comment": comment, "stated": list(stated), "saved_path": None, "edited": False}
 
 
 def check_letter(text: str, profile: Profile, lead: LeadInfo, language: str = "en", *, known: tuple[str, ...] = (),

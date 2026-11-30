@@ -1,4 +1,4 @@
-"""Projects for this job (T109, T110) — two things a comment like "search for projects that fit and add them"
+"""Projects for this job (T109, T110; ticks: T135) — two things a comment like "search for projects that fit and add them"
 really asks for, kept apart:
 
 - **Ideas** (`suggest_ideas`): 2–3 small projects the candidate could BUILD to close the gaps between the posting
@@ -6,8 +6,9 @@ really asks for, kept apart:
 - **A project of their own** (`reformulate`): what the candidate writes about a project becomes one entry —
   title, type line, 1–3 bullets, an optional link. `check_project` then says, deterministically, which words of
   the entry are NOT in the candidate's own text (`added_words`: every content word, number, short tool name and
-  the link; spelling and case may be corrected; a denial states nothing). The Bank is not a source here: a tool
-  or a number of another entry is no statement about this project.
+  the link; spelling and case may be corrected). Their own text is what they ticked "I did this" in "You said" —
+  a sentence without a tick states nothing (SPEC D-50). The Bank is not a source here: a tool or a number of
+  another entry is no statement about this project.
 
 This check forbids (SPEC D-40, "never invent CV facts"): the routes write no entry that says more than the
 candidate's own text — also not one written from a suggestion alone (`reformulate("", idea=…)`), where every word
@@ -22,7 +23,7 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, shouted, stated, told_tokens
+from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, shouted, told_tokens
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
@@ -189,26 +190,11 @@ def idea_text(idea: Idea) -> str:
     return " ".join([idea.title, idea.what_to_build, *idea.tools, *idea.shows, idea.why_it_fits])
 
 
-def same_as_idea(said: str, idea: Idea, entry: str = "") -> bool:
-    """Is `said` just the suggestion again — pasted, with nothing of the candidate's own in it? Then it is not
-    their statement about a project (a suggestion is something to do). `entry`: the entry the AI wrote from
-    the suggestion alone — pasting that back is the same thing."""
-    theirs = _stems(said or "")
-    return bool(theirs) and theirs <= _stems(idea_text(idea) + " " + entry)
-
-
-def own_text(said: str, suggestions: Sequence[str]) -> str:
-    """`said` without what is a suggestion's text and not the candidate's: a sentence whose every content word is
-    in `suggestions` (the ideas of the job, an entry the AI wrote from one) — unless it is their own first-person
-    statement ("I built a small dbt project"). Pasting an idea, with or without a word after it, states nothing."""
-    theirs = _stems(" ".join(suggestions))
-    kept = []
-    for sentence in re.split(r"(?<=[.;!?])\s+|\n+", said or ""):
-        words = _stems(sentence)
-        mine = re.search(r"\b(?:i|we|ich|wir|my|mein\w*)\b", sentence, re.IGNORECASE) and stated([sentence])
-        if sentence.strip() and (mine or not theirs or not words or not words <= theirs):
-            kept.append(sentence.strip())
-    return " ".join(kept)
+def from_suggestion(sentence: str, suggestions: Sequence[str]) -> bool:
+    """Is every content word of `sentence` in a suggestion's text (an idea of the job, an entry the AI wrote from one)?
+    A hint for the page ("this is the idea's text") — the tick decides, as everywhere (T135)."""
+    words = _stems(sentence or "")
+    return bool(words) and words <= _stems(" ".join(suggestions))
 
 
 # ---- the candidate's own project ---------------------------------------------------------------------
@@ -314,8 +300,8 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     """The words of `text`, as written and in its order of kinds, that the candidate's own text (`said`) does not
     have: content words (a corrected spelling, the noun of an action they wrote — "extension" for "extended" — and
     an abbreviation written out are the same word), numbers in digits and in words, and short or technical tokens
-    ("AI", "C#", "S3"). What a clause denies ("I did not lead …") is not stated."""
-    clauses = stated(said, own_text=True)
+    ("AI", "C#", "S3"). `said`: the sentences the user ticked "I did this" (T135) — nothing else is their statement."""
+    clauses = [text for text in said if text and text.strip()]
     if clauses:
         clauses = [*clauses, _written_out(clauses)]
     theirs = _stems(" ".join(clauses))
@@ -358,10 +344,12 @@ def _address(link: str) -> str:
     return re.sub(r"^https?://(?:www\.)?", "", link.strip().casefold()).rstrip("/.")
 
 
-def check_project(project: Project, said: str, profile: Profile) -> list[dict]:
-    """What the entry says beyond the candidate's own text: `[{field, text, words}]` for the title, the type line,
-    each bullet ("bullets.0") and the link — empty when every word is theirs."""
-    told = [said or ""]
+def check_project(project: Project, said: str | Sequence[str], profile: Profile) -> list[dict]:
+    """What the entry says beyond what the candidate ticked "I did this" (`said`: the ticked sentences, or one
+    text that is ticked as a whole): `[{field, text, words}]` for the title, the type line, each bullet
+    ("bullets.0") and the link — empty when every word is theirs."""
+    told = [said or ""] if isinstance(said, str) else [text for text in said if text]
+    said = " ".join(told)
     found = []
     for field, text in [("title", project.title), ("subtitle", project.subtitle),
                         *((f"bullets.{i}", bullet) for i, bullet in enumerate(project.bullets))]:
