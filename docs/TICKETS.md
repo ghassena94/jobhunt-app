@@ -1357,3 +1357,93 @@ statement-of-doing rule replaced), DESIGN (3.14a, 3.17, 3.18, routes, data model
 - **Tests were not all written first.** The tick contract (T135) was implemented, then pinned by `test_ticks.py`,
   and the tests were shown to fail against two reverted pieces of the implementation (the whole comment as `said`;
   the route without the no-tick refusal). T137–T141 and the review's findings were test-first.
+
+---
+
+## Iteration 17 — what the independent tester found on the tick; a flaky 500; Today without postings and twins
+
+The tester of iteration 16 confirmed with two real requests that the model follows rule 12 for a CV and a letter, and
+found ten things around the tick contract (SPEC D-50), which stands. Each is a ticket; each fix was written test-first
+(`tests/test_iteration17.py`, `tests/test_parallel_pdf.py`, `tests/test_prepare_postings.py`).
+
+### T143 — The server takes the pieces of the split, nothing else (SPEC D-54)
+**Why:** `ticked()` accepted any whole-word stretch: "I built the ingestion API with FastAPI but not", "FastAPI but
+not", "Grafana", a span across two pieces — and a run printed "Built the ingestion API with FastAPI but not."
+**Build:** `ticked` compares with `sentences(text)` of each of the user's texts — exactly a piece, else `NotYourText`
+(422). A piece that ends cut off at a negation or a conjunction (`_DANGLING`: "… but not", "… and", "… nicht.") is
+refused with its own message and is `tickable: false` / hint "dangling" for the page. A reworded piece is a piece of
+the edited text (the page sends the edited text; it is split again on the server). `stored=True` drops what is no
+piece any more.
+**Done when:** the tester's four inputs → 422; the pieces themselves pass; a dangling piece never becomes a fact.
+
+### T144 — The user's part and a named person's are two pieces (SPEC D-55)
+**Why:** "I built the API with FastAPI and Tom built the React frontend." was one piece; "I helped, but Tom built the
+Kafka pipeline with Spark." merged the short first part across the "but".
+**Build:** `_CUTS` with a kind per cut; `_PERSON_CUT` (case matters: a capitalised name that is no tool in capitals /
+CamelCase and no sentence starter, before a past verb or an auxiliary — English and German "hat … gemacht"); a short
+part is merged only across an "own" or "hands" cut, never across a contrast or a person; a denial after a comma is a
+piece; `hint` says "other" for a named person with a verb (not after an article or a preposition).
+**Done when:** the three sentences of the brief (and two German / comma variants) give the user's part alone;
+ticking it, `refusal` refuses "Built the React frontend for the API with FastAPI." and its like; "Docker Compose" and
+"Kafka streams" are no person.
+
+### T145 — Pieces that say nothing; "add" with what it adds; a label that is no claim
+**Why:** the owner's real comments split into "in this case", "and you can", "… AI proejcts and", "the what i have
+done in my thesis" — and the blue "I did this" before every row read like a claim already made.
+**Build:** `_says_nothing` (only filler words, no number) → not offered, not merged; the "add" cut consumes the words
+before it ("and", "you can", "please") and keeps "add" in the piece, "add that I …" still hands over the statement;
+the label stands after the sentence, grey and dashed "I did this?" until ticked, green "I did this ✓" after.
+**Done when:** runs 4, 5 and 8 of the owner's database (read-only) split as pinned; no piece of them is dangling.
+
+### T146 — Hints for what-ifs and denials in other words (low)
+"I could have built", "I wish I had built", "If I had more time I would have built", "Ich hätte …" → plan; "Rather
+than me, Tom led" → other; "Instead of building", "I failed to ship", "unable to", "(just kidding, Tom did that)" →
+not / other. Plain statements keep no hint.
+
+### T147 — A piece knows its place; ✎ rewords that occurrence
+`pieces(text)` → `(piece, start, end)`; `/api/sentences` and every `sentences` list carry `start` / `end`.
+`tickcore.reword` splices at the place while the text there is still the piece; otherwise the first stretch that is
+the whole piece and not the start of a longer one ("Tom built the API" inside "Tom built the API tests" is left).
+
+### T148 — "All of this is done" never ticks a hinted row
+`tickAll` ticks the rows without a hint; `leftOut` → "2 rows left out — tick them yourself if true"; the box is
+checked when every plain row is.
+
+### T149 — The LinkedIn kit's focus is an instruction (SPEC D-56)
+**Why:** `allowed = (name, NAME, focus)` — "I want to learn Kubernetes and Kafka, my friend at Google uses Rust" let
+"ML engineer skilled in Kubernetes, Kafka and Rust" pass.
+**Build:** `POST /linkedin {stated}` through the same gate (a piece of the focus line, 422 otherwise, before the
+request); `checked_kit(…, stated=)`: only ticked sentences are allowed text; the prompt gets `<my_facts_stated>` and
+says the focus is never a source of facts; the page has the tick list under the line ("This is a fact").
+
+### T150 — A PDF somebody is reading is never taken away (SPEC D-60)
+**Root cause of the flaky 500 of `GET /api/cvs/general/pdf`:** `library.cv_pdf` — parallel requests all compiled,
+shared one `.{pid}.part`, and the cleanup glob of one deleted the PDF another was being served from.
+**Build:** `locks.named(key)` (one lock per document) with a second look at the cache inside it; `write_whole`
+(a partial name of its own: pid, thread, random; then `replace`); the cleanup never touches the current file. The
+letter's PDF (`letterpdf.ensure_pdf`) had the same shape (it deleted every file of the lead, then wrote): same three
+rules, files that are already these bytes are left alone. CV versions write a new numbered file once — not affected.
+**Done when:** 6 × `/pdf` + 2 × `/ats` at once after deleting the cache, three rounds: 200 each, one compile.
+
+### T151 — Generate right after typing (SPEC D-57)
+`ticks.js sendable()`: when the list is older than the text (`needsSplit`), the text is split first; a tick whose
+piece is gone stops the request with a toast. Every call site that sends ticks uses it (CV generate / pack / retry /
+regenerate, letter, answers, "You said", a stored draft, the LinkedIn kit).
+
+### T152 — "Prepare all five" without postings (SPEC D-58)
+**Why:** three requests per job were spent on title-only tailoring; LinkedIn links are never fetched.
+**Build:** `prepare.no_posting`, `requests` for the jobs with a posting, `requests_max`; `POST /today/best5/prepare
+{without_posting: ask | skip | title_only}` — "ask" reads the missing postings first and, if one is still missing,
+answers with a question and changes nothing; the page shows the jobs with "Paste its posting →" and three choices;
+the green one spends nothing more than the jobs with a posting.
+
+### T153 — Today: one job from two sources is one job; "Start here" under the best five's rules (SPEC D-59)
+`leads.view.job_key`, `today.Twins` (read-time); `for_a_working_student` shared by both lists; `start` also needs
+Berlin or remote. On a copy of the owner's data: lead 403 (the alert's copy of lead 3, which has CV v7) is gone from
+"Start here".
+
+### T154 — A company's second posting when it is clearly better (SPEC D-59)
+One company once, then a second posting replaces the last of the five when it is ≥ 4 points ahead; never a third.
+On the copy of the owner's data: Siemens Energy "AI agent development" (89) is in the five beside "Data Analytics &
+AI im Einkauf" (89) instead of a lead at 85.
+
