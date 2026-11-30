@@ -294,3 +294,64 @@ def test_new_from_your_comment_lists_a_text_once(client, deps):
         db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome), v1["id"]))
     shown = client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"]
     assert [p["text"] for p in shown] == [fact["text"]] and shown[0]["bullet_id"] == fact["bullet_id"] and shown[0]["used"] is True
+
+
+# ---- 6: follow-ups -------------------------------------------------------------------------------------------------
+
+from tests.test_applications import MUELLER      # noqa: E402
+from tests.test_pipeline_board import at, board, events, put      # noqa: E402
+from tests.test_today import line      # noqa: E402
+
+
+def test_the_follow_up_is_a_week_after_the_day_it_was_sent(client, clock):
+    """Marked applied on 2026-11-28 for an application sent on the 18th: the follow-up was set to 5 December."""
+    lead = lead_of(client, MUELLER)
+    application = put(client, lead, status="applied", applied_on="2026-11-18")["application"]
+    assert (application["applied_on"], application["follow_up_on"]) == ("2026-11-18", "2026-11-25")
+    due = line(client, "follow_ups", MUELLER)
+    assert due and "follow-up was due on 2026-11-25" in due["detail"]
+    other = lead_of(client, "Northwind AG")
+    assert put(client, other, status="applied")["application"]["follow_up_on"] == "2026-12-05"          # today + 7, as before
+    assert put(client, lead, status="interview", applied_on="2026-11-10")["application"]["follow_up_on"] == "2026-11-25"   # not becoming applied
+
+
+def test_the_users_own_date_edits_do_not_end_the_quiet_week(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied", follow_up_on="")
+    at(clock, 2026, 12, 6)
+    assert board(client)[MUELLER]["nudge"] == 7
+    put(client, lead, follow_up_on="2026-12-20")                 # planned: no reminder
+    assert board(client)[MUELLER]["nudge"] is None
+    put(client, lead, follow_up_on="")                           # … cleared again: an edit of today is no reply
+    assert ("follow_up", "2026-12-20 → none") in events(client, lead)
+    assert board(client)[MUELLER]["nudge"] == 7 and line(client, "follow_ups", MUELLER)
+    put(client, lead, applied_on="2026-11-27")
+    assert board(client)[MUELLER]["nudge"] == 7
+    put(client, lead, notes="They wrote: an answer comes next week")            # news from the company
+    assert board(client)[MUELLER]["nudge"] is None
+
+
+def test_marking_an_old_application_applied_today_is_no_news(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied", applied_on="2026-11-10", follow_up_on="")
+    assert board(client)[MUELLER]["nudge"] == 14 and board(client)[MUELLER]["days_since_applied"] == 18
+    put(client, lead, status="interview")                        # a status away from applied ends it
+    assert board(client)[MUELLER]["nudge"] is None
+
+
+def test_done_plus_seven_on_the_follow_up_line(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")                          # follow-up on 2026-12-05
+    at(clock, 2026, 12, 6)
+    due = line(client, "follow_ups", MUELLER)
+    assert due["done"] == {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}
+    r = client.post(f"/api/leads/{lead['id']}/application/followed-up", json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["application"]["follow_up_on"] == "2026-12-13"
+    assert line(client, "follow_ups", MUELLER) is None and board(client)[MUELLER]["nudge"] is None
+    assert ("followed_up", "next follow-up on 2026-12-13") in events(client, lead)
+    assert all(i.get("done") is None for s in client.get("/api/today").json()["sections"] if s["key"] != "follow_ups" for i in s["items"])
+    # only for an application that is open, with the app's header, and for a lead there is
+    assert client.post(f"/api/leads/{lead_of(client, 'Northwind AG')['id']}/application/followed-up", json={}).status_code == 409
+    assert client.post("/api/leads/99999/application/followed-up", json={}).status_code == 404
+    assert client.post(f"/api/leads/{lead['id']}/application/followed-up", json={}, headers={"Origin": "http://evil.example"}).status_code == 403

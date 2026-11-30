@@ -647,6 +647,12 @@ class Store:
         with self._tx() as db:
             return {r["lead_id"]: r["at"] for r in db.execute("SELECT lead_id, MAX(at) AS at FROM events GROUP BY lead_id")}
 
+    def events_of_kinds(self, kinds: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Every event of these kinds, oldest first: `[{lead_id, at, kind, detail}]`."""
+        marks = ",".join("?" * len(kinds))
+        with self._tx() as db:
+            return [dict(r) for r in db.execute(f"SELECT lead_id, at, kind, detail FROM events WHERE kind IN ({marks}) ORDER BY at, id", kinds)]
+
     def set_tracker_row(self, lead_id: int, line: str) -> None:
         """Remember the row as written to tracker.md (does not count as a change of the Application)."""
         with self._tx() as db:

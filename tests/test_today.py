@@ -78,7 +78,8 @@ def test_due_follow_up_is_listed_with_the_draft_action(client, clock):
     assert line(client, "follow_ups", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
         "detail": "applied on 2026-11-28 · follow-up is due today",              # T84: on the day itself
-        "action": {"label": "Draft e-mail", "href": f"#/lead/{lead['id']}/activity"}}
+        "action": {"label": "Draft e-mail", "href": f"#/lead/{lead['id']}/activity"},
+        "done": {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}}      # T130
 
 
 def test_deadline_within_seven_days_is_listed_and_the_action_depends_on_the_cv(client, clock):

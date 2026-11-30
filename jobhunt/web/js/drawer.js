@@ -83,7 +83,7 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', portal_opened: 'Job page opened' };
+const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened' };
 
 // What to do next for an open step of the apply checklist (the server decides what is done).
 function stepAction(key, lead) {

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NothingToPublish, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish, reply_rates,
+from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NotOpen, NothingToPublish, followed_up, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish, reply_rates,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError, remote_of
 from ..ics import calendar_file
@@ -77,6 +77,19 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
         raise ApiError(422, "invalid_request", str(exc)) from None
     return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today()),
             "events": deps.store.list_events(lead_id)}
+
+
+@router.post("/leads/{lead_id}/application/followed-up")
+def post_followed_up(lead_id: int, request: Request):
+    """"Done · +7" of Today's follow-up line (T130): the follow-up was sent, the next one is a week from today."""
+    deps = request.app.state.deps
+    try:
+        application = followed_up(lead_id, store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
+    except UnknownLead:
+        raise not_found("Lead") from None
+    except NotOpen:
+        raise ApiError(409, "not_open", "This job has no application that waits for an answer.") from None
+    return {"application": application, "events": deps.store.list_events(lead_id)}
 
 
 @router.get("/applications")

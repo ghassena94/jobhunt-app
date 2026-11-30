@@ -109,8 +109,10 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
             detail, label = f"{app['days_since_applied']} days ago, no reply — {advice}", "Draft e-mail"
         else:
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
-        sections["follow_ups"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
-                                            " · ".join(p for p in (sent, detail) if p), label, "activity"))
+        item = _item(app["lead_id"], app["company"], app["title"], app["category"], " · ".join(p for p in (sent, detail) if p), label, "activity")
+        if label == "Draft e-mail":                           # T130: sent it? One click plans the next one in a week
+            item["done"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
+        sections["follow_ups"].append(item)
         listed.add(app["lead_id"])
 
     def line(lead: dict, detail: str, label: str, tab: str) -> dict:

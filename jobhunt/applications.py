@@ -365,7 +365,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
                follow_up_on: str | None = None, notes: str | None = None, confirm_duplicate: bool = False,
                store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> dict[str, Any]:
     """Change the lead's Application (creating it needs a status) and rewrite tracker.md.
-    Becoming `applied` sets applied_on = today and follow_up_on = today + 7 days unless given.
+    Becoming `applied` sets applied_on = today and follow_up_on = applied_on + 7 days unless given (T130: a week
+    after the day it was sent, also when that day is given and lies in the past).
     `status=None` keeps the status. Raises UnknownLead, ValueError — and AlreadyApplied (T43) when
     the job becomes a sent application (applied / interview / offer) while another job of the same
     company already has an application beyond `to-apply`, unless `confirm_duplicate`. Nothing is
@@ -402,7 +403,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     if follow_up_on is not None:
         fields["follow_up_on"] = follow_up_on or None
     elif becomes_applied:
-        fields["follow_up_on"] = (today + timedelta(days=7)).isoformat()
+        sent = date.fromisoformat(fields["applied_on"]) if fields.get("applied_on") else today
+        fields["follow_up_on"] = (sent + timedelta(days=FOLLOW_UP_DAYS)).isoformat()
     if next_step is not None:
         fields["next_step"] = next_step.strip()
     if notes is not None:
@@ -423,6 +425,35 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     if has_repo:
         export_tracker(cv_repo, store)
     return store.get_application(lead_id) or application
+
+
+FOLLOW_UP_DAYS = 7
+
+
+class NotOpen(Exception):
+    """The lead has no application that waits for an answer (applied / interview)."""
+
+
+@one_at_a_time
+def followed_up(lead_id: int, *, store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> dict[str, Any]:
+    """"Done · +7" (T130): the follow-up was sent — the next one is a week from today. One `followed_up` event;
+    tracker.md is rewritten. Raises UnknownLead, NotOpen."""
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    application = store.get_application(lead_id)
+    if application is None or application["status"] not in OPEN_STATUSES:
+        raise NotOpen(lead_id)
+    now, today = stamp(clock()), local_day(clock())
+    cv_repo = Path(cv_repo)
+    has_repo = (cv_repo / "application_cvs").is_dir()
+    if has_repo:
+        import_tracker(cv_repo, store, now)
+    next_on = (today + timedelta(days=FOLLOW_UP_DAYS)).isoformat()
+    store.upsert_application(lead_id, now=now, today=today.isoformat(), follow_up_on=next_on)
+    store.add_event(lead_id, now, "followed_up", f"next follow-up on {next_on}")
+    if has_repo:
+        export_tracker(cv_repo, store)
+    return store.get_application(lead_id)
 
 
 # ---- publish (explicit: Commit & push) ----------------------------------------------------------
@@ -511,6 +542,19 @@ OPEN_STATUSES = ("applied", "interview")
 NUDGE_DAYS = (7, 14)            # T123: days after an application without a reply at which Today reminds
 SENT_STATUSES = ("applied", "interview", "offer", "rejected", "ghosted")
 REPLIED_STATUSES = ("interview", "offer", "rejected")
+# T130: what ends the quiet week of an application — news about it: a status that changed (not the marking as
+# applied itself), a note, a next step. The user's own date edits, a follow-up sent and work on the documents do not.
+NEWS_KINDS = ("status", "note", "next_step")
+_MARKED_APPLIED = ("applied", "to-apply → applied")
+
+
+def _last_news(store: Store) -> dict[int, date]:
+    """lead id → the day of the newest news about its application."""
+    out: dict[int, date] = {}
+    for event in store.events_of_kinds(NEWS_KINDS):
+        if not (event["kind"] == "status" and (event["detail"] or "") in _MARKED_APPLIED):
+            out[event["lead_id"]] = _local_day(event["at"])
+    return out
 
 
 def _local_day(text: str) -> date:
@@ -524,7 +568,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     `possibly_ghosted` (status `applied` and quiet for more than 21 days),
     `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
     from .leads.view import closing
-    last_event = store.last_event_times()
+    last_event, last_news = store.last_event_times(), _last_news(store)
     closes = {lead["id"]: closing(lead, today) for lead in store.list_leads(include_gone=True)}
     out = []
     for app in store.list_applications():
@@ -539,12 +583,15 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
             and app["status"] in OPEN_STATUSES
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
-        # T123: how long ago it was sent — and, with no reply, no follow-up planned and a quiet week, the reminder
-        # of one week (7) or two (14). After three quiet weeks "possibly ghosted" is the line.
+        # T123: how long ago it was sent — and, with no reply, no follow-up planned and a week without news (T130:
+        # `_last_news`, not any event), the reminder of one week (7) or two (14). After three quiet weeks "possibly
+        # ghosted" is the line.
         since = (today - date.fromisoformat(app["applied_on"])).days if app["applied_on"] and app["status"] != "to-apply" else None
         app["days_since_applied"] = max(0, since) if since is not None else None
+        news = last_news.get(app["lead_id"])
+        no_news = news is None or (today - news).days >= NUDGE_DAYS[0]
         waiting = (app["status"] == "applied" and since is not None and not app["follow_up_on"] and not app["possibly_ghosted"]
-                   and quiet >= NUDGE_DAYS[0])
+                   and no_news)
         app["nudge"] = max((n for n in NUDGE_DAYS if since >= n), default=None) if waiting else None
         out.append(app)
 
