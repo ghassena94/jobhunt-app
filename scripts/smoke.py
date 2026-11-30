@@ -348,7 +348,8 @@ def run() -> None:
         check(("Blue Yonder Labs", "Apply") in lines["deadlines"], f"Today, closing this week: {lines['deadlines']}")
         check(("Contoso Energy", "Review & send") in lines["ready"], f"Today, ready to send: {lines['ready']}")
         check(("Wingtip Consulting GmbH", "Review") in lines["new"], f"Today, new: {lines['new']}")
-        check(server.call("POST", "/api/today/seen", {})["sections"][3]["items"] == [], "'Seen' did not clear the new leads")
+        seen = {s["key"]: s["items"] for s in server.call("POST", "/api/today/seen", {})["sections"]}
+        check(seen["new"] == [], "'Seen' did not clear the new leads")
         status, headers, raw = server.request("GET", "/api/calendar.ics")
         calendar = raw.decode("utf-8")
         check(status == 200 and headers.get("content-type", "").startswith("text/calendar") and calendar.startswith("BEGIN:VCALENDAR\r\n")

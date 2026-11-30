@@ -94,20 +94,24 @@ def _draft(deps, draft_id: int) -> dict:
 def _view(deps, draft: dict) -> dict:
     idea = deps.store.get_project_idea(draft["idea_id"]) if draft.get("idea_id") else None
     keep = ("id", "lead_id", "said", "source", "project", "added", "from_bullet", "written", "used_in", "model", "created_at", "updated_at")
-    return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None}
+    said = (draft.get("said") or "").strip()
+    return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None,
+            # T125: there is a text, and nothing of it says what the user did (a plan, an instruction, a denial …)
+            "nothing_stated": bool(said) and not stated([said], own_text=True)}
 
 
-def _own(deps, lead_id: int, said: str, idea: dict | None, entry: str = "") -> tuple[str, str]:
+def _own(deps, lead_id: int, said: str, idea: dict | None, entry: str = "") -> tuple[str, str, bool]:
     """(what of "You said" is the user's own text, whose words the entry is checked against: "said" — or "idea",
-    when they wrote nothing of their own). A suggestion is never their text, however it got there: every idea of
-    the job and the entry the AI made from one (`entry`) are taken out sentence by sentence (`projects.own_text`),
-    and what is left must state something (a wish or a filler word after a pasted idea does not)."""
+    when they wrote nothing of their own —, whether a suggestion's text was taken out). A suggestion is never their
+    text, however it got there: every idea of the job and the entry the AI made from one (`entry`) are taken out
+    sentence by sentence (`projects.own_text`), and what is left must state something (a wish or a filler word
+    after a pasted idea does not; a plan, an instruction and a denial state nothing anywhere — T125)."""
     suggestions = [idea_text(Idea.model_validate({k: i[k] for k in Idea.model_fields})) for i in deps.store.list_project_ideas(lead_id)]
     own = own_text(said, [*suggestions, entry])
     pasted = own.strip() != (said or "").strip()
-    if not stated([own], own_text=not pasted):              # beside a pasted idea only a statement of doing counts; a plan, an
-        return "", "idea" if (idea is not None or pasted) else "said"      # instruction and a denial state nothing anywhere (T125)
-    return own, "said"
+    if not stated([own], own_text=not pasted):              # beside a pasted idea only a statement of doing counts
+        return "", "idea" if (idea is not None or pasted) else "said", pasted
+    return own, "said", pasted
 
 
 def _job_layout(deps, lead_id: int) -> Layout:
@@ -214,13 +218,14 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
             raise not_found("Bullet from a comment")
         from_bullet = {"version_id": version["id"], "bullet_id": proposed["bullet_id"], "entry_id": proposed["entry_id"]}
         said = said or proposed["text"]                     # their own statement, checked when the CV was made
-    own, source = _own(deps, lead_id, said, idea)
+    own, source, pasted = _own(deps, lead_id, said, idea)
     if not said and idea is None:
         raise ApiError(422, "invalid_request", "Write what you built first — or start from one of the ideas.")
-    if not own and source == "idea" and idea is None:        # an idea's text pasted, nothing of their own: no request is spent
+    if said and not own and pasted and idea is None:         # an idea's text pasted, nothing of their own: no request is spent
         raise ApiError(422, "invalid_request", "That is the text of an idea, not something you wrote — an idea is not a fact. "
                                                "Write what you built, in your own words.")
-    if not own and source == "said" and idea is None:      # a plan, a wish, an instruction, "not built yet": no request is spent either
+    if said and not own and not pasted:                      # a plan, a wish, an instruction, "not built yet": no request either — also
+        # beside an idea: the entry "from the idea" has its own button (an empty text), a plan does not ask for it
         raise ApiError(422, "invalid_request", "Nothing in this text says what you did — a plan (“TODO”, “want to build”, “not built "
                                                "yet”), an instruction, a question and somebody else's work are not a fact. Write what "
                                                "you built, as something done: “I built …”, “Built … with …”.")
@@ -259,7 +264,7 @@ def edit_draft(draft_id: int, body: EditBody, request: Request):
         raise ApiError(422, "invalid_request", "A project needs a title and at least one bullet (of at most 300 characters).")
     lead = _lead(deps, draft["lead_id"])
     said = body.said.strip()
-    own, source = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
+    own, source, _ = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
     deps.store.update_project_draft(draft_id, deps.stamp(), said=said, source=source, project=project.model_dump(),
                                     added=check_project(project, own, _profile(deps, lead)))
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
@@ -282,7 +287,7 @@ def _added_now(deps, draft: dict) -> tuple[list[dict], str]:
     """What the stored entry says beyond the user's own text — computed now, never taken from the stored row."""
     lead = _lead(deps, draft["lead_id"])
     said = (draft.get("said") or "").strip()
-    own, source = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
+    own, source, _ = _own(deps, lead["id"], said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
     return check_project(Project.model_validate(draft["project"]), own, _profile(deps, lead)), source
 
 

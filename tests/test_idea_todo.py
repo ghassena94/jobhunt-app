@@ -84,7 +84,9 @@ def test_a_plan_never_becomes_a_fact(client, deps, cv_repo, clock):
     assert builds(client)                                                             # … and the to-do is still open
     # … and a plan written into "You said" is refused like any plan
     r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "TODO: " + idea["title"], "idea_id": idea["id"]})
-    assert r.status_code == 200 and r.json()["draft"]["source"] == "idea" and r.json()["draft"]["added"]
+    assert r.status_code == 422 and "what you did" in r.json()["error"]["message"], r.text
+    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "TODO: a dbt pipeline, not started yet", "idea_id": idea["id"]})
+    assert r.status_code == 422 and "what you did" in r.json()["error"]["message"], r.text
     assert bank_bytes(cv_repo) == before and builds(client)
     # what the user built, in their words, is theirs — and ends the to-do
     own = draft_of(client, lead_id, said="I built a small Airflow project on public data and published the repository.", idea_id=idea["id"])

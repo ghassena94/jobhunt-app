@@ -395,3 +395,14 @@ def test_a_number_word_that_counts_what_the_user_listed_is_theirs(profile, said,
 def test_a_number_word_that_counts_nothing_listed_stays_marked(profile):
     assert "five" in added_words("Compared five tools: Great Expectations, HoloClean and Raha.", ["I compared Great Expectations, HoloClean and Raha"], profile)
     assert "three" in added_words("Led three teams.", ["I built a dashboard"], profile)
+
+
+def test_the_panel_is_told_when_you_said_states_nothing(client, deps):
+    counted(deps)
+    lead_id = northwind(client)
+    draft = draft_of(client, lead_id, said="I built a dbt pipeline with Great Expectations checks")
+    assert draft["nothing_stated"] is False
+    edited = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": "TODO: dbt pipeline with Great Expectations checks"})
+    assert edited.json()["draft"]["nothing_stated"] is True
+    empty = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": ""}).json()["draft"]
+    assert empty["nothing_stated"] is False and empty["added"]                     # nothing written is its own message

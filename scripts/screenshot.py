@@ -442,9 +442,13 @@ def run() -> None:
             chrome.wait_for_selector(".hero")
             chrome.wait_for_selector('.today [data-today="new"] .trow')
             sections = chrome.js("[...document.querySelectorAll('.today .tsec')].map(s => s.dataset.today + ':' + s.querySelectorAll('.trow').length)")
-            check(sections == ["deadlines:1", "ready:2", "new:2"], f"Today's sections: {sections}")     # new: this job and the one added by hand
+            # new: this job and the one added by hand; best5 (T133): this week's pick of the leads not applied to
+            check(sections == ["deadlines:1", "ready:2", "new:2", "best5:5"], f"Today's sections: {sections}")
             actions = chrome.js("[...document.querySelectorAll('.today .trow .btn')].map(b => b.textContent)")
-            check(actions == ["Apply", "Review & send", "Review & send", "Review", "Review"], f"Today's actions: {actions}")
+            check(actions[:5] == ["Apply", "Review & send", "Review & send", "Review", "Review"], f"Today's actions: {actions}")
+            check(len(actions) == 10 and all(a.startswith(("Make CV", "Open CV")) for a in actions[5:]), f"the best five's actions: {actions}")
+            best = chrome.js("document.querySelector('.today [data-today=\"best5\"]').innerText")
+            check("best 5 to apply to" in best.lower() and "Seen — until next Monday" in best and "fit: " in best, f"the best five: {best!r}")
             check(not chrome.js("!!document.querySelector('#setup')"), "the first-run card is still on Home after the first CV")
             note = chrome.js("(document.querySelector('.today .tnote') || {}).innerText || ''")
             check(note.startswith("⚡ Your shortlist finished: 2 packs are ready to review."), f"Today does not say what the shortlist made: {note!r}")   # T41
@@ -1403,13 +1407,133 @@ def job_projects() -> None:
     step("projects: from 'not done' to the panel, ideas, own project with marked words, diff → write, in the CV without AI, moved bullet, a suggestion is never saved")
 
 
+def iteration_15() -> None:
+    """Iteration 15 (T125–T133): a plan in "You said" is refused before a request; "Build by <date>" on an idea, the
+    to-do in Today with "Done? Write what you built" (an empty "You said") and "Not yet · +7"; "Done · +7" on a
+    follow-up line; this week's best five; one fact from two comments twice in a CV, with "keep one"; the prep sheet
+    for the CV that was saved. Pictures: `i15-*.png`."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+            lead = leads["Northwind AG"]
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+            bank_file = server.cv_repo / "master_cv.tex"
+            before = bank_file.read_bytes()
+            budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+
+            # one fact, two comments: the CV says it twice — and says so, with one click for either
+            first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", language="en")
+            server.call("POST", f"/api/cv-versions/{first['id']}/save", {})
+            second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", language="en", parent_version_id=first["id"])
+            check(len(second["duplicates"]) == 1 and second["duplicates"][0]["kind"] == "comment", f"the duplicate of two comments: {second['duplicates']}")
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/cv")
+            chrome.wait_for_selector("#cv-duplicates [data-keep-second]")
+            twice = chrome.js("document.querySelector('#cv-duplicates').innerText")
+            check("says one thing twice" in twice and twice.count("Keep only this one") == 2 and "From another comment" in twice, f"the box: {twice!r}")
+            offered = chrome.js("document.querySelectorAll('#cv-proposed li').length")
+            check(offered == 2, f"'New from your comment' lists {offered} facts")
+            chrome.js("document.querySelector('#cv-duplicates').scrollIntoView({block: 'center'})")
+            time.sleep(1.0)
+            shoot(chrome, "i15-twice-two-comments")
+            spent = budget()
+            chrome.click("#cv-duplicates [data-keep-second]")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v3' && !document.querySelector('#cv-duplicates')", "v3 with one of the two", timeout=120)
+            check(budget() == spent and chrome.js("document.querySelectorAll('#cv-proposed li').length") == 1, "'keep one' cost a request or left two facts")
+            v3 = server.get(f"/api/cv-versions/{server.get(f'/api/leads/{lead['id']}')['versions'][-1]['id']}")
+            printed = [b["text"] for e in v3["draft"]["entries"] for b in e["bullets"]]
+            check(sum("llamas" in t for t in printed) == 1 and any("in Python" in t for t in printed), f"v3 prints: {[t for t in printed if 'llamas' in t]}")
+
+            # the prep sheet is for the CV that was saved (v1), and another version can be chosen
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/prep")
+            chrome.wait_for_selector("#cvprep-versions")
+            chrome.wait_for_selector("#cvprep-run")
+            pick = chrome.js("document.querySelector('#cvprep-versions').innerText")
+            chosen = chrome.js("document.querySelector('#cvprep-versions .btn.pri').textContent")
+            check(chosen == "v1 · saved" and "the CV you saved for this application" in pick, f"the version of the prep sheet: {chosen!r} / {pick!r}")
+            check("Prepare my CV v1" in chrome.js("document.querySelector('#cvprep-run').textContent"), "the button names another version")
+            chrome.click('#cvprep-versions [data-cvprep-version]:last-of-type')
+            chrome.wait_for("document.querySelector('#cvprep-run')?.textContent.includes('CV v3')", "the prep for v3")
+            check("not the one you saved (v1)" in chrome.js("document.querySelector('#cvprep-versions').innerText"), "no hint that another CV was saved")
+            shoot(chrome, "i15-prep-version")
+
+            # an idea → "Build by": a date, nothing else
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/projects")
+            chrome.wait_for("document.querySelector('#cv-projects')?.open", "the panel opened by its address")
+            chrome.click('[data-proj="ideas"]')
+            chrome.wait_for("document.querySelectorAll('#proj-ideas .idea').length === 2", "two ideas", timeout=120)
+            idea = server.get(f"/api/leads/{lead['id']}/projects")["ideas"][0]
+            spent = budget()
+            chrome.js(f"document.querySelector('[data-plan-date=\"{idea['id']}\"]').value = '{date.today().isoformat()}'")
+            chrome.click(f'#proj-ideas [data-proj="plan"][data-id="{idea["id"]}"]')
+            chrome.wait_for_selector("#proj-ideas .plan-tag")
+            planned = chrome.js("document.querySelector('#proj-ideas .idea').innerText")
+            check(f"you plan to build this by {date.today().isoformat()}" in planned and "Done? Write what you built" in planned
+                  and "idea — not on your CV" in planned, f"the planned idea: {planned!r}")
+            check(budget() == spent and bank_file.read_bytes() == before, "a plan cost a request or changed the bank")
+            chrome.js("document.querySelector('#proj-ideas').scrollIntoView({block: 'center'})")
+            shoot(chrome, "i15-idea-planned")
+
+            # a follow-up that is due (sent ten days ago: due a week after THAT day), and Today
+            mueller = leads["Müller & Söhne GmbH"]
+            sent = date.today() - timedelta(days=10)
+            application = server.call("PUT", f"/api/leads/{mueller['id']}/application", {"status": "applied", "applied_on": sent.isoformat()})["application"]
+            check(application["follow_up_on"] == (sent + timedelta(days=7)).isoformat(), f"the follow-up date: {application['follow_up_on']}")
+            server.call("POST", "/api/today/seen", {})
+            chrome.goto(server.base + "/?fresh=2#/home")
+            chrome.wait_for_selector('.today [data-today="builds"] [data-today-second]')
+            today_text = chrome.js("document.querySelector('.today').innerText")
+            check("Done? Write what you built" in today_text and "Not yet · +7" in today_text and "Done · +7" in today_text
+                  and "best 5 to apply to" in today_text.lower(), f"Today: {today_text!r}")
+            shoot(chrome, "i15-today")
+            chrome.resize(430, 900)                                  # a phone: the two buttons of a line stay on the page
+            time.sleep(0.6)
+            wide = chrome.js("document.documentElement.scrollWidth > window.innerWidth + 1")
+            narrow = chrome.screenshot(SCREENS / "i15-today-narrow.png")
+            check(not wide and len(narrow) > 10_000, "Today scrolls sideways at 430 px")
+            step(f"i15-today-narrow.png  ({len(narrow) // 1024} kB, 430 px wide, no sideways scroll)")
+            chrome.resize(WIDTH, HEIGHT)
+            chrome.click('.today [data-today="follow_ups"] [data-today-second]')
+            chrome.wait_for("![...document.querySelectorAll('.today [data-today=\"follow_ups\"] .trow')].some(r => r.innerText.includes('Müller'))", "the follow-up line gone after 'Done · +7'")
+            moved = server.get(f"/api/leads/{mueller['id']}")["application"]["follow_up_on"]
+            check(moved == (date.today() + timedelta(days=7)).isoformat(), f"'Done · +7' set {moved}")
+
+            # "Done? Write what you built": the panel, the idea as the starting point, "You said" empty — and a plan is no fact
+            chrome.click('.today [data-today="builds"] .tacts a.btn')
+            chrome.wait_for("document.querySelector('#cv-projects')?.open && document.querySelector('#cv-projects .pickline')", "the panel from Today")
+            check(chrome.js("document.querySelector('#proj-said').value") == "" and chrome.js("document.activeElement?.id") == "proj-said",
+                  "'You said' is not empty and focused")
+            check(chrome.js("location.hash") == f"#/lead/{lead['id']}/cv", "the address does not name the real tab")
+            spent, drafts = budget(), len(server.get(f"/api/leads/{lead['id']}/projects")["drafts"])
+            chrome.fill("#proj-said", "TODO: dbt pipeline with Great Expectations checks (not started yet)")
+            chrome.click('[data-proj="draft"]')
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('says what you did')", "the refusal of a plan")
+            check(budget() == spent and len(server.get(f"/api/leads/{lead['id']}/projects")["drafts"]) == drafts and bank_file.read_bytes() == before,
+                  "a plan cost a request, made a draft or reached the bank")
+            chrome.js("document.querySelector('#proj-said').scrollIntoView({block: 'center'})")
+            shoot(chrome, "i15-built-empty")
+            # what was built, in the user's words: a draft of theirs, and the to-do is done
+            chrome.fill("#proj-said", "I built a dbt pipeline with Great Expectations checks on public data")
+            chrome.click('[data-proj="draft"]')
+            chrome.wait_for("document.querySelector('#proj-drafts .pdraft') && !document.querySelector('[data-proj=\"draft\"]').disabled", "the draft of what was built", timeout=120)
+            chrome.wait_for("document.querySelector('#proj-ideas .idea .plan')?.innerText.includes('built ✓')", "the to-do done")
+            check(next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"] == [], "the to-do is still in Today")
+            chrome.js("document.querySelector('#proj-ideas').scrollIntoView({block: 'start'})")
+            shoot(chrome, "i15-built-done")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("iteration 15: two comments / one fact → keep one; prep for the saved CV; an idea planned, Today asks, a plan is refused, "
+         "what was built ends the to-do; 'Done · +7'")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
     comment_requests()
     job_projects()
+    iteration_15()
 
 
 if __name__ == "__main__":
     main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
-         else job_projects if "--projects" in sys.argv else run_all)
+         else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv else run_all)

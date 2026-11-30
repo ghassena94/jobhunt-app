@@ -36,6 +36,15 @@ export function openProjects(flash = true) {
   if (panel && flash) { panel.scrollIntoView({ block: 'start' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
 }
 
+// T132: "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
+export function startBuilt(ideaId) {
+  if (!ctx?.proj || !ctx.projects?.ideas.some(i => i.id === ideaId)) return openProjects();
+  Object.assign(ctx.proj, { idea: ideaId, said: '' });
+  openProjects();
+  const box = $('#proj-said');
+  if (box) { box.placeholder = 'What did you build? In your own words, as something done: "I built …" — only what you write here counts.'; box.scrollIntoView({ block: 'center' }); box.focus(); }
+}
+
 // "Move into a new project": a bullet you stated in a comment becomes a project draft (one AI request).
 export async function moveBullet(versionId, bulletId) {
   if (!ctx.proj || ctx.proj.busy) return;              // one request at a time (a double click is one)
@@ -63,6 +72,21 @@ export function marked(text, words) {
   return html + esc(text.slice(at));
 }
 
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
+
+// T132: "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
+function planLine(idea) {
+  const todo = idea.todo;
+  if (todo?.done_on) return `<div class="plan note"><span class="chip fit-high">built ✓</span> You wrote what you built on ${esc(todo.done_on)} — it is the draft below, checked like any text of yours.</div>`;
+  if (todo) return `<div class="plan"><span class="chip plan-tag" title="A plan, not a fact: it is in no CV and not in your bank">🛠 you plan to build this by ${esc(todo.build_by)}</span>
+      <button class="btn sm pri" data-proj="built" data-id="${idea.id}" title="Opens “Your own project” with this idea as the starting point and an empty text: you write what you built.">Done? Write what you built</button>
+      <button class="btn sm" data-proj="unplan" data-id="${idea.id}">Drop the plan</button></div>`;
+  return `<div class="plan"><label class="note" for="plan-${idea.id}">Build by</label>
+      <input type="date" id="plan-${idea.id}" data-plan-date="${idea.id}" min="${inDays(0)}" max="${inDays(365)}" value="${inDays(14)}">
+      <button class="btn sm" data-proj="plan" data-id="${idea.id}" title="Nothing is sent. Today reminds you in the last week before the day and asks on the day whether it is done. A plan is never put on a CV or into your bank.">I will build this</button></div>`;
+}
+
 function ideaCard(idea) {
   const picked = ctx.proj.idea === idea.id;
   return `<li class="idea ${picked ? 'on' : ''}">
@@ -72,6 +96,7 @@ function ideaCard(idea) {
       ${idea.shows.length ? `<div class="note"><b>Shows:</b> ${idea.shows.map(esc).join(' · ')}</div>` : ''}
       <div class="note"><b>Why it fits:</b> ${esc(idea.why_it_fits)}</div>
       <button class="btn sm" data-proj="pick" data-id="${idea.id}" title="Nothing is sent. The idea stays an idea — it is never a fact about you. You then write what YOU built.">${picked ? '✓ Starting point' : 'Start from this idea'}</button>
+      ${planLine(idea)}
     </li>`;
 }
 
@@ -100,6 +125,9 @@ function draftCard(draft) {
   }
   const status = !added.length
     ? '<div class="okbox" data-proj-status>✓ Every word of the professional version is from your text.</div>'
+    : draft.nothing_stated && draft.source !== 'idea' ? `<div class="notdone" data-proj-status><b>⚠ Your text does not say that you did this</b>
+        <div>A plan (“TODO”, “want to build”, “planned for January”, “not built yet”), an instruction (“Build a pipeline …”), a question and somebody else's work are not a fact — so every word of the professional version counts as added. Write on the left what you built, as something done (“I built …”, “Built … with …”), then “Check again”.</div>
+        <div class="note"><b>It can not be added to your bank while a word is marked.</b></div></div>`
     : `<div class="notdone" data-proj-status><b>⚠ ${draft.source === 'idea' ? 'This entry comes from a suggestion — you have not written that you built it' : `${words.length} word${words.length === 1 ? ' is' : 's are'} not from your text`}</b>
         <div>${draft.source === 'idea' ? 'An idea is not a fact, so nothing here can be saved yet. Write on the left what you built, in your own words, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Remove them on the right — or write them into your text on the left if they are true — then “Check again”.`}</div>
         <div class="note"><b>It can not be added to your bank while a word is marked.</b></div></div>`;
@@ -184,7 +212,10 @@ async function makeDraft(body) {
   const r = await act(api('POST', `/leads/${leadId}/projects/drafts`, body));
   if (ctx.leadId !== leadId) return;
   ctx.proj.busy = '';
-  if (r) { ctx.projects.drafts.push(r.draft); ctx.proj.said = ''; ctx.proj.idea = null; }
+  if (r) {
+    ctx.projects.drafts.push(r.draft); ctx.proj.said = ''; ctx.proj.idea = null;
+    if (body.idea_id) ctx.projects.ideas = (await api('GET', `/leads/${leadId}/projects`).catch(() => null))?.ideas || ctx.projects.ideas;   // its to-do may be done now
+  }
   refreshMeta().catch(() => {});
   hooks.render();
   if (r) $('#proj-drafts')?.scrollIntoView({ block: 'nearest' });
@@ -225,6 +256,16 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'pick') { s.idea = s.idea === id ? null : id; hooks.render(); return $('#proj-said')?.focus(); }
   if (action === 'unpick') { s.idea = null; return hooks.render(); }
+  if (action === 'plan' || action === 'unplan') {      // T132: a date on the idea — nothing is sent to the AI
+    const build_by = action === 'plan' ? (document.querySelector(`[data-plan-date="${id}"]`)?.value || '') : '';
+    if (action === 'plan' && !build_by) return toast('Choose the day first');
+    const r = await act(api('PUT', `/projects/ideas/${id}/todo`, { build_by }));
+    if (!r || !same()) return;
+    ctx.projects.ideas = ctx.projects.ideas.map(i => (i.id === id ? r.idea : i));
+    toast(action === 'plan' ? `Planned — Today reminds you before ${r.idea.todo.build_by}. A plan is not on your CV.` : 'Plan dropped');
+    return hooks.render();
+  }
+  if (action === 'built') return startBuilt(id);
   if (action === 'draft') {
     if (!s.said.trim()) { toast('Write what you built first'); return $('#proj-said')?.focus(); }
     return makeDraft({ said: s.said, ...(s.idea ? { idea_id: s.idea } : {}) });

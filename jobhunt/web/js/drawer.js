@@ -184,6 +184,11 @@ export function openDrawer(id, tab, backHash) {
   // T83: "Make CV" (#/lead/<id>/make) starts where the work starts — the Posting tab while the job has neither a
   // posting nor a CV, else the CV tab. The address then names the real tab.
   const make = tab === 'make';
+  // T132: #/lead/<id>/projects opens the CV studio with "Projects for this job" open; …/built-<idea id> also starts
+  // "Your own project" from that idea with an empty text. The address then names the real tab.
+  const panel = /^(?:projects|built-(\d+))$/.exec(tab || '');
+  const openPanel = panel ? { built: panel[1] ? Number(panel[1]) : null } : null;
+  if (panel) history.replaceState(null, '', `#/lead/${lead.id}/cv`);
   const firstStep = d => (!d.posting && !d.versions.length ? 'posting' : 'cv');
   const settle = () => {
     if (!make || ctx.leadId !== lead.id || !ctx.detail) return;
@@ -197,6 +202,7 @@ export function openDrawer(id, tab, backHash) {
   back.hidden = false;
   back.dataset.back = backHash;
   if (sameLead) {                      // only the tab changed: keep what the user typed
+    ctx.openPanel = openPanel;
     settle();
     drawer.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.getAttribute('href').endsWith('/' + active)));
     renderTab();
@@ -211,6 +217,7 @@ export function openDrawer(id, tab, backHash) {
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
                        answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
                        packResult: null, reading: false });
+  ctx.openPanel = openPanel;
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) { settle(); renderTab(); } })
     .catch(e => { const b = $('#dbody'); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });

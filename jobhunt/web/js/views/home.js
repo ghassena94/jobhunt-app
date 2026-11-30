@@ -28,13 +28,22 @@ function setupHtml() {
 }
 
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------
-const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', new: '🆕', start: '👋', closed: '🚪' };
+const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', best5: '⭐', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
+// A line has one next action (the row is its link). Two kinds of line have a click that acts at once (T130, T132,
+// T133): `second` — "Done · +7" after a follow-up, "Not yet · +7" for a planned project; `start` — "Make CV" of
+// this week's best five, which sends the one AI request and then opens the CV.
 function todayRow(i, key) {
-  return `<a class="trow ${key === 'closed' ? 'quiet' : ''}" href="${esc(i.action.href)}"><span class="tdot ${esc(i.category)}"></span>
+  const who = `<span class="tdot ${esc(i.category)}"></span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
-    <span class="tdetail">${esc(i.detail)}</span><span class="btn ${key === 'closed' ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
+    <span class="tdetail">${esc(i.detail)}</span>`;
+  if (!i.second && !i.start) return `<a class="trow ${key === 'closed' ? 'quiet' : ''}" href="${esc(i.action.href)}">${who}<span class="btn ${key === 'closed' ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
+  const main = i.start
+    ? `<button class="btn pri" data-today-start data-path="${esc(i.start.path)}" data-href="${esc(i.action.href)}" title="Sends one request to the AI now and opens the CV. Nothing was sent for this list.">${esc(i.action.label)}</button>`
+    : `<a class="btn pri" href="${esc(i.action.href)}">${esc(i.action.label)}</a>`;
+  return `<div class="trow two"><a class="tlink" href="${esc(i.action.href)}">${who}</a>
+    <span class="tacts">${main}${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
 }
 
 function todayHtml() {
@@ -55,7 +64,9 @@ function todayHtml() {
   return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
-        ${s.bulk ? `<button class="btn" id="today-bulk" data-path="${esc(s.bulk.path)}" title="These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.">${esc(s.bulk.label)}</button>` : ''}</h3>
+        ${s.bulk ? `<button class="btn" id="today-bulk" data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
+      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, and the skills of your bullet bank it names — no internships, no full-time jobs, nothing above 20 h a week. Nothing was sent to the AI; “Make CV” is the first request. A new pick every Monday.</p>' : ''}
+      ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with: open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
@@ -78,10 +89,27 @@ document.addEventListener('click', async e => {
     document.dispatchEvent(new Event('jobhunt:queue'));
     return;
   }
-  if (e.target.id === 'today-bulk') {              // T45: saved jobs that have closed or left the lists
+  if (e.target.matches?.('[data-today-second]')) {  // T130 / T132: "Done · +7", "Not yet · +7" — a date moves, nothing else
+    e.target.disabled = true;
+    const r = await act(api('POST', e.target.dataset.path, {}));
+    if (!r) { e.target.disabled = false; return; }
+    toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : `Next follow-up on ${r.application.follow_up_on}`);
+    await refreshToday();
+    paintToday();
+    return;
+  }
+  if (e.target.matches?.('[data-today-start]')) {   // T133: the click that makes the CV — the one AI request of this list
+    e.target.disabled = true;
+    const r = await act(api('POST', e.target.dataset.path, {}));
+    if (!r) { e.target.disabled = false; return; }
+    location.hash = e.target.dataset.href;
+    return;
+  }
+  if (e.target.id === 'today-bulk') {              // T45: saved jobs that have closed or left the lists; T133: this week's five
     const view = await act(api('POST', e.target.dataset.path, {}));
     if (!view) return;
     setToday(view);
+    if (view.removed === undefined) { paintToday(); toast('Put away — a new pick comes on Monday'); return; }
     await loadAll();
     document.dispatchEvent(new Event('jobhunt:leads'));
     toast(`${view.removed} job${view.removed === 1 ? '' : 's'} removed from Saved — nothing was deleted`);

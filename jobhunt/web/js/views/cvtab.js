@@ -9,7 +9,7 @@ import { reloadDetail } from '../drawer.js';
 import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
-import { bindProjects, moveBullet, openProjects, projectsPanel } from './projects.js';
+import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
@@ -438,6 +438,11 @@ export async function renderCvTab(body, drawerCtx) {
   if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
+  if (ctx.openPanel) {                    // T132: #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
+    const { built } = ctx.openPanel;
+    ctx.openPanel = null;
+    if (built) startBuilt(built); else openProjects();
+  }
   if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
 }
 
