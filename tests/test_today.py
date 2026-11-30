@@ -28,7 +28,7 @@ def add_job(client, company, **more) -> dict:
 def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_new(client):
     view = today(client)
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
-        ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
+        ("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
         ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
         ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"

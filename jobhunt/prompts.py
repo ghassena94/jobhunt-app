@@ -19,7 +19,8 @@ JOB_FIELDS = ("company", "title", "label", "location")
 TAGS = ("bank", "job", "posting", "keywords", "base_draft", "comment", "language", "previous_draft",
         "previous_findings", "feedback", "draft", "findings", "better_wordings", "candidate", "applied_on",
         "length_budget", "final_cv", "dropped", "reverted", "first_rationale", "questions", "my_facts", "focus",
-        "layout", "comment_bullets", "previous_not_done", "gaps", "known_ideas", "said", "idea", "my_facts_stated")
+        "layout", "comment_bullets", "previous_not_done", "gaps", "known_ideas", "said", "idea", "my_facts_stated",
+        "interview_on", "contact", "kind", "address")
 _OUR_TAGS = re.compile(r"</?\s*(?:" + "|".join(TAGS) + r")\s*>", re.IGNORECASE)
 
 

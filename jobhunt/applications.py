@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Mapping, Protocol
 
 from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker, one_at_a_time
 from .leads.markdown import strip_gender
@@ -363,6 +363,7 @@ def save_form_answers(lead_id: int, markdown: str, *, store: Store, cv_repo: Pat
 @one_at_a_time
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,
                follow_up_on: str | None = None, notes: str | None = None, confirm_duplicate: bool = False,
+               interview: Mapping[str, Any] | None = None,
                store: Store, cv_repo: Path, clock: Callable[[], datetime]) -> dict[str, Any]:
     """Change the lead's Application (creating it needs a status) and rewrite tracker.md.
     Becoming `applied` sets applied_on = today and follow_up_on = applied_on + 7 days unless given (T130: a week
@@ -370,7 +371,10 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     `status=None` keeps the status. Raises UnknownLead, ValueError — and AlreadyApplied (T43) when
     the job becomes a sent application (applied / interview / offer) while another job of the same
     company already has an application beyond `to-apply`, unless `confirm_duplicate`. Nothing is
-    changed then."""
+    changed then.
+    `interview` (T156): {at, place, interviewer} — the keys given change, the others stay; `at` is a day or a day
+    and a time (`2026-12-03`, `2026-12-03T14:00`), "" clears the interview. A date on an application that is not in
+    an interview yet moves it there (to-apply / applied → interview) unless `status` says otherwise."""
     if status is not None and status not in STATUSES:
         raise ValueError(f"unknown status '{status}' — one of {', '.join(STATUSES)}")
     for value in (applied_on, follow_up_on):
@@ -384,6 +388,9 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     if has_repo:
         import_tracker(cv_repo, store, now)
     before = store.get_application(lead_id)
+    meeting = _interview_change(interview, (before or {}).get("interview")) if interview is not None else _KEEP
+    if meeting not in (_KEEP, None) and status is None and (before or {}).get("status") in (None, "to-apply", "applied"):
+        status = "interview"                                  # a date for an interview: that is where the application is
     if before is None and status is None:
         raise ValueError("a new application needs a status")
     if status in SENT and (before is None or before["status"] == "to-apply") and not confirm_duplicate:
@@ -413,6 +420,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         fields["next_step"] = next_step.strip()
     if notes is not None:
         fields["notes"] = notes
+    if meeting is not _KEEP and meeting != (before or {}).get("interview"):
+        fields["interview"] = meeting or ""
     application = store.upsert_application(lead_id, now=now, today=today.isoformat(), **fields)
     old = before["status"] if before else None
     if status is not None and status != old:
@@ -426,12 +435,60 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         store.add_event(lead_id, now, "follow_up", f"{was.get('follow_up_on') or 'none'} → {fields['follow_up_on'] or 'none'}")
     if notes is not None and notes.strip() and notes != (was.get("notes") or ""):
         store.add_event(lead_id, now, "note", _inline(notes)[:200])
+    if "interview" in fields and _interview_said(meeting) != _interview_said(was.get("interview")):
+        store.add_event(lead_id, now, "interview", _interview_said(meeting) or "(cleared)")
     if has_repo:
         export_tracker(cv_repo, store)
     return store.get_application(lead_id) or application
 
 
 FOLLOW_UP_DAYS = 7
+
+# ---- the interview of an application (T156) -------------------------------------------------------------------
+_KEEP = object()
+MAX_PLACE, MAX_INTERVIEWER = 300, 120
+_INTERVIEW_AT = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$")
+THANK_YOU_DAYS = 2               # the days after an interview on which Today asks for the thank-you ("within 24 h", and one more)
+INTERVIEW_FOLLOW_UP_DAYS = 5     # quiet days after an interview before a follow-up is fine
+
+
+def interview_day(interview: Mapping[str, Any] | None) -> date | None:
+    return date.fromisoformat(interview["at"][:10]) if interview and interview.get("at") else None
+
+
+def _interview_change(given: Mapping[str, Any], before: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The interview after the change: None when `at` is "", else what was there with the given keys on top. A new
+    day starts again (no thank-you sent, no follow-up). Raises ValueError for a date that is none, a text that is
+    too long or a key nobody knows."""
+    unknown = set(given) - {"at", "place", "interviewer"}
+    if unknown:
+        raise ValueError(f"not a field of an interview: {sorted(unknown)}")
+    out = {"at": "", "place": "", "interviewer": "", "thanked_on": None, "followed_up_on": None, **(before or {})}
+    for key, limit in (("place", MAX_PLACE), ("interviewer", MAX_INTERVIEWER)):
+        if given.get(key) is not None:
+            text = _inline(given[key])
+            if len(text) > limit:
+                raise ValueError(f"interview.{key}: at most {limit} characters")
+            out[key] = text
+    if given.get("at") is not None:
+        at = str(given["at"]).strip()
+        if not at:
+            return None
+        if not _INTERVIEW_AT.match(at):
+            raise ValueError("interview.at: a day (2026-12-03) or a day and a time (2026-12-03T14:00)")
+        datetime.fromisoformat(at)                            # ValueError: 30 February, 25 o'clock
+        if at != out["at"]:
+            out.update(at=at, thanked_on=None, followed_up_on=None)
+    if not out["at"]:
+        raise ValueError("interview.at: an interview needs its day")
+    return out
+
+
+def _interview_said(interview: Mapping[str, Any] | None) -> str:
+    """The interview as the timeline says it: `2026-12-03 14:00 · Zoom · Frau Weber`."""
+    if not interview:
+        return ""
+    return " · ".join(p for p in (interview["at"].replace("T", " "), interview.get("place"), interview.get("interviewer")) if p)
 
 
 class NotOpen(Exception):
@@ -452,11 +509,34 @@ def followed_up(lead_id: int, *, store: Store, cv_repo: Path, clock: Callable[[]
     has_repo = (cv_repo / "application_cvs").is_dir()
     if has_repo:
         import_tracker(cv_repo, store, now)
+        application = store.get_application(lead_id) or application
     next_on = (today + timedelta(days=FOLLOW_UP_DAYS)).isoformat()
-    store.upsert_application(lead_id, now=now, today=today.isoformat(), follow_up_on=next_on)
-    store.add_event(lead_id, now, "followed_up", f"next follow-up on {next_on}")
+    meeting = application.get("interview")
+    if application["status"] == "interview" and meeting and interview_day(meeting) <= today:
+        # T156: after an interview the follow-up is about the interview — Today asks again a week from now
+        store.upsert_application(lead_id, now=now, today=today.isoformat(), interview={**meeting, "followed_up_on": today.isoformat()})
+        store.add_event(lead_id, now, "followed_up", f"after the interview — next reminder on {next_on}")
+    else:
+        store.upsert_application(lead_id, now=now, today=today.isoformat(), follow_up_on=next_on)
+        store.add_event(lead_id, now, "followed_up", f"next follow-up on {next_on}")
     if has_repo:
         export_tracker(cv_repo, store)
+    return store.get_application(lead_id)
+
+
+@one_at_a_time
+def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
+    """"Sent" of Today's thank-you line (T156): the thank-you after the interview went out. One `thank_you` event.
+    Raises UnknownLead, NotOpen (no interview that has taken place)."""
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    application = store.get_application(lead_id)
+    now, today = stamp(clock()), local_day(clock())
+    meeting = (application or {}).get("interview")
+    if application is None or application["status"] != "interview" or not meeting or interview_day(meeting) > today:
+        raise NotOpen(lead_id)
+    store.upsert_application(lead_id, now=now, today=today.isoformat(), interview={**meeting, "thanked_on": today.isoformat()})
+    store.add_event(lead_id, now, "thank_you", "sent")
     return store.get_application(lead_id)
 
 
@@ -543,6 +623,9 @@ def publish(lead_id: int | None, *, store: Store, cv_repo: Path, git: GitRepo,
 
 GHOSTED_AFTER_DAYS = 21
 OPEN_STATUSES = ("applied", "interview")
+# T156: a follow-up date and the "no reply" reminders are for an application nobody answered. One that is in an
+# interview was answered: its dates are the interview's (`interview_in_days`, `thank_you_due`, `interview_follow_up_due`).
+FOLLOW_UP_STATUSES = ("applied",)
 NUDGE_DAYS = (7, 14)            # T123: days after an application without a reply at which Today reminds
 SENT_STATUSES = ("applied", "interview", "offer", "rejected", "ghosted")
 REPLIED_STATUSES = ("interview", "offer", "rejected")
@@ -585,7 +668,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         quiet = max(0, (today - max(days)).days) if days else 0
         app["days_quiet"] = quiet
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
-            and app["status"] in OPEN_STATUSES
+            and app["status"] in FOLLOW_UP_STATUSES
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
         # T123: how long ago it was sent — and, with no reply, no follow-up planned and a week without news (T130:
         # `_last_news`, not any event), the reminder of one week (7) or two (14). After three quiet weeks "possibly
@@ -597,6 +680,17 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         waiting = (app["status"] == "applied" and since is not None and not app["follow_up_on"] and not app["possibly_ghosted"]
                    and no_news)
         app["nudge"] = max((n for n in NUDGE_DAYS if since >= n), default=None) if waiting else None
+        # T156: the interview — how far away it is; afterwards the thank-you (the next day, and one more), then, after
+        # five days without news and a week after each follow-up, the question how it stands
+        meeting = app["interview"] if app["status"] == "interview" else None
+        day = interview_day(meeting)
+        app["interview_in_days"] = (day - today).days if day else None
+        after = (today - day).days if day else None
+        app["thank_you_due"] = bool(day) and 1 <= after <= THANK_YOU_DAYS and not meeting.get("thanked_on")
+        heard = news is not None and news > day and (today - news).days < NUDGE_DAYS[0] if day else False
+        asked = meeting.get("followed_up_on") if day else None
+        app["interview_follow_up_due"] = (bool(day) and after >= INTERVIEW_FOLLOW_UP_DAYS and not heard
+                                          and not (asked and (today - date.fromisoformat(asked)).days < FOLLOW_UP_DAYS))
         out.append(app)
 
     def urgency(app: dict[str, Any]) -> tuple:

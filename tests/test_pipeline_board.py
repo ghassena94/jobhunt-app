@@ -51,7 +51,7 @@ def test_follow_up_is_due_from_its_date_on_and_only_while_the_application_is_ope
     at(clock, 2026, 12, 9)
     assert board(client)["Fabrikam"]["follow_up_due"] is True
     put(client, fabrikam, status="interview")
-    assert board(client)["Fabrikam"]["follow_up_due"] is True     # still waiting for them
+    assert board(client)["Fabrikam"]["follow_up_due"] is False    # T156: they answered — an interview is not chased like silence
     put(client, fabrikam, status="rejected")
     assert board(client)["Fabrikam"]["follow_up_due"] is False    # closed: nothing to chase
     assert board(client)["Wingtip Consulting"]["follow_up_due"] is False      # no date set

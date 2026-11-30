@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
-from ..applications import NoApplication, PathNotAllowed, save_cover_letter, save_form_answers
+from ..applications import THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
 from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
@@ -334,6 +334,17 @@ def save_answers(lead_id: int, request: Request):
 class FollowUpBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     language: Literal["auto", "en", "de"] = "auto"
+    kind: Literal["auto", "status", "thank_you", "after_interview"] = "auto"      # T157
+
+
+def mail_kind(application: dict, today) -> str:
+    """The e-mail an application needs now (T157): a thank-you on the day of the interview and the two after it
+    (unless one was sent), a follow-up about the interview later; before an interview — or without one — the
+    question about the application."""
+    day = interview_day(application.get("interview")) if application.get("status") == "interview" else None
+    if day is None or day > today:
+        return "status"
+    return "thank_you" if (today - day).days <= THANK_YOU_DAYS and not application["interview"].get("thanked_on") else "after_interview"
 
 
 @router.post("/leads/{lead_id}/follow-up")
@@ -345,14 +356,28 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     application = deps.store.get_application(lead_id)
     if application is None or not application.get("applied_on") or application["status"] == "to-apply":
         raise ApiError(409, "not_applied", "Mark the job applied first — the e-mail refers to the day you applied.")
+    kind = mail_kind(application, deps.today()) if body.kind == "auto" else body.kind
+    met = interview_day(application.get("interview"))
+    if kind != "status" and (met is None or met > deps.today()):
+        raise ApiError(409, "no_interview", "This e-mail is for after an interview — set the interview's date first (Activity), "
+                                            "and draft it once the interview has taken place.")
     profile = _profile(deps, lead)
+    posting = deps.store.get_posting(lead_id)
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
-                                       deps.language(lead, deps.store.get_posting(lead_id), body.language, follow_cv=True).language,
-                                       deps.provider_factory(), strict_names=_strict(deps), today=deps.today())
+                                       deps.language(lead, posting, body.language, follow_cv=True).language,
+                                       deps.provider_factory(), strict_names=_strict(deps), today=deps.today(),
+                                       kind=kind, interview_on=met if kind != "status" else None,
+                                       contact=mail_contact(deps, lead_id, application, kind))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}
+
+
+def mail_contact(deps, lead_id: int, application: dict, kind: str) -> str:
+    """Whom a follow-up or a thank-you is addressed to: after an interview the interviewer, when the user named one."""
+    meeting = application.get("interview") or {}
+    return (meeting.get("interviewer") or "") if kind != "status" else ""
 
 
 def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:

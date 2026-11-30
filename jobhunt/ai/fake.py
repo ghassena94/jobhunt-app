@@ -382,6 +382,22 @@ class FakeProvider:
         job = dict(line.split(": ", 1) for line in (_between(req.user, "job") or "").splitlines() if ": " in line)
         name, day = _between(req.user, "candidate") or "", _between(req.user, "applied_on") or ""
         title, company = job.get("title", "the position"), job.get("company", "your company")
+        kind, met, contact = _between(req.user, "kind"), _between(req.user, "interview_on") or "", _between(req.user, "contact")
+        if kind in ("thank_you", "after_interview"):          # T157: after an interview
+            thanks = kind == "thank_you"
+            if (_between(req.user, "language") or "auto") == "de":
+                first = (f"vielen Dank für das Gespräch am {met} zur Stelle {title} bei {company}." if thanks else
+                         f"nach dem Gespräch am {met} zur Stelle {title} bei {company} möchte ich höflich nachfragen, ob es Neuigkeiten gibt.")
+                return {"language": "de", "subject": f"{'Vielen Dank für das Gespräch' if thanks else 'Nachfrage nach dem Gespräch'} — {title}",
+                        "greeting": f"Guten Tag {contact}," if contact else "Sehr geehrte Damen und Herren,",
+                        "paragraphs": [first, "Ich habe weiterhin großes Interesse an der Stelle."],
+                        "closing": f"Mit freundlichen Grüßen\n{name}"}
+            first = (f"Thank you for the interview on {met} for the {title} position at {company}." if thanks else
+                     f"I am writing about the {title} position at {company} after the interview on {met} and wanted to ask whether there is any news.")
+            return {"language": "en", "subject": f"{'Thank you' if thanks else 'Follow-up after the interview'} — {title}",
+                    "greeting": f"Dear {contact}," if contact else "Dear Hiring Team,",
+                    "paragraphs": [first, "I am still very interested and happy to send anything you need."],
+                    "closing": f"Kind regards,\n{name}"}
         if (_between(req.user, "language") or "auto") == "de":
             return {"language": "de", "subject": f"Bewerbung als {title} — Nachfrage", "greeting": "Sehr geehrte Damen und Herren,",
                     "paragraphs": [f"am {day} habe ich mich bei {company} als {title} beworben und möchte höflich nachfragen, "

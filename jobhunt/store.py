@@ -103,6 +103,13 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE cv_runs ADD COLUMN stated TEXT;
     """,
+    # T156: the interview of an application (JSON: at, place, interviewer, thanked_on, followed_up_on) — and, T166, the
+    # people of a job (JSON list: name, role, email, linkedin), the user's own once they edit what the posting names;
+    # the documents of the posting the user ticked as ready (T165).
+    """
+    ALTER TABLE applications ADD COLUMN interview TEXT;
+    CREATE TABLE lead_people(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), contacts TEXT, documents TEXT);
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -605,7 +612,13 @@ class Store:
 
     # ---- applications and events ---------------------------------------------------------
     APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "folder", "notes", "created_on",
-                          "tracker_row")
+                          "tracker_row", "interview")
+
+    @staticmethod
+    def _application(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["interview"] = json.loads(d["interview"]) if d.get("interview") else None      # T156
+        return d
 
     def find_lead_by_key(self, key: str) -> int | None:
         with self._tx() as db:
@@ -615,7 +628,7 @@ class Store:
     def get_application(self, lead_id: int) -> dict[str, Any] | None:
         with self._tx() as db:
             row = db.execute("SELECT * FROM applications WHERE lead_id=?", (lead_id,)).fetchone()
-        return dict(row) if row else None
+        return self._application(row) if row else None
 
     def upsert_application(self, lead_id: int, *, now: str, today: str | None = None, **fields: Any) -> dict[str, Any]:
         """Create the lead's Application (it then needs a `status`) or change the given fields.
@@ -623,6 +636,8 @@ class Store:
         unknown = set(fields) - set(self.APPLICATION_FIELDS)
         if unknown:
             raise ValueError(f"not an application field: {sorted(unknown)}")
+        if isinstance(fields.get("interview"), dict):
+            fields["interview"] = json.dumps(fields["interview"], ensure_ascii=False)
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
             exists = db.execute("SELECT 1 FROM applications WHERE lead_id=?", (lead_id,)).fetchone()
@@ -648,13 +663,28 @@ class Store:
                 "SELECT a.*, l.company, l.title, COALESCE(l.category_override, l.category) AS category, l.url "
                 "FROM applications a JOIN leads l ON l.id = a.lead_id "
                 "ORDER BY COALESCE(a.applied_on, a.created_on, ''), a.lead_id").fetchall()
-        return [dict(r) for r in rows]
+        return [self._application(r) for r in rows]
 
     def folder_owner(self, folder: str) -> int | None:
         """The lead whose Application uses this folder (relative to application_cvs/)."""
         with self._tx() as db:
             row = db.execute("SELECT lead_id FROM applications WHERE folder=?", (folder,)).fetchone()
         return row["lead_id"] if row else None
+
+    # ---- the people and the documents of a job (T165, T166) ----------------------------------
+    def get_lead_people(self, lead_id: int) -> dict[str, Any]:
+        """{"contacts": list | None, "documents": list} — None: the user has not edited the contacts (the posting's count)."""
+        with self._tx() as db:
+            row = db.execute("SELECT contacts, documents FROM lead_people WHERE lead_id=?", (lead_id,)).fetchone()
+        return {"contacts": json.loads(row["contacts"]) if row and row["contacts"] else None,
+                "documents": json.loads(row["documents"]) if row and row["documents"] else []}
+
+    def set_lead_people(self, lead_id: int, *, contacts: list | None = None, documents: list | None = None) -> None:
+        with self._tx() as db:
+            db.execute("INSERT OR IGNORE INTO lead_people(lead_id) VALUES (?)", (lead_id,))
+            for column, value in (("contacts", contacts), ("documents", documents)):
+                if value is not None:
+                    db.execute(f"UPDATE lead_people SET {column}=? WHERE lead_id=?", (json.dumps(value, ensure_ascii=False), lead_id))
 
     def add_event(self, lead_id: int, at: str, kind: str, detail: str = "") -> None:
         with self._tx() as db:

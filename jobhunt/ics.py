@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from .applications import OPEN_STATUSES, pipeline_view
+from .applications import FOLLOW_UP_STATUSES, pipeline_view
 from .leads.view import present, wants_deadline
 from .store import Store
 
@@ -50,9 +50,28 @@ def _event(uid: str, stamp: str, day: str, summary: str, description: str, alarm
     return [*lines, "END:VEVENT"]
 
 
+def _interview(app: dict[str, Any], stamp: str, base_url: str) -> list[str]:
+    meeting = app["interview"]
+    at = meeting["at"]
+    if "T" in at:
+        start = datetime.fromisoformat(at)                  # local time, as the user typed it: a floating time
+        when = [f"DTSTART:{start:%Y%m%dT%H%M%S}", f"DTEND:{start + timedelta(hours=1):%Y%m%dT%H%M%S}"]
+    else:
+        when = [f"DTSTART;VALUE=DATE:{_day(at)}", f"DTEND;VALUE=DATE:{_day((date.fromisoformat(at) + timedelta(days=1)).isoformat())}"]
+    who = f"With {meeting['interviewer']}. " if meeting.get("interviewer") else ""
+    lines = ["BEGIN:VEVENT", f"UID:jobhunt-interview-{app['lead_id']}@jobhunt.local", f"DTSTAMP:{stamp}", *when,
+             f"SUMMARY:{escape('Interview: ' + app['company'] + ' — ' + app['title'])}",
+             f"DESCRIPTION:{escape(who + 'Prepare: ' + base_url + '/#/lead/' + str(app['lead_id']) + '/prep')}"]
+    if meeting.get("place"):
+        lines.append(f"LOCATION:{escape(meeting['place'])}")
+    return [*lines, "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{escape('Interview tomorrow: ' + app['company'])}",
+            "TRIGGER:-P1D", "END:VALARM", "END:VEVENT"]
+
+
 def calendar_file(store: Store, today: date, now: datetime, base_url: str) -> str:
     """One event per deadline of a job the user means to apply to (saved or to-apply; not hidden, not
-    applied to, not passed) and one per follow-up date of an open application. `base_url`: where the
+    applied to, not passed), one per interview that is ahead (T156) and one per follow-up date of an application
+    nobody answered yet (`applied` — not one that is in an interview). `base_url`: where the
     app answers, for the link in the description."""
     stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines: list[str] = list(HEADER)
@@ -65,7 +84,12 @@ def calendar_file(store: Store, today: date, now: datetime, base_url: str) -> st
                         f"Applications close on {lead['closes_on']}. " + (f"CV v{lead['cv_versions']} is ready." if has_cv else "No CV yet.")
                         + f"\n{base_url}/#/lead/{lead['id']}/{'activity' if has_cv else 'cv'}",
                         alarm=f"Deadline tomorrow: {lead['company']}")
-    for app in sorted((a for a in pipeline_view(store, today) if a["follow_up_on"] and a["status"] in OPEN_STATUSES),
+    board = pipeline_view(store, today)
+    # T156: an interview that is still ahead, with its time and place; a day without a time is an all-day event
+    for app in sorted((a for a in board if a["interview_in_days"] is not None and a["interview_in_days"] >= 0),
+                      key=lambda a: (a["interview"]["at"], a["lead_id"])):
+        lines += _interview(app, stamp, base_url)
+    for app in sorted((a for a in board if a["follow_up_on"] and a["status"] in FOLLOW_UP_STATUSES),
                       key=lambda a: (a["follow_up_on"], a["lead_id"])):
         about = (f"Applied on {app['applied_on']}. " if app["applied_on"] else "") + (f"Next step: {app['next_step']}" if app["next_step"] else "")
         lines += _event(f"jobhunt-followup-{app['lead_id']}", stamp, app["follow_up_on"],

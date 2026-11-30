@@ -24,7 +24,7 @@ SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
 MAX_START = 8           # the first day's "Start here" (T84)
 READY_DOCS = {"cover_letter", "form_answers"}
-TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
+TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
           ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"},        # the one section-wide action
@@ -60,6 +60,17 @@ def _new_detail(lead: dict) -> str:
              "listed again" if lead["relisted"] else "",
              f"you applied at this company ({lead['also_applied']['status']})" if lead.get("also_applied") else ""]
     return " · ".join(p for p in parts if p)
+
+
+def _interview_detail(app: dict) -> str:
+    """`Interview in 5 days · Thursday 3 December, 14:00 · Zoom · with Frau Weber` — on the day: what comes after it."""
+    meeting, days = app["interview"], app["interview_in_days"]
+    day = date.fromisoformat(meeting["at"][:10])
+    time = meeting["at"][11:]
+    when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
+    said = time if days == 0 else f"{day:%A} {day.day} {day:%B}" + (f", {time}" if time else "")
+    parts = [f"Interview {when}", said, meeting.get("place"), f"with {meeting['interviewer']}" if meeting.get("interviewer") else ""]
+    return " · ".join(p for p in parts if p) + (" — afterwards: a thank-you within 24 h" if days == 0 else "")
 
 
 def closed_saved(leads: list[dict]) -> list[tuple[dict, str]]:
@@ -344,10 +355,39 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
     twins = Twins(leads)
 
-    for app in pipeline_view(store, today):
-        if not (app["follow_up_due"] or app["possibly_ghosted"] or app["nudge"]):
+    board = pipeline_view(store, today)
+    # T156: the interviews ahead, the soonest first — the one line of Today that is about getting the job
+    for app in sorted((a for a in board if a["interview_in_days"] is not None and a["interview_in_days"] >= 0),
+                      key=lambda a: a["interview"]["at"]):
+        sections["interviews"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
+                                            _interview_detail(app), "Prep", "prep"))
+        listed.add(app["lead_id"])
+    for app in board:                                         # … and the ones without a date: nothing else would ask
+        if app["status"] == "interview" and not app["interview"]:
+            sections["interviews"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
+                                                "in the interview stage — no date yet: add it for the countdown, the calendar and the thank-you",
+                                                "Set the date", "activity"))
+            listed.add(app["lead_id"])
+
+    for app in board:
+        if app["lead_id"] in listed or not (app["follow_up_due"] or app["possibly_ghosted"] or app["nudge"] or app["thank_you_due"]
+                                            or app["interview_follow_up_due"]):
             continue
         sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
+        if app["thank_you_due"] or app["interview_follow_up_due"]:      # T156: after an interview
+            day = app["interview"]["at"][:10]
+            after = -app["interview_in_days"]
+            if app["thank_you_due"]:
+                detail = f"interview was {'yesterday' if after == 1 else f'{after} days ago'} ({day}) — send a short thank-you within 24 h"
+                item = _item(app["lead_id"], app["company"], app["title"], app["category"], detail, "Draft thank-you", "activity")
+                item["second"] = {"label": "Sent", "path": f"/leads/{app['lead_id']}/application/thanked"}
+            else:
+                detail = f"{after} days since your interview ({day}), no word — a short follow-up is fine now"
+                item = _item(app["lead_id"], app["company"], app["title"], app["category"], detail, "Draft e-mail", "activity")
+                item["second"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
+            sections["follow_ups"].append(item)
+            listed.add(app["lead_id"])
+            continue
         if app["follow_up_due"]:
             due_today = app["follow_up_on"] == today.isoformat()
             detail, label = ("follow-up is due today" if due_today else f"follow-up was due on {app['follow_up_on']}"), "Draft e-mail"

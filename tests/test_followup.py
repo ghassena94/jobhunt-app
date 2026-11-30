@@ -62,7 +62,7 @@ def test_follow_up_with_an_invented_number_is_rejected_by_the_guard(profile):
 
 def test_subject_with_an_invented_fact_falls_back_to_a_plain_one(profile):
     result, _ = write(profile, mail(ASK, OFFER, subject="Your next senior Kubernetes expert, 12 years"))
-    assert result.subject == "Application as Werkstudent (m/w/d) KI/Agenten — follow-up"
+    assert result.subject == "Application as Werkstudent KI/Agenten — follow-up"      # T160: a subject without the gender suffix
     assert {f.where for f in result.findings} == {"subject"}
 
 
@@ -77,7 +77,7 @@ def test_german_follow_up_is_formal_and_falls_back_to_german_lines(profile):
                   subject="", greeting="", closing="", language="de")
     result, provider = write(profile, german, language="de")
     assert result.language == "de" and result.findings == []
-    assert result.subject == "Bewerbung als Werkstudent (m/w/d) KI/Agenten — Nachfrage"
+    assert result.subject == "Bewerbung als Werkstudent KI/Agenten — Nachfrage"
     assert result.text.startswith("Sehr geehrte Damen und Herren,\n\nam 21.11.2026")
     assert result.text.endswith("Mit freundlichen Grüßen\nAlex Example")
     assert "<language>de</language>" in provider.requests[0].user

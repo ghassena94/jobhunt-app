@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..applications import (OVERLEAF_REMINDER, AlreadyApplied, NotOpen, NothingToPublish, followed_up, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish, reply_rates,
+from ..applications import (MAX_INTERVIEWER, MAX_PLACE, thanked, OVERLEAF_REMINDER, AlreadyApplied, NotOpen, NothingToPublish, followed_up, PathNotAllowed, UnknownLead, UnknownVersion, pipeline_view, publish, reply_rates,
                             publish_message, publishable_changes, save_version, set_status)
 from ..gitrepo import GitError, remote_of
 from ..ics import calendar_file
@@ -18,6 +18,14 @@ router = APIRouter(prefix="/api")
 DATE = r"^(\d{4}-\d{2}-\d{2})?$"
 
 
+class InterviewBody(BaseModel):
+    """T156: the keys given change, the others stay. `at`: a day or a day and a time; "" clears the interview."""
+    model_config = ConfigDict(extra="forbid")
+    at: str | None = Field(default=None, max_length=16)
+    place: str | None = Field(default=None, max_length=MAX_PLACE)
+    interviewer: str | None = Field(default=None, max_length=MAX_INTERVIEWER)
+
+
 class ApplicationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["to-apply", "applied", "interview", "offer", "rejected", "ghosted"] | None = None
@@ -26,6 +34,7 @@ class ApplicationBody(BaseModel):
     next_step: str | None = Field(default=None, max_length=300)
     notes: str | None = Field(default=None, max_length=20000)
     confirm_duplicate: bool = False        # "yes, apply at this company a second time" (T43)
+    interview: InterviewBody | None = None
 
 
 @router.post("/cv-versions/{version_id}/save")
@@ -67,6 +76,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
     try:
         application = set_status(lead_id, body.status, applied_on=body.applied_on, follow_up_on=body.follow_up_on,
                                  next_step=body.next_step, notes=body.notes, confirm_duplicate=body.confirm_duplicate,
+                                 interview=body.interview.model_dump(exclude_none=True) if body.interview is not None else None,
                                  store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
     except UnknownLead:
         raise not_found("Lead") from None
@@ -89,6 +99,19 @@ def post_followed_up(lead_id: int, request: Request):
         raise not_found("Lead") from None
     except NotOpen:
         raise ApiError(409, "not_open", "This job has no application that waits for an answer.") from None
+    return {"application": application, "events": deps.store.list_events(lead_id)}
+
+
+@router.post("/leads/{lead_id}/application/thanked")
+def post_thanked(lead_id: int, request: Request):
+    """"Sent" of Today's thank-you line (T156): the thank-you after the interview went out."""
+    deps = request.app.state.deps
+    try:
+        application = thanked(lead_id, store=deps.store, clock=deps.clock)
+    except UnknownLead:
+        raise not_found("Lead") from None
+    except NotOpen:
+        raise ApiError(409, "not_open", "This job has no interview that has taken place.") from None
     return {"application": application, "events": deps.store.list_events(lead_id)}
 
 
