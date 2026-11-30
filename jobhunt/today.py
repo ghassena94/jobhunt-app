@@ -15,7 +15,7 @@ from typing import Any, Callable
 from . import bilingual
 from .applications import pipeline_view
 from .cv.shortlist import finished_note, paused_note
-from .leads.view import FIT_RANK, applied_companies, company_key, present
+from .leads.view import FIT_RANK, applied_companies, company_key, job_key, present
 from .posting.check import working_student_check
 from .store import Store
 from .words import WordSet, text_words
@@ -150,6 +150,46 @@ _NOT_FOR_A_STUDENT = re.compile(r"\b(?:senior|lead|principal|head\s+of|director|
                                 re.IGNORECASE)
 
 
+def for_a_working_student(lead: dict) -> bool:
+    """Can a working student take this job, by what the lead says: no internship-only, no full-time job, not more
+    than 20 h a week (the stored posting's check, else the title's), no senior role, thesis or apprenticeship."""
+    text = f"{lead['title']} {lead.get('label') or ''}"
+    return not (lead["posting_warning"] or not working_student_check(text).ok or _NOT_FOR_A_STUDENT.search(text))
+
+
+class Twins:
+    """T153 — one job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
+    Today suggests they are one job: the lead the user has done most with stands for it (applied, then a CV, saved, a
+    posting, the older one), and what they did with one counts for the other."""
+
+    def __init__(self, leads: list[dict]):
+        groups: dict[tuple[str, str], list[dict]] = {}
+        for lead in leads:
+            groups.setdefault(job_key(lead), []).append(lead)
+        self._group = {lead["id"]: group for group in groups.values() for lead in group}
+
+    def _all(self, lead: dict) -> list[dict]:
+        return self._group.get(lead["id"], [lead])
+
+    def stands_for(self, lead: dict) -> bool:
+        """Is `lead` the one of its job that is shown?"""
+        best = min(self._all(lead), key=lambda l: (l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
+                                                   l.get("posting_facts") is None, l["id"]))
+        return best["id"] == lead["id"]
+
+    def put_away(self, lead: dict) -> bool:
+        """Did the user apply to this job or hide it — under any of its leads?"""
+        return any(l["hidden"] or l["application_status"] not in (None, "to-apply") for l in self._all(lead))
+
+    def touched(self, lead: dict) -> bool:
+        """… or do anything else with it: saved it, made a CV for it."""
+        return self.put_away(lead) or any(l["saved"] or l["cv_versions"] > 0 or l["application_status"] is not None for l in self._all(lead))
+
+
+SECOND_POSTING_MARGIN = 4       # T154: points a company's second posting must be ahead of the lead it takes the place of
+MAX_PER_COMPANY = 2
+
+
 def week_of(today: date) -> str:
     year, week, _ = today.isocalendar()
     return f"{year}-W{week:02d}"                 # a week starts on Monday
@@ -192,21 +232,26 @@ def _place_points(lead: dict) -> int:
 
 
 def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
-              skills: Callable[[str], list[str]] | None = None) -> list[dict[str, Any]]:
+              skills: Callable[[str], list[str]] | None = None, twins: Twins | None = None) -> list[dict[str, Any]]:
     """The five leads to apply to this week: not applied to, not hidden, still listed and open, something a working
     student can take (no internship, no full-time job, not more than 20 h a week), from a company without an
     application — ranked by the lists' fit, the freshness of the posting, where the job is (Berlin, remote), what its
     title is about (AI / ML, data, business / product engineering), the skills of the bullet bank that the title, the
     label and the stored posting name (in either language), and whether the job is saved. Equal scores: the one that
-    closes first, then the newest posting. One lead per company. Deterministic; no AI."""
+    closes first, then the newest posting. One lead per company — and a second one only where it is clearly better
+    (`SECOND_POSTING_MARGIN`) than the lead that would otherwise take the last place (T154); never a third. A job that
+    is two leads (two sources) is one job (`Twins`, T153). Deterministic; no AI."""
+    twins = twins or Twins(leads)
     ranked = []
     for lead in leads:
+        if not twins.stands_for(lead) or twins.put_away(lead):
+            continue
         if (lead["id"] in listed or lead["hidden"] or lead["gone"] or lead["application_status"] not in (None, "to-apply")
                 or not lead["scopes"] or lead.get("also_applied")
                 or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
             continue
         text = f"{lead['title']} {lead.get('label') or ''}"
-        if lead["posting_warning"] or not working_student_check(text).ok or _NOT_FOR_A_STUDENT.search(text):
+        if not for_a_working_student(lead):
             continue                                                            # the stored posting's check, else the title's
         if lead.get("posting_facts") is not None:
             text += " " + ((store.get_posting(lead["id"]) or {}).get("text") or "")
@@ -217,11 +262,22 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
         closes = lead["closes_in_days"] if lead["closes_in_days"] is not None else 10 ** 6       # no deadline known: after those that have one
         posted = lead.get("newest_posted") or lead.get("posted_date")
         ranked.append((-score, closes, -(date.fromisoformat(posted).toordinal() if posted else 0), lead["id"], lead, matches, focus))
-    out, companies = [], set()
-    for *_, lead, matches, focus in sorted(ranked, key=lambda r: r[:4]):
-        if company_key(lead["company"]) in companies:
-            continue
-        companies.add(company_key(lead["company"]))
+    ranked.sort(key=lambda r: r[:4])
+    company = lambda row: company_key(row[4]["company"])
+    chosen, waiting, companies = [], [], set()
+    for row in ranked:                                       # one company once: its best lead
+        if company(row) in companies:
+            waiting.append(row)
+        elif len(chosen) < BEST:
+            chosen.append(row)
+            companies.add(company(row))
+    for row in waiting:                                      # T154: a second posting that is clearly better than the last of the five
+        if len(chosen) == BEST and sum(company(c) == company(row) for c in chosen) < MAX_PER_COMPANY \
+                and company(chosen[-1]) != company(row) and -row[0] >= -chosen[-1][0] + SECOND_POSTING_MARGIN:
+            chosen[-1] = row
+            chosen.sort(key=lambda r: r[:4])
+    out = []
+    for *_, lead, matches, focus in chosen:
         fresh = {"this week": "posted this week", "unknown": ""}.get(lead["freshness"], f"posted {lead['freshness']} ago")
         detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"], focus,
                                         f"your bank has: {', '.join(matches[:MAX_MATCHES])}" if matches else "") if p)
@@ -232,8 +288,6 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
             item["action"] = {"label": "Make CV — 1 AI request", "href": f"#/lead/{lead['id']}/cv"}
             item["start"] = {"path": f"/leads/{lead['id']}/cv-runs"}
         out.append(item)
-        if len(out) == BEST:
-            break
     return out
 
 
@@ -281,6 +335,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     since = seen_mark(store)
     listed: set[int] = set()
     sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
+    twins = Twins(leads)
 
     for app in pipeline_view(store, today):
         if not (app["follow_up_due"] or app["possibly_ghosted"] or app["nudge"]):
@@ -334,14 +389,18 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
 
     # T133: a new pick every Monday, until "Seen" — from the first day on (T138), each lead in one list only
     if store.get_state(BEST_SEEN_KEY) != week_of(today):
-        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills)
+        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills, twins)
     best = {i["lead_id"] for i in sections["best5"]}
 
     # T84: the first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
     # Until the user has pressed "Seen" once — and while nothing is new — the best leads nobody has touched are offered.
+    # T153: what the best five leave out is left out here too (an internship, a full-time job, more than 20 h, a
+    # senior role, a place that is neither Berlin nor remote), and a job that came from two sources is one job — not
+    # offered again when the user has a CV for it under its other lead.
     if store.get_state(SEEN_KEY) is None and not new:
         start = [l for l in leads if l["id"] not in listed and l["id"] not in best and not l["hidden"] and not l["saved"] and not l["gone"]
-                 and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]]
+                 and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]
+                 and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l) and _place_points(l) > 0]
         start.sort(key=newest_best)
         sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                              for l in start[:MAX_START]]

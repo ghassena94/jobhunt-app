@@ -71,6 +71,15 @@ def company_key(name: str) -> str:
     return "".join(parts)
 
 
+def job_key(lead: dict[str, Any]) -> tuple[str, str]:
+    """What makes two leads the same job when they came from two sources (T153): the company without its legal form
+    and the title without its gender suffix, letters and digits only — "Siemens AG · Werkstudent (w/m/d) im Bereich
+    Data Quality Management" from the Berlin list is "Siemens · Werkstudent (m/w/d) im Bereich Data Quality
+    Management" from an alert. Read-time only: nothing is merged in the store."""
+    from .markdown import norm
+    return company_key(lead["company"]), norm(lead["title"])
+
+
 def applied_companies(applications: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     """company key → the applications already sent there (anything beyond `to-apply`), newest first."""
     out: dict[str, list[dict[str, Any]]] = {}
