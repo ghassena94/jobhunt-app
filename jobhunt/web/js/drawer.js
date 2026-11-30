@@ -165,7 +165,8 @@ function mailKind(a, board) {
   if (a.status !== 'interview') return 'status';
   const days = board?.interview_in_days;
   if (!a.interview || days === null || days === undefined || days > 0) return 'wait';
-  return -days <= 2 && !a.interview.thanked_on ? 'thank_you' : 'after_interview';
+  if (-days <= 2 && !a.interview.thanked_on) return 'thank_you';
+  return -days >= 5 ? 'after_interview' : 'wait';            // between the thank-you and day five there is nothing to send
 }
 
 function followUpPanel(d, board) {
@@ -176,7 +177,7 @@ function followUpPanel(d, board) {
   const kind = mailKind(a, board);
   if (kind === 'wait') {
     return `<div class="panel" id="followup" style="margin-top:12px"><div class="tag">E-mail</div>
-      <p class="note" style="margin:0">You are in the interview stage — nothing to chase. ${a.interview ? 'After the interview this is where the thank-you is drafted (within 24 hours is best).' : 'Add the interview’s date below: Today then counts down to it, and afterwards asks for the thank-you.'}
+      <p class="note" style="margin:0">You are in the interview stage — nothing to chase. ${a.interview && board?.interview_in_days <= 0 ? 'The thank-you is out; a follow-up is fine from five days after the interview on.' : a.interview ? 'After the interview this is where the thank-you is drafted (within 24 hours is best).' : 'Add the interview’s date below: Today then counts down to it, and afterwards asks for the thank-you.'}
       <a href="#/lead/${d.lead.id}/prep">Prepare for the interview →</a></p></div>`;
   }
   const mine = mail && (mail.kind || 'status') === kind;      // a draft of an earlier stage is not this stage's e-mail
@@ -439,5 +440,7 @@ $('#drawer').addEventListener('change', async e => {
   const r = await act(api('PUT', `/leads/${leadId}/documents`, { key, done: e.target.checked }));
   if (ctx.leadId !== leadId || !ctx.detail) return;
   if (r) ctx.detail.checklist = r.checklist;
-  if (ctx.tab === 'activity') renderTab();
+  // only the checklist is drawn again: what is typed into the form below stays (review 18)
+  const panel = document.getElementById('checklist');
+  if (ctx.tab === 'activity' && panel) panel.outerHTML = checklistPanel(ctx.detail);
 });

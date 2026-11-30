@@ -20,14 +20,22 @@ _NOT_A_PERSON_MAIL = re.compile(r"^(?:datenschutz|privacy|dsgvo|gdpr|no-?reply|n
 _SHARED_MAIL = re.compile(r"^(?:jobs?|karriere|career|careers|bewerbung\w*|recruiting|hr|personal|talent|people|info|kontakt|contact|hello|hallo)\b",
                           re.IGNORECASE)
 _TITLE = r"(?:(?:Frau|Herrn?|Ms\.?|Mrs\.?|Mr\.?|Mx\.?|Dr\.?|Prof\.?)\s+)"
-_WORD = r"[A-ZÄÖÜ][a-zäöüßéèáó]+(?:-[A-ZÄÖÜ][a-zäöüßéèáó]+)?"
+_WORD = r"(?:O'|D')?[A-ZÄÖÜ][a-zäöüßéèáó]+(?:-[A-ZÄÖÜ][a-zäöüßéèáó]+)?"
 _NAME = rf"(?:{_TITLE}+{_WORD}(?:\s+{_WORD}){{0,2}}|{_WORD}\s+(?:(?:von|van|de|del|zu)\s+)?{_WORD}(?:\s+{_WORD})?)"
-_KEY = (r"(?:ansprechpartner(?:[:*_/]?in)?|ansprechperson|kontaktperson|kontakt|contact(?:\s+person)?|recruiter(?:[:*_/]?in)?|"
-        r"hiring\s+manager|talent\s+(?:acquisition\s+)?(?:manager|partner)|fragen\s+beantwortet\s+(?:dir|ihnen|euch)(?:\s+gerne?)?|"
-        r"wende\s+dich\s+(?:gerne?\s+)?an|wenden\s+sie\s+sich\s+(?:gerne?\s+)?an|reach\s+out\s+to|get\s+in\s+touch\s+with|melde\s+dich\s+bei)")
-_NAMED = re.compile(rf"(?i:\b{_KEY})\s*(?:[:\-–—]|(?i:ist|is|für\s+\w+\s+ist))?\s*(?P<name>{_NAME})")
+# a word for a person ("Ansprechpartnerin: …", "Hiring Manager: …") — and a looser word for getting in touch ("Kontakt",
+# "reach out to"), after which a name counts only with a title, a role behind it or an address that carries it
+# (review 18: "Contact Us Today", "Kontakt: Berlin Mitte", "Kontakt: Deutsche Bahn AG" named "people")
+_PERSON_KEY = (r"(?:ansprechpartner(?:[:*_/]?in)?|ansprechperson|kontaktperson|contact\s+person|your\s+contact|recruiter(?:[:*_/]?in)?|"
+               r"hiring\s+manager|talent\s+(?:acquisition\s+)?(?:manager|partner))")
+_LOOSE_KEY = (r"(?:kontakt|contact|fragen\s+beantwortet\s+(?:dir|ihnen|euch)(?:\s+gerne?)?|"
+              r"wende\s+dich\s+(?:gerne?\s+)?an|wenden\s+sie\s+sich\s+(?:gerne?\s+)?an|reach\s+out\s+to|get\s+in\s+touch\s+with|melde\s+dich\s+bei)")
+_NAMED = re.compile(rf"(?:(?P<person>(?i:\b{_PERSON_KEY}))\s*(?:[:\-–—]|(?i:ist|is|für\s+\w+\s+ist))|(?P<titled>(?i:\b{_PERSON_KEY}))(?=\s+{_TITLE})"
+                    rf"|(?P<loose>(?i:\b{_LOOSE_KEY}))\s*[:\-–—]?)\s*(?P<name>{_NAME})")
+_HAS_TITLE = re.compile(rf"^{_TITLE}")
+_ROLE_BEHIND = re.compile(r"^\s*[,(–—-]\s*\(?\s*(?:recruit\w*|hiring\s+manager|hr\b|human\s+resources|talent\w*|people\b|personal\w*|team\s*lead\w*|head\s+of)", re.I)
 _NO_NAME = frozenset("""team recruiting human resources people talent karriere bewerbung unser unsere dein deine ihr ihre das die der
-our your the personalabteilung hr abteilung department acquisition bei fragen questions kontakt contact gerne jetzt hier""".split())
+our your the personalabteilung hr abteilung department acquisition bei fragen questions kontakt contact gerne jetzt hier
+us today now apply developer engineer engineering software python machine learning operations data wanted gmbh ag se""".split())
 _ROLE_NEAR = ((re.compile(r"hiring\s+manager|teamleit\w*|team\s+lead|head\s+of|fachbereich", re.I), "hiring manager"),
               (re.compile(r"recruit\w*|talent|hr\b|human\s+resources|people|personal\w*|ansprechpartner\w*", re.I), "recruiter"))
 
@@ -47,6 +55,9 @@ def extract_contacts(text: str | None) -> list[dict[str, str]]:
         if any(w in _NO_NAME for w in words) or any(c["name"] == name for c in out):
             continue
         near = text[max(0, m.start() - 40):m.end() + 220]
+        carried = any(words[-1].replace("'", "") in e.casefold().replace("'", "") for e in _EMAIL_IN_TEXT.findall(near))
+        if m.group("loose") and not (_HAS_TITLE.match(name) or _ROLE_BEHIND.match(text[m.end():m.end() + 40]) or carried):
+            continue
         role = next((role for pattern, role in _ROLE_NEAR if pattern.search(text[max(0, m.start() - 10):m.end() + 60])), "recruiter")
         surname = words[-1]
         mail = next((e for e in _EMAIL_IN_TEXT.findall(near) if not _NOT_A_PERSON_MAIL.match(e) and not _SHARED_MAIL.match(e)

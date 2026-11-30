@@ -28,9 +28,13 @@ _DOCUMENTS: tuple[tuple[str, str, re.Pattern, bool], ...] = (
     ("start", "Earliest start date", re.compile(r"\b(?:frühest\w*\s*(?:möglich\w*\s+)?)(?:eintritts?\w*|starttermin|start)\b|\beintrittstermin\w*\b|"
                                                 r"\bearliest\s+(?:possible\s+)?start(?:ing)?\s+date\b", re.I), False),
 )
-_NOT_NEEDED = re.compile(r"\b(?:kein\w*|ohne|no|without|verzichten\s+(?:wir\s+)?auf)\s+(?:\w+\s+)?$|"
-                         r"^\W*(?:\w+\s+){0,2}(?:ist|sind|is|are)?\s*(?:nicht|not)\s+(?:nötig|notwendig|erforderlich|required|needed|necessary)|"
-                         r"^\W*(?:\w+\s+){0,2}(?:optional|freiwillig)\b", re.I)
+# "not needed" belongs to the document it stands with (review 18): directly before it ("kein Anschreiben", "do not
+# require a cover letter", "verzichten auf Anschreiben und Zeugnisse") or directly after it ("… ist nicht nötig")
+_NOT_BEFORE = re.compile(r"(?:\b(?:kein\w*|no|without)\s+(?:\w+\s+)?|\b(?:do|does)\s+not\s+(?:require|need|want|expect)\s+(?:an?\s+|your\s+|any\s+)?"
+                         r"|\bverzichten\s+(?:\w+\s+){0,2}auf\s+(?:(?:ein\w*|dein\w*)\s+)?(?:\w+\s+und\s+)?"
+                         r"|\b(?:not|nicht)\s+(?:required|needed|necessary|nötig|notwendig|erforderlich):?\s+(?:an?\s+|ein\w*\s+)?)$", re.I)
+_NOT_AFTER = re.compile(r"^\s*(?:\([^)]*\)\s*)?(?:(?:ist|sind|is|are)\s+)?(?:(?:nicht|not)\s+(?:nötig|notwendig|erforderlich|required|needed|necessary)|optional\b|freiwillig\b)", re.I)
+_NEEDED_ANYWAY = re.compile(r"\b(?:ohne|without)\s+(?:\w+\s+)?$", re.I)      # "ohne Lebenslauf geht es nicht": it is needed
 
 
 def required_documents(text: str | None) -> list[dict[str, Any]]:
@@ -44,7 +48,7 @@ def required_documents(text: str | None) -> list[dict[str, Any]]:
             m = names.search(sentence)
             if not m or (applying and not _APPLYING.search(sentence)):
                 continue
-            unwanted = bool(_NOT_NEEDED.search(sentence[:m.start()][-30:]) or _NOT_NEEDED.search(sentence[m.end():][:40]))
+            unwanted = bool(_NOT_BEFORE.search(sentence[:m.start()]) or _NOT_AFTER.search(sentence[m.end():]))
             said = " ".join(sentence.split())
             out[key] = {"key": key, "needed": not unwanted, "said": said if len(said) <= MAX_SAID else said[:MAX_SAID - 1].rstrip() + "…",
                         "label": f"{label.split(' (')[0]} — the posting says none is needed" if unwanted else label}

@@ -228,7 +228,10 @@ def detect(text: str | None) -> str | None:
 
 
 # ---- du or Sie (T160) -----------------------------------------------------------------------------------------
-_DU = re.compile(r"\b(?:du|dich|dir|dein(?:e[mnrs]?)?|euch|euer|eure[mnrs]?)\b", re.IGNORECASE)
+# lower case, or with a capital as German postings write it ("Du", "Dein") — not "DU", not "du-Kultur", "Dir.", "per du"
+_DU = re.compile(r"(?<!per\s)(?<![\w-])(?:[dD]u|[dD]ich|[dD]ir|[dD]ein(?:e[mnrs]?)?|[eE]uch|[eE]uer|[eE]ure[mnrs]?)(?![\w.-]|\s+Pont)")
+# a heading of a formal posting: "Ihre Aufgaben", "Ihr Profil" — formal also at the start of a line
+_SIE_HEADING = re.compile(r"\bIhr(?:e|en|em|er)?\s+(?:Aufgaben|Profil|Vorteile|Benefits|Qualifikation\w*|Bewerbung|Kontakt|Ansprech\w+|Verantwortung\w*)\b")
 # "Sie" / "Ihr" with a capital inside a sentence is the formal address; at its start it may be "they" / "her"
 _SIE = re.compile(r"(?<![.!?:•\-–—]\s)(?<!^)(?<!\n)\b(?:Sie|Ihnen|Ihre[mnrs]?|Ihr)\b")
 MIN_ADDRESS_HITS = 2
@@ -238,7 +241,8 @@ def form_of_address(text: str | None) -> str | None:
     """How a German posting speaks to its reader: "du" or "sie" when it clearly does one (at least two such words
     and twice as many as of the other), else None — also for English text, which has no such choice."""
     text = text or ""
-    du, sie = len(_DU.findall(text)), len(_SIE.findall(text))
+    du = len(_DU.findall(text))
+    sie = len({m.start() for pattern in (_SIE, _SIE_HEADING) for m in pattern.finditer(text)})
     if du >= MIN_ADDRESS_HITS and du >= 2 * sie:
         return "du"
     if sie >= MIN_ADDRESS_HITS and sie >= 2 * du:
@@ -247,7 +251,7 @@ def form_of_address(text: str | None) -> str | None:
 
 
 # ---- per cent (T162) ------------------------------------------------------------------------------------------
-_PERCENT = re.compile(r"(?<=\d)[ \u00a0\u202f]*%")
+_PERCENT = re.compile(r"(?<=\d)[ \u00a0\u202f]*%(?!\w)")        # not "100%ig", not the "%20" of a link
 
 
 def percent_style(text: str, language: str) -> str:

@@ -70,20 +70,23 @@ def _start(text: str) -> str | None:
 # T163: the day the job starts, as a day — "zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober 2026" (the first of
 # the month), "starting July 1, 2026", "as of March 2027". A year is needed; a date after "bis" / "by" is a deadline,
 # one after "seit" / "gegründet" is history.
-_START_DAY_KEY = (r"(?:\b(?:start(?:\s*date|datum|termin)?|starting|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg)\b\s*:?\s*"
-                  r"(?:(?:ab(?:\s+dem)?|zum|am|on|from|in|im)\s+)?|\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from)\s+)")
-_START_DAY = re.compile(
-    _START_DAY_KEY + rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
-    rf"|(?P<d2>\d{{1,2}})(?:\.|st|nd|rd|th)?\s+(?:of\s+)?(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
-    rf"|(?P<mon4>{_MONTH})\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y4>20\d\d)"
-    rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))", re.IGNORECASE)
-_NO_START_BEFORE = re.compile(r"(?:\bbis|\buntil|\bby|\bspätestens|\bseit|\bsince|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
+_START_WORD = (r"\b(?:start(?:\s*date|datum|termin)?|starting|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg)\b\s*:?\s*"
+               r"(?:(?:ab(?:\s+dem)?|zum|am|on|from|in|im)\s+)?")
+# … or the sentence is about looking for somebody: "wir suchen dich zum …", "we are hiring … as of …" (review 18: a bare
+# "zum 1. Januar 2025" or "as of December 2023" is the company's history)
+_LOOKING = r"\b(?:such\w*|gesucht|hiring|looking\s+for|verstärk\w*|unterstütz\w*)\b[^.!?\n]{0,80}?\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from|from)\s+"
+_DATE = (rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
+         rf"|(?P<d2>\d{{1,2}})(?:\.|st|nd|rd|th)?\s+(?:of\s+)?(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
+         rf"|(?P<mon4>{_MONTH})\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y4>20\d\d)"
+         rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))")
+_START_DAYS = (re.compile(_START_WORD + _DATE, re.IGNORECASE), re.compile(_LOOKING + _DATE, re.IGNORECASE))    # a start word first
+_NO_START_BEFORE = re.compile(r"(?:\bbis|\buntil|\bby|\bspätestens|\bseit(?:\s+dem)?|\bsince(?:\s+the)?|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
                               re.IGNORECASE)
 
 
 def start_day(text: str) -> str | None:
     """The day the posting says the job starts (ISO), or None: no such date, "ab sofort", a date that is none."""
-    for m in _START_DAY.finditer(text):
+    for m in (m for pattern in _START_DAYS for m in pattern.finditer(text)):
         if _NO_START_BEFORE.search(text[max(0, m.start() - 20):m.start()]):
             continue
         try:

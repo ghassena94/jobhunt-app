@@ -89,7 +89,9 @@ def letter_date(day: date, language: str, town: str = "") -> str:
 
 
 # "Werkstudent:in", "Entwickler*innen", "Werkstudent/in", "(gn)" — after a word of letters; "Admin: Linux" is none
-_GENDER_ENDING = re.compile(r"(?<=[a-zäöüß])[:*_/]in(?:nen)?\b|\(\s*(?:gn|div|divers)\s*\)", re.IGNORECASE)
+# … only after the stem of a German word for a person ("Entwickler", "Student", "Praktikant", "Berater") — "Plug/in",
+# "Check:in" and "Sign_in" are words of their own (review 18)
+_GENDER_ENDING = re.compile(r"(?<=er|or|ar|är|nt|ur|st|at|ge|te)(?:[:*_]|/-?)in(?:nen)?\b|\(\s*(?:gn|div|divers)\s*\)", re.IGNORECASE)
 
 
 def subject_title(title: str | None) -> str:

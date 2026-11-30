@@ -376,6 +376,8 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
         stored = json.loads(store.get_state(BEST_PICK_KEY) or "{}")
     except ValueError:
         stored = {}
+    if not isinstance(stored, dict) or not isinstance(stored.get("leads"), list):
+        stored = {}                                          # garbage in the state is a new pick, not an error (review 18)
     pinned = [i for i in stored.get("leads", []) if isinstance(i, int)] if stored.get("week") == week_of(today) else []
 
     kept: list[tuple[dict, str]] = []
@@ -383,7 +385,13 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
         lead = by_id.get(lead_id)
         if lead is None or lead["hidden"]:
             continue
-        if lead["application_status"] not in (None, "to-apply"):
+        # review 18: the user dealt with this job under its other lead, or is at the company with another job by
+        # now — the place goes to the next (a pack for it would be three requests for nothing)
+        own_sent = lead["application_status"] not in (None, "to-apply")
+        if not own_sent and (not twins.stands_for(lead) or twins.put_away(lead) or lead.get("also_applied")
+                             or busy.get(company_key(lead["company"]), set()) - {lead["id"]}):
+            continue
+        if own_sent:
             kept.append((lead, "sent"))
         elif is_ready(lead, kinds):
             kept.append((lead, "ready"))
@@ -432,11 +440,11 @@ PACK_REQUESTS = 3               # of one apply pack, at least: the CV, the cover
 
 
 def prepare_offer(items: list[dict], budget: dict[str, Any] | None, no_posting: int = 0) -> dict[str, Any] | None:
-    all_open = all(i.get("state", "open") == "open" for i in items)
     """"Prepare all five" (T140): what the click would do, said before it — how many jobs, how many of them have no
     posting yet (T152: those are read from the job page first, and never tailored to the title alone without the
     user saying so), about how many AI requests (`requests`: for the jobs that have their posting; `requests_max`: if
     every job is prepared), how many are left today (None: no daily limit). None when the list is empty."""
+    all_open = all(i.get("state", "open") == "open" for i in items)
     items = [i for i in items if i.get("state", "open") == "open"]      # T164: not what is ready or sent already
     if not items:
         return None

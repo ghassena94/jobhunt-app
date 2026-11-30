@@ -169,14 +169,25 @@ _CONTACT_STATED = re.compile(r"spoke|talk|call|met\b|meet|interview|phone|discus
                              r"vereinbart|treffen|e-?mail|recommend|referr|suggested|empfehl|empfohlen|nahegelegt", re.IGNORECASE)
 
 
-def earlier_contact(text: str, where: str, stated: tuple[str, ...] = ()) -> list[Finding]:
+# Review 18: after an interview a mail may thank for it and refer to it — "thank you for the interview / your time",
+# "after our conversation", "nach dem Gespräch". What was agreed, promised, said or recommended is still nobody's to invent.
+_INTERVIEW_ITSELF = re.compile(r"interview|conversation|meeting|call\b|talk\b|chat\b|time\b|gespräch|kennenlernen|termin|zeit\b|austausch|treffen", re.IGNORECASE)
+_SAID_IN_IT = re.compile(r"agreed|discussed|promised|mentioned|arranged|told|said|asked|besprochen|vereinbart|erwähnt|angekündigt|abgesprochen|"
+                         r"recommend|referr|referral|suggest|advice|empfehl|empfohlen|nahegelegt|invitation|einladung|"
+                         r"\b(?:we|i)\s|haben\s+wir|hatten\s+wir|wir\s+ha", re.IGNORECASE)
+
+
+def earlier_contact(text: str, where: str, stated: tuple[str, ...] = (), interview: bool = False) -> list[Finding]:
     """A `contact` error for every phrase of `text` that refers to an interview, a call or an exchange that
-    has taken place — unless one of the `stated` texts (the user's comment) speaks of one."""
+    has taken place — unless one of the `stated` texts (the user's comment) speaks of one. `interview`: the
+    application had its interview (a thank-you, a follow-up after it) — a phrase that names the interview itself is
+    fine, one that says what was agreed, promised or recommended is not."""
     if any(_CONTACT_STATED.search(own or "") for own in stated):
         return []
+    fine = lambda phrase: interview and _INTERVIEW_ITSELF.search(phrase) and not _SAID_IN_IT.search(phrase)
     return [Finding(rule="contact", severity="error", where=where, excerpt=one_line(m.group(0)),
                     message=f"“{one_line(m.group(0))}” refers to an interview, a call or an exchange nobody stated.")
-            for m in _EARLIER_CONTACT.finditer(text)]
+            for m in _EARLIER_CONTACT.finditer(text) if not fine(m.group(0))]
 
 
 _ADDRESSED = re.compile(r"\b(?:Mr|Ms|Mrs|Mx|Dr|Prof|Herr|Herrn|Frau)\.?\s+((?:(?:Dr|Prof)\.?\s+)*[A-ZÄÖÜ][\w'-]+)")
@@ -231,7 +242,8 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
                   findings: list[Finding] | None = None, *, mention_only: tuple[str, ...] = (),
                   people: tuple[str, ...] = (), strict_names: bool = False,
                   today: date | None = None, contact_stated: tuple[str, ...] = (),
-                  mask=lambda text: text, employer: str = "", plain_greeting: str = "") -> tuple[str, list[Finding]]:
+                  mask=lambda text: text, employer: str = "", plain_greeting: str = "",
+                  had_interview: bool = False) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
     the texts a contact person of the greeting must come from (the posting) — a name that is in none
@@ -240,7 +252,8 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     findings = [] if findings is None else findings
     check = lambda text, where: errors_and_warnings(
         check_text(mask(text), profile, where, language=lang, allowed=allowed, mention_only=mention_only, known=people,
-                   strict_names=strict_names, today=today, employer=employer) + earlier_contact(text, where, contact_stated))
+                   strict_names=strict_names, today=today, employer=employer)
+        + earlier_contact(text, where, contact_stated, interview=had_interview))
 
     def removed(found: list[Finding], what: str, **place: str) -> None:
         findings.extend(LetterFinding(**{**f.model_dump(), "action": "removed", "message": f"{f.message} {what}", **place})
@@ -295,7 +308,9 @@ _LEGAL_FORM = re.compile(r"(?:\s+(?:GmbH|AG|SE|KG|UG|mbH|KGaA|e\.\s?V\.|Inc\.?|L
 def du_greeting(company: str) -> str:
     """The opening of a German letter to a company whose posting says "du" (T160): "Liebes Team von Horn & Company," —
     the company without its legal form."""
-    return f"Liebes Team von {_LEGAL_FORM.sub('', one_line(company)) or one_line(company)},"
+    name = re.sub(r"\(.*?\)", " ", one_line(company)).strip(" ,;.")
+    name = _LEGAL_FORM.sub("", re.sub(r"\s+", " ", name).replace(", Inc", " Inc")).strip(" ,;.") or name
+    return f"Liebes Team von {name}," if name else "Hallo zusammen,"
 
 
 class NothingToPutBack(LookupError):
@@ -516,11 +531,10 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
             text = written.sub(lambda m: " " * len(m.group(0)), text)
         return text
 
-    had_interview = ("interview",) if after else ()           # what `earlier_contact` takes as "the user said so"
     findings: list[Finding] = []
     subject = subject_title(one_line(raw.subject)[:200])      # T161: no "(m/w/d)", no ":in" in a subject line
     found, _ = errors_and_warnings(check_text(without_day(subject), profile, "subject", language=lang, allowed=allowed, today=today,
-                                              mention_only=job_words(lead)) + earlier_contact(subject, "subject", had_interview))
+                                              mention_only=job_words(lead)) + earlier_contact(subject, "subject", interview=after))
     found += [Finding(rule="contact", severity="error", where="subject", excerpt=person,
                       message=f"Nobody named “{person}” — the subject of a follow-up names the position only.")
               for person in addressed_people(subject)]
@@ -528,8 +542,10 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]
         subject = KIND_SUBJECT[kind][lang].format(title=subject_title(one_line(lead.title)))
-    text, findings = checked_text(raw, lang, profile, (*allowed, contact) if contact else allowed, name, findings,
+    # the contact is a name a greeting may use (`people`) — never allowed text: a posting, or a typed interviewer
+    # field, must not license a technology or a number (review 18)
+    text, findings = checked_text(raw, lang, profile, allowed, name, findings,
                                   mention_only=job_words(lead), today=today,
                                   people=(lead.company, lead.title, contact), strict_names=strict_names,   # rule 3: the contact, else no name
-                                  mask=without_day, contact_stated=had_interview)
+                                  mask=without_day, had_interview=after)
     return FollowUp(language=lang, subject=subject, text=text, findings=findings, kind=kind), result

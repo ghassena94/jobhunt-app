@@ -1651,7 +1651,7 @@ def iteration_16() -> None:
             chrome.goto(server.base + "/?fresh=16#/home")
             chrome.wait_for_selector('.today [data-today="best5"] #today-best-prepare')
             today_text = chrome.js("document.querySelector('.today').innerText")
-            check("1 sent this week / goal 5" in today_text and "Prepare all" in today_text and "AI requests" in today_text and "start here" in today_text.lower(),
+            check("1 sent this week / goal 5" in today_text and ("Prepare all" in today_text or "Prepare the" in today_text) and "AI requests" in today_text and "start here" in today_text.lower(),
                   f"Today: {today_text!r}")
             chrome.js("document.querySelector('.today [data-today=\"best5\"]').scrollIntoView({block: 'center'})")
             time.sleep(0.6)

@@ -36,12 +36,17 @@ STANDARD = (
 )
 # T160: what a question of the form asks that a standard question asks too — that standard question is then left out
 # (the tester's form asked "Warum möchtest du bei … arbeiten?" and got the app's own "Why do you want to work at …?" on top).
+_US = (r"(?:(?i:\b(?:us|uns|here|hier)\b|\bour\s+(?:company|team)|\bunser\w*\s+(?:unternehmen|team|firma)|\bthis\s+company)"
+       r"|(?i:\b(?:bei|at|für|with))\s+[A-ZÄÖÜ])")
 _SAME_AS_STANDARD = (
-    re.compile(r"\b(?:why|warum|weshalb|wieso|what\s+(?:motivates|interests|attracts)|was\s+(?:motiviert|reizt|interessiert))\b.*"
-               r"\b(?:work\w*|join\w*|arbeiten|bewirbst|bewerben|apply\w*|us\b|uns\b|company|unternehmen|bei\b|interested|motivation)", re.I),
-    re.compile(r"\b(?:good|right|great|best|strong)\s+(?:fit|match|candidate)\b|\bwhy\s+(?:should\s+we|you)\b.*\b(?:hire|choose)|"
-               r"\bpass(?:en|t|st)\b.*\b(?:stelle|position|rolle|uns)\b|\b(?:geeignet|qualifiziert)\b|\bwhat\s+makes\s+you\b", re.I),
-    re.compile(r"\b(?:describe|tell\s+us\s+about|beschreib\w*|erzähl\w*|nenn\w*)\b.*\b(?:project|projekt|experience|erfahrung)", re.I),
+    # why this company: a why-word and the company ("us", "bei uns", "at Horn") with working / joining / applying there
+    re.compile(rf"(?i:\b(?:why|warum|weshalb|wieso)\b)(?=.*(?i:\b(?:work|join|arbeiten|bewirbst|bewerben|apply|applying|anfangen)\b))(?=.*{_US})"),
+    # why you for this job
+    re.compile(r"\b(?:good|right|great|best)\s+(?:fit|match|candidate)\s+for\b|\bwhy\s+should\s+we\s+(?:hire|choose)\b|"
+               r"\bwarum\s+(?:passt|passen|sollten\s+wir)\b|\bpass(?:t|en|st)\s+(?:du|sie)\s+zu\s+(?:uns|dieser|der)\b|"
+               r"\bwhat\s+makes\s+you\s+(?:a\s+)?(?:good|great|the\s+right|suitable)\b", re.I),
+    # a project or an experience, told
+    re.compile(r"\b(?:describe|tell\s+us\s+about|beschreib\w*|erzähl\w*)\b.*\b(?:project|projekt|experience|erfahrung)\b(?!\s+in\s+jahren)", re.I),
 )
 # T159: a question about one of the application facts. The answer is the fact as the user states it in Settings —
 # never the AI's guess; without the fact the answer stays empty and says where to set it.
@@ -61,12 +66,16 @@ _FACT_QUESTION = (
     ("remote", re.compile(rf"\b(?:prefer\w*|bevorzug\w*|möchtest|willst|bereit|willing|able|open\s+to|comfortable|vorstellen|{_CAN_YOU})\b.{{0,60}}\b{_WHERE}\b|"
                           rf"\b{_WHERE}\s+(?:or|oder)\s+|\b(?:or|oder)\s+{_WHERE}\b|\barbeitsmodell\b|\bwork(?:ing)?\s+model\b", re.I)),
 )
+# a question about what was ("did you work", "hast du gearbeitet", "your last job"), about experience, or two questions in one
+_ABOUT_THE_PAST = re.compile(r"\bdid\b|\bhave\s+you\b|\bwere\b|\blast\s+job\b|\bprevious\b|\bexperience\b|\berfahrung\w*\b|"
+                             r"\bhast\s+du\b|\bhaben\s+sie\b|\bletzte[nrms]?\b|\bbisher\w*\b|\bfrom\s+monday\b|\bmontag\s+bis\b", re.I)
+_TWO_QUESTIONS = re.compile(r"\b(?:und|and)\s+(?:warum|why|wie|how|was|what)\b", re.I)
 MAX_FACT_QUESTION = 160         # a longer question asks for more than a fact
 
 
 def fact_asked(question: str) -> str | None:
     """The application fact a question of a form asks for ("When can you start?" → earliest_start), or None."""
-    if len(question) > MAX_FACT_QUESTION:
+    if len(question) > MAX_FACT_QUESTION or _ABOUT_THE_PAST.search(question) or _TWO_QUESTIONS.search(question):
         return None
     return next((name for name, asks in _FACT_QUESTION if asks.search(question)), None)
 
@@ -170,13 +179,22 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         is_custom = n > len(standard)
         answer = percent_style(" ".join(kept), lang)
         fact = fact_asked(question) if is_custom else None
-        if fact and fact not in facts:                        # nobody stated it in Settings
-            if not answer:                                    # … nor ticked it in the comment (the guard let nothing through)
-                    findings.append(Finding(rule="fact_missing", severity="warning", where=f"answer {n}", excerpt=question[:80],
+        if fact and not stated:                               # nothing ticked in the comment: Settings is the only source
+            if fact not in facts:
+                # nobody stated it — whatever the AI wrote about it is a guess (review 18), the answer stays empty
+                answer = ""
+                findings.append(Finding(rule="fact_missing", severity="warning", where=f"answer {n}", excerpt=question[:80],
                                         message=f"This question asks for a fact only you know ({FACT_LABELS[fact]}). Set it in Settings → "
                                                 "Application facts — the answer is left empty until then; the app never guesses it."))
-        elif fact and (not answer or (not stated and facts[fact].casefold() not in answer.casefold())):
-            answer = facts[fact]                              # the fact as the user states it — what a form field wants
+            elif not answer:
+                answer = facts[fact]                          # the fact as the user states it — what a form field wants
+            elif facts[fact].casefold() not in answer.casefold():
+                # an answer that passed the check is never replaced (review 18) — the user is told what it leaves out
+                findings.append(Finding(rule="fact_unstated", severity="warning", where=f"answer {n}", excerpt=question[:80],
+                                        message=f"This question seems to ask for {FACT_LABELS[fact]} — your settings say “{facts[fact]}”, "
+                                                "the answer does not. Check it before you paste it."))
+        elif fact and not answer and fact in facts:
+            answer = facts[fact]
         said = "du" if lang == "de" and address == "du" else lang
         answers.append(FormAnswer(question=question if is_custom else standard[n - 1][said].format(company=lead.company),
                                   answer=answer, custom=is_custom))

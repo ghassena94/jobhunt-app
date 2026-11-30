@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
-from ..applications import THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
+from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
 from ..contacts import first_contact, people_view
 from ..language import form_of_address
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
@@ -346,7 +346,11 @@ def mail_kind(application: dict, today) -> str:
     day = interview_day(application.get("interview")) if application.get("status") == "interview" else None
     if day is None or day > today:
         return "status"
-    return "thank_you" if (today - day).days <= THANK_YOU_DAYS and not application["interview"].get("thanked_on") else "after_interview"
+    after = (today - day).days
+    if after <= THANK_YOU_DAYS and not application["interview"].get("thanked_on"):
+        return "thank_you"
+    # between the thank-you and the day a follow-up is fine there is nothing to send (review 18)
+    return "after_interview" if after >= INTERVIEW_FOLLOW_UP_DAYS else "wait"
 
 
 @router.post("/leads/{lead_id}/follow-up")
@@ -359,6 +363,9 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     if application is None or not application.get("applied_on") or application["status"] == "to-apply":
         raise ApiError(409, "not_applied", "Mark the job applied first — the e-mail refers to the day you applied.")
     kind = mail_kind(application, deps.today()) if body.kind == "auto" else body.kind
+    if kind == "wait":
+        raise ApiError(409, "nothing_to_send", "Nothing to send yet: the thank-you is out, and a follow-up is fine from "
+                                               f"{INTERVIEW_FOLLOW_UP_DAYS} days after the interview on.")
     met = interview_day(application.get("interview"))
     if kind != "status" and (met is None or met > deps.today()):
         raise ApiError(409, "no_interview", "This e-mail is for after an interview — set the interview's date first (Activity), "

@@ -59,7 +59,9 @@ def test_a_question_about_the_start_or_the_hours_is_answered_from_the_facts(prof
     asked = ["Wann kannst du frühestens anfangen?", "How many hours per week can you work?", "Do you prefer remote or on-site work?"]
     given = {"earliest_start": "1 February 2027", "hours_per_week": "16", "remote": "hybrid in Berlin"}
     result, _ = answers(profile, asked, [WHY, AGENTS, ODOO, "", "I am flexible.", ""], facts=given)
-    assert pairs(result)[3:] == [(asked[0], "1 February 2027"), (asked[1], "16"), (asked[2], "hybrid in Berlin")]
+    # an empty answer is the fact as written; one that passed the check stays and the user is told what it leaves out (review 18)
+    assert pairs(result)[3:] == [(asked[0], "1 February 2027"), (asked[1], "I am flexible."), (asked[2], "hybrid in Berlin")]
+    assert [(f.rule, f.where) for f in result.findings] == [("fact_unstated", "answer 5")]
     kept, _ = answers(profile, asked[:1], [WHY, AGENTS, ODOO, "I can start on 1 February 2027."], facts=given)
     assert pairs(kept)[3] == (asked[0], "I can start on 1 February 2027.")     # an answer that says the fact is the answer
 

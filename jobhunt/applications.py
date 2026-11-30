@@ -413,6 +413,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         fields["applied_on"] = applied_on or None
     elif becomes_applied:
         fields["applied_on"] = today.isoformat()
+    elif status == "interview" and not (before or {}).get("applied_on"):
+        fields["applied_on"] = today.isoformat()              # an interview for a job never marked applied: the day it is recorded
     if follow_up_on is not None:
         fields["follow_up_on"] = follow_up_on or None
     elif (applied_on and before and not becomes_applied and before.get("applied_on") and before.get("follow_up_on")
@@ -482,9 +484,12 @@ def _interview_change(given: Mapping[str, Any], before: Mapping[str, Any] | None
             return None
         if not _INTERVIEW_AT.match(at):
             raise ValueError("interview.at: a day (2026-12-03) or a day and a time (2026-12-03T14:00)")
-        datetime.fromisoformat(at)                            # ValueError: 30 February, 25 o'clock
-        if at != out["at"]:
-            out.update(at=at, thanked_on=None, followed_up_on=None)
+        when = datetime.fromisoformat(at)                     # ValueError: 30 February, 25 o'clock
+        if not 2000 <= when.year <= 2100:
+            raise ValueError("interview.at: a year between 2000 and 2100")
+        if at[:10] != out["at"][:10]:                         # another day starts again; a corrected time does not
+            out.update(thanked_on=None, followed_up_on=None)
+        out["at"] = at
     if not out["at"]:
         raise ValueError("interview.at: an interview needs its day")
     return out
@@ -541,6 +546,8 @@ def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dic
     meeting = (application or {}).get("interview")
     if application is None or application["status"] != "interview" or not meeting or interview_day(meeting) > today:
         raise NotOpen(lead_id)
+    if meeting.get("thanked_on"):
+        return application                                    # said once
     store.upsert_application(lead_id, now=now, today=today.isoformat(), interview={**meeting, "thanked_on": today.isoformat()})
     store.add_event(lead_id, now, "thank_you", "sent")
     return store.get_application(lead_id)
