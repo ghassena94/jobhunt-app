@@ -650,6 +650,7 @@ def run() -> None:
     comment_requests()
     job_projects()
     iteration_15()
+    iteration_16()
     print("SMOKE OK")
 
 
@@ -898,6 +899,87 @@ def iteration_15() -> None:
         step(f"this week's best {len(best['items'])}: one company once, nothing applied to, no AI request; 'Seen' puts them away")
 
 
+def iteration_16() -> None:
+    """Iteration 16 (T135–T141) against the real process and the real tectonic: a sentence is a fact only with its tick
+    "I did this" (a CV comment, ticked afterwards; "You said"; a tick that is not the user's text is refused); a
+    language asked for in other words, and one the app could not read said as "not done"; the best five with
+    "Prepare all"; the week's goal."""
+    with Server(git=True) as server:
+        leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+        lead = leads["Northwind AG"]
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+        bank_file = server.cv_repo / "master_cv.tex"
+        before = bank_file.read_bytes()
+        budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+
+        comment = "I have painted zebra crossings for 30 llamas. Next step is to paint 90 more on AWS."
+        split = server.call("POST", "/api/sentences", {"text": comment})["sentences"]
+        check([(s_["text"], s_["hint"]) for s_ in split] == [("I have painted zebra crossings for 30 llamas.", ""), ("Next step is to paint 90 more on AWS.", "plan")],
+              f"the split: {split}")
+        v1 = server.make_cv(lead["id"], comment=comment, language="en")                       # nothing ticked
+        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
+        check(v1["outcome"]["proposed"] == [] and "llamas" not in tex and [s_["ticked"] for s_ in v1["said"]] == [False, False],
+              f"an unticked comment made a fact: {v1['outcome']['proposed']}")
+        spent = budget()
+        refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"parent_version_id": v1["id"], "stated": ["Painted 90 llamas on AWS"]}, expect=422)
+        check(refused["error"]["code"] == "not_your_text" and budget() == spent, f"a tick that is not the user's text: {refused}")
+        v2 = server.make_cv(lead["id"], parent_version_id=v1["id"], stated=[split[0]["text"]], language="en")      # ticked afterwards
+        tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
+        pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
+        check([p["text"] for p in v2["outcome"]["proposed"]] == ["Painted zebra crossings for 30 llamas."] and "30 llamas" in tex and "90 more" not in tex
+              and len(pdf.pages) == 1 and v2["guard"]["ok"] and bank_file.read_bytes() == before, f"the ticked fact: {v2['outcome']['proposed']}")
+        step("a CV comment: no tick → no fact (the sentences are offered for a tick); a tick that is not the user's text → 422, no request; ticked afterwards → the fact in the CV (1 page), the plan beside it stays out, the bank untouched")
+
+        said = "I built a REST API with FastAPI. Next step is to deploy it on AWS."
+        spent = budget()
+        refused = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said}, expect=422)
+        check(refused["error"]["code"] == "nothing_ticked" and budget() == spent, f"'You said' without a tick: {refused}")
+        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said, "stated": ["I built a REST API with FastAPI."]})["draft"]
+        check(draft["added"] == [] and [s_["ticked"] for s_ in draft["sentences"]] == [True, False] and "AWS" not in " ".join(draft["project"]["bullets"]),
+              f"the entry of the ticked sentence: {draft['project']} / {draft['added']}")
+        unticked = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {**draft["project"], "said": said, "stated": []})["draft"]
+        refused = server.call("POST", f"/api/projects/drafts/{draft['id']}/write", {"target": "entry", "section": "AI Projects"}, expect=409)
+        check(unticked["nothing_stated"] and refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, "an unticked entry was written")
+        step("'You said': no tick → refused before a request; the ticked sentence alone becomes the entry; unticked again → never written")
+
+        other = leads["Contoso Energy"]
+        server.call("PUT", f"/api/leads/{other['id']}/posting", {"text": GERMAN_POSTING})
+        english = server.make_cv(other["id"], comment="write in english even though the posting is german")
+        check(english["language"] == "en" and english["outcome"]["language"]["reason"] == "comment" and english["outcome"]["not_done"] == [],
+              f"'write in english even though the posting is german': {english['language']} / {english['outcome']['language']}")
+        vague = server.make_cv(other["id"], comment="english would be fine too")
+        undone = [n for n in vague["outcome"]["not_done"] if n["kind"] == "language"]
+        check(vague["language"] == "de" and len(undone) == 1 and "German" in undone[0]["reason"], f"a language the app could not read: {vague['language']} / {vague['outcome']['not_done']}")
+        step("language: 'write in english even though the posting is german' → English; 'english would be fine too' → German as the posting, and said as not done")
+
+        today = server.get("/api/today")
+        check(today["week"]["goal"] == 5 and today["week"]["sent"] == 0, f"the week: {today['week']}")
+        server.call("PUT", f"/api/leads/{leads[COMPANY]['id']}/application", {"status": "applied", "confirm_duplicate": True})
+        server.call("PUT", "/api/settings", {"weekly_goal": 3})
+        check(server.get("/api/today")["week"]["sent"] == 1 and server.get("/api/today")["week"]["goal"] == 3, "the week's count or goal")
+        for l in server.get("/api/leads")["leads"]:                              # two jobs are enough to see the queue work
+            if l["company"] not in ("Fabrikam", "Northwind AG"):
+                server.call("PATCH", f"/api/leads/{l['id']}", {"hidden": True})
+        server.call("POST", "/api/today/seen", {})
+        best = next(s_ for s_ in server.get("/api/today")["sections"] if s_["key"] == "best5")
+        spent = budget()
+        check(best["prepare"] and best["prepare"]["jobs"] == len(best["items"]) >= 1 and best["prepare"]["requests"] == 3 * len(best["items"]) and budget() == spent,
+              f"'Prepare all' before the click: {best.get('prepare')}")
+        server.call("POST", "/api/today/best5/prepare", {}, expect=202)
+        import time as _time
+        deadline = _time.monotonic() + 400
+        while _time.monotonic() < deadline:
+            queue = server.get("/api/pack-queue")["queue"]
+            if queue["status"] not in ("running",):
+                break
+            _time.sleep(1)
+        check(queue["status"] == "done" and [i["lead_id"] for i in queue["items"]] == [i["lead_id"] for i in best["items"]]
+              and all(i["status"] in ("done", "skipped") for i in queue["items"]) and budget() > spent, f"the queue of the best five: {queue}")
+        saved = {l["id"]: l["saved"] for l in server.get("/api/leads")["leads"]}
+        check(all(saved[i["lead_id"]] for i in best["items"]), "the prepared jobs are not saved")
+        step(f"the week: 1 sent / goal 3; 'Prepare all {len(best['items'])}': {best['prepare']['requests']} requests said before the click, nothing sent until it, the queue made the packs ({budget() - spent} requests) and the jobs are saved")
+
+
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
 
 
@@ -959,4 +1041,4 @@ def connect_overleaf() -> None:
 
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
-         else iteration_15 if "--i15" in sys.argv else run)
+         else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else run)

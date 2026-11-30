@@ -53,6 +53,22 @@ def shoot(chrome: Chrome, name: str, overlay: bool = False) -> None:
     step(f"{name}.png  ({len(png) // 1024} kB, background #{bytes(pixel).hex()})")
 
 
+def tick(chrome: Chrome, box: str, containing: str = "") -> None:
+    """T135: tick "I did this" in the list `box` — the sentence that contains `containing`, or every sentence. The list
+    comes from the server a moment after the text was typed."""
+    chrome.wait_for(f"document.querySelectorAll('#{box} [data-tick]').length > 0", f"the tick list #{box}", timeout=20)
+    done = chrome.js(f"""(() => {{ let n = 0;
+        for (let i = 0; i < 40; i++) {{
+            const row = [...document.querySelectorAll('#{box} .tick')].find(r => r.querySelector('[data-tick]') && !r.querySelector('[data-tick]').checked
+                && r.innerText.includes({json.dumps(containing)}));
+            if (!row) break;
+            row.querySelector('[data-tick]').click(); n++;
+            if ({json.dumps(bool(containing))}) break;
+        }}
+        return n; }})()""")
+    check(done >= 1, f"nothing to tick in #{box} for {containing!r}")
+
+
 def page_png(pdf: bytes, name: str) -> None:
     """T69: the PDF itself as a picture (`pdftoppm`), so that the page — not the browser's viewer — can be looked at:
     typography, umlauts, one page."""
@@ -233,6 +249,7 @@ def run() -> None:
             chrome.js(f"location.hash = '{lead_hash}/letter'")
             chrome.wait_for_selector("#letter-write")
             chrome.fill("#letter-comment", "mention that I can start in January [fake:invent]")
+            tick(chrome, "letter-comment-ticks")
             chrome.click("#letter-write")
             chrome.wait_for("document.querySelector('#letter-text').value.length > 100", "the cover letter", timeout=60)
             letter = chrome.js("document.querySelector('#letter-text').value")
@@ -250,6 +267,7 @@ def run() -> None:
             shoot(chrome, "letter-put-back")
             # the letter that goes out must not keep the invented claim: write it again, without the directive
             chrome.fill("#letter-comment", "mention that I can start in January")
+            tick(chrome, "letter-comment-ticks")
             chrome.js("window.confirm = () => true")
             chrome.click("#letter-write")
             chrome.wait_for("!document.querySelector('#letter-text').value.includes('Globex') && document.querySelector('#letter-write').textContent === 'Write again'",
@@ -712,15 +730,15 @@ def run() -> None:
             chrome.js("location.reload()")
             chrome.wait_for_selector("#cv-lang-line")
             line = chrome.js("document.querySelector('#cv-lang-line').innerText")
-            check(line == "Language: German — the posting is German", f"the language line of the CV tab: {line!r}")
+            check(line.endswith(": German — the posting is German") and line.startswith(("Language", "A new CV")), f"the language line of the CV tab: {line!r}")
             chrome.click('[data-lang="en"]')
-            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: English — you chose it'", "the line after the EN button")
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText.endsWith(': English — you chose it')", "the line after the EN button")
             chrome.click('[data-lang="auto"]')
             chrome.fill("#cv-comment", "English CV please, the team works in English")
-            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: English — your comment asks for it'",
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText.endsWith(': English — your comment asks for it')",
                             "the line after a comment that asks for English")
             chrome.fill("#cv-comment", "")
-            chrome.wait_for("document.querySelector('#cv-lang-line').innerText === 'Language: German — the posting is German'", "the line without the comment")
+            chrome.wait_for("document.querySelector('#cv-lang-line').innerText.endsWith(': German — the posting is German')", "the line without the comment")
             chrome.js("document.querySelector('#cv-comment').scrollIntoView({block: 'center'})")
             shoot(chrome, "cv-language")
             chrome.js(f"location.hash = '#/lead/{german}/letter'")
@@ -1155,6 +1173,9 @@ def comment_requests() -> None:
 
             # run 4: rename + a new fact — nothing left undone; the fact is in the CV and offered for the bank
             chrome.fill("#cv-feedback", ASK_RENAME)
+            tick(chrome, "cv-feedback-ticks", "exteneded")           # T135: the fact of this feedback, ticked "I did this"
+            chrome.js("document.querySelector('#cv-feedback').scrollIntoView({block: 'center'})")
+            shoot(chrome, "i16-feedback-ticked")
             chrome.click("#cv-regenerate")
             chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v3' && !!document.querySelector('#cv-proposed')", "v3 with the fact of the comment", timeout=180)
             check(not chrome.js("!!document.querySelector('#cv-not-done')"), "run 4 was doable, yet something is 'not done'")
@@ -1260,7 +1281,7 @@ def job_projects() -> None:
         try:
             lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
             server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
-            server.make_cv(lead["id"], comment=V7, language="en")
+            server.make_cv(lead["id"], comment=V7, stated=["an end to end pipeline to test the data cleaning on machine learning models."], language="en")
             bank_file = server.cv_repo / "master_cv.tex"
             before = bank_file.read_bytes()
 
@@ -1307,6 +1328,7 @@ def job_projects() -> None:
             chrome.click('#proj-ideas .idea [data-proj="pick"]')
             chrome.wait_for_selector("#cv-projects .pickline")
             chrome.fill("#proj-said", PIPELINE + " [fake:embellish]")
+            tick(chrome, "proj-said-ticks")
             chrome.click('[data-proj="draft"]')
             chrome.wait_for_selector("#proj-drafts .pdraft .notdone", timeout=120)
             card = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
@@ -1423,9 +1445,9 @@ def iteration_15() -> None:
             budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
 
             # one fact, two comments: the CV says it twice — and says so, with one click for either
-            first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", language="en")
+            first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", stated=["I have painted zebra crossings for 30 llamas"], language="en")
             server.call("POST", f"/api/cv-versions/{first['id']}/save", {})
-            second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", language="en", parent_version_id=first["id"])
+            second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", stated=["I painted zebra crossings for 30 llamas in Python"], language="en", parent_version_id=first["id"])
             check(len(second["duplicates"]) == 1 and second["duplicates"][0]["kind"] == "comment", f"the duplicate of two comments: {second['duplicates']}")
             chrome.goto(server.base + f"/#/lead/{lead['id']}/cv")
             chrome.wait_for_selector("#cv-duplicates [data-keep-second]")
@@ -1507,13 +1529,16 @@ def iteration_15() -> None:
             spent, drafts = budget(), len(server.get(f"/api/leads/{lead['id']}/projects")["drafts"])
             chrome.fill("#proj-said", "TODO: dbt pipeline with Great Expectations checks (not started yet)")
             chrome.click('[data-proj="draft"]')
-            chrome.wait_for("document.querySelector('#toast').textContent.includes('says what you did')", "the refusal of a plan")
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('Tick what you did first')", "a text without a tick is not sent")
+            chrome.wait_for("document.querySelector('#proj-said-ticks .chip.warn')", "the hint beside the plan")
             check(budget() == spent and len(server.get(f"/api/leads/{lead['id']}/projects")["drafts"]) == drafts and bank_file.read_bytes() == before,
                   "a plan cost a request, made a draft or reached the bank")
             chrome.js("document.querySelector('#proj-said').scrollIntoView({block: 'center'})")
             shoot(chrome, "i15-built-empty")
             # what was built, in the user's words: a draft of theirs, and the to-do is done
             chrome.fill("#proj-said", "I built a dbt pipeline with Great Expectations checks on public data")
+            chrome.wait_for("document.querySelector('#proj-said-ticks .ttext')?.textContent.startsWith('I built a dbt')", "the tick list of the new text")
+            tick(chrome, "proj-said-ticks")
             chrome.click('[data-proj="draft"]')
             chrome.wait_for("document.querySelector('#proj-drafts .pdraft') && !document.querySelector('[data-proj=\"draft\"]').disabled", "the draft of what was built", timeout=120)
             chrome.wait_for("document.querySelector('#proj-ideas .idea .plan')?.innerText.includes('built ✓')", "the to-do done")
@@ -1526,14 +1551,126 @@ def iteration_15() -> None:
          "what was built ends the to-do; 'Done · +7'")
 
 
+def iteration_16() -> None:
+    """Iteration 16 (T135–T141): the tick "I did this" — under a CV comment (a plan hinted, nothing ticked for the
+    user), afterwards on a result, in "You said"; the language of a version said once; Today with the week's goal and
+    "Prepare all". Pictures: `i16-*.png`, the comment and Today also 390 px wide."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+            lead = leads["Northwind AG"]
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+            budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+            comment = "Shorter summary please. I have painted zebra crossings for 30 llamas, the signs were made by my colleague. Next step is to paint 90 more."
+
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/cv")
+            chrome.fill("#cv-comment", comment)
+            chrome.wait_for("document.querySelectorAll('#cv-comment-ticks [data-tick]').length === 4", "four sentences to tick")
+            box = chrome.js("document.querySelector('#cv-comment-ticks').innerText")
+            check(chrome.js("document.querySelectorAll('#cv-comment-ticks [data-tick]:checked').length") == 0, "something is ticked for the user")
+            check("looks like a plan" in box and "someone else" in box and "Nothing is ticked for you" in box, f"the tick list: {box!r}")
+            tick(chrome, "cv-comment-ticks", "30 llamas")
+            chrome.js("document.querySelector('#cv-comment').scrollIntoView({block: 'start'})")
+            shoot(chrome, "i16-comment-ticks")
+            chrome.resize(390, 844)                                  # a phone
+            time.sleep(0.6)
+            wide = chrome.js("[...document.querySelectorAll('#drawer .panel *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 0).slice(0, 6).map(e => e.tagName + '.' + e.className + '#' + e.id)")
+            drawer = chrome.js("(d => d.scrollWidth > d.clientWidth + 1)(document.querySelector('#drawer'))")
+            check(not wide and not drawer, f"the CV tab with the tick list scrolls sideways at 390 px: {wide}")
+            chrome.js("document.querySelector('#cv-comment').scrollIntoView({block: 'start'})")
+            narrow = chrome.screenshot(SCREENS / "i16-comment-ticks-narrow.png")
+            step(f"i16-comment-ticks-narrow.png  ({len(narrow) // 1024} kB, 390 px wide, no sideways scroll)")
+            chrome.resize(WIDTH, HEIGHT)
+            # reword a sentence before ticking it: the comment follows
+            chrome.click("#cv-comment-ticks .tick:nth-child(3) [data-tick-edit]")
+            chrome.fill("#cv-comment-ticks [data-tick-text]", "I designed the signs with my colleague")
+            chrome.click("#cv-comment-ticks [data-tick-save]")
+            chrome.wait_for("document.querySelector('#cv-comment').value.includes('I designed the signs with my colleague. Next step')", "the reworded sentence in the comment")
+            chrome.wait_for("[...document.querySelectorAll('#cv-comment-ticks .ttext')].some(e => e.textContent === 'I designed the signs with my colleague.')", "the reworded piece in the list")
+            check(chrome.js("document.querySelectorAll('#cv-comment-ticks [data-tick]:checked').length") == 1, "rewording changed the ticks")
+            chrome.click("#cv-generate")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v1' && !!document.querySelector('#cv-proposed')", "v1 with the ticked fact", timeout=180)
+            fact = chrome.js("document.querySelector('#cv-proposed').innerText")
+            check("30 llamas" in fact and "90 more" not in fact and "signs" not in fact, f"the fact of the ticked sentence only: {fact!r}")
+            tag = chrome.js("document.querySelector('#cv-result .tag').innerText")
+            lines = chrome.js("[document.querySelector('#cv-lang-line')?.innerText, document.querySelector('#cv-regen-lang')?.innerText]")
+            check("ENGLISH" in tag.upper() and lines[0].startswith("A new CV") and "stays English like v1" in lines[1], f"one language per version: {tag!r} / {lines}")
+            # afterwards: the sentences of the comment that are not ticked
+            chrome.wait_for_selector("#cv-earlier-ticks")
+            chrome.js("document.querySelector('#cv-earlier-ticks').open = true; document.querySelector('#cv-earlier-ticks').scrollIntoView({block: 'center'})")
+            earlier = chrome.js("document.querySelector('#cv-earlier-ticks').innerText")
+            check("3 sentences are not ticked" in earlier and "30 llamas" not in earlier, f"tick afterwards: {earlier!r}")
+            time.sleep(0.8)
+            shoot(chrome, "i16-tick-afterwards")
+            spent = budget()
+            chrome.js("[...document.querySelectorAll('#cv-earlier-ticks .tick')].find(r => r.innerText.includes('designed the signs')).querySelector('input').click()")
+            chrome.click("#cv-regenerate")
+            chrome.wait_for("document.querySelector('.vbar .f.on')?.textContent === 'v2' && document.querySelectorAll('#cv-proposed li').length === 2", "v2 with the second fact", timeout=180)
+            check(budget() > spent, "the regenerate spent no request")
+
+            # "You said": all of this is done, minus the plan
+            chrome.goto(server.base + f"/#/lead/{lead['id']}/projects")
+            chrome.wait_for("document.querySelector('#cv-projects')?.open", "the panel")
+            chrome.fill("#proj-said", "I built a REST API with FastAPI. Next step is to deploy it on AWS.")
+            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]').length === 2", "two sentences in 'You said'")
+            spent = budget()
+            chrome.click('[data-proj="draft"]')
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('Tick what you did first')", "no tick, no request")
+            check(budget() == spent, "a text without a tick cost a request")
+            chrome.click("#proj-said-ticks [data-tick-all]")
+            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]:checked').length === 2", "all ticked")
+            chrome.js("[...document.querySelectorAll('#proj-said-ticks .tick')].find(r => r.innerText.includes('Next step')).querySelector('[data-tick]').click()")
+            chrome.js("document.querySelector('#proj-said').scrollIntoView({block: 'center'})")
+            time.sleep(0.5)
+            shoot(chrome, "i16-you-said-ticks")
+            chrome.click('[data-proj="draft"]')
+            chrome.wait_for("document.querySelector('#proj-drafts .pdraft .okbox')", "the draft of the ticked sentence", timeout=120)
+            card = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
+            check("AWS" not in chrome.js("[...document.querySelectorAll('#proj-drafts .pdraft [data-pf=\"bullet\"]')].map(e => e.value).join(' ')")
+                  and "Every word of the professional version is from your text" in card, f"the entry: {card!r}")
+            chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
+            shoot(chrome, "i16-draft-ticked")
+            chrome.js("document.querySelector('#proj-drafts .pdraft [data-tick]:checked').click()")
+            chrome.click('#proj-drafts [data-proj="check"]')
+            chrome.wait_for("document.querySelector('#proj-drafts .pdraft .notdone')?.innerText.includes('Nothing of your text is ticked')", "an unticked draft is blocked")
+
+            # Today: the week's goal, the best five with the reasons, "Prepare all"
+            server.call("PUT", f"/api/leads/{leads['Müller & Söhne GmbH']['id']}/application", {"status": "applied"})
+            chrome.goto(server.base + "/?fresh=16#/home")
+            chrome.wait_for_selector('.today [data-today="best5"] #today-best-prepare')
+            today_text = chrome.js("document.querySelector('.today').innerText")
+            check("1 sent this week / goal 5" in today_text and "Prepare all" in today_text and "AI requests" in today_text and "start here" in today_text.lower(),
+                  f"Today: {today_text!r}")
+            chrome.js("document.querySelector('.today [data-today=\"best5\"]').scrollIntoView({block: 'center'})")
+            time.sleep(0.6)
+            shoot(chrome, "i16-today")
+            chrome.resize(390, 844)
+            time.sleep(0.6)
+            check(not chrome.js("document.documentElement.scrollWidth > window.innerWidth + 1"), "Today scrolls sideways at 390 px")
+            narrow = chrome.screenshot(SCREENS / "i16-today-narrow.png")
+            step(f"i16-today-narrow.png  ({len(narrow) // 1024} kB, 390 px wide, no sideways scroll)")
+            chrome.resize(WIDTH, HEIGHT)
+            chrome.goto(server.base + "/?fresh=17#/settings")
+            chrome.wait_for_selector("#set-goal")
+            chrome.js("document.querySelector('#goal').scrollIntoView({block: 'center'})")
+            shoot(chrome, "i16-settings-goal")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("iteration 16: ticks under a comment (hints, reword, nothing pre-ticked), tick afterwards, 'You said' with 'All of this is done', "
+         "an unticked draft blocked, one language per version, Today with the week's goal and 'Prepare all'")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
     comment_requests()
     job_projects()
     iteration_15()
+    iteration_16()
 
 
 if __name__ == "__main__":
     main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
-         else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv else run_all)
+         else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv
+         else iteration_16 if "--i16" in sys.argv else run_all)

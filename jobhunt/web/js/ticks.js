@@ -88,7 +88,9 @@ export function tickEvent(e, id, ticks, getText, setText) {
   if (t.dataset.tickEdit !== undefined) { ticks.editing = Number(t.dataset.tickEdit); redraw(id, ticks); $(`#${id} [data-tick-text]`)?.focus(); return true; }
   if (t.dataset.tickCancel !== undefined) { ticks.editing = null; redraw(id, ticks); return true; }
   if (t.dataset.tickSave !== undefined) {
-    const old = item(t.dataset.tickSave).text, now = flat($(`#${id} [data-tick-text]`).value);
+    const old = item(t.dataset.tickSave).text, typed = flat($(`#${id} [data-tick-text]`).value);
+    const end = /[.;!?]$/.exec(old);                     // the sentence keeps its end: the next one must not run into it
+    const now = typed && end && !/[.;!?]$/.test(typed) ? typed + end[0] : typed;
     const was = ticks.on.includes(old);
     ticks.editing = null;
     if (!now || now === old) { redraw(id, ticks); return true; }
