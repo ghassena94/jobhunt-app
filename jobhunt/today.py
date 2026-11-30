@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from . import bilingual
 from .applications import pipeline_view
+from .config import REQUIRED_FACTS
+from .prompts import FACT_LABELS
 from .cv.shortlist import finished_note, paused_note
 from .leads.view import FIT_RANK, applied_companies, company_key, job_key, present
 from .posting.check import working_student_check
@@ -26,10 +28,11 @@ MAX_START = 8           # the first day's "Start here" (T84)
 READY_DOCS = {"cover_letter", "form_answers"}
 TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
-          ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone"))
+          ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"),
+          ("next5", "Next up — if you want more"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"},        # the one section-wide action
         "best5": {"label": "Seen — until next Monday", "path": "/today/best5/seen"}}
-SUGGESTIONS = ("start", "best5")        # lists the app offers: nothing in them waits for the user
+SUGGESTIONS = ("start", "best5", "next5")        # lists the app offers: nothing in them waits for the user
 
 
 def seen_mark(store: Store) -> str | None:
@@ -249,17 +252,32 @@ def _place_points(lead: dict) -> int:
     return REMOTE_POINTS if _REMOTE.search(location) or "remote" in (lead.get("scopes") or ()) else 0
 
 
-def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
-              skills: Callable[[str], list[str]] | None = None, twins: Twins | None = None) -> list[dict[str, Any]]:
-    """The five leads to apply to this week: not applied to, not hidden, still listed and open, something a working
-    student can take (no internship, no full-time job, not more than 20 h a week), from a company without an
-    application — ranked by the lists' fit, the freshness of the posting, where the job is (Berlin, remote), what its
-    title is about (AI / ML, data, business / product engineering), the skills of the bullet bank that the title, the
-    label and the stored posting name (in either language), and whether the job is saved. Equal scores: the one that
-    closes first, then the newest posting. One lead per company — and a second one only where it is clearly better
-    (`SECOND_POSTING_MARGIN`) than the lead that would otherwise take the last place (T154); never a third. A job that
-    is two leads (two sources) is one job (`Twins`, T153). Deterministic; no AI."""
-    twins = twins or Twins(leads)
+NEXT_UP = 5
+BEST_PICK_KEY = "best5_pick"    # {"week": "2026-W49", "leads": [ids]} — the five of the week, kept (T164)
+
+
+def stale_start(lead: dict, today: date) -> str | None:
+    """The start date of the lead's posting when that day has passed (T163) — the posting is probably an old one."""
+    day = (lead.get("posting_facts") or {}).get("start_date")
+    return day if day and day < today.isoformat() else None
+
+
+def _job_focus(lead: dict, posting_text: str) -> tuple[str, int]:
+    """What the job is about, by what the job itself says: its title — else its posting; a list's label counts only
+    for what is not "AI / ML" (T164: a label "AI Engineering" on "Werkstudent Controlling" made it an AI job)."""
+    said = _focus(lead["title"])
+    if said[0]:
+        return said
+    label, text = _focus(lead.get("label") or ""), _focus(posting_text) if posting_text else ("", 0)
+    if text[0] == FOCUS[0][0] or (label[0] and label[0] != FOCUS[0][0]):
+        return text if text[0] == FOCUS[0][0] else label
+    return text
+
+
+def _ranked(store: Store, leads: list[dict], today: date, listed: set[int], skills: Callable[[str], list[str]] | None,
+            twins: "Twins", busy: dict[str, set[int]], kinds: dict[int, set[str]] | None = None) -> list[dict]:
+    """Every lead that can be offered this week, best first: {key, score, lead, matches, focus, stale}. A posting
+    whose start date has passed comes after every posting that is not stale (T163), whatever its score."""
     ranked = []
     for lead in leads:
         if not twins.stands_for(lead) or twins.put_away(lead):
@@ -268,58 +286,161 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
                 or not lead["scopes"] or lead.get("also_applied")
                 or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
             continue
+        if busy.get(company_key(lead["company"]), set()) - {lead["id"]} or (kinds is not None and is_ready(lead, kinds)):
+            continue                                                            # T163: the user is at this company already
         text = f"{lead['title']} {lead.get('label') or ''}"
         if not for_a_working_student(lead):
             continue                                                            # the stored posting's check, else the title's
-        if lead.get("posting_facts") is not None:
-            text += " " + ((store.get_posting(lead["id"]) or {}).get("text") or "")
-        focus, focus_points = _focus(f"{lead['title']} {lead.get('label') or ''}")
+        posting_text = ((store.get_posting(lead["id"]) or {}).get("text") or "") if lead.get("posting_facts") is not None else ""
+        text += " " + posting_text
+        focus, focus_points = _job_focus(lead, posting_text)
         matches = _bank_matches(text, skills(lead["category"]) if skills else [])
+        stale = stale_start(lead, today)
         score = (FIT_POINTS.get(lead["fit"], UNKNOWN_FIT_POINTS) + FRESH_POINTS[lead["freshness"]] + _place_points(lead) + focus_points
                  + MATCH_POINTS * min(len(matches), MAX_MATCHES) + SAVED_POINTS * bool(lead["saved"]))
         closes = lead["closes_in_days"] if lead["closes_in_days"] is not None else 10 ** 6       # no deadline known: after those that have one
         posted = lead.get("newest_posted") or lead.get("posted_date")
-        ranked.append((-score, closes, -(date.fromisoformat(posted).toordinal() if posted else 0), lead["id"], lead, matches, focus))
-    ranked.sort(key=lambda r: r[:4])
-    company = lambda row: company_key(row[4]["company"])
-    chosen, waiting, companies = [], [], set()
+        ranked.append({"key": (bool(stale), -score, closes, -(date.fromisoformat(posted).toordinal() if posted else 0), lead["id"]),
+                       "score": score, "lead": lead, "matches": matches, "focus": focus, "stale": stale})
+    ranked.sort(key=lambda r: r["key"])
+    return ranked
+
+
+def _choose(ranked: list[dict], n: int, taken: set[str]) -> list[dict]:
+    """The best `n` of `ranked`: one lead per company (none of a company in `taken`) — and a second posting only where
+    it is clearly better (`SECOND_POSTING_MARGIN`) than the lead that would otherwise take the last place (T154)."""
+    company = lambda row: company_key(row["lead"]["company"])
+    chosen, waiting, companies = [], [], set(taken)
     for row in ranked:                                       # one company once: its best lead
+        if company(row) in taken:
+            continue
         if company(row) in companies:
             waiting.append(row)
-        elif len(chosen) < BEST:
+        elif len(chosen) < n:
             chosen.append(row)
             companies.add(company(row))
-    for row in waiting:                                      # T154: a second posting that is clearly better than the last of the five
-        if len(chosen) == BEST and sum(company(c) == company(row) for c in chosen) < MAX_PER_COMPANY \
-                and company(chosen[-1]) != company(row) and -row[0] >= -chosen[-1][0] + SECOND_POSTING_MARGIN:
+    for row in waiting:                                      # T154: a second posting that is clearly better than the last
+        if chosen and len(chosen) == n and sum(company(c) == company(row) for c in chosen) < MAX_PER_COMPANY \
+                and company(chosen[-1]) != company(row) and not row["stale"] \
+                and row["score"] >= chosen[-1]["score"] + SECOND_POSTING_MARGIN:
             chosen[-1] = row
-            chosen.sort(key=lambda r: r[:4])
-    out = []
-    for *_, lead, matches, focus in chosen:
-        fresh = {"this week": "posted this week", "unknown": ""}.get(lead["freshness"], f"posted {lead['freshness']} ago")
-        detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"], focus,
-                                        f"your bank has: {', '.join(matches[:MAX_MATCHES])}" if matches else "") if p)
-        item = _item(lead["id"], lead["company"], lead["title"], lead["category"], detail, "Make CV", "make")
-        if lead["cv_versions"] > 0:
-            item["action"] = {"label": "Open CV", "href": f"#/lead/{lead['id']}/cv"}
-        elif store.get_posting(lead["id"]):                   # the posting is there: one click makes the CV (and spends the request)
-            item["action"] = {"label": "Make CV — 1 AI request", "href": f"#/lead/{lead['id']}/cv"}
-            item["start"] = {"path": f"/leads/{lead['id']}/cv-runs"}
-        out.append(item)
-    return out
+            chosen.sort(key=lambda r: r["key"])
+    return chosen
+
+
+def _offer(store: Store, row: dict) -> dict[str, Any]:
+    lead, matches, focus, stale = row["lead"], row["matches"], row["focus"], row["stale"]
+    fresh = {"this week": "posted this week", "unknown": ""}.get(lead["freshness"], f"posted {lead['freshness']} ago")
+    detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"], focus,
+                                    f"your bank has: {', '.join(matches[:MAX_MATCHES])}" if matches else "",
+                                    f"start date {stale} has passed — check that it is still open" if stale else "") if p)
+    item = _item(lead["id"], lead["company"], lead["title"], lead["category"], detail, "Make CV", "make")
+    if lead["cv_versions"] > 0:
+        item["action"] = {"label": "Open CV", "href": f"#/lead/{lead['id']}/cv"}
+    elif store.get_posting(lead["id"]):                   # the posting is there: one click makes the CV (and spends the request)
+        item["action"] = {"label": "Make CV — 1 AI request", "href": f"#/lead/{lead['id']}/cv"}
+        item["start"] = {"path": f"/leads/{lead['id']}/cv-runs"}
+    item["state"] = "open"
+    return item
+
+
+def is_ready(lead: dict, kinds: dict[int, set[str]]) -> bool:
+    """A pack that waits to be sent: a CV, a cover letter and form answers — and no application beyond `to-apply`."""
+    return (not lead["hidden"] and lead["application_status"] in (None, "to-apply") and lead["cv_versions"] > 0
+            and READY_DOCS <= kinds.get(lead["id"], set()))
+
+
+def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
+                skills: Callable[[str], list[str]] | None = None, twins: "Twins | None" = None,
+                kinds: dict[int, set[str]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(this week's five, "next up"). The five leads to apply to this week: not applied to, not hidden, still listed
+    and open, something a working student can take (no internship, no full-time job, not more than 20 h a week), from
+    a company the user is not at already (no application, no pack that waits — T163) — ranked by the lists' fit, the
+    freshness of the posting, where the job is (Berlin, remote), what the job is about by its own words (AI / ML,
+    data, business / product engineering), the skills of the bullet bank that the title, the label and the stored
+    posting name (in either language), and whether the job is saved; a posting whose start date has passed comes after
+    all that are not stale and says so. Equal scores: the one that closes first, then the newest posting. One lead per
+    company — a second only where it is clearly better (T154); a job that is two leads is one job (`Twins`, T153).
+
+    T164: the five are the week's. Once picked they stay (kept in the store under `BEST_PICK_KEY`): a job the user
+    prepared is shown as "ready", one they sent as "sent"; only a job that left (hidden, gone, closed, no job for a
+    working student after all) gives its place to the next best. What else ranks high is "next up". Deterministic; no AI."""
+    import json
+    twins, kinds = twins or Twins(leads), kinds if kinds is not None else store.doc_kinds()
+    by_id = {lead["id"]: lead for lead in leads}
+    busy: dict[str, set[int]] = {}
+    for lead in leads:                                       # where the user is already: an application, or a pack that waits
+        if lead["application_status"] is not None or is_ready(lead, kinds):
+            busy.setdefault(company_key(lead["company"]), set()).add(lead["id"])
+    try:
+        stored = json.loads(store.get_state(BEST_PICK_KEY) or "{}")
+    except ValueError:
+        stored = {}
+    pinned = [i for i in stored.get("leads", []) if isinstance(i, int)] if stored.get("week") == week_of(today) else []
+
+    kept: list[tuple[dict, str]] = []
+    for lead_id in pinned:
+        lead = by_id.get(lead_id)
+        if lead is None or lead["hidden"]:
+            continue
+        if lead["application_status"] not in (None, "to-apply"):
+            kept.append((lead, "sent"))
+        elif is_ready(lead, kinds):
+            kept.append((lead, "ready"))
+        elif not (lead["gone"] or not for_a_working_student(lead) or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
+            kept.append((lead, "open"))
+    mine = {lead["id"] for lead, _ in kept}
+    ranked = [row for row in _ranked(store, leads, today, listed, skills, twins, busy, kinds) if row["lead"]["id"] not in mine]
+    taken = {company_key(lead["company"]) for lead, _ in kept}
+    added = _choose(ranked, BEST - len(kept), taken) if len(kept) < BEST else []
+    week = [lead["id"] for lead, _ in kept] + [row["lead"]["id"] for row in added]
+    if stored.get("week") != week_of(today) or stored.get("leads") != week:
+        store.set_state(BEST_PICK_KEY, json.dumps({"week": week_of(today), "leads": week}))
+
+    rows = {row["lead"]["id"]: row for row in _ranked(store, [lead for lead, state in kept if state == "open"], today, set(), skills,
+                                           Twins([lead for lead, _ in kept]), {})}
+    five = []
+    for lead, state in kept:
+        if lead["id"] in listed:                             # shown further up already (it closes this week, it is new again)
+            continue
+        if state == "sent":
+            application = store.get_application(lead["id"]) or {}
+            item = _item(lead["id"], lead["company"], lead["title"], lead["category"],
+                         f"sent on {application.get('applied_on') or '—'} ✓" if application.get("status") == "applied"
+                         else f"{application.get('status')} ✓", "Open", "activity")
+        elif state == "ready":
+            item = _item(lead["id"], lead["company"], lead["title"], lead["category"],
+                         f"ready — CV v{lead['cv_versions']} · cover letter · form answers", "Review & send", "activity")
+        elif lead["id"] in rows:
+            item = _offer(store, rows[lead["id"]])
+        else:                                                # still the week's, though it would not be picked now
+            item = _item(lead["id"], lead["company"], lead["title"], lead["category"], lead["location"], "Open", "posting")
+        five.append({**item, "state": state})
+    five += [_offer(store, row) for row in added]
+    more = _choose([row for row in ranked if all(row is not r for r in added)], NEXT_UP,
+                   taken | {company_key(row["lead"]["company"]) for row in added})
+    return five, [_offer(store, row) for row in more]
+
+
+def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
+              skills: Callable[[str], list[str]] | None = None, twins: "Twins | None" = None) -> list[dict[str, Any]]:
+    """This week's five (`weekly_pick`)."""
+    return weekly_pick(store, leads, today, listed, skills, twins)[0]
 
 
 PACK_REQUESTS = 3               # of one apply pack, at least: the CV, the cover letter, the form answers
 
 
 def prepare_offer(items: list[dict], budget: dict[str, Any] | None, no_posting: int = 0) -> dict[str, Any] | None:
+    all_open = all(i.get("state", "open") == "open" for i in items)
     """"Prepare all five" (T140): what the click would do, said before it — how many jobs, how many of them have no
     posting yet (T152: those are read from the job page first, and never tailored to the title alone without the
     user saying so), about how many AI requests (`requests`: for the jobs that have their posting; `requests_max`: if
     every job is prepared), how many are left today (None: no daily limit). None when the list is empty."""
+    items = [i for i in items if i.get("state", "open") == "open"]      # T164: not what is ready or sent already
     if not items:
         return None
-    return {"label": f"Prepare all {len(items)}", "path": "/today/best5/prepare", "jobs": len(items), "no_posting": no_posting,
+    return {"label": f"Prepare all {len(items)}" if all_open else f"Prepare the {len(items)} open", "path": "/today/best5/prepare", "jobs": len(items), "no_posting": no_posting,
             "requests": PACK_REQUESTS * (len(items) - no_posting), "requests_max": PACK_REQUESTS * len(items),
             "left": (budget or {}).get("left")}
 
@@ -343,8 +464,26 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
                     "sent to the AI today. Raise the limit in Settings if you want to go on."}
 
 
+def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
+    """T159: the application facts every form asks for and only the user knows — start, hours a week, remote or
+    on-site. Until the three are stated Today says so, prominently: a question about them would stay empty and a
+    letter would say nothing about availability. None when they are set, or when there are no settings to read."""
+    if facts is None:
+        return None
+    missing = [{"key": name, "label": FACT_LABELS[name]} for name in REQUIRED_FACTS if not (facts.get(name) or "").strip()]
+    if not missing:
+        return None
+    n = len(missing)
+    return {"missing": missing, "href": "#/settings/facts",
+            "text": f"Set your application facts before you apply — {n} {'is' if n == 1 else 'are'} missing: "
+                    + ", ".join(m["label"] for m in missing),
+            "detail": "Every form asks for them and only you know them. Until they are set, such a question stays empty "
+                      "and your letters say nothing about your availability. The app never guesses them."}
+
+
 def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
-               skills: Callable[[str], list[str]] | None = None, weekly_goal: int = 0) -> dict[str, Any]:
+               skills: Callable[[str], list[str]] | None = None, weekly_goal: int = 0,
+               facts: Mapping[str, str] | None = None) -> dict[str, Any]:
     """`skills`: category → the skills of the bullet bank (for "this week's best 5"); None: no bank to read.
     `weekly_goal`: the applications per week the user aims at (Settings; 0: none)."""
     applied = applied_companies(store.list_applications())
@@ -416,12 +555,6 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         sections["closed"].append(line(lead, f"{why} · {cv(lead)}", "Look", "posting"))
 
     kinds = store.doc_kinds()
-    for lead in leads:
-        if (lead["id"] not in listed and not lead["hidden"] and lead["application_status"] in (None, "to-apply")
-                and lead["cv_versions"] > 0 and READY_DOCS <= kinds.get(lead["id"], set())):
-            sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
-                                          "Review & send", "activity"))
-
     sections["builds"] = planned_builds(store, by_id, today)
 
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
@@ -434,10 +567,16 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                        for l in new[:MAX_NEW]]
 
-    # T133: a new pick every Monday, until "Seen" — from the first day on (T138), each lead in one list only
+    # T133: a new pick every Monday, until "Seen" — from the first day on (T138), each lead in one list only.
+    # T164: the five stay the week's five; a prepared one stays among them as "ready" (and is not listed twice).
     if store.get_state(BEST_SEEN_KEY) != week_of(today):
-        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills, twins)
+        sections["best5"], sections["next5"] = weekly_pick(store, leads, today, listed | {i["lead_id"] for i in sections["new"]},
+                                                           skills, twins, kinds)
     best = {i["lead_id"] for i in sections["best5"]}
+    for lead in leads:
+        if lead["id"] not in listed and lead["id"] not in best and is_ready(lead, kinds):
+            sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
+                                          "Review & send", "activity"))
 
     # T84: the first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
     # Until the user has pressed "Seen" once — and while nothing is new — the best leads nobody has touched are offered.
@@ -451,6 +590,8 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         start.sort(key=newest_best)
         sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                              for l in start[:MAX_START]]
+        if sections["start"]:
+            sections["next5"] = []                           # the first day's list is the "more" of that day
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key),
@@ -460,5 +601,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
     notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out,
-            "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),      # a suggestion is not something that waits
-            "notes": notes, "week": week_sent(store, today, weekly_goal)}
+            # a suggestion is not something that waits — a pack of the five that is ready to send is
+            "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS)
+                     + sum(1 for i in sections["best5"] if i.get("state") == "ready"),
+            "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts)}

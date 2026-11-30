@@ -227,6 +227,35 @@ def detect(text: str | None) -> str | None:
     return language
 
 
+# ---- du or Sie (T160) -----------------------------------------------------------------------------------------
+_DU = re.compile(r"\b(?:du|dich|dir|dein(?:e[mnrs]?)?|euch|euer|eure[mnrs]?)\b", re.IGNORECASE)
+# "Sie" / "Ihr" with a capital inside a sentence is the formal address; at its start it may be "they" / "her"
+_SIE = re.compile(r"(?<![.!?:•\-–—]\s)(?<!^)(?<!\n)\b(?:Sie|Ihnen|Ihre[mnrs]?|Ihr)\b")
+MIN_ADDRESS_HITS = 2
+
+
+def form_of_address(text: str | None) -> str | None:
+    """How a German posting speaks to its reader: "du" or "sie" when it clearly does one (at least two such words
+    and twice as many as of the other), else None — also for English text, which has no such choice."""
+    text = text or ""
+    du, sie = len(_DU.findall(text)), len(_SIE.findall(text))
+    if du >= MIN_ADDRESS_HITS and du >= 2 * sie:
+        return "du"
+    if sie >= MIN_ADDRESS_HITS and sie >= 2 * du:
+        return "sie"
+    return None
+
+
+# ---- per cent (T162) ------------------------------------------------------------------------------------------
+_PERCENT = re.compile(r"(?<=\d)[ \u00a0\u202f]*%")
+
+
+def percent_style(text: str, language: str) -> str:
+    """A number's per cent sign as the language writes it: "50 %" in German (DIN 5008), "50%" in English — so that a
+    CV and its letter do not write it two ways. Only the space between a number and its sign changes."""
+    return _PERCENT.sub(" %" if language == "de" else "%", text or "")
+
+
 def title_language(title: str | None) -> str | None:
     """"de" when a job title is German by its words ("Werkstudent (m/w/d) Datenqualität"), else None —
     an English-looking title says nothing ("Working Student" is used in German ads too)."""

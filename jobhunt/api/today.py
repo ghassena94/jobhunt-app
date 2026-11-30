@@ -58,7 +58,8 @@ def _view(deps) -> dict:
         return known[category]
 
     return today_view(deps.store, deps.today(), budget=deps.budget.usage() if deps.budget is not None else None, skills=skills,
-                      weekly_goal=deps.config.load().weekly_goal if deps.config is not None else 0)
+                      weekly_goal=deps.config.load().weekly_goal if deps.config is not None else 0,
+                      facts=deps.config.load().application_facts if deps.config is not None else None)
 
 
 @router.get("/today")
@@ -96,7 +97,8 @@ def best_prepare(request: Request, body: PrepareBody | None = None):
     mode = (body or PrepareBody()).without_posting
     shortlist = request.app.state.shortlist
     busy = lambda: shortlist.view()["status"] in ("running", "paused")
-    five_now = lambda: [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
+    five_now = lambda: [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]
+                        if i.get("state", "open") == "open"]                 # T164: what is ready or sent is not prepared again
     if mode != "ask":
         # The answer to the question: about exactly the jobs the question named (kept here, never a list the page
         # sends, and not the five as they are now — a posting read meanwhile may have moved other jobs up: review 17).

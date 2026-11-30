@@ -9,7 +9,7 @@ from tests.test_api_leads import lead_of
 from tests.test_posting import BODY, Web, json_ld, page
 
 NOTHING = {"hours": None, "max_hours": None, "pay": None, "start": None, "employment": None, "posted": None,
-           "valid_through": None, "remote": None, "deadline": None}
+           "valid_through": None, "remote": None, "deadline": None, "start_date": None}
 
 
 def facts(text, meta=None) -> dict:
@@ -89,7 +89,7 @@ def test_fetch_keeps_the_structured_fields_of_the_job_posting():
                             "remote": True, "pay": "14–16.50 €/h"}
     assert posting_facts(posting.text, posting.meta) == {
         "hours": "16–20 h/week", "max_hours": 20, "pay": "14–16.50 €/h", "start": None, "employment": ["PART_TIME", "INTERN"],
-        "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None}
+        "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None, "start_date": None}
 
 
 @pytest.mark.parametrize("salary, pay", [
@@ -141,7 +141,7 @@ def test_fetched_posting_puts_its_facts_on_the_lead(paths, clock):
     assert lead["posting_facts"] is None
     posting = client.post(f"/api/leads/{lead['id']}/posting/fetch", json={}).json()["posting"]
     expected = {"hours": "16–20 h/week", "max_hours": 20, "pay": "14–16.50 €/h", "start": "now",
-                "employment": ["PART_TIME", "INTERN"], "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None}
+                "employment": ["PART_TIME", "INTERN"], "posted": "2026-11-20", "valid_through": "2026-12-31", "remote": True, "deadline": None, "start_date": None}
     assert posting["facts"] == expected
     assert lead_of(client, "Müller & Söhne GmbH")["posting_facts"] == expected
 

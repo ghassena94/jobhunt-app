@@ -26,7 +26,7 @@ def leave_the_lists(client, cv_repo, company) -> None:
 
 def test_the_section_is_the_last_one_and_empty_on_a_fresh_install(client):
     view = today(client)
-    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "best5", "closed"]
+    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "best5", "next5", "closed"]
     last = view["sections"][-1]
     assert (last["title"], last["items"], last["total"]) == ("Closed or gone", [], 0)
     assert last["bulk"] == {"label": "Remove from Saved", "path": "/today/unsave-closed"}

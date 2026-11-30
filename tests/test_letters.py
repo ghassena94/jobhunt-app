@@ -104,7 +104,7 @@ def test_german_letter_keeps_the_same_rules(profile):
                     "Außerdem habe ich 35 Teams geschult.", "Über ein Gespräch freue ich mich.",
                     greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
     result, provider = write(profile, german, language="de")
-    assert result.language == "de" and "35 Teams" not in result.text and "um 50% gesenkt." in result.text
+    assert result.language == "de" and "35 Teams" not in result.text and "um 50 % gesenkt." in result.text      # T162: per cent the German way
     assert [(f.rule, f.excerpt) for f in result.findings] == [("number", "35")]
     assert "<language>de</language>" in provider.requests[0].user
 

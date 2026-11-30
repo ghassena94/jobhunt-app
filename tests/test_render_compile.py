@@ -150,7 +150,7 @@ def test_german_draft_keeps_entry_titles_employers_and_project_types(profile):
     assert "{Working Student Engineering Support}{Nov 2024 -- heute}{Acme Motors}{Berlin / Hybrid}" in tex
     assert "{Helpdesk Triage Agent}{Applied AI / Operations Automation}{}{}" in tex
     assert ("\\item KI-Agenten mit \\textbf{Claude Code} entwickelt, die wiederkehrende Support-Abläufe automatisieren "
-            "und den manuellen Aufwand um \\textbf{50\\%} senken, für grö\\ss{}ere Übersicht im täglichen Betrieb.\n") in tex
+            "und den manuellen Aufwand um \\textbf{50 \\%} senken, für grö\\ss{}ere Übersicht im täglichen Betrieb.\n") in tex
 
 
 def test_german_cv_names_languages_and_levels_in_german_but_no_other_skill(profile):

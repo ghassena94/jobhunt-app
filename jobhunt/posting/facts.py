@@ -67,6 +67,38 @@ def _start(text: str) -> str | None:
     return "now" if now else None
 
 
+# T163: the day the job starts, as a day — "zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober 2026" (the first of
+# the month), "starting July 1, 2026", "as of March 2027". A year is needed; a date after "bis" / "by" is a deadline,
+# one after "seit" / "gegründet" is history.
+_START_DAY_KEY = (r"(?:\b(?:start(?:\s*date|datum|termin)?|starting|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg)\b\s*:?\s*"
+                  r"(?:(?:ab(?:\s+dem)?|zum|am|on|from|in|im)\s+)?|\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from)\s+)")
+_START_DAY = re.compile(
+    _START_DAY_KEY + rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
+    rf"|(?P<d2>\d{{1,2}})(?:\.|st|nd|rd|th)?\s+(?:of\s+)?(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
+    rf"|(?P<mon4>{_MONTH})\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y4>20\d\d)"
+    rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))", re.IGNORECASE)
+_NO_START_BEFORE = re.compile(r"(?:\bbis|\buntil|\bby|\bspätestens|\bseit|\bsince|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
+                              re.IGNORECASE)
+
+
+def start_day(text: str) -> str | None:
+    """The day the posting says the job starts (ISO), or None: no such date, "ab sofort", a date that is none."""
+    for m in _START_DAY.finditer(text):
+        if _NO_START_BEFORE.search(text[max(0, m.start() - 20):m.start()]):
+            continue
+        try:
+            if m.group("d"):
+                return date(int(m.group("y")), int(m.group("m")), int(m.group("d"))).isoformat()
+            if m.group("d2"):
+                return date(int(m.group("y2")), _MONTHS[m.group("mon").rstrip(".").casefold()], int(m.group("d2"))).isoformat()
+            if m.group("d4"):
+                return date(int(m.group("y4")), _MONTHS[m.group("mon4").rstrip(".").casefold()], int(m.group("d4"))).isoformat()
+            return date(int(m.group("y3")), _MONTHS[m.group("mon3").rstrip(".").casefold()], 1).isoformat()
+        except ValueError:
+            continue
+    return None
+
+
 _DEADLINE_KEY = (r"(?:bewerbungsfrist|bewerbungsschluss|bewerbungsende|bew[ei]rb\w*(?:\s+(?:dich|sie\s+sich|euch|bitte))*\s+bis"
                  r"|apply\s+(?:by|until|before)|application\s+deadline|applications?\s+close[sd]?|closing\s+date)")
 _DEADLINE = re.compile(
@@ -109,4 +141,5 @@ def posting_facts(text: str, meta: dict | None = None) -> dict[str, Any]:
         "valid_through": meta.get("valid_through"),
         "remote": meta.get("remote"),
         "deadline": text_deadline(text),
+        "start_date": start_day(text),
     }

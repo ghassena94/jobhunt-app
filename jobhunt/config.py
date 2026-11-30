@@ -63,7 +63,8 @@ class Paths:
 
 
 # What every application form asks and only the user knows (T34). One line each; empty = not stated.
-FACT_NAMES = ("earliest_start", "hours_per_week", "pay", "notice")
+FACT_NAMES = ("earliest_start", "hours_per_week", "pay", "notice", "remote")
+REQUIRED_FACTS = ("earliest_start", "hours_per_week", "remote")     # T159: what Today asks for until it is set
 MAX_FACT_CHARS = 120
 
 DEFAULT_AI_BUDGET = 40          # a first CV with its pack is 3–5 requests: about ten jobs a day

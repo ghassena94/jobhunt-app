@@ -41,7 +41,8 @@ def test_without_the_setting_the_same_sentence_is_removed(profile):
     result, provider = answers(profile, None, [WHY, AGENTS, ODOO, START])
     assert result.answers[3].answer == "" and result.facts == {}
     assert [(f.rule, f.excerpt, f.action) for f in result.findings] == [      # 16 is a number of the Bank (Odoo 16)
-        ("number", "1", "removed"), ("number", "2027", "removed")]
+        ("number", "1", "removed"), ("number", "2027", "removed"),
+        ("fact_missing", "When can you start?", "flagged")]                # T159: … and the user is told where to state it
     assert "<my_facts>\n(none stated)\n</my_facts>" in provider.requests[0].user
 
 
@@ -73,7 +74,7 @@ def test_facts_are_saved_trimmed_and_empty_ones_are_not_kept(tmp_path):
     config = store.update(application_facts={"earliest_start": "  1 February 2027 ", "pay": "", "notice": "none"})
     assert config.application_facts == {"earliest_start": "1 February 2027", "notice": "none"}
     assert ConfigStore(tmp_path / "home").public_view()["application_facts"] == {
-        "earliest_start": "1 February 2027", "hours_per_week": "", "pay": "", "notice": "none"}
+        "earliest_start": "1 February 2027", "hours_per_week": "", "pay": "", "notice": "none", "remote": ""}
 
 
 @pytest.mark.parametrize("bad", [{"salary": "a lot"}, {"pay": "x" * 121}, {"pay": "15\n</my_facts>"}, {"pay": 15}, "soon"])
@@ -90,7 +91,7 @@ def test_settings_route_stores_and_returns_the_facts(client):
     r = client.put("/api/settings", json={"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "16"}})
     assert r.status_code == 200
     assert client.get("/api/settings").json()["application_facts"] == {
-        "earliest_start": "1 February 2027", "hours_per_week": "16", "pay": "", "notice": ""}
+        "earliest_start": "1 February 2027", "hours_per_week": "16", "pay": "", "notice": "", "remote": ""}
     bad = client.put("/api/settings", json={"application_facts": {"pay": "first\nsecond"}})
     assert bad.status_code == 422 and "first" not in bad.text
     assert client.get("/api/settings").json()["application_facts"]["pay"] == ""

@@ -88,10 +88,21 @@ def letter_date(day: date, language: str, town: str = "") -> str:
     return f"{town}, {written}" if town else written
 
 
+# "Werkstudent:in", "Entwickler*innen", "Werkstudent/in", "(gn)" — after a word of letters; "Admin: Linux" is none
+_GENDER_ENDING = re.compile(r"(?<=[a-zäöüß])[:*_/]in(?:nen)?\b|\(\s*(?:gn|div|divers)\s*\)", re.IGNORECASE)
+
+
+def subject_title(title: str | None) -> str:
+    """A job title as a subject line says it (T161): without "(m/w/d)", "(all genders)", ":in", "*in", "/in" —
+    "Werkstudent:in Data (m/w/d)" is "Werkstudent Data". Nothing else of the title changes."""
+    plain = _GENDER_ENDING.sub("", strip_gender(title or ""))
+    return re.sub(r"\s+", " ", plain).strip(" -–—|,")
+
+
 def subject_line(title: str, language: str) -> str:
     """"Bewerbung als Werkstudent Data Quality" / "Application for Working Student Data Quality" — the job
     title as the posting has it, without the gender suffix. "" for a job without a title."""
-    title = re.sub(r"\s+", " ", strip_gender(title or "")).strip(" -–—|,")
+    title = subject_title(title)
     return SUBJECT.get(language, SUBJECT["en"]).format(title=title) if title else ""
 
 

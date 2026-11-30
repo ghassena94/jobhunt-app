@@ -46,5 +46,6 @@ def test_the_pdf_says_what_the_bullet_says(cv_repo, tmp_path):
     result = TectonicCompiler(TECTONIC or "tectonic", tmp_path / "build").compile(render_cv(profile, draft), cv_repo)
     assert result.ok, result.log
     text = " ".join(pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text().split())
-    assert "Built AI agents -> reducing manual effort by 50 %, 3x faster · for >= 5 teams, state-of-the-art workflows." in text
+    # T162: an English CV writes "50%" — the space before the sign is the German way
+    assert "Built AI agents -> reducing manual effort by 50%, 3x faster · for >= 5 teams, state-of-the-art workflows." in text
     assert "Missing character" not in result.log

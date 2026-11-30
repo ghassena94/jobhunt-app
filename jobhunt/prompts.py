@@ -76,7 +76,7 @@ def posting_block(posting_text: str | None, if_missing: str) -> str:
 # form answers as data, and allowed by the fact check exactly like the comment.
 
 FACT_LABELS = {"earliest_start": "Earliest start", "hours_per_week": "Hours per week", "pay": "Pay expectation",
-               "notice": "Notice period"}
+               "notice": "Notice period", "remote": "Remote / on-site"}
 
 
 def stated_facts(facts: Mapping[str, str] | None) -> dict[str, str]:

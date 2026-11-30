@@ -18,7 +18,7 @@ def test_first_day_offers_the_best_leads_to_start_with(client):
     assert first["detail"].startswith("fit: ")
     ranks = [i["detail"].split(" · ")[0] for i in start["items"]]
     assert ranks == sorted(ranks, key=["fit: high", "fit: med-high", "fit: med", "fit: med-low", "fit: low"].index)
-    waiting = [i["company"] for sec in view["sections"] if sec["key"] not in ("start", "best5") for i in sec["items"]]
+    waiting = [i["company"] for sec in view["sections"] if sec["key"] not in ("start", "best5", "next5") for i in sec["items"]]
     assert waiting == ["Wingtip Consulting"]                                     # T123: sent on 20 Nov, a week without a reply
     assert view["count"] == 1                                                    # a suggestion is not something that is waiting
 

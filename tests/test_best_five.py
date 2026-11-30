@@ -38,7 +38,7 @@ def test_the_five_best_leads_by_fit_freshness_and_the_words_of_the_bank(client, 
     assert first["action"] == {"label": "Make CV", "href": f"#/lead/{first['lead_id']}/make"}       # no posting yet: it starts there
     view = next(s for s in today(client)["sections"] if s["key"] == "best5")
     assert view["title"] == "This week's best 5 to apply to" and view["bulk"] == {"label": "Seen — until next Monday", "path": "/today/best5/seen"}
-    waiting = sum(len(s["items"]) for s in today(client)["sections"] if s["key"] != "best5")
+    waiting = sum(len(s["items"]) for s in today(client)["sections"] if s["key"] not in ("best5", "next5"))
     assert today(client)["count"] == waiting                                        # a suggestion is not something that waits
 
 

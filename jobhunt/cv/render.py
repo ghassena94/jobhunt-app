@@ -10,6 +10,7 @@ import re
 
 from ..profile import HEADER_ONLY, Profile
 from ..richtext import rich_to_tex, tex_escape
+from ..language import percent_style
 from .draft import CvDraft
 from .layout import FIXED_TITLES, Layout, apply_links
 
@@ -129,6 +130,7 @@ class _Printed:
 
     def __init__(self, language: str, layout: Layout | None = None):
         self.i18n = I18N.get(language, I18N["en"])
+        self.language = language
         self.renamed = (layout or Layout()).section_titles
 
     def section(self, kind: str) -> str:
@@ -138,6 +140,10 @@ class _Printed:
     def section_title(self, text: str) -> str:
         """The printed title of a project section or of the skills section."""
         return self.title(self.renamed.get(text, text))
+
+    def text(self, text: str) -> str:
+        """A bullet or the summary as it is printed: per cent the way the CV's language writes it (T162)."""
+        return percent_style(text, self.language)
 
     def title(self, text: str) -> str:
         return self.i18n["titles"].get(text, text)
@@ -202,11 +208,11 @@ def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) ->
         for entry, bullets in entries:
             header = "".join(f"{{{rich_to_tex(v)}}}" for v in
                              (entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right))
-            items = "".join(f"{item_tex(b.text)}\n" for b in bullets) or HEADER_ONLY + "\n"
+            items = "".join(f"{item_tex(printed.text(b.text))}\n" for b in bullets) or HEADER_ONLY + "\n"
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"
 
-    parts = [preamble, "\n", _section(printed.section("summary"), rich_to_tex(draft.summary) + "\n")]
+    parts = [preamble, "\n", _section(printed.section("summary"), rich_to_tex(printed.text(draft.summary)) + "\n")]
     for title, chosen in _sections(_drafted(profile, draft), printed):
         parts.append(_section(title, entries_block(chosen)))
     lines = [f"\\textbf{{{tex_escape(label)}:}} {', '.join(tex_escape(i) for i in items)}"
@@ -222,11 +228,11 @@ def printed_text(profile: Profile, draft: CvDraft, layout: Layout | None = None)
     language (rich text, `**bold**` kept): section titles, entry headers, bullets, skill labels and items.
     What reads the CV without the PDF — keyword coverage (T72) — reads this."""
     printed = _Printed(draft.language, layout)
-    out = [printed.section("summary"), draft.summary]
+    out = [printed.section("summary"), printed.text(draft.summary)]
     for title, chosen in _sections(_drafted(profile, draft), printed):
         out.append(title)
         for entry, bullets in chosen:
-            out += [entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right, *(b.text for b in bullets)]
+            out += [entry.title, printed.date(entry.right), entry.line2_left, entry.line2_right, *(printed.text(b.text) for b in bullets)]
     skills = _skills(profile, draft, printed)
     if skills:
         out.append(printed.section_title(profile.skills_title))

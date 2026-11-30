@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..language import detect
 from .check import working_student_check
-from .facts import text_deadline, posting_facts
+from .facts import posting_facts, start_day, text_deadline
 
 
 def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str | None = None,
@@ -44,6 +44,9 @@ def backfill_facts(store) -> int:
     late = store.postings_without_fact("deadline")                # facts stored before T31: what they have stays
     for lead_id, text, facts in late:
         store.set_posting_facts(lead_id, {**facts, "deadline": text_deadline(text)})
+    for lead_id, text, facts in store.postings_without_fact("start_date"):      # stored before T163
+        store.set_posting_facts(lead_id, {**facts, "start_date": start_day(text)})
+        late.append((lead_id, text, facts))
     unread = store.postings_without_language()                    # stored before T63
     for lead_id, text in unread:
         store.set_posting_language(lead_id, detect(text))

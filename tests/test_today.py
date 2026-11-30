@@ -30,7 +30,8 @@ def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_n
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
         ("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
         ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
-        ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone")]
+        ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"),
+        ("next5", "Next up — if you want more"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"
 
 
@@ -107,6 +108,12 @@ def test_job_with_cv_letter_and_answers_is_ready_to_send_until_it_is_applied_to(
     assert line(client, "ready", MUELLER) is None
     run = client.post(f"/api/leads/{lead['id']}/apply-pack", json={}).json()
     assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
+    # T164: the job is one of this week's five — it stays there, as "ready" (a job is listed once)
+    assert line(client, "ready", MUELLER) is None and line(client, "best5", MUELLER) == {
+        "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
+        "detail": "ready — CV v1 · cover letter · form answers", "state": "ready",
+        "action": {"label": "Review & send", "href": f"#/lead/{lead['id']}/activity"}}
+    client.post("/api/today/best5/seen", json={})                           # the five put away: "Ready to send" has it
     assert line(client, "ready", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
         "detail": "CV v1 · cover letter · form answers",
@@ -121,8 +128,9 @@ def test_count_is_the_number_of_lines_and_every_line_has_exactly_one_action(clie
     lead = lead_of(client, MUELLER)
     client.post(f"/api/leads/{lead['id']}/apply-pack", json={})
     view = today(client)
-    waiting = [s for s in view["sections"] if s["key"] not in ("start", "best5")]      # a suggestion is not something that waits (T133)
+    waiting = [s for s in view["sections"] if s["key"] not in ("start", "best5", "next5")]      # a suggestion is not something that waits (T133)
     items = [i for s in waiting for i in s["items"]]
-    assert view["count"] == len(items) == sum(s["total"] for s in waiting)
+    items += [i for s in view["sections"] if s["key"] == "best5" for i in s["items"] if i["state"] == "ready"]     # … a ready pack of the five is (T164)
+    assert view["count"] == len(items)
     assert all(set(i["action"]) == {"label", "href"} for i in items)
     assert {(i["company"]) for i in items} >= {"Lucerne Publishing", MUELLER}

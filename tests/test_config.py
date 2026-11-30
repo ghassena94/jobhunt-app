@@ -23,7 +23,7 @@ def test_defaults_when_nothing_is_saved(tmp_path):
                                    "key_hint": None, "key_source": "none", "cv_repo": None, "pull_on_start": True,
                                    "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "strict_names": False, "default_language": "auto", "ai_tested": False,
                                    "cv_layout": {"link_labels": {}, "section_titles": {}},
-                                   "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": ""}}
+                                   "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": "", "remote": ""}}
     assert not (tmp_path / "home").exists()                    # reading creates nothing
 
 
