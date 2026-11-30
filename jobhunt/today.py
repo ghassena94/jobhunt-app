@@ -386,10 +386,12 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
         if lead is None or lead["hidden"]:
             continue
         # review 18: the user dealt with this job under its other lead, or is at the company with another job by
-        # now — the place goes to the next (a pack for it would be three requests for nothing)
+        # now — the place goes to the next (a pack for it would be three requests for nothing).
+        # T173: "another job" is one outside the five. Two of the five at one company (the second-posting rule) do
+        # not count each other: preparing or sending one of the week's five never moves another out of them.
         own_sent = lead["application_status"] not in (None, "to-apply")
-        if not own_sent and (not twins.stands_for(lead) or twins.put_away(lead) or lead.get("also_applied")
-                             or busy.get(company_key(lead["company"]), set()) - {lead["id"]}):
+        elsewhere = busy.get(company_key(lead["company"]), set()) - set(pinned)
+        if not own_sent and (not twins.stands_for(lead) or twins.put_away(lead) or elsewhere):       # `busy` has every application
             continue
         if own_sent:
             kept.append((lead, "sent"))
@@ -448,7 +450,13 @@ def prepare_offer(items: list[dict], budget: dict[str, Any] | None, no_posting: 
     items = [i for i in items if i.get("state", "open") == "open"]      # T164: not what is ready or sent already
     if not items:
         return None
+    companies: dict[str, list[dict]] = {}
+    for item in items:
+        companies.setdefault(company_key(item["company"]), []).append(item)
+    # T173: two of them at one company — said before the click, never prepared silently
+    same = [{"company": group[0]["company"], "jobs": len(group)} for group in companies.values() if len(group) > 1]
     return {"label": f"Prepare all {len(items)}" if all_open else f"Prepare the {len(items)} open", "path": "/today/best5/prepare", "jobs": len(items), "no_posting": no_posting,
+            "same_company": same,
             "requests": PACK_REQUESTS * (len(items) - no_posting), "requests_max": PACK_REQUESTS * len(items),
             "left": (budget or {}).get("left")}
 

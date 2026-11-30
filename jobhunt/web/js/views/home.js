@@ -66,7 +66,7 @@ function prepareButton(p) {
   const left = leftToday(p.left), none = p.no_posting || 0;
   const cost = none ? `${none} of ${p.jobs} ${none === 1 ? 'has' : 'have'} no posting · ${p.requests ? `about ${p.requests}–${p.requests_max}` : `up to ${p.requests_max}`} AI requests`
     : `about ${p.requests} AI requests`;
-  return `<button class="btn" id="today-best-prepare" data-today-prepare data-path="${esc(p.path)}" data-jobs="${esc(p.jobs)}" data-requests="${esc(p.requests)}" data-max="${esc(p.requests_max)}" data-none="${esc(none)}" data-left="${esc(left)}"
+  return `<button class="btn" id="today-best-prepare" data-today-prepare data-path="${esc(p.path)}" data-jobs="${esc(p.jobs)}" data-requests="${esc(p.requests)}" data-max="${esc(p.requests_max)}" data-none="${esc(none)}" data-left="${esc(left)}" data-same="${esc((p.same_company || []).map(c => `${c.jobs} of them are at ${c.company}`).join('; '))}"
     title="Saves these jobs and makes for each the CV, the cover letter and the form answers, one after another in the background. A job without a posting is read from its page first; if that fails you are asked. Nothing is sent to the AI before you confirm.">${esc(p.label)} — ${esc(cost)} (${esc(left)})</button>`;
 }
 
@@ -187,7 +187,7 @@ document.addEventListener('click', async e => {
     const posting = none ? `\n\n${none} of ${d.jobs} ${none === 1 ? 'has' : 'have'} no posting yet. The app first tries to read ${none === 1 ? 'it' : 'them'} from the job page (LinkedIn is never read). A job whose posting cannot be read is NOT prepared from its title alone — you are asked first.` : '';
     const cost = none ? `at most ${d.max}` : `about ${d.requests}`;
     if (!(await confirmDialog({ title: `Prepare ${d.jobs === '1' ? 'this job' : `these ${d.jobs} jobs`}?`, ok: `Prepare — ${cost} AI requests`, cancel: 'Not now',
-                                text: `The jobs are saved, and for each the app makes the CV, the cover letter and the form answers — ${cost} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.${posting}` }))) return;
+                                text: `The jobs are saved, and for each the app makes the CV, the cover letter and the form answers — ${cost} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.${d.same ? `\n\n${d.same} — each gets its own CV, letter and answers. Prepare one from its own page instead if you only want one.` : ''}${posting}` }))) return;
     e.target.disabled = true;
     if (none) toast('Reading the missing postings from the job pages…');
     let r = await act(api('POST', d.path, {}));
