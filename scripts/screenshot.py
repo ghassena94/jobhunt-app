@@ -60,7 +60,7 @@ def tick(chrome: Chrome, box: str, containing: str = "") -> None:
     chrome.wait_for(f"document.querySelectorAll('#{box} [data-tick]').length > 0", f"the tick list #{box}", timeout=20)
     done = chrome.js(f"""(() => {{ let n = 0;
         for (let i = 0; i < 40; i++) {{
-            const row = [...document.querySelectorAll('#{box} .tick')].find(r => r.querySelector('[data-tick]') && !r.querySelector('[data-tick]').checked
+            const row = [...document.querySelectorAll('#{box} .tick')].find(r => r.querySelector('[data-tick]:not(:disabled)') && !r.querySelector('[data-tick]').checked
                 && r.innerText.includes({json.dumps(containing)}));
             if (!row) break;
             row.querySelector('[data-tick]').click(); n++;
@@ -1619,9 +1619,11 @@ def iteration_16() -> None:
             chrome.click('[data-proj="draft"]')
             chrome.wait_for("document.querySelector('#toast').textContent.includes('Tick what you did first')", "no tick, no request")
             check(budget() == spent, "a text without a tick cost a request")
-            chrome.click("#proj-said-ticks [data-tick-all]")
-            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]:checked').length === 2", "all ticked")
-            chrome.js("[...document.querySelectorAll('#proj-said-ticks .tick')].find(r => r.innerText.includes('Next step')).querySelector('[data-tick]').click()")
+            chrome.click("#proj-said-ticks [data-tick-all]")                  # T148: never a row with a hint — the plan stays unticked
+            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]:checked').length === 1 && document.querySelector('#proj-said-ticks .tleft')?.innerText.includes('1 row left out')",
+                            "all ticked but the plan")
+            check(not chrome.js("[...document.querySelectorAll('#proj-said-ticks .tick')].find(r => r.innerText.includes('Next step')).querySelector('[data-tick]').checked"),
+                  "'All of this is done' ticked the plan")
             chrome.js("document.querySelector('#proj-said').scrollIntoView({block: 'center'})")
             time.sleep(0.5)
             shoot(chrome, "i16-you-said-ticks")
@@ -1662,6 +1664,113 @@ def iteration_16() -> None:
          "an unticked draft blocked, one language per version, Today with the week's goal and 'Prepare all'")
 
 
+def iteration_17() -> None:
+    """Iteration 17 (T143–T154): the tick list as it looks now (a grey "I did this?" until ticked; the user's part and
+    Tom's as two rows; a piece cut off at "and" that can not be ticked), Generate right after typing, "All of this is
+    done" without the hinted rows, the LinkedIn kit's focus with its ticks, "Prepare all" asking about the jobs without
+    a posting. Pictures: `i17-*.png`, the comment and the question also 390 px wide."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+            lead = leads["Northwind AG"]
+            budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+            narrow_ok = lambda what: check(not chrome.js("document.documentElement.scrollWidth > window.innerWidth + 1"), f"{what} scrolls sideways at 390 px")
+
+            # Today on the first day: "Start here" and the best five; the button says how many have no posting
+            chrome.goto(server.base + "/?fresh=1#/home")
+            chrome.wait_for_selector('.today [data-today="best5"] #today-best-prepare')
+            button = chrome.js("document.querySelector('#today-best-prepare').innerText")
+            check("no posting" in button and "AI requests" in button, f"the 'Prepare all' button: {button!r}")
+            chrome.js("document.querySelector('.today [data-today=\"best5\"]').scrollIntoView({block: 'center'})")
+            time.sleep(0.6)
+            shoot(chrome, "i17-today")
+            spent = budget()
+            chrome.js("window.confirm = () => true")
+            chrome.click("#today-best-prepare")
+            chrome.wait_for_selector(".modal .pmissing li", timeout=60)
+            modal = chrome.js("document.querySelector('.modal').innerText")
+            check("no posting" in modal and "Paste its posting" in modal and "title only" in modal and budget() == spent
+                  and server.get("/api/pack-queue")["queue"]["status"] == "idle", f"the question about the postings: {modal!r}")
+            shoot(chrome, "i17-prepare-ask", overlay=True)
+            chrome.resize(390, 844)
+            time.sleep(0.6)
+            narrow_ok("the question about the postings")
+            narrow = chrome.screenshot(SCREENS / "i17-prepare-ask-narrow.png")
+            step(f"i17-prepare-ask-narrow.png  ({len(narrow) // 1024} kB, 390 px wide, no sideways scroll)")
+            chrome.resize(WIDTH, HEIGHT)
+            chrome.click('.modal [data-m="ok"]')                             # "I paste the postings first": the green button spends nothing
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('Nothing was prepared')", "pasting first prepares nothing")
+            check(budget() == spent and server.get("/api/pack-queue")["queue"]["status"] == "idle", "cancelling spent a request or started the queue")
+
+            # the tick list under a CV comment
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+            comment = ("I built the API with FastAPI and Tom built the React frontend. I could have built the dashboard, too. "
+                       "in this case, add what I did in my thesis. I shipped the export and")
+            chrome.goto(server.base + f"/?fresh=2#/lead/{lead['id']}/cv")
+            chrome.fill("#cv-comment", comment)
+            chrome.wait_for("document.querySelectorAll('#cv-comment-ticks [data-tick]').length === 5", "five pieces")
+            rows = chrome.js("[...document.querySelectorAll('#cv-comment-ticks .tick')].map(r => [r.querySelector('.ttext').textContent, r.querySelector('.chip.warn')?.textContent || '', r.querySelector('[data-tick]').disabled])")
+            check([r[0] for r in rows] == ["I built the API with FastAPI", "and Tom built the React frontend.", "I could have built the dashboard, too.",
+                                           "add what I did in my thesis.", "I shipped the export and"]
+                  and "someone else" in rows[1][1] and "plan" in rows[2][1] and "cut off" in rows[4][1] and [r[2] for r in rows] == [False, False, False, False, True],
+                  f"the tick list: {rows}")
+            check(chrome.js("document.querySelectorAll('#cv-comment-ticks [data-tick]:checked').length") == 0, "something is ticked for the user")
+            grey = chrome.js("getComputedStyle(document.querySelector('#cv-comment-ticks .tlabel')).color")
+            tick(chrome, "cv-comment-ticks", "FastAPI")
+            green = chrome.js("getComputedStyle(document.querySelector('#cv-comment-ticks .tick:has(input:checked) .tlabel')).color")
+            check(grey != green, f"the label 'I did this' looks the same ticked and unticked ({grey})")
+            chrome.js("document.querySelector('#cv-comment').scrollIntoView({block: 'start'})")
+            shoot(chrome, "i17-comment-ticks")
+            chrome.resize(390, 844)
+            time.sleep(0.6)
+            narrow_ok("the CV tab with the tick list")
+            chrome.js("document.querySelector('#cv-comment-ticks').scrollIntoView({block: 'center'})")
+            narrow = chrome.screenshot(SCREENS / "i17-comment-ticks-narrow.png")
+            step(f"i17-comment-ticks-narrow.png  ({len(narrow) // 1024} kB, 390 px wide, no sideways scroll)")
+            chrome.resize(WIDTH, HEIGHT)
+
+            # Generate in the moment after typing: the tick of a piece that is gone is not sent, nothing is spent
+            spent = budget()
+            chrome.js("""(() => { const box = document.querySelector('#cv-comment'); box.value = 'Tom built the API with FastAPI alone.';
+                box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('#cv-generate').click(); })()""")
+            chrome.wait_for("document.querySelector('#toast').textContent.includes('Your text changed after you ticked')", "a stale tick stops the request")
+            time.sleep(1.0)
+            check(budget() == spent and server.get(f"/api/leads/{lead['id']}")["versions"] == []
+                  and chrome.js("document.querySelectorAll('#cv-comment-ticks [data-tick]:checked').length") == 0, "a stale tick was sent")
+
+            # "You said": all of this is done — without the plan and without Tom's part
+            chrome.goto(server.base + f"/?fresh=3#/lead/{lead['id']}/projects")
+            chrome.wait_for("document.querySelector('#cv-projects')?.open", "the panel")
+            chrome.fill("#proj-said", "I built a REST API with FastAPI. Next step is to deploy it on AWS. Tom built the frontend. I wrote the tests with pytest.")
+            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]').length === 4", "four sentences in 'You said'")
+            chrome.click("#proj-said-ticks [data-tick-all]")
+            chrome.wait_for("document.querySelectorAll('#proj-said-ticks [data-tick]:checked').length === 2", "the two plain rows ticked")
+            note = chrome.js("document.querySelector('#proj-said-ticks .tleft')?.innerText || ''")
+            check("2 rows left out" in note and "tick them yourself if true" in note, f"the note of 'All of this is done': {note!r}")
+            chrome.js("document.querySelector('#proj-said').scrollIntoView({block: 'center'})")
+            time.sleep(0.5)
+            shoot(chrome, "i17-you-said-left-out")
+
+            # LinkedIn: the focus line is an instruction — a sentence of it is a fact only with its tick
+            chrome.goto(server.base + "/?fresh=4#/linkedin")
+            chrome.wait_for_selector("#li-focus")
+            chrome.fill("#li-focus", "ML roles. I want to learn Kubernetes and Kafka. I am available from March 2027")
+            chrome.wait_for("document.querySelectorAll('#li-focus-ticks [data-tick]').length === 3", "the focus line's sentences")
+            box = chrome.js("document.querySelector('#li-focus-ticks').innerText")
+            check("plan" in box and "This is a fact" in box and chrome.js("document.querySelectorAll('#li-focus-ticks [data-tick]:checked').length") == 0, f"the focus ticks: {box!r}")
+            tick(chrome, "li-focus-ticks", "March 2027")
+            shoot(chrome, "i17-linkedin-focus")
+            chrome.click("#li-write")
+            chrome.wait_for("document.querySelector('.linkedin')?.innerText.includes('1 sentence of it ticked as a fact')", "the kit with the ticked sentence", timeout=120)
+            kit = server.get("/api/linkedin")["kits"]["en"]
+            check(kit["stated"] == ["I am available from March 2027"] and "Kubernetes" not in kit["about"], f"the kit: {kit['stated']}")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("iteration 17: Today's 'Prepare all' asks about the jobs without a posting (nothing spent); the tick list (grey label, Tom's part its own row, "
+         "a cut-off piece not tickable); a stale tick at Generate is not sent; 'All of this is done' leaves hinted rows out; the LinkedIn focus with its tick")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
@@ -1669,9 +1778,10 @@ def run_all() -> None:
     job_projects()
     iteration_15()
     iteration_16()
+    iteration_17()
 
 
 if __name__ == "__main__":
     main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
          else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv
-         else iteration_16 if "--i16" in sys.argv else run_all)
+         else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv else run_all)

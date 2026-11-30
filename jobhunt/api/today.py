@@ -35,10 +35,10 @@ def _read_posting(deps, lead: dict) -> str:
     try:
         found = fetch_for_lead(lead, deps.fetch_posting, limit=2)
     except PostingError as exc:
-        return str(exc)
+        return str(exc).replace(" Open the job page and paste the text here.", "")       # the page has its own link for that
     except Exception:
         log.exception("posting fetch crashed for lead %s", lead["id"])
-        return "Could not read the posting. Open the job page and paste the text here."
+        return "Could not read the posting."
     save_posting(deps.store, lead["id"], found.text[:MAX_POSTING], "fetched", deps.stamp(), url=found.url, meta=getattr(found, "meta", None))
     return ""
 

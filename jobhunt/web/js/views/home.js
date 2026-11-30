@@ -81,8 +81,9 @@ async function askAboutPostings(ask) {
       Nothing was sent to the AI so far (${esc(leftToday(ask.left))}).</p>`;
   const title = `${n} of ${ask.jobs} ${n === 1 ? 'has' : 'have'} no posting`;
   if (!k) {
-    const all = await dialog({ title, body, ok: `Prepare from the title only — about ${ask.requests_title_only} AI requests`, cancel: 'Cancel — I paste the postings first' });
-    return all === true ? 'title_only' : null;
+    // the green button is the one that spends nothing
+    const all = await dialog({ title, body, ok: 'I paste the postings first', cancel: '', extra: `Prepare from the title only — about ${ask.requests_title_only} AI requests` });
+    return all === 'extra' ? 'title_only' : null;
   }
   const choice = await dialog({ title, body, ok: `Prepare the ${k} with a posting — about ${ask.requests} AI requests`, cancel: 'Cancel',
                                 extra: `Prepare all ${ask.jobs} — ${n} from the title only (+${ask.requests_title_only} requests)` });
@@ -110,9 +111,9 @@ function todayHtml() {
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.key === 'best5' ? prepareButton(s.prepare) : ''}
         ${s.bulk ? `<button class="btn" id="${s.key === 'best5' ? 'today-best-seen' : 'today-bulk'}" data-today-bulk data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
-      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week. Nothing was sent to the AI; “Make CV” — or “Prepare all” — is the first request. A new pick every Monday.</p>' : ''}
+      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week; one job per company, a second only when it is clearly ahead. Nothing was sent to the AI; “Make CV” — or “Prepare all” — is the first request. A new pick every Monday.</p>' : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
-      ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with: open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
+      ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
     </div>`).join('')}</section>`;
