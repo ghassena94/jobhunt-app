@@ -1,0 +1,12 @@
+{"offers": [
+ {"id": 1900001, "slug": "werkstudent-business-intelligence", "title": "Werkstudent Business Intelligence (m/w/d)",
+  "careers_url": "https://example.recruitee.com/o/werkstudent-business-intelligence", "careers_apply_url": "https://example.recruitee.com/o/werkstudent-business-intelligence/c/new",
+  "location": "Berlin, Deutschland", "city": "Berlin", "country": "Deutschland", "country_code": "DE", "remote": false, "hybrid": true,
+  "employment_type_code": "working_student", "department": "Analytics", "status": "published",
+  "description": "<p>Du unterstützt unser BI-Team 16–20 Stunden pro Woche mit SQL und Power BI.</p>",
+  "requirements": "<ul><li>Eingeschriebene:r Student:in</li><li>SQL</li></ul>"},
+ {"id": 1900002, "slug": "account-executive", "title": "Account Executive (m/w/d)",
+  "careers_url": "https://example.recruitee.com/o/account-executive", "location": "München, Deutschland", "city": "München",
+  "country": "Deutschland", "country_code": "DE", "remote": false, "employment_type_code": "fulltime", "department": "Sales",
+  "status": "published", "description": "<p>Vertrieb.</p>", "requirements": ""}
+]}

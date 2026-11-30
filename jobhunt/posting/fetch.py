@@ -81,6 +81,9 @@ def _checked(url: str, resolve: Callable[[str], Iterable[str]]) -> str:
         raise PostingBlocked("only http and https links can be fetched")
     if parts.username is not None or parts.password is not None:
         raise PostingBlocked("links with a user name are not fetched")
+    never = next((label for domain, label in NEVER_FETCH.items() if host.lower() == domain or host.lower().endswith("." + domain)), None)
+    if never:                                                   # also when a redirect leads there
+        raise PostingBlocked(f"{never} is never read")
     _public_addresses(host, resolve)
     return parts.geturl()
 
@@ -138,6 +141,70 @@ def own_client(resolve: Callable[[str], Iterable[str]] = _system_resolve) -> htt
 
 # ---- fetch --------------------------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class Page:
+    """What a public address answered (`fetch_page`): the status, the content type without its parameters, the
+    body as text ("" unless the status is 200) and where it finally came from."""
+    status: int
+    kind: str
+    text: str
+    url: str
+
+
+PAGE_TIMEOUT = 5.0                  # a job board's public listing answers fast or is skipped (T183)
+PAGE_KINDS = ("application/json", "text/xml", "application/xml", "text/plain", "text/html", "application/xhtml+xml")
+PAGE_HEADERS = {**HEADERS, "Accept": "application/json,text/xml,application/xml;q=0.9,text/html;q=0.8,*/*;q=0.5"}
+
+
+def _download(client: httpx.Client, url: str, resolve: Callable[[str], Iterable[str]], *, kinds: tuple[str, ...],
+              headers: dict, timeout: float, any_status: bool = False) -> tuple[int, str, bytes, str | None, str]:
+    """One GET under the SSRF rules — every redirect is followed by hand and checked again, at most 2 MB are read.
+    (status, content type, body, declared charset, final URL). A status other than 200 is PostingBlocked unless
+    `any_status` (then the body is empty). Raises PostingBlocked / PostingTooLarge."""
+    current = _checked(url, resolve)
+    for _ in range(MAX_REDIRECTS + 1):
+        client.cookies.clear()
+        request = client.build_request("GET", current, headers=headers, timeout=timeout)
+        try:
+            response = client.send(request, stream=True, follow_redirects=False)
+        except httpx.HTTPError as exc:
+            raise PostingBlocked(f"the site did not answer ({type(exc).__name__})") from None
+        try:
+            if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
+                current = _checked(urljoin(current, response.headers["location"]), resolve)
+                continue
+            if response.status_code != 200:
+                if any_status:
+                    return response.status_code, "", b"", None, current
+                raise PostingBlocked(f"the site answered {response.status_code}")
+            kind = response.headers.get("content-type", "text/html").split(";")[0].strip().lower()
+            if kind not in kinds:
+                raise PostingBlocked(f"not a web page ({kind})")
+            declared = response.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_BYTES:
+                raise PostingTooLarge("the page is larger than 2 MB")
+            chunks, size = [], 0
+            try:
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > MAX_BYTES:
+                        raise PostingTooLarge("the page is larger than 2 MB")
+                    chunks.append(chunk)
+            except httpx.HTTPError as exc:
+                raise PostingBlocked(f"the site stopped answering ({type(exc).__name__})") from None
+            return 200, kind, b"".join(chunks), response.charset_encoding, current
+        finally:
+            response.close()
+    raise PostingBlocked("too many redirects")
+
+
+def _decode(body: bytes, charset: str | None) -> str:
+    try:
+        return body.decode(charset or "utf-8", errors="replace")
+    except LookupError:                                       # a charset Python does not know
+        return body.decode("utf-8", errors="replace")
+
+
 def fetch_posting(url: str, http: httpx.Client | None = None,
                   resolve: Callable[[str], Iterable[str]] = _system_resolve) -> PostingText:
     """Read the posting text behind a job link. Raises PostingBlocked / PostingTooLarge.
@@ -145,55 +212,36 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
     own = http is None
     client = http or own_client(resolve)
     try:
-        current = _checked(url, resolve)
-        for _ in range(MAX_REDIRECTS + 1):
-            client.cookies.clear()
-            request = client.build_request("GET", current, headers=HEADERS, timeout=TIMEOUT)
-            try:
-                response = client.send(request, stream=True, follow_redirects=False)
-            except httpx.HTTPError as exc:
-                raise PostingBlocked(f"the site did not answer ({type(exc).__name__})") from None
-            try:
-                if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
-                    current = _checked(urljoin(current, response.headers["location"]), resolve)
-                    continue
-                if response.status_code != 200:
-                    raise PostingBlocked(f"the site answered {response.status_code}")
-                kind = response.headers.get("content-type", "text/html").split(";")[0].strip().lower()
-                if kind not in ("text/html", "application/xhtml+xml", "application/pdf"):
-                    raise PostingBlocked(f"not a web page ({kind})")
-                declared = response.headers.get("content-length", "")
-                if declared.isdigit() and int(declared) > MAX_BYTES:
-                    raise PostingTooLarge("the page is larger than 2 MB")
-                chunks, size = [], 0
-                try:
-                    for chunk in response.iter_bytes():
-                        size += len(chunk)
-                        if size > MAX_BYTES:
-                            raise PostingTooLarge("the page is larger than 2 MB")
-                        chunks.append(chunk)
-                except httpx.HTTPError as exc:
-                    raise PostingBlocked(f"the site stopped answering ({type(exc).__name__})") from None
-                body = b"".join(chunks)
-                try:
-                    markup = body.decode(response.charset_encoding or "utf-8", errors="replace")
-                except LookupError:                               # a charset Python does not know
-                    markup = body.decode("utf-8", errors="replace")
-            finally:
-                response.close()
-            if kind == "application/pdf":
-                text = pdf_to_text(body)
-                if text is None:
-                    raise PostingBlocked("the PDF has no readable text (a scan?)")
-                return PostingText(text=text, url=current)
-            text, meta = page_posting(markup)
-            if text is None:
-                raise PostingBlocked("the page shows no posting text (a login wall, or it needs JavaScript)")
-            return PostingText(text=text, url=current, meta=meta)
-        raise PostingBlocked("too many redirects")
+        _, kind, body, charset, current = _download(client, url, resolve, headers=HEADERS, timeout=TIMEOUT,
+                                                    kinds=("text/html", "application/xhtml+xml", "application/pdf"))
     finally:
         if own:
             client.close()
+    if kind == "application/pdf":
+        text = pdf_to_text(body)
+        if text is None:
+            raise PostingBlocked("the PDF has no readable text (a scan?)")
+        return PostingText(text=text, url=current)
+    text, meta = page_posting(_decode(body, charset))
+    if text is None:
+        raise PostingBlocked("the page shows no posting text (a login wall, or it needs JavaScript)")
+    return PostingText(text=text, url=current, meta=meta)
+
+
+def fetch_page(url: str, http: httpx.Client | None = None,
+               resolve: Callable[[str], Iterable[str]] = _system_resolve) -> Page:
+    """One GET of a public address that is no posting — a job board's listing, a robots.txt (T183) — under the
+    same rules as `fetch_posting`: public addresses only, redirects checked, 2 MB, no cookies, and a shorter
+    timeout. Any status is an answer (a 404 says "no such board"). Raises PostingBlocked / PostingTooLarge."""
+    own = http is None
+    client = http or own_client(resolve)
+    try:
+        status, kind, body, charset, current = _download(client, url, resolve, headers=PAGE_HEADERS, timeout=PAGE_TIMEOUT,
+                                                         kinds=PAGE_KINDS, any_status=True)
+    finally:
+        if own:
+            client.close()
+    return Page(status=status, kind=kind, text=_decode(body, charset) if status == 200 else "", url=current)
 
 
 def _host(url: str) -> str:

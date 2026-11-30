@@ -45,6 +45,7 @@ class Deps:
     git: Any = None
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
+    fetch_page: Any = None               # url → posting.Page (posting.fetch_page): a job board's public listing (T183)
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
     workspaces: Any = None               # workspace.Workspaces — where the CV repo comes from (T89)
     reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
@@ -91,7 +92,7 @@ class Deps:
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
                   executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
-                  fetch_posting: Any = None, reveal: Any = None) -> "Deps":
+                  fetch_posting: Any = None, reveal: Any = None, fetch_page: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
         read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
         from .ai import provider_factory
@@ -110,6 +111,7 @@ class Deps:
         if deps.git is None:
             deps.git = deps.workspaces.git()            # pull and push with the workspace's token, when it has one (T92)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
+        deps.fetch_page = fetch_page or (_no_fetch if paths.no_fetch else _page)
         from .reveal import FinderReveal, RecordingReveal
         deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
         from .budget import AiBudget
@@ -120,6 +122,11 @@ class Deps:
 def _fetch(url: str):
     from .posting import fetch_posting
     return fetch_posting(url)
+
+
+def _page(url: str):
+    from .posting import fetch_page
+    return fetch_page(url)
 
 
 def _no_fetch(url: str):
@@ -209,9 +216,9 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import bank as bank_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
+    from .api import bank as bank_api, careers as careers_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api, workspace_api, bank_api, projects_api):
+                linkedin_api, workspace_api, bank_api, projects_api, careers_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

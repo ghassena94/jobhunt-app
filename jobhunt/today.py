@@ -491,6 +491,18 @@ def prepare_offer(items: list[dict], budget: dict[str, Any] | None, no_posting: 
             "left": (budget or {}).get("left")}
 
 
+def company_postings_offer(store: Store, items: list[dict], by_id: dict[int, dict]) -> dict[str, Any] | None:
+    """T183: the open jobs of the five the app can read no posting for (no link but LinkedIn's) — one click looks for
+    each at the company's own job board (`careers.search`; no AI). None when there is none."""
+    from .careers import eligible
+    n = sum(1 for i in items if i.get("state", "open") == "open" and i["lead_id"] in by_id and eligible(by_id[i["lead_id"]])
+            and not store.get_posting(i["lead_id"]))
+    if not n:
+        return None
+    return {"jobs": n, "path": "/today/best5/company-postings",
+            "label": f"Find the company's posting for {n} LinkedIn-only job{'' if n == 1 else 's'}"}
+
+
 def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
     """T141: the applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
     became of them since), beside the goal of Settings (0: none)."""
@@ -688,7 +700,8 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     short = short_five(store, sections["best5"], by_id, today, where)
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key), **({"short": short} if key == "best5" and short else {}),
-            **({"prepare": prepare_offer(sections[key], budget, sum(1 for i in sections[key] if not store.get_posting(i["lead_id"])))}
+            **({"prepare": prepare_offer(sections[key], budget, sum(1 for i in sections[key] if not store.get_posting(i["lead_id"]))),
+                "company_postings": company_postings_offer(store, sections[key], by_id)}
                if key == "best5" else {})}
            for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)

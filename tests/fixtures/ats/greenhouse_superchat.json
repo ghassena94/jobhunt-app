@@ -1,0 +1,94 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.eu.greenhouse.io/superchat/jobs/4771743101",
+   "internal_job_id": 4424920101,
+   "location": {
+    "name": "Berlin, Berlin, Germany"
+   },
+   "metadata": [
+    {
+     "id": 8669330101,
+     "name": "Work Model",
+     "value": "on-site",
+     "value_type": "single_select"
+    },
+    {
+     "id": 8669380101,
+     "name": "Working time model",
+     "value": "part-time",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 4771743101,
+   "updated_at": "2026-11-11T06:13:32-05:00",
+   "requisition_id": "166",
+   "title": "Technical Support Manager | Working Student / Werkstudent (m/w/d)",
+   "company_name": "Superchat",
+   "first_published": "2026-02-02T04:52:27-05:00",
+   "language": "de",
+   "application_deadline": null
+  },
+  {
+   "absolute_url": "https://job-boards.eu.greenhouse.io/superchat/jobs/4977267101",
+   "internal_job_id": 4522905101,
+   "location": {
+    "name": "Berlin, Berlin, Germany"
+   },
+   "metadata": [
+    {
+     "id": 8669330101,
+     "name": "Work Model",
+     "value": "on-site",
+     "value_type": "single_select"
+    },
+    {
+     "id": 8669380101,
+     "name": "Working time model",
+     "value": "fulltime",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 4977267101,
+   "updated_at": "2026-09-16T03:37:01-04:00",
+   "requisition_id": "200",
+   "title": "Customer Support Engineer (m/w/d)",
+   "company_name": "Superchat",
+   "first_published": "2026-09-16T03:09:31-04:00",
+   "language": "de",
+   "application_deadline": null
+  },
+  {
+   "absolute_url": "https://job-boards.eu.greenhouse.io/superchat/jobs/4187779101",
+   "internal_job_id": 4126215101,
+   "location": {
+    "name": "Berlin, Berlin, Germany"
+   },
+   "metadata": [
+    {
+     "id": 8669330101,
+     "name": "Work Model",
+     "value": "on-site",
+     "value_type": "single_select"
+    },
+    {
+     "id": 8669380101,
+     "name": "Working time model",
+     "value": "fulltime",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 4187779101,
+   "updated_at": "2026-08-17T04:46:27-04:00",
+   "requisition_id": "60",
+   "title": "Customer Support Manager (m/w/d)",
+   "company_name": "Superchat",
+   "first_published": "2023-06-22T13:22:41-04:00",
+   "language": "de",
+   "application_deadline": null
+  }
+ ],
+ "meta": {
+  "total": 3
+ }
+}

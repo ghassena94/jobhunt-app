@@ -1,0 +1,13 @@
+[
+ {"id": "7b1c3f0e-0000-4000-8000-000000000001", "text": "Working Student Data Engineering (m/f/d)",
+  "categories": {"commitment": "Working Student", "location": "Berlin", "team": "Data", "allLocations": ["Berlin"]},
+  "hostedUrl": "https://jobs.lever.co/example/7b1c3f0e-0000-4000-8000-000000000001",
+  "applyUrl": "https://jobs.lever.co/example/7b1c3f0e-0000-4000-8000-000000000001/apply",
+  "descriptionPlain": "We are looking for a working student (16-20 hours per week) for our data team in Berlin. You build pipelines with Python and SQL.",
+  "additionalPlain": "Start: as of 1 March 2027.", "workplaceType": "hybrid", "createdAt": 1795000000000},
+ {"id": "7b1c3f0e-0000-4000-8000-000000000002", "text": "Senior Backend Engineer",
+  "categories": {"commitment": "Full-time", "location": "Berlin", "team": "Engineering", "allLocations": ["Berlin"]},
+  "hostedUrl": "https://jobs.lever.co/example/7b1c3f0e-0000-4000-8000-000000000002",
+  "applyUrl": "https://jobs.lever.co/example/7b1c3f0e-0000-4000-8000-000000000002/apply",
+  "descriptionPlain": "Senior role.", "additionalPlain": "", "workplaceType": "onsite", "createdAt": 1795000000000}
+]

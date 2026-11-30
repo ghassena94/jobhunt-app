@@ -110,6 +110,16 @@ MIGRATIONS: list[str] = [
     ALTER TABLE applications ADD COLUMN interview TEXT;
     CREATE TABLE lead_people(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), contacts TEXT, documents TEXT);
     """,
+    # T183: where a company lists its own jobs (a job board with its name there, or its careers site — from the
+    # links of the user's leads, confirmed by the user, or pasted), the link of a job at the company the user picked
+    # for a lead (the lists own `leads.platforms`: an import would overwrite it there), and what a public address
+    # answered, kept for a day (a board's listing, a robots.txt).
+    """
+    CREATE TABLE company_sources(company TEXT PRIMARY KEY, kind TEXT NOT NULL, slug TEXT NOT NULL DEFAULT '', url TEXT NOT NULL,
+                                 origin TEXT NOT NULL, at TEXT NOT NULL);
+    CREATE TABLE lead_links(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), url TEXT NOT NULL, at TEXT NOT NULL);
+    CREATE TABLE web_cache(url TEXT PRIMARY KEY, at TEXT NOT NULL, value TEXT NOT NULL);
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -128,7 +138,8 @@ LEAD_SELECT = """
            (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
            (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'relisted') AS relisted,
            (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at,
-           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'gone') AS gone_at
+           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'gone') AS gone_at,
+           (SELECT k.url FROM lead_links k WHERE k.lead_id = l.id) AS own_url
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
 
@@ -175,6 +186,10 @@ class Store:
         d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
         d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)   # T42
         d["relisted"] = bool(d["relisted"])
+        # T183: the job's page at the company, picked by the user — the first of the lead's links (the lists' own
+        # `platforms` column is left alone: the next import writes it again)
+        if d["own_url"] and all(p.get("url") != d["own_url"] for p in d["platforms"]):
+            d["platforms"] = [{"name": "Company site", "url": d["own_url"]}, *d["platforms"]]
         return d
 
     def upsert_lead(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
@@ -685,6 +700,38 @@ class Store:
             for column, value in (("contacts", contacts), ("documents", documents)):
                 if value is not None:
                     db.execute(f"UPDATE lead_people SET {column}=? WHERE lead_id=?", (json.dumps(value, ensure_ascii=False), lead_id))
+
+    # ---- the company's own job pages (T183) ---------------------------------------------------
+    def get_company_source(self, company: str) -> dict[str, Any] | None:
+        """`company`: `company_key` of its name."""
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM company_sources WHERE company=?", (company,)).fetchone()
+        return dict(row) if row else None
+
+    def list_company_sources(self) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM company_sources ORDER BY company")]
+
+    def set_company_source(self, company: str, kind: str, slug: str, url: str, origin: str, at: str) -> None:
+        with self._tx() as db:
+            db.execute("INSERT INTO company_sources(company, kind, slug, url, origin, at) VALUES (?, ?, ?, ?, ?, ?) "
+                       "ON CONFLICT(company) DO UPDATE SET kind=excluded.kind, slug=excluded.slug, url=excluded.url, "
+                       "origin=excluded.origin, at=excluded.at", (company, kind, slug, url, origin, at))
+
+    def set_lead_link(self, lead_id: int, url: str, at: str) -> None:
+        with self._tx() as db:
+            db.execute("INSERT INTO lead_links(lead_id, url, at) VALUES (?, ?, ?) "
+                       "ON CONFLICT(lead_id) DO UPDATE SET url=excluded.url, at=excluded.at", (lead_id, url, at))
+
+    def get_cached(self, url: str) -> dict[str, str] | None:
+        with self._tx() as db:
+            row = db.execute("SELECT at, value FROM web_cache WHERE url=?", (url,)).fetchone()
+        return dict(row) if row else None
+
+    def put_cached(self, url: str, at: str, value: str) -> None:
+        with self._tx() as db:
+            db.execute("INSERT INTO web_cache(url, at, value) VALUES (?, ?, ?) "
+                       "ON CONFLICT(url) DO UPDATE SET at=excluded.at, value=excluded.value", (url, at, value))
 
     def add_event(self, lead_id: int, at: str, kind: str, detail: str = "") -> None:
         with self._tx() as db:

@@ -1,0 +1,214 @@
+{
+ "offset": 0,
+ "limit": 100,
+ "totalFound": 4,
+ "content": [
+  {
+   "id": "744000162132929",
+   "name": "Werkstudent Partnerships (m/w/d)",
+   "uuid": "98651715-ff89-44ad-9e44-b571d04da9b3",
+   "jobAdId": "bae2749d-4d92-4c53-89f5-889d5f651527",
+   "defaultJobAd": false,
+   "refNumber": "REF863X",
+   "company": {
+    "identifier": "ScalableGmbH",
+    "name": "Scalable GmbH"
+   },
+   "releasedDate": "2026-11-17T17:00:19.336Z",
+   "location": {
+    "city": "Berlin",
+    "region": "BE",
+    "country": "de",
+    "address": "Saarbrücker Straße 38",
+    "postalCode": "10405",
+    "remote": false,
+    "hybrid": true,
+    "latitude": "52.5285837",
+    "longitude": "13.4165592",
+    "fullLocation": "Berlin, BE, Germany"
+   },
+   "industry": {
+    "id": "banking",
+    "label": "Banking"
+   },
+   "department": {
+    "id": "2519543",
+    "label": "Marketing"
+   },
+   "function": {
+    "id": "other",
+    "label": "Other"
+   },
+   "typeOfEmployment": {
+    "id": "part-time",
+    "label": "Part-time"
+   },
+   "experienceLevel": {
+    "id": "entry_level",
+    "label": "Entry Level"
+   },
+   "visibility": "PUBLIC",
+   "ref": "https://api.smartrecruiters.com/v1/companies/ScalableGmbH/postings/744000162132929",
+   "language": {
+    "code": "de",
+    "label": "German",
+    "labelNative": "Deutsch"
+   }
+  },
+  {
+   "id": "744000162132799",
+   "name": "Werkstudent Partnerships (m/w/d)",
+   "uuid": "4b9e3f90-8c66-451e-b6e9-9677e02ed9f6",
+   "jobAdId": "050ccef6-9929-4fcb-96ec-dd2973268feb",
+   "defaultJobAd": true,
+   "refNumber": "REF863X",
+   "company": {
+    "identifier": "ScalableGmbH",
+    "name": "Scalable GmbH"
+   },
+   "releasedDate": "2026-11-17T17:00:03.979Z",
+   "location": {
+    "city": "München",
+    "region": "BY",
+    "country": "de",
+    "address": "Seitzstraße 8e",
+    "postalCode": "80538",
+    "remote": false,
+    "hybrid": true,
+    "latitude": "48.14061239999999",
+    "longitude": "11.5850432",
+    "fullLocation": "München, BY, Germany"
+   },
+   "industry": {
+    "id": "banking",
+    "label": "Banking"
+   },
+   "department": {
+    "id": "2519543",
+    "label": "Marketing"
+   },
+   "function": {
+    "id": "other",
+    "label": "Other"
+   },
+   "typeOfEmployment": {
+    "id": "part-time",
+    "label": "Part-time"
+   },
+   "experienceLevel": {
+    "id": "entry_level",
+    "label": "Entry Level"
+   },
+   "visibility": "PUBLIC",
+   "ref": "https://api.smartrecruiters.com/v1/companies/ScalableGmbH/postings/744000162132799",
+   "language": {
+    "code": "de",
+    "label": "German",
+    "labelNative": "Deutsch"
+   }
+  },
+  {
+   "id": "744000161476969",
+   "name": "Working Student IT Solutions Management (m/f/x)",
+   "uuid": "1c0b01db-6292-4ff7-b23e-5e1c15e6b2da",
+   "jobAdId": "55995242-650b-4e6a-9d37-80e4e1abccea",
+   "defaultJobAd": true,
+   "refNumber": "REF860I",
+   "company": {
+    "identifier": "ScalableGmbH",
+    "name": "Scalable GmbH"
+   },
+   "releasedDate": "2026-11-13T12:49:11.802Z",
+   "location": {
+    "city": "Berlin",
+    "region": "BE",
+    "country": "de",
+    "address": "Saarbrücker Straße",
+    "remote": false,
+    "hybrid": false,
+    "latitude": "52.529988",
+    "longitude": "13.4152633",
+    "fullLocation": "Berlin, BE, Germany"
+   },
+   "industry": {
+    "id": "banking",
+    "label": "Banking"
+   },
+   "department": {
+    "id": "13035471",
+    "label": "IT"
+   },
+   "function": {
+    "id": "other",
+    "label": "Other"
+   },
+   "typeOfEmployment": {
+    "id": "part-time",
+    "label": "Part-time"
+   },
+   "experienceLevel": {
+    "id": "internship",
+    "label": "Internship"
+   },
+   "visibility": "PUBLIC",
+   "ref": "https://api.smartrecruiters.com/v1/companies/ScalableGmbH/postings/744000161476969",
+   "language": {
+    "code": "en",
+    "label": "English",
+    "labelNative": "English (US)"
+   }
+  },
+  {
+   "id": "744000164251951",
+   "name": "Product Strategy Internship - CPO Office (m/f/x)",
+   "uuid": "a9e6bb8f-d2f4-488f-aeb7-0815120e45f4",
+   "jobAdId": "eb7d7bde-57b5-44e1-9db0-35272c516d7c",
+   "defaultJobAd": true,
+   "refNumber": "REF865Y",
+   "company": {
+    "identifier": "ScalableGmbH",
+    "name": "Scalable GmbH"
+   },
+   "releasedDate": "2026-11-30T09:32:37.398Z",
+   "location": {
+    "city": "München",
+    "region": "BY",
+    "country": "de",
+    "address": "Seitzstraße 8e",
+    "postalCode": "80538",
+    "remote": false,
+    "hybrid": true,
+    "latitude": "48.14061239999999",
+    "longitude": "11.5850432",
+    "fullLocation": "München, BY, Germany"
+   },
+   "industry": {
+    "id": "banking",
+    "label": "Banking"
+   },
+   "department": {
+    "id": "2519645",
+    "label": "Interns & Working Students"
+   },
+   "function": {
+    "id": "other",
+    "label": "Other"
+   },
+   "typeOfEmployment": {
+    "id": "intern",
+    "label": "Intern"
+   },
+   "experienceLevel": {
+    "id": "internship",
+    "label": "Internship"
+   },
+   "visibility": "PUBLIC",
+   "ref": "https://api.smartrecruiters.com/v1/companies/ScalableGmbH/postings/744000164251951",
+   "language": {
+    "code": "en",
+    "label": "English",
+    "labelNative": "English (US)"
+   }
+  }
+ ]
+}

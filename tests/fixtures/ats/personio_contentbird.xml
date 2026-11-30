@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<workzag-jobs>
+
+<position>
+    <id>2763233</id>
+    <office>Berlin</office>
+    <department>Sales</department>
+    <recruitingCategory>Full time positions</recruitingCategory>
+    <name>Account Executive / Sales Manager Mittelstand / Midmarket – B2B AI-SaaS (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Intro</name>
+            <value>
+                <![CDATA[<p>Du verkaufst innovative AI-Software an den Mittelstand - mit echten Buying Centern und Zyklen, die gesteuert werden müssen. Du möchtest Unternehmen überzeugen und Deals verantworten.</p><p>Bei contentbird führst Du Deine Opportunities von der Discovery bis zum Abschluss. Klar definiertes Segment, starkes Produkt – und ein Vertrieb, der direkt von Gründern mit-geführt wird. Ambitionen, Lernkurve]]>
+            </value>
+        </jobDescription>
+        <jobDescription>
+            <name>Deine Chancen bei contentbird</name>
+            <value>
+                <![CDATA[<ul><li>Fixum + ungedeckelte Provision – transparentes Modell mit klarem Split und erreichbaren Zielen für eine sechsstellige Gesamtvergütung</li><li><strong>Referenzen, die Türen öffnen</strong>: über 300 Kunden im DACH-Raum, darunter MediaMarktSaturn, Kärcher, KSB, thyssenkrupp, Bike24 und idealo</li><li><strong>Argumente, die im Mittelstand ziehen</strong>: ISO 27001-Hosting in Frankfurt, DSGVO]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <seniority>experienced</seniority>
+    <schedule>full-time</schedule>
+    <yearsOfExperience>2-5</yearsOfExperience>
+    <keywords>sales,b2b sales,vertrieb,saas,tech sales</keywords>
+    <occupation>business_development_and_new_accounts</occupation>
+    <occupationCategory>sales_and_business_development</occupationCategory>
+    <createdAt>2026-08-21T12:55:08+00:00</createdAt>
+</position>
+
+<position>
+    <id>2902982</id>
+    <office>Berlin</office>
+    <department>Customer Success</department>
+    <recruitingCategory>Full time positions</recruitingCategory>
+    <name>Forward Deployment Specialist Content Agents (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Intro</name>
+            <value>
+                <![CDATA[<p><strong>Vollzeit · Berlin (Hybrid) · ab sofort</strong></p><p>Viele Marketing- und Kommunikationsteams haben AI eingekauft, aber im Alltag kommt sie nicht an. Du änderst das. Du arbeitest direkt mit unseren Kunden und richtest Content Agents auf der contentbird Plattform so ein, dass sie Routineaufgaben übernehmen und das Team spürbar entlasten. In den USA heißt diese Rolle Forward Deployment. ]]>
+            </value>
+        </jobDescription>
+        <jobDescription>
+            <name>Deine Chancen bei contentbird</name>
+            <value>
+                <![CDATA[<ul><li>Du baust eine neue Funktion von Anfang an mit auf und prägst, wie wir Agents bei Kunden einführen.</li><li>Du arbeitest eng mit den Gründern, mit Produkt, Sales und Customer Success zusammen.</li><li>Du siehst die Wirkung Deiner Arbeit direkt beim Kunden.</li><li>Du arbeitest hybrid, mit Büro am Berliner Ku’damm.</li></ul>]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <seniority>experienced</seniority>
+    <schedule>full-time</schedule>
+    <occupation>it_project_management</occupation>
+    <occupationCategory>project_and_program_management</occupationCategory>
+    <createdAt>2026-11-24T11:53:17+00:00</createdAt>
+</position>
+
+<position>
+    <id>2567199</id>
+    <office>Berlin</office>
+    <department>Marketing</department>
+    <recruitingCategory>Werkstudent</recruitingCategory>
+    <name>Werkstudent*in Digital B2B Marketing, Lead Generation &amp; Brand Building (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Intro</name>
+            <value>
+                <![CDATA[Starte Deine Karriere im Digital Marketing für eine führende B2B-AI-Software-as-a-Service bei der Berliner <strong>contentbird GmbH</strong> (AI Content Operations Platform). Du arbeitest eng mit dem Gründerteam (insbesondere dem CEO) zusammen und übernimmst Aufgaben mit echtem Impact auf unseren Markterfolg – und auf Deine persönliche Lernkurve.<br><br>Wenn Du perspektivisch in Richtung <strong>M]]>
+            </value>
+        </jobDescription>
+        <jobDescription>
+            <name>Deine Chancen bei contentbird</name>
+            <value>
+                <![CDATA[<ul><li><p>direkte, enge Zusammenarbeit mit den Gründern, schnelle Entscheidungen, echte Projekte mit Wirkung</p></li><li><p>steile Lernkurve im digitalen B2B-Tech-Marketing + moderne (KI-)Tools</p></li><li><p>Schnittstelle auch zum Produkt, Vertrieb und Customer Success</p></li><li><p>modernes Büro am Ku’damm + flexible Hybrid-Regelung</p></li><li><p>faire Vergütung </p></li></ul>]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>working_student</employmentType>
+    <seniority>student</seniority>
+    <schedule>part-time</schedule>
+    <yearsOfExperience>lt-1</yearsOfExperience>
+    <keywords>Marketing,B2B Marketing,Leadgenerierung,Demandgenerierung</keywords>
+    <occupation>marketing_communications</occupation>
+    <occupationCategory>marketing_and_product</occupationCategory>
+    <createdAt>2026-03-17T13:40:28+00:00</createdAt>
+    <salaryInformation>
+        <min>1200.00</min>
+        <max>1440.00</max>
+        <currencySymbol>€</currencySymbol>
+        <currencyCode>EUR</currencyCode>
+        <type>monthly</type>
+    </salaryInformation>
+</position>
+
+<position>
+    <id>2902984</id>
+    <office>Berlin</office>
+    <department>Customer Success</department>
+    <recruitingCategory>Werkstudent</recruitingCategory>
+    <name>Werkstudent*in Forward Deployment Content Agents (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Intro</name>
+            <value>
+                <![CDATA[<p><strong>Werkstudent · 16 bis 20 Stunden pro Woche · Berlin (Hybrid) · ab sofort</strong></p><p>Du willst nicht nur über AI lesen, sondern sie bei echten Unternehmen zum Laufen bringen? Bei contentbird richtest Du Content Agents für unsere Kunden ein und siehst direkt, was sie im Alltag eines Marketing-Teams verändern. Du arbeitest eng mit dem Gründerteam zusammen und lernst, wie AI-Einführung i]]>
+            </value>
+        </jobDescription>
+        <jobDescription>
+            <name>Deine Chancen bei contentbird</name>
+            <value>
+                <![CDATA[<ul><li>Du arbeitest an echten Kundenprojekten mit sichtbarer Wirkung, nicht an Zuarbeit.</li><li>Du lernst ein Berufsfeld kennen, das gerade erst entsteht.</li><li>Du arbeitest direkt mit den Gründern und bekommst Einblick in Produkt, Sales und Customer Success.</li><li>Du arbeitest hybrid, mit flexiblen Zeiten rund um Dein Studium und Büro am Berliner Ku’damm.</li></ul>]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>working_student</employmentType>
+    <seniority>entry-level</seniority>
+    <schedule>part-time</schedule>
+    <occupation>it_project_management</occupation>
+    <occupationCategory>project_and_program_management</occupationCategory>
+    <createdAt>2026-11-24T11:53:27+00:00</createdAt>
+</position>
+
+</workzag-jobs>

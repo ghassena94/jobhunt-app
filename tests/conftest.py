@@ -72,6 +72,7 @@ def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw)
     kw.setdefault("compiler", FakeCompiler())
     kw.setdefault("executor", InlineExecutor())
     kw.setdefault("fetch_posting", no_network)
+    kw.setdefault("fetch_page", no_network)
     if "reveal" not in kw:                      # no test opens a Finder window (T78)
         from jobhunt.reveal import RecordingReveal
         kw["reveal"] = RecordingReveal()

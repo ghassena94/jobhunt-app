@@ -40,6 +40,8 @@ def import_leads(deps: Deps, pulled: bool = False) -> str | None:
     try:
         now = deps.clock()
         import_all(cv_repo, deps.store, local_day(now), now=stamp(now), pulled=pulled)
+        from .careers import seed_sources
+        seed_sources(deps.store, stamp(now))                # T183: where a company lists its own jobs, from the leads' links
     except Exception as exc:  # the app must still start so the user can fix the path in Settings
         log.exception("lead import failed")
         return f"Lead import failed: {exc}"
