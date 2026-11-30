@@ -23,7 +23,8 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.commentfacts import _FUNCTION, _stems, neutral_verb, shouted, told_tokens
+from . import bilingual
+from .cv.commentfacts import _FUNCTION, NEUTRAL_VERBS, _stems, neutral_verb, shouted, told_tokens
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
@@ -368,10 +369,6 @@ SAME_SHARE = 0.6                # … and those are this share of the shorter on
 SAME_OF_LONGER = 0.4            # … and this share of the longer one's ("Trained ML models" is not the pipeline that tests them)
 
 
-def _fact_stems(text: str) -> set[str]:
-    return _stems(f"{text} {_written_out([text])}")
-
-
 def _named(text: str) -> set[str]:
     """The names and tools a bullet has: words with a capital (not the first word), a digit or a technical sign."""
     tokens = _TOLD_TOKEN.findall(visible(text).replace("**", ""))
@@ -379,18 +376,76 @@ def _named(text: str) -> set[str]:
             if (i and t[:1].isupper()) or shouted(t) or re.search(r"\d|[+#]|\w[A-Z]", t)} - {""}
 
 
+# Words that say only THAT something was made — "Built" / "Developed" / "Entwicklung von …" — and German auxiliaries:
+# they make no difference between two bullets.
+_SAYS_NOTHING = frozenset(stem for word in (*NEUTRAL_VERBS, "entwicklung", "erstellung", "implementierung", "umsetzung", "aufbau",
+                                            "development", "implementation", "added", "habe", "haben", "hat", "hatte", "wurde", "wurden")
+                          for stem in (_stems(word) or {word}))
+
+
+def _fact_words(text: str) -> dict[str, str]:
+    """The content words of a bullet as they are compared (stem → the word as written): a name in capitals as itself
+    ("HR", "BI"), nothing that says only that the thing was made."""
+    out: dict[str, str] = {}
+    for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
+        if raw.casefold() in _FUNCTION and not shouted(raw):
+            continue
+        for stem in _stems(raw) or ({raw.casefold()} if shouted(raw) else ()):
+            if stem not in _SAYS_NOTHING:
+                out.setdefault(stem, raw)
+    return out
+
+
+def _also_says(text: str, words: dict[str, str]) -> set[str]:
+    """Everything a bullet says when read generously: its words, its abbreviations written out (and the other way
+    round), and each word in the other language (`bilingual`) — what the other bullet's words are looked up in."""
+    said = set(words) | _stems(_written_out([text])) | {w.casefold() for w in re.findall(r"[^\W\d_]+", _written_out([text]))}
+    for raw in words.values():
+        for phrase in bilingual.translations(raw):
+            for word in re.findall(r"[^\W\d_]+", phrase):
+                said |= _stems(word) or {word.casefold()}
+    return said
+
+
+def _has(stem: str, stems: set[str]) -> bool:
+    """`stem` or another form of it: the noun of an action for its verb ("automation" / "automated")."""
+    return stem in stems or any(_action_noun_of(stem, other) or _action_noun_of(other, stem) for other in stems if other[:1] == stem[:1])
+
+
+def _said_by(stem: str, raw: str, said: set[str]) -> bool:
+    """Does the other bullet say this word — as it stands, in another form, or in the other language ("Vertrieb" for
+    "sales"; "data analysis" for "Datenanalyse": every word of the phrase, also as a part of a German compound)?"""
+    if _has(stem, said):
+        return True
+    for phrase in bilingual.translations(raw):
+        words = [w.casefold() for w in re.findall(r"[^\W\d_]+", phrase) if w.casefold() not in _FUNCTION]
+        if words and all(any(_has(s, said) for s in (_stems(w) or {w})) or (len(w) >= 4 and any(w in other for other in said))
+                         for w in words):
+            return True
+    return False
+
+
 def same_fact(one: str, other: str) -> bool:
-    """Does `other` (a bullet of a project) say what `one` (the bullet of a comment) says? By the words alone: enough
-    shared content words (an abbreviation and what it stands for are one word), and every number, tool and name of
-    `one` is in `other` too — "with Spark for 30 customers" is not "with Kafka for 500". No AI, no guess about
-    meaning: a hint the user decides on."""
-    a, b = _fact_stems(one or ""), _fact_stems(other or "")
-    shared = len(a & b)
+    """Does `other` (a bullet of a project) say what `one` (the bullet of a comment) says? By the words alone:
+    - enough content words of each are said by the other (an abbreviation and what it stands for are one word; a word
+      and its translation are one word — a German comment and an English bank bullet, T139);
+    - one of the two says nothing the other does not: "for the sales team" adds to "for sales", but "for sales" and
+      "for HR", "the pricing team" and "the marketing team" each say something the other does not — two facts (T139);
+    - every number, tool and name of `one` is in `other` too — "with Spark for 30 customers" is not "with Kafka for 500".
+    No AI, no guess about meaning: a hint the user decides on."""
+    a, b = _fact_words(one or ""), _fact_words(other or "")
+    says_a, says_b = _also_says(one or "", a), _also_says(other or "", b)
+    only_a = {stem for stem, raw in a.items() if not _said_by(stem, raw, says_b)}
+    only_b = {stem for stem, raw in b.items() if not _said_by(stem, raw, says_a)}
+    shared = min(len(a) - len(only_a), len(b) - len(only_b))
     if not (shared >= SAME_WORDS and shared >= SAME_SHARE * min(len(a), len(b)) and shared >= SAME_OF_LONGER * max(len(a), len(b))):
+        return False
+    if only_a and only_b:
         return False
     if {(value, percent) for _, value, percent in numbers(one)} - {(value, percent) for _, value, percent in numbers(other)}:
         return False
-    return _named(one) <= told_tokens([other, _written_out([other])])
+    told = told_tokens([other, _written_out([other])])
+    return all(name in told or _said_by(next(iter(_stems(name)), name), name, says_b) for name in _named(one))
 
 
 def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[dict]:

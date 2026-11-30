@@ -125,3 +125,41 @@ def test_the_best_five_are_there_on_the_first_day_beside_start_here(client):
     start, five = section(client, "start"), best(client)
     assert five and start
     assert not {i["lead_id"] for i in start} & {i["lead_id"] for i in five}
+
+
+# ---- T139: one fact twice — other content words are another fact; the same fact in German is the same fact ---------------
+
+from jobhunt.projects import same_fact                          # noqa: E402
+
+
+@pytest.mark.parametrize("one, other", [
+    ("Built a churn dashboard for sales with Power BI.", "Built a churn dashboard for HR with Power BI."),
+    ("Automated the weekly report for the pricing team.", "Automated the weekly report for the marketing team."),
+    ("Built a forecasting model for the sales department in Python.", "Built a forecasting model for the finance department in Python."),
+    ("Trained a model that classifies invoices.", "Trained a model that classifies contracts."),
+])
+def test_another_content_word_is_another_fact(one, other):
+    assert not same_fact(one, other) and not same_fact(other, one)
+
+
+@pytest.mark.parametrize("one, other", [
+    ("Built a churn dashboard for sales with Power BI.", "Built a churn dashboard for the sales team with Power BI."),
+    ("Built an end-to-end pipeline to test data cleaning on ML models.", "Built an end-to-end pipeline that tests data cleaning on machine learning models."),
+    ("Automated the weekly report for the pricing team.", "Automated weekly reports for the pricing team."),
+])
+def test_the_same_fact_in_other_words_is_still_found(one, other):
+    assert same_fact(one, other)
+
+
+@pytest.mark.parametrize("german, english", [
+    ("Automatisierung der Datenanalyse für den Vertrieb mit Python.", "Automated the data analysis for sales with Python."),
+    ("Entwicklung von KI-Agenten zur Automatisierung von Arbeitsabläufen.", "Developed AI agents for the automation of workflows."),
+    ("Ich habe ein Dashboard für Kennzahlen im Vertrieb mit Power BI gebaut.", "Built a dashboard for sales KPIs with Power BI."),
+])
+def test_a_german_comment_and_an_english_bank_bullet_are_one_fact(german, english):
+    assert same_fact(german, english) and same_fact(english, german)
+
+
+def test_a_german_fact_about_something_else_is_not_the_english_bullet():
+    assert not same_fact("Automatisierung der Datenanalyse für den Vertrieb mit Python.", "Automated the data analysis for finance with Python.")
+    assert not same_fact("Entwicklung von KI-Agenten zur Automatisierung von Arbeitsabläufen.", "Built a dashboard for sales KPIs with Power BI.")
