@@ -544,7 +544,6 @@ pre.diff .dat{color:var(--dim)}
 .projects .projgrid label{display:flex;flex-direction:column;gap:3px;margin-top:6px}
 .projects .projgrid .ta{min-height:150px}.projects .projgrid .ta.sm{min-height:84px;margin-top:0}
 .projects .wcheck{margin:2px 0 4px}
-.projects .pcheck{display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;cursor:pointer}
 .projects .ptarget{margin-top:10px;flex-wrap:wrap;gap:8px}
 .projects .pickline{margin-bottom:0}
 .projects{container-type:inline-size}

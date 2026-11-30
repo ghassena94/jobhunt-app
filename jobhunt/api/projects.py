@@ -4,8 +4,10 @@
 - the user's own project: `POST /leads/{id}/projects/drafts` (one AI request), `PUT /projects/drafts/{id}` (their
   edit, checked again, no request), `…/preview` (the diff, writes nothing), `…/write` (the click: master_cv.tex),
   `…/use` (a new CV version with it, no AI request).
-What an entry says beyond the user's own text is stored with the draft (`added`); preview and write refuse it
-with `added_words` until the request carries `accept_added` — the user's explicit yes (SPEC D-40).
+What an entry says beyond the user's own text is stored with the draft (`added`) and checked again when it is
+previewed or written: such an entry is refused with `added_words` — always. There is no confirmation that writes
+words the user did not write (SPEC D-40: the relaxation of iteration 13 is withdrawn); the two ways out are to
+remove the words from the entry or to write them into "You said". An idea alone is never a fact.
 """
 from __future__ import annotations
 
@@ -57,8 +59,6 @@ class TargetBody(BaseModel):
     target: Literal["entry", "bullets"]
     section: str | None = Field(default=None, max_length=200)       # entry: the project section it goes into
     entry_id: str | None = Field(default=None, max_length=300)      # bullets: the entry they go into
-    accept_added: bool = False                                      # the user's yes to what the entry says beyond their text
-    accepted: list[Annotated[str, Field(max_length=400)]] | None = Field(default=None, max_length=400)   # … the words they saw
 
 
 class UseBody(BaseModel):
@@ -209,20 +209,26 @@ def _named(words: list[str], limit: int = 8) -> str:
     return ", ".join(f"“{w}”" for w in words[:limit]) + (" …" if len(words) > limit else "")
 
 
+def _added_now(deps, draft: dict) -> tuple[list[dict], str]:
+    """What the stored entry says beyond the user's own text — computed now, never taken from the stored row."""
+    lead = _lead(deps, draft["lead_id"])
+    said = (draft.get("said") or "").strip()
+    source = _source(said, _idea(deps, lead["id"], draft.get("idea_id")), draft.get("from_idea", ""))
+    return check_project(Project.model_validate(draft["project"]), said if source == "said" else "", _profile(deps, lead)), source
+
+
 def _planned(deps, draft: dict, body: TargetBody, action_entry, action_bullets) -> bank.EntryAddition:
     if draft.get("written"):
         raise ApiError(409, "already_written", "This project is in your bullet bank already.")
-    words = list(dict.fromkeys(w for f in draft.get("added") or [] for w in f["words"]))
-    unseen = [w for w in words if w not in body.accepted] if body.accepted is not None else []
-    if words and body.accept_added and unseen:                      # the yes was for other words than the entry has now
-        raise ApiError(409, "added_words", f"The entry changed since you confirmed it: {_named(unseen)} {'is' if len(unseen) == 1 else 'are'} "
-                                           "new. Read it again and confirm once more.")
-    if words and not body.accept_added:
-        if draft.get("source") == "idea":
-            raise ApiError(409, "added_words", "This entry comes from a suggestion, not from something you wrote. Write what you "
-                                               "built — or confirm that every line of it is true for you.")
+    added, source = _added_now(deps, draft)
+    words = list(dict.fromkeys(w for f in added for w in f["words"]))
+    if words and source == "idea":
+        raise ApiError(409, "added_words", "This entry comes from a suggestion, not from something you wrote — and an idea is not a "
+                                           "fact. Write under “You said” what you built, in your own words: only what stands there "
+                                           "can be saved.")
+    if words:
         raise ApiError(409, "added_words", f"The professional version says more than you wrote: {_named(words)}. Remove these "
-                                           "words, state them in your own text, or confirm that they are true.")
+                                           "words — or, if they are true, write them into your own text under “You said”.")
     project = Project.model_validate(draft["project"])
     try:
         if body.target == "entry":
@@ -266,7 +272,7 @@ def write_project(draft_id: int, body: TargetBody, request: Request):
     deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
     deps.store.update_project_draft(draft_id, deps.stamp(), written={
         "target": body.target, "entry_id": addition.entry_id, "entry": addition.entry, "section": addition.section,
-        "bullet_ids": addition.bullet_ids, "at": deps.stamp(), "confirmed_added": bool(draft.get("added"))})
+        "bullet_ids": addition.bullet_ids, "at": deps.stamp()})
     moved = draft.get("from_bullet")
     if moved:                                                                # the fact of the comment is in the Bank now
         deps.store.mark_proposal_added(moved["version_id"], moved["bullet_id"], addition.bullet_ids[0])

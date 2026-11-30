@@ -69,7 +69,7 @@ def test_run_v7_and_what_the_projects_panel_makes_of_it(client, deps, cv_repo):
     assert "+\\begin{rSubsection}{End-to-end pipeline}{}{}{}" in preview["diff"]
     assert (cv_repo / "master_cv.tex").read_bytes() == bank
     done = client.post(f"/api/projects/drafts/{draft['id']}/write", json=TARGET)
-    assert done.status_code == 200 and done.json()["draft"]["written"]["confirmed_added"] is False
+    assert done.status_code == 200 and "confirmed_added" not in done.json()["draft"]["written"]
     profile = load_profile(cv_repo, "technical")
     assert [e.id for e in profile.entries if e.section == "projects"] == [TRIAGE, HABIT, NEW]
     assert [b.text for b in profile.entry(NEW).bullets] == draft["project"]["bullets"]
@@ -93,6 +93,8 @@ def test_run_v7_and_what_the_projects_panel_makes_of_it(client, deps, cv_repo):
     for step in ("preview", "write"):
         refused = client.post(f"/api/projects/drafts/{suggested['id']}/{step}", json=TARGET)
         assert refused.status_code == 409 and refused.json()["error"]["code"] == "added_words"
+        yes = client.post(f"/api/projects/drafts/{suggested['id']}/{step}", json={**TARGET, "accept_added": True})
+        assert yes.status_code in (409, 422)                                                    # no yes makes an idea a fact
     assert (cv_repo / "master_cv.tex").read_bytes() == after
     assert client.post(f"/api/projects/drafts/{suggested['id']}/use", json={"version_id": v9["id"]}).status_code == 409
 

@@ -1249,7 +1249,7 @@ def job_projects() -> None:
     """Iteration 13 (T114): run v7 in the browser — from the yellow box into "Projects for this job": ideas (labelled
     as ideas), the user's own project beside its professional version with the added words marked, the diff, the
     write on the click, "Use in this CV" without an AI request, a bullet of a comment moved into a project, and an
-    entry from a suggestion that needs an explicit yes. Pictures: `projects-*.png`."""
+    entry from a suggestion that can not be saved. Pictures: `projects-*.png`."""
     SCREENS.mkdir(parents=True, exist_ok=True)
     with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
         try:
@@ -1346,34 +1346,25 @@ def job_projects() -> None:
             chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
             shoot(chrome, "projects-moved-bullet")
 
-            # a suggestion alone: marked, and written only with an explicit yes
+            # a suggestion alone: marked, and never written — an idea is not a fact (D-40)
             chrome.click('#proj-ideas .idea:nth-child(2) [data-proj="pick"]')
             chrome.click('[data-proj="from-idea"]')
             chrome.wait_for("document.querySelectorAll('#proj-drafts .pdraft').length === 3", "the entry from the idea", timeout=120)
             text = chrome.js("document.querySelector('#proj-drafts .pdraft').innerText")
-            check("This entry comes from a suggestion" in text and "This is true for me" in text, f"an entry from a suggestion: {text!r}")
+            check("This entry comes from a suggestion" in text and "can not be added to your bank while a word is marked" in text
+                  and "true for me" not in text, f"an entry from a suggestion: {text!r}")
+            check(not chrome.js("!!document.querySelector('[data-proj-accept]')"), "there is a tick that confirms added words")
+            check("Start from this idea" in chrome.js("document.querySelector('#proj-ideas').innerText")
+                  and "I built this" not in chrome.js("document.querySelector('#cv-projects').innerText"), "the idea button's name")
             after = bank_file.read_bytes()
             chrome.click('#proj-drafts .pdraft [data-proj="preview"]')
             chrome.wait_for("document.querySelector('#toast').textContent.includes('comes from a suggestion')", "the refusal of a suggestion")
-            check(bank_file.read_bytes() == after and not chrome.js("!!document.querySelector('.modal')"), "a suggestion reached the bank without a yes")
+            check(bank_file.read_bytes() == after and not chrome.js("!!document.querySelector('.modal')"), "a suggestion reached the bank")
             chrome.js("document.querySelector('#proj-drafts').scrollIntoView({block: 'start'})")
             shoot(chrome, "projects-from-idea")
-            # the tick is a yes to the words on the screen: an edit takes it back (found by the review)
-            chrome.click("#proj-drafts .pdraft [data-proj-accept]")
-            bullet = chrome.js("document.querySelector('#proj-drafts .pdraft [data-pf=\"bullet\"]').value")
-            chrome.fill('#proj-drafts .pdraft [data-pf="bullet"]', bullet + " Led a team of 12 engineers.")
-            check(not chrome.js("document.querySelector('#proj-drafts .pdraft [data-proj-accept]').checked"), "the tick survived an edit")
-            chrome.click('#proj-drafts .pdraft [data-proj="preview"]')
-            chrome.wait_for("document.querySelector('#proj-drafts .pdraft mark') && [...document.querySelectorAll('#proj-drafts .pdraft mark')].some(m => m.textContent === 'engineers')", "the new words marked")
-            check(bank_file.read_bytes() == after and not chrome.js("!!document.querySelector('.modal')"), "words typed after the tick reached the diff")
-            chrome.click("#proj-drafts .pdraft [data-proj-accept]")
-            chrome.click('#proj-drafts .pdraft [data-proj="preview"]')
-            chrome.wait_for_selector(".modal #proj-diff .dadd")
-            check("You confirmed" in chrome.js("document.querySelector('.modal').innerText") and bank_file.read_bytes() == after, "the confirmed preview")
-            chrome.click('.modal [data-m="cancel"]')
         except ChromeError as exc:
             raise Failure(str(exc)) from None
-    step("projects: from 'not done' to the panel, ideas, own project with marked words, diff → write, in the CV without AI, moved bullet, suggestion needs a yes")
+    step("projects: from 'not done' to the panel, ideas, own project with marked words, diff → write, in the CV without AI, moved bullet, a suggestion is never saved")
 
 
 def run_all() -> None:

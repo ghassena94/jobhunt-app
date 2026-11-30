@@ -1,7 +1,8 @@
 // T114 — "Projects for this job", a panel of the CV studio. Two things, kept apart:
 //   1 · Ideas: projects you could BUILD for the gaps of this posting. Advice — never on a CV, never in the bank.
 //   2 · Your own project: you write what you built, one AI request writes it as an entry, the app marks every
-//       word that is not from your text, you edit, and only "Add to bank" (after the diff) writes master_cv.tex.
+//       word that is not from your text, you edit, and only "Add to bank" (after the diff) writes master_cv.tex —
+//       never while a word is marked: you take it out, or you write it into "You said". There is no other yes.
 // Then "Use in this CV": a new version with the entry, put in by the app — no AI request.
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
@@ -24,7 +25,7 @@ export async function bindProjects(drawerCtx, callbacks) {
     const loaded = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
     if (ctx.leadId !== leadId) return;                 // another job was opened meanwhile: not its panel
     ctx.projects = loaded;
-    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', accept: {}, target: {}, edits: {} };
+    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {} };
   }
 }
 
@@ -62,10 +63,6 @@ export function marked(text, words) {
   return html + esc(text.slice(at));
 }
 
-const wordsOf = draft => [...new Set((draft.added || []).flatMap(f => f.words))];
-// The tick is a yes to the words that were on the screen: it holds only while the entry has no other.
-const accepted = draft => { const seen = ctx.proj.accept[draft.id]; return !!seen && wordsOf(draft).every(w => seen.includes(w)); };
-
 function ideaCard(idea) {
   const picked = ctx.proj.idea === idea.id;
   return `<li class="idea ${picked ? 'on' : ''}">
@@ -74,7 +71,7 @@ function ideaCard(idea) {
       <div class="chips">${idea.tools.map(t => `<span class="chip kw">${esc(t)}</span>`).join('')}</div>
       ${idea.shows.length ? `<div class="note"><b>Shows:</b> ${idea.shows.map(esc).join(' · ')}</div>` : ''}
       <div class="note"><b>Why it fits:</b> ${esc(idea.why_it_fits)}</div>
-      <button class="btn sm" data-proj="pick" data-id="${idea.id}" title="Nothing is sent. The idea stays an idea — you then write what YOU built.">${picked ? '✓ Starting point' : 'I built this — start from it'}</button>
+      <button class="btn sm" data-proj="pick" data-id="${idea.id}" title="Nothing is sent. The idea stays an idea — it is never a fact about you. You then write what YOU built.">${picked ? '✓ Starting point' : 'Start from this idea'}</button>
     </li>`;
 }
 
@@ -104,8 +101,8 @@ function draftCard(draft) {
   const status = !added.length
     ? '<div class="okbox" data-proj-status>✓ Every word of the professional version is from your text.</div>'
     : `<div class="notdone" data-proj-status><b>⚠ ${draft.source === 'idea' ? 'This entry comes from a suggestion — you have not written that you built it' : `${words.length} word${words.length === 1 ? ' is' : 's are'} not from your text`}</b>
-        <div>${draft.source === 'idea' ? 'Nothing here is your own statement yet. Write on the left what you built, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Remove them on the right — or add them to your text on the left if they are true — then “Check again”.`}</div>
-        <label class="pcheck"><input type="checkbox" data-proj-accept="${draft.id}" ${accepted(draft) && !typed ? 'checked' : ''}> This is true for me — add it as it is</label></div>`;
+        <div>${draft.source === 'idea' ? 'An idea is not a fact, so nothing here can be saved yet. Write on the left what you built, in your own words, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Remove them on the right — or write them into your text on the left if they are true — then “Check again”.`}</div>
+        <div class="note"><b>It can not be added to your bank while a word is marked.</b></div></div>`;
   const field = (name, label, value, max) => `<label><span class="note">${label}</span><input class="inp" data-pf="${name}" maxlength="${max}" value="${esc(value)}"></label>
       ${by[name] ? `<div class="wcheck note">${marked(draft.project[name] || '', by[name])}</div>` : ''}`;
   return `<li class="pdraft" data-draft-card="${draft.id}">
@@ -150,7 +147,7 @@ export function projectsPanel() {
       ${picked ? `<p class="note pickline">Starting from the idea <b>“${esc(picked.title)}”</b> — background for the AI only. <button class="btn small" data-proj="unpick">✕ without the idea</button></p>` : ''}
       <textarea id="proj-said" class="ta" maxlength="2000" placeholder='e.g. "built an end-to-end pipeline that tests the impact of data cleaning on ML models downstream, extending REIN, with Python and scikit-learn"'>${esc(s.said)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn pri" data-proj="draft" ${off ? 'disabled' : ''}>${s.busy === 'draft' ? 'Writing…' : 'Write it professionally — 1 AI request'}</button>
-        ${picked ? `<button class="btn" data-proj="from-idea" ${off ? 'disabled' : ''} title="One AI request. The entry is then marked as coming from a suggestion: it is added only with your explicit confirmation that it is true.">Write the entry from the idea — 1 AI request</button>` : ''}</div>
+        ${picked ? `<button class="btn" data-proj="from-idea" ${off ? 'disabled' : ''} title="One AI request. The entry is then a draft from a suggestion: it can be saved only after you have written, in your own words, what you built.">Write the entry from the idea — 1 AI request</button>` : ''}</div>
       ${connected() ? '' : '<p class="note amber">Connect AI in <a href="#/settings">Settings</a> for ideas and for the professional version.</p>'}
       ${drafts.length ? `<ul class="pdrafts" id="proj-drafts">${[...drafts].reverse().map(draftCard).join('')}</ul>` : ''}
     </details>`;
@@ -199,18 +196,11 @@ $('#drawer').addEventListener('input', e => {
   const card = e.target.dataset.pf ? e.target.closest('[data-draft-card]') : null;
   if (card) {
     ctx.proj.edits[card.dataset.draftCard] = fieldsOf(card);
-    ctx.proj.accept[card.dataset.draftCard] = null;            // the yes was for the text before this edit
-    const tick = card.querySelector('[data-proj-accept]');
-    if (tick) tick.checked = false;
   }
 });
 
 $('#drawer').addEventListener('change', e => {
   if (!ctx?.proj) return;
-  if (e.target.dataset.projAccept) {
-    const draft = ctx.projects.drafts.find(d => String(d.id) === e.target.dataset.projAccept);
-    ctx.proj.accept[e.target.dataset.projAccept] = e.target.checked && draft ? wordsOf(draft) : null;
-  }
   if (e.target.dataset.projTarget) ctx.proj.target[e.target.dataset.projTarget] = e.target.value;
 });
 
@@ -252,7 +242,7 @@ $('#drawer').addEventListener('click', async e => {
     if (!draft) return;
     hooks.render();
     const [kind, ...rest] = choice.split(':');
-    const body = { target: kind === 'bullets' ? 'bullets' : 'entry', accept_added: accepted(draft), accepted: s.accept[id] || [],
+    const body = { target: kind === 'bullets' ? 'bullets' : 'entry',
                    ...(kind === 'bullets' ? { entry_id: rest.join(':') } : { section: rest.join(':') }) };
     const preview = await act(api('POST', `/projects/drafts/${id}/preview`, body));
     if (!same()) return;
@@ -261,7 +251,7 @@ $('#drawer').addEventListener('click', async e => {
       title: 'This is added to master_cv.tex', ok: 'Add to bank', cancel: 'Cancel',
       body: `<p class="note">${preview.created ? `A new entry <b>${esc(preview.entry)}</b> in “${esc(preview.section)}”${preview.new_section ? ' (a new section)' : ''}` : `${preview.bullets.length} bullet${preview.bullets.length === 1 ? '' : 's'} into <b>${esc(preview.entry)}</b>`} — nothing else changes:</p>
         <pre class="diff" id="proj-diff">${diffHtml(preview.diff)}</pre>
-        ${draft.added.length ? '<p class="note amber">You confirmed that the marked words are true for you — they are written as they are.</p>' : ''}
+        <p class="note">Every word of it is from your own text.</p>
         <p class="note">The file is changed on this Mac only. <b>Commit &amp; push</b> will offer <code>master_cv.tex</code> the next time.</p>`,
     });
     if (!ok || !same()) return;

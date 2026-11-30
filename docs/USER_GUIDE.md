@@ -260,8 +260,8 @@ is one more request and brings different ones.
 > built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN,
 > Python, scikit-learn
 
-(If one of the ideas is what you built, press **I built this — start from it** first: the AI then knows what
-the project is for. Only your own text counts as what you did.) **Write it professionally — 1 AI request**
+(If one of the ideas is what you built, press **Start from this idea** first: the AI then knows what
+the project is for. The idea stays an idea — only your own text counts as what you did.) **Write it professionally — 1 AI request**
 gives you a card with two sides:
 
 - **You said** — your text, editable. Only what stands here counts as your statement.
@@ -273,8 +273,10 @@ Below it the app tells you, exactly, what the professional version says **beyond
 - **✓ Every word of the professional version is from your text** — nothing was added. (A corrected typo, "ML"
   written out as "Machine Learning" and "Extension" for your "extended" count as your words.)
 - **⚠ N words are not from your text** — each one is marked in orange under its field ("Kubernetes", "40",
-  "senior"). Three ways on: **remove** the word on the right; **add it to your text** on the left if it is
-  true; or tick **This is true for me — add it as it is**. Then **Check again** (no AI request).
+  "senior"). Two ways on: **remove** the word on the right, or — if it is true — **write it into your
+  text** on the left. Then **Check again** (no AI request). While a word is marked the entry can not be added
+  to your bank: the app never puts a fact on your CV that you did not write yourself. There is no tick that
+  overrides this.
 
 **Add it to your bank.** Choose where it goes — *New entry in "Projects"* (your project section, under the
 title this job's CV prints), or *As bullets under* one of your degrees or jobs — and press **Preview the
@@ -292,8 +294,10 @@ After *Add to bank*, **Use in this CV** takes the bullet out of its old place an
 
 **An entry straight from an idea.** With an idea picked and nothing typed, **Write the entry from the idea**
 writes the idea as an entry. It is then marked *This entry comes from a suggestion — you have not written
-that you built it*, every word is orange, and it can only be added with the tick **This is true for me**.
-Tick it when you have built the project — a CV line is something you can talk about in the interview.
+that you built it*, every word is orange, and it **can not be added to your bank** like that: an idea is
+not a fact. When you have built the project, write under **You said** what you built, in your own words, and
+press **Check again** — the entry can be saved once every word of it is backed by your text. A CV line is
+something you can talk about in the interview.
 
 What it costs: ideas 1 request, the professional version 1 request, everything else none. The counter in the
 sidebar counts them.

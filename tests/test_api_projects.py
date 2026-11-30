@@ -1,6 +1,6 @@
 """T111 — "Projects for this job" over HTTP: ideas are stored per job and only ever advice; the user's own project
 is reformulated (one request), checked against their text, and written into master_cv.tex only on the click —
-with an explicit confirmation when the entry says more than they wrote (SPEC D-40)."""
+and never while the entry says more than they wrote (SPEC D-40: "never invent CV facts" holds here too)."""
 import sqlite3
 
 from jobhunt.ai import AIUnavailable
@@ -159,7 +159,7 @@ def test_without_a_text_no_request_is_spent(client, deps):
     assert client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": SAID, "idea_id": 999}).status_code == 404
 
 
-def test_words_the_ai_added_are_listed_and_need_the_users_confirmation(client, deps, cv_repo):
+def test_words_the_ai_added_are_listed_and_block_saving(client, deps, cv_repo):
     with_provider(deps)
     lead_id = northwind(client)
     draft = draft_of(client, lead_id, said=SAID + " [fake:embellish]")
@@ -182,12 +182,12 @@ def test_words_the_ai_added_are_listed_and_need_the_users_confirmation(client, d
     stated = client.put(f"/api/projects/drafts/{draft['id']}", json={
         **draft["project"], "said": SAID + ", deployed on Kubernetes for 40 datasets, as senior researcher"})
     assert stated.json()["draft"]["added"] == []
-    # … or confirms what is left, knowingly (D-40)
+    # … and there is no third way: no confirmation writes what they did not write (D-40)
     again = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": SAID}).json()["draft"]
     assert again["added"] and client.post(f"/api/projects/drafts/{draft['id']}/preview", json=target).status_code == 409
-    confirmed = client.post(f"/api/projects/drafts/{draft['id']}/preview", json={**target, "accept_added": True})
-    assert confirmed.status_code == 200 and "Kubernetes" in confirmed.json()["diff"]
-    assert bank_bytes(cv_repo) == before                                               # a preview never writes
+    message = client.post(f"/api/projects/drafts/{draft['id']}/write", json=target).json()["error"]["message"]
+    assert "You said" in message and "confirm" not in message
+    assert bank_bytes(cv_repo) == before
 
 
 def test_an_edit_costs_no_request_and_is_checked_again(client, deps):
@@ -283,9 +283,9 @@ def test_a_draft_can_be_discarded_until_it_is_written(client, deps):
     assert client.delete(f"/api/projects/drafts/{draft['id']}").status_code == 404
 
 
-# ---- a suggestion is not the user's statement (D-40: it needs their explicit yes) -----------------------------
+# ---- a suggestion is not the user's statement: an idea alone is never a fact (D-40) ---------------------------
 
-def test_a_suggestion_alone_is_not_the_users_fact_and_is_saved_only_with_their_explicit_yes(client, deps, cv_repo):
+def test_a_suggestion_alone_is_never_saved(client, deps, cv_repo):
     with_provider(deps)
     lead_id = northwind(client)
     client.put(f"/api/leads/{lead_id}/posting", json={"text": POSTING})
@@ -299,11 +299,27 @@ def test_a_suggestion_alone_is_not_the_users_fact_and_is_saved_only_with_their_e
         for step in ("preview", "write"):
             r = client.post(f"/api/projects/drafts/{draft['id']}/{step}", json=target)
             assert r.status_code == 409 and r.json()["error"]["code"] == "added_words"
-            assert "suggestion" in r.json()["error"]["message"]
+            assert "suggestion" in r.json()["error"]["message"] and "confirm" not in r.json()["error"]["message"]
         assert bank_bytes(cv_repo) == before
-    done = client.post(f"/api/projects/drafts/{draft['id']}/write", json={**target, "accept_added": True})
-    assert done.status_code == 200 and done.json()["draft"]["written"]["confirmed_added"] is True
-    assert idea["title"] in (cv_repo / "master_cv.tex").read_text()
+    assert idea["title"] not in (cv_repo / "master_cv.tex").read_text()
+
+
+def test_an_entry_from_an_idea_is_saved_once_every_word_is_in_the_users_own_text(client, deps, cv_repo):
+    with_provider(deps)
+    lead_id = northwind(client)
+    idea = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"][0]
+    draft = draft_of(client, lead_id, idea_id=idea["id"])
+    target = {"target": "entry", "section": "AI Projects"}
+    own = "I built a small data quality report with pandas on public taxi data."
+    partly = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": own}).json()["draft"]
+    assert partly["source"] == "said" and partly["added"]                              # the idea's other words are still not theirs
+    assert client.post(f"/api/projects/drafts/{draft['id']}/write", json=target).status_code == 409
+    backed = client.put(f"/api/projects/drafts/{draft['id']}", json={
+        "said": own, "title": "Data Quality Report", "subtitle": "", "link": "",
+        "bullets": ["Built a small data quality report with pandas on public taxi data."]}).json()["draft"]
+    assert backed["added"] == []
+    assert client.post(f"/api/projects/drafts/{draft['id']}/write", json=target).status_code == 200
+    assert "Data Quality Report" in (cv_repo / "master_cv.tex").read_text()
 
 
 def test_an_idea_with_the_users_own_text_is_their_statement(client, deps):
@@ -331,22 +347,38 @@ def test_a_project_the_app_wrote_is_offered_by_the_next_commit_and_push(app, cv_
 
 # ---- found by the independent review -----------------------------------------------------------------------------
 
-def test_the_users_yes_is_for_the_words_they_saw(client, deps, cv_repo):
-    """The tick was sent as a bare yes: words typed after it were written as "confirmed"."""
+def test_no_request_can_write_words_the_user_did_not_write(client, deps, cv_repo):
+    """Iteration 13 had a yes (`accept_added`, `accepted`) that wrote them. Withdrawn (D-40): whatever a request
+    carries, an entry with added words — in the title, the type line, a bullet or the link — is not written."""
     with_provider(deps)
-    draft = draft_of(client, northwind(client), said=SAID + " [fake:embellish]")
-    seen = [w for f in draft["added"] for w in f["words"]]
-    target = {"target": "entry", "section": "AI Projects", "accept_added": True}
-    edited = client.put(f"/api/projects/drafts/{draft['id']}", json={
-        **draft["project"], "said": draft["said"], "bullets": [draft["project"]["bullets"][0], "Led a team of 12 senior engineers."]}).json()["draft"]
-    assert "engineers" in [w for f in edited["added"] for w in f["words"]]
+    lead_id = northwind(client)
+    draft = draft_of(client, lead_id, said=SAID)
+    clean = draft["project"]
+    seen = ["Kubernetes", "Spark", "Platform", "12", "github.com/x/y"]
     before = bank_bytes(cv_repo)
-    for step in ("preview", "write"):
-        r = client.post(f"/api/projects/drafts/{draft['id']}/{step}", json={**target, "accepted": seen})
-        assert r.status_code == 409 and r.json()["error"]["code"] == "added_words" and "engineers" in r.json()["error"]["message"]
-    assert bank_bytes(cv_repo) == before
-    now = [w for f in edited["added"] for w in f["words"]]
-    assert client.post(f"/api/projects/drafts/{draft['id']}/preview", json={**target, "accepted": now}).status_code == 200
+    for change in ({"title": "Kubernetes Platform"}, {"subtitle": "Spark"}, {"link": "github.com/x/y"},
+                   {"bullets": [clean["bullets"][0], "Led a team of 12 engineers."]},
+                   {"bullets": ["Deployed on Kubernetes."]}):
+        edited = client.put(f"/api/projects/drafts/{draft['id']}", json={**clean, **change, "said": SAID}).json()["draft"]
+        assert edited["added"], change
+        for target in ({"target": "entry", "section": "AI Projects"}, {"target": "bullets", "entry_id": BSC}):
+            for extra in ({}, {"accept_added": True}, {"accept_added": True, "accepted": seen}, {"accepted": seen},
+                          {"confirm": True}, {"force": True}):
+                for step in ("preview", "write"):
+                    r = client.post(f"/api/projects/drafts/{draft['id']}/{step}", json={**target, **extra})
+                    assert r.status_code in (409, 422), (change, target, extra, r.text)
+                    assert bank_bytes(cv_repo) == before
+    assert client.get(f"/api/leads/{lead_id}/projects").json()["drafts"][0]["written"] is None
+
+
+def test_the_check_is_made_again_when_the_entry_is_written(client, deps, cv_repo):
+    """A draft stored with an empty `added` (by an older version of the app, or of its rules) is not trusted."""
+    with_provider(deps)
+    draft = draft_of(client, northwind(client), said=SAID)
+    deps.store.update_project_draft(draft["id"], deps.stamp(), project={**draft["project"], "bullets": ["Deployed on Kubernetes."]})
+    before = bank_bytes(cv_repo)
+    r = client.post(f"/api/projects/drafts/{draft['id']}/write", json={"target": "entry", "section": "AI Projects"})
+    assert r.status_code == 409 and "Kubernetes" in r.json()["error"]["message"] and bank_bytes(cv_repo) == before
 
 
 def test_the_entry_of_a_suggestion_pasted_into_you_said_is_still_the_suggestion(client, deps, cv_repo):

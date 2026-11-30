@@ -9,9 +9,9 @@ really asks for, kept apart:
   the link; spelling and case may be corrected; a denial states nothing). The Bank is not a source here: a tool
   or a number of another entry is no statement about this project.
 
-The owner decided (2026-11-29, SPEC D-40) that this check informs and does not forbid: the routes show what was
-added and ask for an explicit confirmation before such an entry is written — also for an entry written from a
-suggestion alone (`reformulate("", idea=…)`), where every word is "added".
+This check forbids (SPEC D-40, "never invent CV facts"): the routes write no entry that says more than the
+candidate's own text — also not one written from a suggestion alone (`reformulate("", idea=…)`), where every word
+is "added". A relaxation of iteration 13 (a confirmation tick) is withdrawn; the owner may decide otherwise later.
 """
 from __future__ import annotations
 
