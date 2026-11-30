@@ -773,8 +773,9 @@ def apply_checklist(lead_id: int, store: Store) -> dict[str, Any]:
         "applied": (status not in (None, "to-apply"), application.get("applied_on") or ""),
         "follow_up": (bool(application.get("follow_up_on")), application.get("follow_up_on") or ""),
     }
+    # T178: a follow-up date belongs to an application nobody answered (D-61) — from the interview on it is no step
     steps = [{"key": key, "label": label, "done": facts[key][0], "detail": facts[key][1] if facts[key][0] else ""}
-             for key, label in CHECKLIST]
+             for key, label in CHECKLIST if key != "follow_up" or status in (None, "to-apply", *FOLLOW_UP_STATUSES)]
     # T165: what the posting asks to be sent. The CV and the letter are the app's to see (saved next to each other);
     # the rest — a transcript, a certificate of enrolment — only the user knows: their tick is stored.
     ticked = set(store.get_lead_people(lead_id)["documents"])

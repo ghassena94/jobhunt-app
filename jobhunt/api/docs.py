@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
 from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
-from ..contacts import first_contact, people_view
+from ..contacts import first_contact, match_contact, people_view
 from ..language import form_of_address
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
 from ..cv.compile import CompileError
@@ -343,9 +343,11 @@ def mail_kind(application: dict, today) -> str:
     """The e-mail an application needs now (T157): a thank-you on the day of the interview and the two after it
     (unless one was sent), a follow-up about the interview later; before an interview — or without one — the
     question about the application."""
-    day = interview_day(application.get("interview")) if application.get("status") == "interview" else None
-    if day is None or day > today:
+    if application.get("status") != "interview":
         return "status"
+    day = interview_day(application.get("interview"))
+    if day is None or day > today:
+        return "before"                 # T177: somebody answered — before the interview there is nothing to chase
     after = (today - day).days
     if after <= THANK_YOU_DAYS and not application["interview"].get("thanked_on"):
         return "thank_you"
@@ -363,6 +365,9 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     if application is None or not application.get("applied_on") or application["status"] == "to-apply":
         raise ApiError(409, "not_applied", "Mark the job applied first — the e-mail refers to the day you applied.")
     kind = mail_kind(application, deps.today()) if body.kind == "auto" else body.kind
+    if kind == "before":
+        raise ApiError(409, "nothing_to_send", "Nothing to send: you are in the interview stage — there is nothing to chase before the "
+                                               "interview. Afterwards this is where the thank-you is drafted.")
     if kind == "wait":
         raise ApiError(409, "nothing_to_send", "Nothing to send yet: the thank-you is out, and a follow-up is fine from "
                                                f"{INTERVIEW_FOLLOW_UP_DAYS} days after the interview on.")
@@ -389,10 +394,13 @@ def mail_contact(deps, lead_id: int, application: dict, kind: str) -> dict[str, 
     """Whom a follow-up or a thank-you is addressed to (T166) — {name, email}: after an interview the interviewer,
     when the user named one; else the first person among the job's contacts (the posting's, or the user's own)."""
     meeting = application.get("interview") or {}
-    if kind != "status" and meeting.get("interviewer"):
-        return {"name": meeting["interviewer"], "email": ""}
     lead = deps.store.get_lead(lead_id)
-    person = first_contact(people_view(deps.store, lead, deps.store.get_posting(lead_id)))
+    people = people_view(deps.store, lead, deps.store.get_posting(lead_id))
+    if kind != "status" and meeting.get("interviewer"):
+        # T177: the interviewer is one of the job's contacts — their address is known; nobody's address is guessed
+        known = match_contact(meeting["interviewer"], people["contacts"])
+        return {"name": meeting["interviewer"], "email": (known or {}).get("email", "")}
+    person = first_contact(people)
     return {"name": person["name"], "email": person["email"]} if person else {"name": "", "email": ""}
 
 

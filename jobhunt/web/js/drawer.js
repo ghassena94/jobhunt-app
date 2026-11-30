@@ -222,7 +222,7 @@ function renderActivity(body) {
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
-      <label>Follow up on<input class="inp" type="date" id="act-follow" value="${esc(a?.follow_up_on || '')}"></label>
+      ${a && !['to-apply', 'applied'].includes(a.status) ? '' : `<label>Follow up on<input class="inp" type="date" id="act-follow" value="${esc(a?.follow_up_on || '')}"></label>`}
       ${showInterview ? `<label>Interview on<input class="inp" type="date" id="act-int-day" value="${esc(iv?.at?.slice(0, 10) || '')}"></label>
       <label>Time<input class="inp" type="time" id="act-int-time" value="${esc(iv?.at?.slice(11) || '')}"></label>
       <label class="wide">Place or link<input class="inp" id="act-int-place" maxlength="300" placeholder="e.g. the video-call link, or Friedrichstr. 1, 5th floor" value="${esc(iv?.place || '')}"></label>
@@ -384,7 +384,7 @@ $('#drawer').addEventListener('click', async e => {
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
     if (!status) return toast('Pick a status first');
-    const changes = { status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
+    const changes = { status, applied_on: $('#act-applied-on').value, ...($('#act-follow') ? { follow_up_on: $('#act-follow').value } : {}),
                       next_step: $('#act-next').value, notes: $('#act-notes').value };
     // T156: the interview — a date given for the first time moves the application to "interview"; an emptied date clears it
     const had = ctx.detail.application?.interview, day = $('#act-int-day')?.value || '', time = $('#act-int-time')?.value || '';

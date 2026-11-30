@@ -209,7 +209,8 @@ def test_the_route_drafts_the_e_mail_the_stage_needs(client, clock):
     kind = lambda **body: client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en", **body}).json()["follow_up"]["kind"]
     assert kind() == "status"
     put(client, lead, interview=WHEN)
-    assert kind() == "status"                                               # before the interview there is nothing to thank for
+    r = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})      # before the interview there is nothing to send (T177)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_send"
     at(clock, 2026, 12, 4)
     made = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"}).json()["follow_up"]
     assert made["kind"] == "thank_you" and "Thank you" in made["text"] and made["findings"] == []

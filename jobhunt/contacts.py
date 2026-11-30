@@ -20,8 +20,14 @@ _NOT_A_PERSON_MAIL = re.compile(r"^(?:datenschutz|privacy|dsgvo|gdpr|no-?reply|n
 _SHARED_MAIL = re.compile(r"^(?:jobs?|karriere|career|careers|bewerbung\w*|recruiting|hr|personal|talent|people|info|kontakt|contact|hello|hallo)\b",
                           re.IGNORECASE)
 _TITLE = r"(?:(?:Frau|Herrn?|Ms\.?|Mrs\.?|Mr\.?|Mx\.?|Dr\.?|Prof\.?)\s+)"
-_WORD = r"(?:O'|D')?[A-ZÄÖÜ][a-zäöüßéèáó]+(?:-[A-ZÄÖÜ][a-zäöüßéèáó]+)?"
-_NAME = rf"(?:{_TITLE}+{_WORD}(?:\s+{_WORD}){{0,2}}|{_WORD}\s+(?:(?:von|van|de|del|zu)\s+)?{_WORD}(?:\s+{_WORD})?)"
+# T176: a name is written in its own letters ("Özlem Yılmaz", "Łukasz Żółkowski", "Søren Ångström") — every capital and
+# small letter of the Latin scripts, not only the German ones — and may carry particles ("van der Berg", "de la Cruz")
+_UP = "".join(c for c in map(chr, range(0x41, 0x250)) if c.isupper())
+_LOW = "".join(c for c in map(chr, range(0x61, 0x250)) if c.islower())
+_WORD = rf"(?:O'|D'|Mc|Mac)?[{_UP}][{_LOW}]+(?:-[{_UP}][{_LOW}]+)?"
+_PARTICLE = r"(?:von\s+der|von\s+dem|van\s+der|van\s+den|van\s+de|de\s+la|de\s+los|von|van|del|della|de|di|da|dos|zu|zur|ter|ten|le|la|el|al|bin|ben)"
+_LAST = rf"(?:{_PARTICLE}\s+)?{_WORD}"
+_NAME = rf"(?:{_TITLE}+{_LAST}(?:\s+{_LAST}){{0,2}}|{_WORD}\s+{_LAST}(?:\s+{_LAST})?)"
 # a word for a person ("Ansprechpartnerin: …", "Hiring Manager: …") — and a looser word for getting in touch ("Kontakt",
 # "reach out to"), after which a name counts only with a title, a role behind it or an address that carries it
 # (review 18: "Contact Us Today", "Kontakt: Berlin Mitte", "Kontakt: Deutsche Bahn AG" named "people")
@@ -52,7 +58,8 @@ def extract_contacts(text: str | None) -> list[dict[str, str]]:
     for m in _NAMED.finditer(text):
         name = " ".join(m.group("name").split())
         words = [w.casefold().rstrip(".") for w in name.split()]
-        if any(w in _NO_NAME for w in words) or any(c["name"] == name for c in out):
+        # a particle ("van der") is in small letters and no word of its own: only the capitalised words are checked
+        if any(w.casefold().rstrip(".") in _NO_NAME for w in name.split() if not w.islower()) or any(c["name"] == name for c in out):
             continue
         near = text[max(0, m.start() - 40):m.end() + 220]
         carried = any(words[-1].replace("'", "") in e.casefold().replace("'", "") for e in _EMAIL_IN_TEXT.findall(near))
@@ -71,6 +78,47 @@ def extract_contacts(text: str | None) -> list[dict[str, str]]:
             continue
         out.append({"name": "", "role": "applications" if _SHARED_MAIL.match(mail) else "contact", "email": mail, "linkedin": ""})
     return out[:MAX_CONTACTS]
+
+
+_TITLES = re.compile(rf"^{_TITLE}+", re.IGNORECASE)
+_A_PARTICLE = re.compile(rf"^{_PARTICLE}$", re.IGNORECASE)
+
+
+def name_words(name: str) -> list[str]:
+    """The words of a person's name without the titles before it: "Frau Dr. Jana Weber" → ["Jana", "Weber"]."""
+    return _TITLES.sub("", " ".join((name or "").split())).split()
+
+
+def _surname(words: list[str]) -> str:
+    """The family name of a name of two or more words: its last word — with the particles that belong to it."""
+    at = next((i for i, w in enumerate(words[1:], start=1) if _A_PARTICLE.match(w) and w == w.lower()), len(words) - 1)
+    return " ".join(words[at:])
+
+
+def surname_greeting(greeting: str, names) -> str:
+    """T176: a greeting never says "Frau <first name>". Where it does — a title, then the first name of a person in
+    `names` and nothing of their family name — the first name is replaced by the family name ("Sehr geehrte Frau
+    Özlem," → "Sehr geehrte Frau Yılmaz,"). "Liebe Özlem," (no title) and a greeting with the whole name stay."""
+    for name in names:
+        words = name_words(name)
+        if len(words) < 2:
+            continue
+        said = re.compile(rf"(?P<title>\b(?:Frau|Herrn?|Ms|Mrs|Mr|Mx)\b\.?(?:\s+(?:Dr|Prof)\.?)*)\s+{re.escape(words[0])}\b(?!\s+[^\W\d_])",
+                          re.IGNORECASE)
+        greeting = said.sub(lambda m: f"{m.group('title')} {_surname(words)}", greeting)
+    return greeting
+
+
+def match_contact(name: str, contacts: list[dict[str, str]]) -> dict[str, str] | None:
+    """T177: the one contact that is the person `name` — the same family name and no other first name ("Frau Weber",
+    "Jana Weber" and "Dr. Weber" are "Frau Dr. Jana Weber"; "Petra Weber" is not). None: nobody, or more than one."""
+    fold = lambda n: [w.casefold() for w in name_words(n)]
+    asked = fold(name)
+    if not asked:
+        return None
+    same = [c for c in contacts if (known := fold(c.get("name", ""))) and known[-1] == asked[-1]
+            and (len(asked) == 1 or len(known) == 1 or known[0] == asked[0])]
+    return same[0] if len(same) == 1 else None
 
 
 def company_name(company: str) -> str:

@@ -13,6 +13,7 @@ from typing import Literal, Mapping, Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
+from .contacts import MAX_NAME as MAX_CONTACT_NAME, extract_contacts, surname_greeting
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, visible
 from .language import detect, form_of_address, percent_style
@@ -286,6 +287,9 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
         greeting = plain_greeting or GREETING[lang]
     elif plain_greeting and _FORMAL_GREETING.match(greeting):   # T160: the posting says "du" — no "Sehr geehrte …"
         greeting = plain_greeting
+    else:                                                       # T176: never "Frau <first name>" — the family name of the person named
+        greeting = surname_greeting(greeting, [c["name"] for text in people for c in
+                                               ([{"name": text}] if len(text) <= MAX_CONTACT_NAME else extract_contacts(text)) if c["name"]])
     lines = [line for line in (one_line(l) for l in raw.closing.splitlines()) if line]
     closing = "\n".join(lines)
     found, warned = check(closing, "closing")
