@@ -173,6 +173,8 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     for proposed in version["outcome"]["proposed"]:
         first = once.setdefault(normalise_text(proposed["text"]).rstrip("."), proposed)
         first["used"] = bool(first.get("used") or proposed.get("used"))
+        if proposed.get("added_as") and not first.get("added_as"):
+            first["added_as"] = proposed["added_as"]            # whichever of them was added to the Bank: it is in the Bank
     version["outcome"]["proposed"] = list(once.values())
     for proposed in version["outcome"]["proposed"]:
         entry = profile.entry(proposed["entry_id"])

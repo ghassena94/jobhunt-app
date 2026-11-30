@@ -60,10 +60,17 @@ _ABOUT_ME = re.compile(r"\b(?:fluen\w+|fließend\w*|flüssig\w*|speak\w*|spoke\w
                        r"worked|gearbeitet|[abc][12]|native|muttersprach\w*|proficien\w+|certificate|zertifikat\w*)\b", re.IGNORECASE)
 # A language that is refused (T128): "dont write it in german", "skip the German version", "not German", "instead of
 # German". With two languages, refusing one asks for the other — unless the clause speaks about a skill or the posting.
-_NO = (r"(?:not|nicht|no|kein\w*|never|nie|don'?t|doesn'?t|won'?t|do\s+not|skip|avoid|without|ohne|except|instead\s+of|rather\s+than|"
+_NO = (r"(?:not|nicht|no|kein\w*|never|nie|don'?t|doesn'?t|won'?t|do\s+not|skip|avoid|without|ohne|instead\s+of|rather\s+than|"
        r"anything\s+but|statt|anstatt|anstelle\s+von)")
-_NOT = re.compile(rf"\b{_NO}\b[^,]{{0,25}}$", re.IGNORECASE)
-_REFUSED = {code: re.compile(rf"\b{_NO}\s+(?:(?:in|auf|a|an|the|den|die|das|eine?n?)\s+){{0,2}}{name}e?[rsnm]?\b(?:\s+{_THING}\b)?(?![-/])"
+# The refusal must govern the language itself: between it and the language only the words of the request ("dont
+# write it in german", "I do not want a German CV") — not "ohne Foto auf Deutsch", "don't forget to write it in
+# German", "no reason not to …", "why not in German?" (review 15).
+_BETWEEN = (r"(?:(?:write|make|want|have|use|send|do|put|get|need|translate|switch|it|this|that|the|a|an|my|cv|resume|letter|me|to|"
+            r"into|please|bitte|schreib\w*|mach\w*|es|den|das|die|der|einen?|will|möchte|haben)\s+){0,5}")
+_NOT = re.compile(rf"(?<!reason\s)(?<!why\s)(?<!warum\s)\b{_NO}\s+{_BETWEEN}$", re.IGNORECASE)
+_NO_REFUSAL = re.compile(r"\b(?:why|warum|wieso|reason|grund|forget|hesitate|problem|vergiss|zögere)\b", re.IGNORECASE)
+_REFUSED = {code: re.compile(rf"(?<!\bam\s)(?<!\bis\s)(?<!\bwas\s)(?<!\bare\s)(?<!\bwere\s)(?<!'m\s)(?<!\bbin\s)(?<!\bist\s)(?<!\bwar\s)"
+                             rf"\b{_NO}\s+(?:(?:in|auf|a|an|the|den|die|das|eine?n?)\s+){{0,2}}{name}e?[rsnm]?\b(?:\s+{_THING}\b)?(?![-/])"
                              rf"(?!\s+(?!please\b|pls\b|bitte\b|but\b|aber\b|and\b|und\b|instead\b|use\b|make\b|write\b)[^\W\d_])", re.IGNORECASE)
             for code, name in _NAME_OF.items()}
 _ABOUT_IT = re.compile(r"\b(?:posting|job\s+ad|ad|company|team|role|they|website|interview|anzeige|firma|stelle)\s+(?:is|are|was|were|ist|sind|war)\b",
@@ -100,7 +107,7 @@ def _matches(code: str, piece: str) -> tuple[bool, bool]:
         other = _NAME_OF["en" if code == "de" else "de"]
         if not _OF_SOMETHING.search(piece) and not re.search(rf"\b{other}", piece, re.IGNORECASE):
             found += [m for m in _MORE[code].finditer(piece.strip())]
-    refused = [bool(_NOT.search(piece[:m.start()])) for m in found]
+    refused = [bool(_NOT.search(piece[:m.start()])) and not _NO_REFUSAL.search(piece[:m.start()]) for m in found]
     return any(not no for no in refused), any(refused)
 
 
@@ -109,7 +116,8 @@ def _reads(clause: str) -> tuple[set[str], set[str]]:
     about = _ABOUT_ME.search(clause) or _ABOUT_IT.search(clause)
     asked, refused, clean = set(), set(), clause
     for code in LANGUAGES:
-        if _REFUSED[code].search(clause):
+        hit = _REFUSED[code].search(clause)
+        if hit and not _NO_REFUSAL.search(clause[:hit.start()]):
             clean = _REFUSED[code].sub(" ", clean)
             if not about:
                 refused.add(code)

@@ -402,6 +402,10 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         fields["applied_on"] = today.isoformat()
     if follow_up_on is not None:
         fields["follow_up_on"] = follow_up_on or None
+    elif (applied_on and before and not becomes_applied and before.get("applied_on") and before.get("follow_up_on")
+          == (date.fromisoformat(before["applied_on"]) + timedelta(days=FOLLOW_UP_DAYS)).isoformat()):
+        # the day applied is corrected and the follow-up is still the one the app set: it moves with it
+        fields["follow_up_on"] = (date.fromisoformat(applied_on) + timedelta(days=FOLLOW_UP_DAYS)).isoformat()
     elif becomes_applied:
         sent = date.fromisoformat(fields["applied_on"]) if fields.get("applied_on") else today
         fields["follow_up_on"] = (sent + timedelta(days=FOLLOW_UP_DAYS)).isoformat()

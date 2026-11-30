@@ -414,7 +414,8 @@ def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[
     `[{kind, either, bullet_id, text, entry, project_entry_id, project, project_bullet_id, project_text}]` — `bullet_id`
     is the one "keep one" takes out, `project_*` the one that stays; the first twin per fact."""
     printed = {b["source_id"]: (e["entry_id"], b["text"]) for e in draft.get("entries", []) for b in e["bullets"]}
-    facts = [f for f in proposed if f["bullet_id"] in printed]
+    facts = [f for f in proposed if f["bullet_id"] in printed
+             and getattr(profile.bullets.get(f["bullet_id"]), "origin", "comment") == "comment"]      # not one the Bank has under its own id
     found, paired = [], set()
 
     def name(entry) -> str:
@@ -433,6 +434,8 @@ def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[
             continue
         for source_id, (entry_id, _) in printed.items():           # a Bank bullet: of a project, or of the fact's own entry
             entry, bullet = profile.entry(entry_id), profile.bullets.get(source_id)
+            if source_id == fact["bullet_id"] or fact.get("added_as") == source_id:      # the fact itself, in the Bank by now
+                continue
             if entry is None or bullet is None or bullet.origin != "bank" or not same_fact(fact["text"], bullet.text):
                 continue
             if entry_id == fact["entry_id"] or entry.section == "projects":

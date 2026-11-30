@@ -199,7 +199,8 @@ def postpone_idea(idea_id: int, request: Request):
     todo = _any_idea(deps, idea_id).get("todo")
     if not todo or todo.get("done_on"):
         raise ApiError(409, "not_planned", "Nothing is planned for this idea.")
-    deps.store.update_project_idea(idea_id, todo={**todo, "build_by": (deps.today() + timedelta(days=POSTPONE_DAYS)).isoformat()})
+    later = max(date.fromisoformat(todo["build_by"]), deps.today()) + timedelta(days=POSTPONE_DAYS)      # never to an earlier day
+    deps.store.update_project_idea(idea_id, todo={**todo, "build_by": later.isoformat()})
     return {"idea": deps.store.get_project_idea(idea_id)}
 
 

@@ -121,6 +121,13 @@ MATCH_POINTS, MAX_MATCHES = 6, 5
 SAVED_POINTS = 5
 
 
+# what a title says that a working student can not take: a senior or lead role, an apprenticeship, a thesis, a
+# trainee programme — and hours above 20 named without "per week"
+_NOT_FOR_A_STUDENT = re.compile(r"\b(?:senior|lead|principal|head\s+of|director|ausbildung|azubi|auszubildende\w*|trainee|thesis|"
+                                r"abschlussarbeit|bachelorarbeit|masterarbeit|duales\s+studium|(?:2[1-9]|[34]\d)\s*(?:h|hrs?|hours?|std|stunden))\b",
+                                re.IGNORECASE)
+
+
 def week_of(today: date) -> str:
     year, week, _ = today.isocalendar()
     return f"{year}-W{week:02d}"                 # a week starts on Monday
@@ -136,7 +143,7 @@ def _bank_matches(text: str, skills: list[str]) -> list[str]:
     found = []
     for skill in skills:
         name = re.sub(r"\s*\(.*?\)", "", skill.replace("**", "")).strip()
-        if len(name) >= 2 and name not in found and re.search(rf"(?<![\w+#]){re.escape(name.casefold())}(?![\w+#])", low):
+        if len(name) >= 2 and name not in found and re.search(rf"(?<![\w+#-]){re.escape(name.casefold())}(?![\w+#-])", low):
             found.append(name)
     return found
 
@@ -154,8 +161,8 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
                 or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
             continue
         text = f"{lead['title']} {lead.get('label') or ''}"
-        if lead["posting_warning"] or not working_student_check(text).ok:      # the stored posting's check, else the title's
-            continue
+        if lead["posting_warning"] or not working_student_check(text).ok or _NOT_FOR_A_STUDENT.search(text):
+            continue                                                            # the stored posting's check, else the title's
         if lead.get("posting_facts") is not None:
             text += " " + ((store.get_posting(lead["id"]) or {}).get("text") or "")
         matches = _bank_matches(text, skills(lead["category"]) if skills else [])

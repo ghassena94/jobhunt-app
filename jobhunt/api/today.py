@@ -1,6 +1,8 @@
 """Today routes (T36) — thin: the view is `today.today_view`."""
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Request
 
 from ..profile import ProfileError, load_profile
@@ -16,7 +18,9 @@ def _view(deps) -> dict:
         """The skills list of the bullet bank in that category — read once per view; none when the bank can not be read."""
         if category not in known:
             try:
-                known[category] = [item for group in load_profile(deps.cv_repo(), category).skill_groups for item in group.items]
+                known[category] = [item for group in load_profile(deps.cv_repo(), category).skill_groups for item in group.items
+                                   if not re.search(r"language|sprache", group.label, re.IGNORECASE)
+                                   or re.search(r"program", group.label, re.IGNORECASE)]      # "Languages: German (C1)" is no skill of a job
             except (ProfileError, OSError, ValueError):
                 known[category] = []
         return known[category]

@@ -312,7 +312,8 @@ def test_the_follow_up_is_a_week_after_the_day_it_was_sent(client, clock):
     assert due and "follow-up was due on 2026-11-25" in due["detail"]
     other = lead_of(client, "Northwind AG")
     assert put(client, other, status="applied")["application"]["follow_up_on"] == "2026-12-05"          # today + 7, as before
-    assert put(client, lead, status="interview", applied_on="2026-11-10")["application"]["follow_up_on"] == "2026-11-25"   # not becoming applied
+    # the day is corrected: the follow-up the app set moves with it (review 15); one the user set would stay
+    assert put(client, lead, status="interview", applied_on="2026-11-10")["application"]["follow_up_on"] == "2026-11-17"
 
 
 def test_the_users_own_date_edits_do_not_end_the_quiet_week(client, clock):
