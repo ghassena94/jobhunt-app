@@ -649,6 +649,7 @@ def run() -> None:
     connect_overleaf()
     comment_requests()
     job_projects()
+    iteration_15()
     print("SMOKE OK")
 
 
@@ -816,6 +817,82 @@ def job_projects() -> None:
         step("a suggestion without the user's text: marked as such and never written — an idea is not a fact")
 
 
+def iteration_15() -> None:
+    """Iteration 15 (T125–T133) against the real process and the real tectonic: a plan and "add <keywords>" make no
+    fact; a refused language; one fact of two comments twice → keep one; the follow-up a week after the day sent,
+    "Done · +7"; an idea as a to-do that never becomes a fact; this week's best five without an AI request."""
+    with Server(git=True) as server:
+        leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+        lead = leads["Northwind AG"]
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+        bank_file = server.cv_repo / "master_cv.tex"
+        before = bank_file.read_bytes()
+        budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+
+        spent = budget()
+        for said in ("TODO: dbt pipeline with Great Expectations checks", "Want to build a dbt pipeline with Great Expectations checks",
+                     "dbt pipeline with Great Expectations checks. Not built yet.", "the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt"):
+            refused = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said}, expect=422)
+            check("what you did" in refused["error"]["message"], f"{said!r}: {refused}")
+        check(budget() == spent and bank_file.read_bytes() == before and server.get(f"/api/leads/{lead['id']}/projects")["drafts"] == [],
+              "a plan cost a request, made a draft or changed the bank")
+        step("a plan in 'You said' (TODO, want to, not built yet, add <the posting's keywords>): refused before a request, 4 of 4")
+
+        keywords = server.make_cv(lead["id"], comment="the posting asks for Great Expectations, dbt and Airflow - add Great Expectations, dbt and Airflow. dont write it in german", language="auto")
+        tex = server.request("GET", f"/api/cv-versions/{keywords['id']}/tex")[2].decode()
+        check(keywords["outcome"]["proposed"] == [] and keywords["language"] == "en" and "Airflow" not in tex and keywords["guard"]["ok"],
+              f"'add <keywords>' made a fact or German was chosen: {keywords['outcome']['proposed']} / {keywords['language']}")
+        step("a CV comment 'add <the posting's keywords>. dont write it in german': no fact, English, the guard ok")
+
+        first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", language="en")
+        second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", language="en", parent_version_id=first["id"])
+        twice = second["duplicates"]
+        check(len(twice) == 1 and twice[0]["kind"] == "comment" and twice[0]["either"], f"the duplicate of two comments: {twice}")
+        spent = budget()
+        kept = server.get(f"/api/cv-versions/{server.call('POST', f'/api/cv-versions/{second['id']}/duplicates/drop', {'bullet_id': twice[0]['project_bullet_id']})['version_id']}")
+        pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{kept['id']}/pdf")[2]))
+        lines = [b["text"] for e in kept["draft"]["entries"] for b in e["bullets"] if "llamas" in b["text"]]
+        check(lines == ["Painted zebra crossings for 30 llamas in Python."] and len(kept["outcome"]["proposed"]) == 1 and kept["duplicates"] == []
+              and len(pdf.pages) == 1 and kept["guard"]["ok"] and budget() == spent, f"keep one of two: {lines}")
+        step("one fact of two comments: said twice by the CV, 'keep one' → a new version on 1 page without an AI request, one 'Add to bank'")
+
+        mueller = leads[COMPANY]
+        sent = date.today() - timedelta(days=10)
+        application = server.call("PUT", f"/api/leads/{mueller['id']}/application", {"status": "applied", "applied_on": sent.isoformat(), "confirm_duplicate": True})["application"]
+        check(application["follow_up_on"] == (sent + timedelta(days=7)).isoformat(), f"the follow-up: {application['follow_up_on']}")
+        due = next(i for s in server.get("/api/today")["sections"] if s["key"] == "follow_ups" for i in s["items"] if i["lead_id"] == mueller["id"])
+        check(due["second"]["label"] == "Done · +7", f"the follow-up line: {due}")
+        moved = server.call("POST", "/api" + due["second"]["path"], {})["application"]["follow_up_on"]
+        check(moved == (date.today() + timedelta(days=7)).isoformat()
+              and not any(i["lead_id"] == mueller["id"] for s in server.get("/api/today")["sections"] if s["key"] == "follow_ups" for i in s["items"]),
+              f"'Done · +7': {moved}")
+        step(f"a follow-up: due a week after the day it was sent ({application['follow_up_on']}), 'Done · +7' → {moved}")
+
+        ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
+        spent = budget()
+        server.call("PUT", f"/api/projects/ideas/{ideas[0]['id']}/todo", {"build_by": date.today().isoformat()})
+        build = next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"]
+        check(len(build) == 1 and build[0]["action"]["label"] == "Done? Write what you built" and build[0]["second"]["label"] == "Not yet · +7", f"the to-do: {build}")
+        from_idea = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[0]["id"]})["draft"]
+        refused = server.call("POST", f"/api/projects/drafts/{from_idea['id']}/write", {"target": "entry", "section": "AI Projects"}, expect=409)
+        check(refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, "a planned idea was written as a fact")
+        check(next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"], "the to-do ended without the user's text")
+        own = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": "I built a small dbt project on public data and published the repository.", "idea_id": ideas[0]["id"]})["draft"]
+        check(own["source"] == "said" and next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"] == [],
+              "what the user built did not end the to-do")
+        step("an idea as a to-do: Today asks on the day; the idea alone is never written; the user's own text ends it")
+
+        server.call("POST", "/api/today/seen", {})
+        spent = budget()
+        best = next(s for s in server.get("/api/today")["sections"] if s["key"] == "best5")
+        check(1 <= len(best["items"]) <= 5 and len({i["company"] for i in best["items"]}) == len(best["items"]) and budget() == spent
+              and all(i["action"]["label"].startswith(("Make CV", "Open CV")) for i in best["items"]), f"the best five: {best['items']}")
+        check(mueller["id"] not in [i["lead_id"] for i in best["items"]], "an applied job is among the best five")
+        put_away = next(s for s in server.call("POST", "/api/today/best5/seen", {})["sections"] if s["key"] == "best5")
+        check(put_away["items"] == [], "'Seen' did not put the best five away")
+        step(f"this week's best {len(best['items'])}: one company once, nothing applied to, no AI request; 'Seen' puts them away")
+
+
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
 
 
@@ -876,4 +953,5 @@ def connect_overleaf() -> None:
 
 
 if __name__ == "__main__":
-    main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv else run)
+    main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
+         else iteration_15 if "--i15" in sys.argv else run)
