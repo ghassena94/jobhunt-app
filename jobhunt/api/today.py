@@ -94,32 +94,54 @@ def best_prepare(request: Request, body: PrepareBody | None = None):
     the page asks, and the second call says "skip" or — the user's explicit choice — "title_only"."""
     deps = request.app.state.deps
     mode = (body or PrepareBody()).without_posting
-    best = [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
-    if not best:
-        raise ApiError(409, "nothing_to_prepare", "There is no best five to prepare right now.")
     shortlist = request.app.state.shortlist
-    if shortlist.view()["status"] in ("running", "paused"):
-        raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.")
-    missing = []
-    for item in best:
-        if deps.store.get_posting(item["lead_id"]):
-            continue
-        lead = deps.store.get_lead(item["lead_id"])
-        why = _read_posting(deps, lead) if mode == "ask" else "It has no posting."        # an answer to the question reads no page again
-        if why:
-            missing.append({"lead_id": item["lead_id"], "company": item["company"], "title": item["title"], "why": why,
-                            "href": f"#/lead/{item['lead_id']}/posting"})
-    with_posting = len(best) - len(missing)
-    if missing and mode == "ask":
-        left = deps.budget.usage().get("left") if deps.budget is not None else None
-        return JSONResponse({"ask": {"jobs": len(best), "with_posting": with_posting, "missing": missing, "left": left,
-                                     "requests": PACK_REQUESTS * with_posting, "requests_title_only": PACK_REQUESTS * len(missing)},
-                             **_view(deps)}, status_code=200)
-    left_out = {m["lead_id"] for m in missing} if mode == "skip" else set()
-    five = [i["lead_id"] for i in best if i["lead_id"] not in left_out]
-    if not five:
-        raise ApiError(409, "no_postings", "None of these jobs has a posting, so nothing was prepared and no AI request was sent. "
-                                           "Open a job, paste its posting, and prepare it there.")
+    busy = lambda: shortlist.view()["status"] in ("running", "paused")
+    five_now = lambda: [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
+    if mode != "ask":
+        # The answer to the question: about exactly the jobs the question named (kept here, never a list the page
+        # sends, and not the five as they are now — a posting read meanwhile may have moved other jobs up: review 17).
+        asked, request.app.state.prepare_ask = getattr(request.app.state, "prepare_ask", None), None
+        if asked is None:
+            raise ApiError(409, "ask_first", "Nothing was asked yet — press “Prepare all” first; the app then says which jobs have no posting.")
+        if busy():
+            raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.")
+        skipped = [m for m in asked["missing"] if not deps.store.get_posting(m["lead_id"])] if mode == "skip" else []
+        left_out = {m["lead_id"] for m in skipped}
+        five = [lead_id for lead_id in asked["leads"] if lead_id not in left_out]
+        if not five:
+            raise ApiError(409, "no_postings", "None of these jobs has a posting, so nothing was prepared and no AI request was sent. "
+                                               "Open a job, paste its posting, and prepare it there.")
+    else:
+        best = five_now()
+        if not best:
+            raise ApiError(409, "nothing_to_prepare", "There is no best five to prepare right now.")
+        if busy():
+            raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.")
+        why: dict[int, str] = {}
+        for item in best:
+            if not deps.store.get_posting(item["lead_id"]):
+                failed = _read_posting(deps, deps.store.get_lead(item["lead_id"]))
+                if failed:
+                    why[item["lead_id"]] = failed
+        # a posting read just now may say the job is none for a working student (full-time, an internship, more than
+        # 20 h): such a job has left the five and is not prepared
+        still = {i["lead_id"] for i in five_now()}
+        named = lambda item, **more: {"lead_id": item["lead_id"], "company": item["company"], "title": item["title"], **more}
+        ruled_out = [named(i, why="Its posting, read just now, says it is no job for a working student (full-time, an internship or more than 20 h a week).",
+                           href=f"#/lead/{i['lead_id']}/posting") for i in best if i["lead_id"] not in still]
+        keep = [i for i in best if i["lead_id"] in still]
+        if not keep:
+            raise ApiError(409, "nothing_to_prepare", "The postings the app read just now say that these jobs are not for a working student "
+                                                      "(full-time, an internship or more than 20 h a week) — nothing was prepared and no AI request was sent.")
+        missing = [named(i, why=why[i["lead_id"]], href=f"#/lead/{i['lead_id']}/posting") for i in keep if i["lead_id"] in why]
+        if missing:
+            request.app.state.prepare_ask = {"leads": [i["lead_id"] for i in keep], "missing": missing}
+            left = deps.budget.usage().get("left") if deps.budget is not None else None
+            with_posting = len(keep) - len(missing)
+            return JSONResponse({"ask": {"jobs": len(keep), "with_posting": with_posting, "missing": missing, "ruled_out": ruled_out, "left": left,
+                                         "requests": PACK_REQUESTS * with_posting, "requests_title_only": PACK_REQUESTS * len(missing)},
+                                 **_view(deps)}, status_code=200)
+        five, skipped = [i["lead_id"] for i in keep], []
     for lead_id in five:                                        # the queue prepares saved jobs: these are yours now
         deps.store.set_lead_flags(lead_id, saved=True)
     try:
@@ -128,7 +150,7 @@ def best_prepare(request: Request, body: PrepareBody | None = None):
         raise ApiError(409, "queue_busy", "Your shortlist is already being prepared — wait for it or cancel it.") from None
     except NothingToPrepare:
         raise ApiError(409, "nothing_to_prepare", "These jobs have their documents already.") from None
-    return JSONResponse({"queue": queue, "skipped": [m for m in missing if m["lead_id"] in left_out], **_view(deps)}, status_code=202)
+    return JSONResponse({"queue": queue, "skipped": skipped, **_view(deps)}, status_code=202)
 
 
 @router.post("/today/unsave-closed")

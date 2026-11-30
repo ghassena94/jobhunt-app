@@ -106,6 +106,7 @@ def test_parallel_requests_for_a_letters_pdf_all_get_it(paths, clock):
     answers = together([lambda: client.get(f"/api/leads/{lead_id}/cover-letter/pdf")] * 6)
     assert [r.status_code for r in answers] == [200] * 6, [r.text[:200] for r in answers if r.status_code != 200]
     assert len({r.content for r in answers}) == 1
+    assert len(compiler.calls) == len(set(compiler.calls))            # nothing was compiled twice: the others waited and took the file
     folder = paths.data_dir / "letters" / str(lead_id)
     assert sorted(p.suffix for p in folder.iterdir()) == [".pdf", ".tex"]
 

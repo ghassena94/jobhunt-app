@@ -13,6 +13,7 @@ export function resplit(ticks, items) {
   ticks.items = items;
   ticks.on = ticks.on.filter(piece => items.some(i => i.text === piece && canTick(i)));
   ticks.editing = null;
+  ticks.askedAll = false;
 }
 
 // T151 — Generate pressed before the list has followed the text (it follows 400 ms after the last key): the text is
@@ -35,7 +36,11 @@ export const allDone = ticks => {
   const plain = ticks.items.filter(i => canTick(i) && !i.hint);
   return plain.length > 0 && plain.every(i => ticks.on.includes(i.text));
 };
+// What the list says under "All of this is done": how many rows it left out — only after the user asked for "all"
+// (also when every row has a hint: the box then stays unticked, and the note says why).
+export const leftNote = ticks => (ticks.askedAll ? leftOut(ticks) : 0);
 export function tickAll(ticks, on) {
+  ticks.askedAll = !!on;
   if (!on) { ticks.on = []; return 0; }
   const plain = ticks.items.filter(i => canTick(i) && !i.hint).map(i => i.text);
   ticks.on = [...new Set([...ticks.on.filter(piece => ticks.items.some(i => i.text === piece && canTick(i))), ...plain])];
@@ -56,8 +61,11 @@ export function reword(ticks, item, typed, text) {
   ticks.editing = null;
   if (!now || now === old) return text;
   ticks.on = ticks.on.filter(p => p !== old);
-  if (typeof item !== 'string' && Number.isInteger(item.start) && flat(text.slice(item.start, item.end)) === flat(old)) {
-    return text.slice(0, item.start) + now + text.slice(item.end);
+  if (typeof item !== 'string' && Number.isInteger(item.start)) {
+    const signs = Array.from(text);                        // the server counts signs, not UTF-16 units: an emoji is one
+    if (flat(signs.slice(item.start, item.end).join('')) === flat(old)) {
+      return signs.slice(0, item.start).join('') + now + signs.slice(item.end).join('');
+    }
   }
   const words = flat(old).split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’‘]")).join('\\s+');
   const whole = new RegExp(`(?<![\\p{L}\\p{N}_])${words}(?![\\p{L}\\p{N}_])(?!\\s+[\\p{L}\\p{N}])`, 'u');     // not the start of a longer piece

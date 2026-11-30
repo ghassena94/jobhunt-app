@@ -365,7 +365,8 @@ class RunService:
         """The sentences of a version's comments (the whole chain) as they can be ticked: [{text, hint, hint_text,
         ticked}] — for "tick afterwards and run again"."""
         chain = self._chain(version)
-        done = {s for _, stated in chain for s in stated}
+        texts = [text for text, _ in chain]                  # a tick may be on an earlier text of the chain ("tick afterwards")
+        done = set(ticked([s for _, stated in chain for s in stated], texts, stored=True))
         seen, out = set(), []
         for text, _ in chain:
             for item in tickable(text):
@@ -384,7 +385,9 @@ class RunService:
         chain = self._chain(parent)
         comment = chain[0][0] if chain else ""
         feedback = [text for text, _ in chain[1:]] + [run["comment"]]
-        stated = list(dict.fromkeys([s for _, ticks in chain for s in ticks] + list(run["stated"])))
+        # a tick stored under an older rule (any stretch of the text) is checked again: what is no piece is no fact (review 17)
+        texts = [text for text, _ in chain] + [run["comment"]]
+        stated = ticked(list(dict.fromkeys([s for _, ticks in chain for s in ticks] + list(run["stated"]))), texts, stored=True)
         previous = Previous(draft=CvDraft.model_validate(parent["draft"]), feedback=[f for f in feedback if f],
                             findings=[Finding.model_validate(f) for f in parent["guard"]["findings"]])
         return comment, previous, stated

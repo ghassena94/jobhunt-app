@@ -63,7 +63,7 @@ function paint(main) {
         ${kit ? `<p class="note">${esc(kit.model || '')} · ${esc(String(kit.made_at || '').slice(0, 10))} · ${esc(kit.category)}${kit.focus ? ` · “${esc(kit.focus)}”` : ''}${kit.stated?.length ? ` · ${kit.stated.length} sentence${kit.stated.length === 1 ? '' : 's'} of it ticked as a fact` : ''}</p>` : ''}
       </div></div>
     </div>`;
-  if (note.trim() && ticks.splitOf !== note) refreshTicks('li-focus-ticks', ticks, note, 0);      // a stored line: its sentences, none ticked
+  if (ticks.splitOf !== note) refreshTicks('li-focus-ticks', ticks, note, 0);      // a stored line: its sentences, none ticked
 }
 
 const on = () => location.hash.startsWith('#/linkedin');

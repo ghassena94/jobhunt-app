@@ -79,7 +79,8 @@ def test_the_keyword_chips_lines_can_not_be_ticked():
     "in this case, you could remove ai projects and you can add that i have exteneded the rein bechmark",
     "Yes. No.\n\n- built it\n- shipped it;  twice", "z.B. Python, usw. und mehr, I think."])
 def test_every_piece_of_a_split_can_be_ticked(text):
-    assert ticked(sentences(text), [text]) == sentences(text) != []
+    can = [p["text"] for p in tickable(text) if p["tickable"]]            # all but a piece cut off at "not" / "and" (T143)
+    assert ticked(can, [text]) == can != []
 
 
 # ---- the gate: a tick is on the user's own words ---------------------------------------------------------------------

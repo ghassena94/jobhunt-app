@@ -164,16 +164,23 @@ class Twins:
 
     def __init__(self, leads: list[dict]):
         groups: dict[tuple[str, str], list[dict]] = {}
-        for lead in leads:
-            groups.setdefault(job_key(lead), []).append(lead)
+        for lead in leads:                                   # … in the same place: the same title in München and in Berlin is two jobs
+            groups.setdefault((*job_key(lead), self._place(lead)), []).append(lead)
         self._group = {lead["id"]: group for group in groups.values() for lead in group}
+
+    @staticmethod
+    def _place(lead: dict) -> str:
+        location = lead.get("location") or ""
+        first = re.findall(r"[^\W\d_]+", location.casefold())
+        return "berlin" if _BERLIN.search(location) else first[0] if first else ""
 
     def _all(self, lead: dict) -> list[dict]:
         return self._group.get(lead["id"], [lead])
 
     def stands_for(self, lead: dict) -> bool:
         """Is `lead` the one of its job that is shown?"""
-        best = min(self._all(lead), key=lambda l: (l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
+        best = min(self._all(lead), key=lambda l: (bool(l.get("gone")) or not l.get("scopes", True),      # a lead that left the lists stands for none that is listed
+                                                   l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
                                                    l.get("posting_facts") is None, l["id"]))
         return best["id"] == lead["id"]
 

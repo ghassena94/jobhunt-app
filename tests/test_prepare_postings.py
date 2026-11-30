@@ -95,6 +95,7 @@ def test_skip_prepares_only_the_jobs_with_a_posting(setup):
 
 def test_title_only_is_an_explicit_choice(setup):
     client, deps, ids, fetch = setup
+    client.post("/api/today/best5/prepare", json={})                 # the question comes first
     r = client.post("/api/today/best5/prepare", json={"without_posting": "title_only"})
     assert r.status_code == 202, r.text
     assert {i["lead_id"] for i in queue(client)["items"]} == set(ids.values()) and r.json()["skipped"] == []
@@ -124,3 +125,57 @@ def test_skip_with_no_posting_at_all_prepares_nothing(paths, clock):
     r = client.post("/api/today/best5/prepare", json={"without_posting": "skip"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "no_postings"
     assert used(deps) == spent and queue(client)["status"] == "idle"
+
+
+# ---- review 17: the answer is about the jobs the question named; a posting read at the click can rule a job out ----------
+
+FULL_TIME = "Data Engineer. Vollzeit, 40 Stunden pro Woche. Unbefristete Festanstellung."
+
+
+def test_title_only_prepares_the_jobs_the_question_named_and_no_others(paths, clock):
+    urls = {f"https://full{n}.example/job" for n in range(4)}
+
+    def fetch(url):
+        if url in urls:
+            return PostingText(text=FULL_TIME, url=url)
+        raise PostingBlocked("blocked")
+
+    deps = make_deps(paths, clock, fetch_posting=fetch)
+    client = make_client(deps)
+    counted(deps)
+    clear(client)
+    for n in range(4):                       # four jobs whose page says: full-time — no job for a working student
+        add_job(client, f"Full {n}", fit="high", location="Berlin", title="Werkstudent AI Agents", url=f"https://full{n}.example/job")
+    blocked = add_job(client, "Blocked", fit="high", location="Berlin", title="Werkstudent AI Agents", url="https://blocked.example/job")["id"]
+    for n in range(4):
+        add_job(client, f"Sixth {n}", fit="med", location="Berlin", title="Werkstudent AI Agents")
+    client.post("/api/today/seen", json={})
+    spent = used(deps)
+    ask = client.post("/api/today/best5/prepare", json={}).json()["ask"]
+    assert [m["lead_id"] for m in ask["missing"]] == [blocked] and ask["jobs"] == 1 and ask["with_posting"] == 0
+    assert len(ask["ruled_out"]) == 4 and "Full 0" in {r["company"] for r in ask["ruled_out"]}
+    r = client.post("/api/today/best5/prepare", json={"without_posting": "title_only"})
+    assert r.status_code == 202, r.text
+    assert [i["lead_id"] for i in queue(client)["items"]] == [blocked]            # not the four that moved up meanwhile
+    assert used(deps) - spent <= 3
+
+
+def test_a_job_whose_posting_rules_it_out_is_not_prepared_at_the_click(paths, clock):
+    deps = make_deps(paths, clock, fetch_posting=lambda url: PostingText(text=FULL_TIME, url=url))
+    client = make_client(deps)
+    counted(deps)
+    clear(client)
+    add_job(client, "Only", fit="high", location="Berlin", title="Werkstudent AI Agents", url="https://only.example/job")
+    client.post("/api/today/seen", json={})
+    spent = used(deps)
+    r = client.post("/api/today/best5/prepare", json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_prepare", r.text
+    assert "full-time" in r.json()["error"]["message"] or "posting" in r.json()["error"]["message"]
+    assert used(deps) == spent and queue(client)["status"] == "idle"
+
+
+def test_an_answer_without_a_question_is_refused(setup):
+    client, deps, ids, fetch = setup
+    r = client.post("/api/today/best5/prepare", json={"without_posting": "title_only"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "ask_first"
+    assert queue(client)["status"] == "idle" and fetch.seen == []

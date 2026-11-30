@@ -61,7 +61,9 @@ def test_a_piece_that_ends_in_a_dangling_not_or_and_is_never_a_fact(text):
 
 
 def test_the_dangling_tail_is_not_part_of_the_piece_before_it():
-    assert sentences("I built the ingestion API with FastAPI but not.") == ["I built the ingestion API with FastAPI"]
+    # review 17: a "not" is never dropped — the tail goes back to what it denies, and the whole is no fact
+    assert [(p["text"], p["tickable"]) for p in tickable("I built the ingestion API with FastAPI but not.")] == [
+        ("I built the ingestion API with FastAPI but not.", False)]
     assert [p["hint"] for p in tickable("Ich habe die API gebaut, das Frontend nicht.")] == ["dangling"]
 
 

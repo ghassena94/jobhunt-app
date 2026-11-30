@@ -584,8 +584,10 @@ $('#drawer').addEventListener('click', async e => {
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
   if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
   // T135: only what is ticked "I did this" is sent as a fact — T151: of the text as it stands at this click
+  const leadId = ctx.leadId;
+  if (t.id === 'cv-retry' && ctx.lastBody) return startRun(ctx.lastBody, ctx.lastPath || 'cv-runs');      // the same request again: its ticks were checked
   const ticked = t.id === 'cv-regenerate' ? await sendable('cv-feedback-ticks', ctx.ticks?.feedback, ctx.feedback) : await sendable('cv-comment-ticks', ctx.ticks?.comment, ctx.comment);
-  if (ticked === null) return;
+  if (ticked === null || !ctx || ctx.leadId !== leadId) return;                // another job was opened meanwhile: nothing is sent
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category });
   if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');

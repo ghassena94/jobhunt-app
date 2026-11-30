@@ -77,6 +77,7 @@ async function askAboutPostings(ask) {
   const body = `<p>${k ? `${k} of ${ask.jobs} ${k === 1 ? 'has its' : 'have their'} posting.` : `None of the ${ask.jobs} has a posting.`}
       For ${n === 1 ? 'this one' : `these ${n}`} the app found none and could not read it from the job page (LinkedIn is never read):</p>
     <ul class="pmissing">${list}</ul>
+    ${ask.ruled_out?.length ? `<p class="note amber">Left out: ${ask.ruled_out.map(r => `<b>${esc(r.company)}</b>`).join(', ')} — the posting the app read just now says ${ask.ruled_out.length === 1 ? 'it is' : 'they are'} no job for a working student (full-time, an internship or more than 20 h a week).</p>` : ''}
     <p class="note">Without the posting, the CV, the letter and the answers would be tailored to the job title alone — ${ask.requests_title_only} AI requests for little.
       Nothing was sent to the AI so far (${esc(leftToday(ask.left))}).</p>`;
   const title = `${n} of ${ask.jobs} ${n === 1 ? 'has' : 'have'} no posting`;

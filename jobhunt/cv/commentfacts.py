@@ -83,15 +83,18 @@ _DENIAL = r"(?:not|never|nicht|nie|kein\w*)"
 # where it says what to add: "… and add what I did in my thesis" (the piece keeps its "add", T145)
 _ADD = r"(?:add|include|mention|ergänze|erwähne)"
 _INTRO = r"(?:and|und|you|du|can|could|should|please|also|then|just|bitte|dann)"
+# "that I …" is the statement handed over only right after such a verb ("add that I built …"). Anywhere else the clause
+# stays with the one that governs it: "It is not true that I built …", "The plan is that I build …" (review 17)
+_AFTER_ADD = r"(?:(?<=\badd)|(?<=\binclude)|(?<=\bmention)|(?<=\bergänze)|(?<=\berwähne))"
 # (what kind of cut, where). A part of fewer than `_MIN_PART` words stays with its neighbour only across a cut of a
 # kind in `_MERGED` — never across a contrast or into a named person's part ("I helped, but Tom built …", T144).
 _CUTS = (
     ("contrast", re.compile(rf"\s*,\s*(?=(?:(?:and|und|oder|or)\s+)?{_CONTRAST}\b)|\s+(?={_CONTRAST}\s)|"
                             rf"\s*,\s*(?=(?:(?:and|und|oder|or|but|aber)\s+)?{_DENIAL}\b)|\s+(?=(?:and|und|oder|or)\s+{_DENIAL}\b)", re.IGNORECASE)),
-    ("own", re.compile(rf"\s*,\s*(?=[^,]*\b{_OWN_CLAUSE}\b)|"
+    ("own", re.compile(rf"\s*,(?!\s*(?:that|dass|whether|ob|which|who|what)\b)\s*(?=[^,]*\b{_OWN_CLAUSE}\b)|"
                        rf"\s+(?=(?:and|und)\s+(?:i|we|you|ich|wir|du|my|our|mein\w*|unser\w*|he|she|they|er|sie)\b)", re.IGNORECASE)),
     ("hands", re.compile(rf"(?:\s*,\s*|\s+)(?:{_INTRO}\s+)+(?={_ADD}\b)|\s*,\s*(?={_ADD}\b)|"
-                         rf"\s+(?:that|dass)\s+(?=(?:i|we|ich|wir)\b)", re.IGNORECASE)),
+                         rf"{_AFTER_ADD}\s*,?\s*(?:that|dass)\s+(?=(?:i|we|ich|wir)\b)", re.IGNORECASE)),
 )
 _MERGED = ("own", "hands")
 # A named person and what they did: a capitalised name — no tool in capitals (SAP) or CamelCase (FastAPI), no word a
@@ -105,8 +108,16 @@ _DID = (r"(?:(?!based\b|driven\b|powered\b|oriented\b|related\b|hosted\b|managed
         r"built|led|wrote|made|ran|did|won|took|set|gave|held|drew|kept|sent|taught|rebuilt|rewrote|oversaw|"
         r"has|had|was|is|does|will|would|hat|hatte|war|macht|"
         r"(?!write\b|site\b|route\b|remote\b|update\b|create\b|complete\b|execute\b|template\b|suite\b|state\b|private\b)[a-zäöüß]{3,}te)")
-_PERSON = re.compile(rf"\b({_NAME})\s+{_DID}\b")
-_PERSON_CUT = re.compile(rf"\s*,\s*(?=(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+{_DID}\b)|\s+(?=(?:and|und|but|aber|or|oder)\s+{_NAME}\s+{_DID}\b)")
+# … also with a word between ("Tom also built", "Anna dann schrieb"), without a verb of their own ("…, Tom the frontend",
+# "und Anna das Frontend": the verb is the first part's), and as the one a thing is by or of ("built by Tom", "von Anna
+# gebaut", "Tom's team") — the last two only hint (review 17)
+_THEN = r"(?:(?:also|then|later|already|just|auch|dann|später|bereits)\s+)?"
+_STRONG = r"schrieb|hielt|gab|nahm|übernahm|fand|ließ|zog|trug|schuf"
+_ACTS = rf"(?:{_THEN}(?:{_DID}|{_STRONG})\b|(?:the|a|an|das|den|die|der|ein\w*)\s)"
+_PERSON = re.compile(rf"\b({_NAME})\s+{_THEN}(?:{_DID}|{_STRONG})\b")
+_PERSON_OF = re.compile(rf"\b(?:by|von)\s+{_NAME}\b|\b{_NAME}['’]s\s+[a-z]|"
+                        rf"^\W*(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+(?:the|a|an|das|den|die|der|ein\w*)\s")
+_PERSON_CUT = re.compile(rf"\s*,\s*(?=(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+{_ACTS})|\s+(?=(?:and|und|but|aber|or|oder)\s+{_NAME}\s+{_ACTS})")
 _BEFORE_A_THING = frozenset("""the a an my our your his her their this that these those with in on at by from of for to using via
 der die das den dem des ein eine einen einem einer mein meine unser unsere mit von für bei im am zum zur""".split())
 _MIN_PART = 3           # words: a shorter part stays with its neighbour ("At Acme, I built it")
@@ -117,18 +128,22 @@ case can could should would may might must please also just then now here there 
 rather than which what who whom add include mention feel free thanks thank well maybe
 der die das dies dieser diese dieses ein eine und oder aber nicht kein keine ja nein bitte auch dann jetzt hier da doch mal
 du ich wir es sie er man kann kannst könntest sollte sollst ergänze erwähne danke vielleicht fall diesem""".split())
+_DENIES = frozenset("not no never nor neither nicht nie nein weder".split())       # … and kein / keine / keinen
 # a piece cut off where it turns: what stands before a "not" / "and" that nothing follows is never a fact (T143)
 _DANGLING = re.compile(r"\b(not|no|never|nor|neither|without|but|and|or|except|nicht|nie|kein\w*|ohne|aber|und|oder|sondern|außer)[\W_]*$",
                        re.IGNORECASE)
+_WRAPPED = re.compile(r"\b(?:not|no|never|nor|neither|without|nicht|nie|kein\w*|ohne|weder)[ \t]*\n(?=[ \t]*\S)", re.IGNORECASE)
 _HINTS = (
     ("question", re.compile(r"\?\s*$")),
     ("plan", re.compile(r"\b(?:todo|to-do|next\s+steps?|plan(?:s|ned|ning)?|want(?:s|ed)?\s+to|going\s+to|gonna|would|will|"
                         r"need(?:s)?\s+to|have\s+to|thinking\s+(?:about|of)|soon|someday|not\s+yet|hope\s+to|intend\s+to|"
+                        r"supposed\s+to|almost|nearly|tr(?:y|ied|ying)\s+to|about\s+to|learning|lerne|soll(?:te)?|fast|beinahe|"
                         r"(?:could|should|might)\s+have|wish(?:ed)?|if\s+(?:i|we|only)|"
                         r"geplant|vorhaben|nächster\s+schritt|möchte|werde|würde|plane|bald|noch\s+nicht|hätte\w*|könnte\w*|wäre|wenn\s+(?:ich|wir))\b|"
                         r"\b(?:i|we)['’](?:ll|d)\b", re.IGNORECASE)),
     ("not", re.compile(r"\b(?:not|never|no|cannot|without|instead\s+of|fail(?:ed|s)?\s+to|unable\s+to|(?:just\s+)?(?:kidding|joking)|"
-                       r"nicht|nie|kein\w*|ohne|anstatt|statt|nur\s+spaß|scherz)\b|n['’]t\b", re.IGNORECASE)),
+                       r"neither|nor|except|nothing|hardly|barely|zero|lack(?:s|ed|ing)?|false|untrue|"
+                       r"nicht|nie|kein\w*|ohne|anstatt|statt|nur\s+spaß|scherz|weder|nichts|kaum|außer|falsch)\b|n['’]t\b", re.IGNORECASE)),
     ("other", re.compile(r"\b(?:my|our|the|a)\s+(?:\w+\s+)?(?:team[\s-]?mates?|colleagues?|co-?workers?|boss|manager|supervisor|"
                          r"professor|friend|classmate|vendor|company|startup|team|client|customer)\b|"
                          r"\b(?:he|she|they|someone|somebody)\b|\b(?:mein\w*|unser\w*|der|die|das|ein\w*)\s+(?:\w+\s+)?(?:kolleg\w+|chef\w*|"
@@ -163,6 +178,23 @@ def _says_nothing(part: str) -> bool:
     return not re.search(r"\d", part) and all(w.casefold() in _SAYS_NOTHING for w in words)
 
 
+def _denies(part: str) -> bool:
+    """Does a part that says nothing else deny ("Not", "in no case", "but not")? Such a part is never dropped: it
+    stays with what it denies, or stands as a row of its own that cannot be ticked (review 17)."""
+    return any(w.casefold() in _DENIES or w.casefold().startswith("kein") for w in _WORD.findall(part))
+
+
+def _cut_off(piece: str) -> str:
+    """The word a piece is cut off at — it ends in "not" / "and", or it is nothing but a denial ("Not.", "In no
+    case", "Nein.") — or "". Such a piece is never a fact: what it denies or joins is not in it."""
+    end = _DANGLING.search(piece)
+    if end:
+        return end.group(1)
+    if _says_nothing(piece) and _denies(piece):
+        return next(w for w in _WORD.findall(piece) if w.casefold() in _DENIES or w.casefold().startswith("kein"))
+    return ""
+
+
 def _person(sentence: str) -> bool:
     """Does `sentence` name a person and what they did ("Tom built …", "und Anna hat … gemacht")? Not after an
     article or a preposition: "the Dashboard showed", "die Pipeline hat", "with Docker hosted" name a thing."""
@@ -188,15 +220,24 @@ def _clauses(sentence: str) -> list[tuple[int, int]]:
     short = lambda a, b: len(_WORD.findall(sentence[a:b])) < _MIN_PART
     parts: list[tuple[int, int]] = []
     joins = -1                              # where the last kept part ended, if the next one may be joined to it
+    glue = False                            # the part before denies or is cut off at "not": the next one belongs to it
     for a, b, kind in spans:
-        if not _WORD.search(sentence[a:b]) or _says_nothing(sentence[a:b]):
+        if not _WORD.search(sentence[a:b]):
+            continue
+        nothing = _says_nothing(sentence[a:b])
+        if nothing and not _denies(sentence[a:b]):
             joins = -1
             continue
-        if parts and joins == parts[-1][1] and kind in _MERGED and (short(a, b) or short(*parts[-1])):
+        if parts and glue:
+            parts[-1] = (parts[-1][0], b)
+        elif nothing and parts and joins == parts[-1][1]:                    # "… but not": back to what it denies
+            parts[-1] = (parts[-1][0], b)
+        elif parts and joins == parts[-1][1] and kind in _MERGED and (short(a, b) or short(*parts[-1])):
             parts[-1] = (parts[-1][0], b)
         else:
             parts.append((a, b))
         joins = b
+        glue = bool(_cut_off(sentence[parts[-1][0]:parts[-1][1]]))          # also a denial that stands first: "Not, I used Kafka"
     return parts
 
 
@@ -206,6 +247,7 @@ def pieces(text: str) -> list[tuple[str, int, int]]:
     sentence its clauses where one may be the candidate's work and the next not. Not the lines the "+ keyword" chip
     wrote (the posting's words, T67), no part that says nothing; none empty; none twice (the first place counts)."""
     clean = _CONTROL.sub(" ", text or "")                       # signs nobody sees are spaces (one for one: places stay)
+    clean = _WRAPPED.sub(lambda m: m.group(0)[:-1] + " ", clean)             # "I did not⏎build …" is one line (review 17)
     out: list[tuple[str, int, int]] = []
     for line in _LINE.finditer(clean):
         if _KEYWORD_LINE.match(line.group(0)):
@@ -236,15 +278,14 @@ def hint(sentence: str) -> str:
     sentence without a hint states nothing either until it is. The one exception is "dangling": a piece cut off at
     "not" / "and" ("I built the API but not") cannot be ticked at all (`ticked`)."""
     sentence = sentence or ""
-    if _DANGLING.search(sentence):
+    if _cut_off(sentence):
         return "dangling"
     found = next((name for name, pattern in _HINTS if pattern.search(sentence)), "")
-    return found or ("other" if _person(sentence) else "")
+    return found or ("other" if _person(sentence) or _PERSON_OF.search(sentence) else "")
 
 
 def _hint_text(sentence: str, kind: str) -> str:
-    cut = _DANGLING.search(sentence) if kind == "dangling" else None
-    return HINT_TEXT.get(kind, "").replace("{word}", cut.group(1) if cut else "")
+    return HINT_TEXT.get(kind, "").replace("{word}", _cut_off(sentence) if kind == "dangling" else "")
 
 
 def tickable(text: str) -> list[dict]:
@@ -266,11 +307,11 @@ def ticked(stated: Sequence[str] | None, texts: Sequence[str], *, stored: bool =
         sentence = _flat(_CONTROL.sub(" ", raw or ""))
         if not _WORD.search(sentence) or sentence in out:
             continue
-        cut = _DANGLING.search(sentence)
+        cut = _cut_off(sentence)
         if len(sentence) > MAX_TICK or len(out) >= MAX_TICKS or sentence not in theirs or cut:
             if stored:
                 continue
-            raise NotYourText(sentence, f"“{sentence[:120]}” ends with “{cut.group(1)}” — a sentence cut off there says nothing for sure. "
+            raise NotYourText(sentence, f"“{sentence[:120]}” ends with “{cut}” — a sentence cut off there says nothing for sure. "
                                         "Finish or reword it (✎), then tick it." if cut and sentence in theirs else "")
         out.append(sentence)
     return out

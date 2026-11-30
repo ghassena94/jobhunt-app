@@ -4,7 +4,7 @@
 // plan") only warns. Nothing is ever ticked for the user.
 import { $, esc, toast } from './util.js';
 import { api } from './api.js';
-import { allDone, leftOut, needsSplit, reword, settle, stated, tickAll } from './tickcore.js';
+import { allDone, leftNote, needsSplit, reword, settle, stated, tickAll } from './tickcore.js';
 
 export { stated };
 
@@ -23,7 +23,7 @@ const WORDS = {
 export function tickBox(id, ticks, kind = 'cv') {
   const [title, note, label] = WORDS[kind];
   if (!ticks || !ticks.items.length) return `<div class="ticks" id="${id}" data-ticks="${kind}" hidden></div>`;
-  const all = allDone(ticks), left = leftOut(ticks);
+  const all = allDone(ticks), left = leftNote(ticks);
   const row = (item, n) => (ticks.editing === n
     ? `<li class="tick editing"><input class="inp" data-tick-text="${n}" value="${esc(item.text)}" maxlength="2000" aria-label="Reword this sentence">
         <button class="btn sm pri" data-tick-save="${n}">Save</button> <button class="btn sm" data-tick-cancel>Cancel</button></li>`
@@ -35,7 +35,7 @@ export function tickBox(id, ticks, kind = 'cv') {
       <div class="thead"><b>${title}</b>${kind === 'said' ? ` <label class="tall"><input type="checkbox" data-tick-all ${all ? 'checked' : ''}> All of this is done</label>` : ''}</div>
       <p class="note">${note}</p>
       <ul class="plain">${ticks.items.map(row).join('')}</ul>
-      ${kind === 'said' && all && left ? `<p class="note amber tleft">${left} row${left === 1 ? '' : 's'} left out — tick ${left === 1 ? 'it' : 'them'} yourself if true. “All of this is done” does not tick a row with a hint (a plan, somebody else’s work, a “not”, a question).</p>` : ''}
+      ${kind === 'said' && left ? `<p class="note amber tleft">${left} row${left === 1 ? '' : 's'} left out — tick ${left === 1 ? 'it' : 'them'} yourself if true. “All of this is done” does not tick a row with a hint (a plan, somebody else’s work, a “not”, a question).</p>` : ''}
     </div>`;
 }
 
