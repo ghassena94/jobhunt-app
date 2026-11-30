@@ -29,7 +29,8 @@ def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_n
     view = today(client)
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
         ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-        ("new", "New since your last visit"), ("start", "Start here — the best of your leads"), ("closed", "Closed or gone")]
+        ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
+        ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"
 
 
@@ -79,7 +80,7 @@ def test_due_follow_up_is_listed_with_the_draft_action(client, clock):
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
         "detail": "applied on 2026-11-28 · follow-up is due today",              # T84: on the day itself
         "action": {"label": "Draft e-mail", "href": f"#/lead/{lead['id']}/activity"},
-        "done": {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}}      # T130
+        "second": {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}}      # T130
 
 
 def test_deadline_within_seven_days_is_listed_and_the_action_depends_on_the_cv(client, clock):
@@ -120,7 +121,8 @@ def test_count_is_the_number_of_lines_and_every_line_has_exactly_one_action(clie
     lead = lead_of(client, MUELLER)
     client.post(f"/api/leads/{lead['id']}/apply-pack", json={})
     view = today(client)
-    items = [i for s in view["sections"] for i in s["items"]]
-    assert view["count"] == len(items) == sum(s["total"] for s in view["sections"])
+    waiting = [s for s in view["sections"] if s["key"] not in ("start", "best5")]      # a suggestion is not something that waits (T133)
+    items = [i for s in waiting for i in s["items"]]
+    assert view["count"] == len(items) == sum(s["total"] for s in waiting)
     assert all(set(i["action"]) == {"label", "href"} for i in items)
     assert {(i["company"]) for i in items} >= {"Lucerne Publishing", MUELLER}

@@ -8,12 +8,14 @@ them from Saved. A job is listed once. Nothing here is stored except the mark of
 """
 from __future__ import annotations
 
+import re
 from datetime import date
-from typing import Any
+from typing import Any, Callable
 
 from .applications import pipeline_view
 from .cv.shortlist import finished_note, paused_note
-from .leads.view import FIT_RANK, applied_companies, present
+from .leads.view import FIT_RANK, applied_companies, company_key, present
+from .posting.check import working_student_check
 from .store import Store
 
 SEEN_KEY = "today_seen_at"
@@ -21,9 +23,11 @@ MAX_NEW = 12
 MAX_START = 8           # the first day's "Start here" (T84)
 READY_DOCS = {"cover_letter", "form_answers"}
 TITLES = (("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-          ("new", "New since your last visit"), ("start", "Start here — the best of your leads"),
-          ("closed", "Closed or gone"))
-BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}      # the one section-wide action
+          ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
+          ("start", "Start here — the best of your leads"), ("best5", "This week's best 5 to apply to"), ("closed", "Closed or gone"))
+BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"},        # the one section-wide action
+        "best5": {"label": "Seen — until next Monday", "path": "/today/best5/seen"}}
+SUGGESTIONS = ("start", "best5")        # lists the app offers: nothing in them waits for the user
 
 
 def seen_mark(store: Store) -> str | None:
@@ -80,6 +84,104 @@ def unsave_closed(store: Store, today: date) -> int:
     return len(closed)
 
 
+BUILD_SOON_DAYS = 7
+
+
+def planned_builds(store: Store, leads: dict[int, dict], today: date) -> list[dict[str, Any]]:
+    """T132: the ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
+    line opens the idea; from the day on it asks "Done? Write what you built" — the Projects panel with an empty "You
+    said" — or moves the plan a week. A plan is a date on an idea: nothing of it is a fact. Soonest first."""
+    out = []
+    for idea in sorted(store.list_planned_ideas(), key=lambda i: i["todo"]["build_by"]):
+        lead = leads.get(idea["lead_id"])
+        days = (date.fromisoformat(idea["todo"]["build_by"]) - today).days
+        if lead is None or lead["hidden"] or days > BUILD_SOON_DAYS:
+            continue
+        when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days" if days > 0 else \
+            "yesterday" if days == -1 else f"{-days} days ago"
+        parts = [f"you planned to build this by {idea['todo']['build_by']}", when, f"~{idea['effort_hours']} h" if days > 0 else ""]
+        item = {"lead_id": lead["id"], "company": lead["company"], "title": idea["title"], "category": lead["category"],
+                "detail": " · ".join(p for p in parts if p),
+                "action": {"label": "Open the idea", "href": f"#/lead/{lead['id']}/projects"}}
+        if days <= 0:
+            item["action"] = {"label": "Done? Write what you built", "href": f"#/lead/{lead['id']}/built-{idea['id']}"}
+            item["second"] = {"label": "Not yet · +7", "path": f"/projects/ideas/{idea['id']}/todo/postpone"}
+        out.append(item)
+    return out
+
+
+# ---- this week's best five (T133) ---------------------------------------------------------------------------
+
+BEST = 5
+BEST_SEEN_KEY = "best5_seen_week"
+FIT_POINTS = {"high": 40, "med-high": 30, "med": 20, "med-low": 10, "low": 0}
+UNKNOWN_FIT_POINTS = 10
+FRESH_POINTS = {"this week": 20, "1–2 weeks": 12, "2–4 weeks": 5, "older": 0, "unknown": 3}
+MATCH_POINTS, MAX_MATCHES = 6, 5
+SAVED_POINTS = 5
+
+
+def week_of(today: date) -> str:
+    year, week, _ = today.isocalendar()
+    return f"{year}-W{week:02d}"                 # a week starts on Monday
+
+
+def mark_best_seen(store: Store, today: date) -> None:
+    store.set_state(BEST_SEEN_KEY, week_of(today))
+
+
+def _bank_matches(text: str, skills: list[str]) -> list[str]:
+    """The skills of the bullet bank that `text` names, as the bank writes them, in the bank's order, each once."""
+    low = text.casefold()
+    found = []
+    for skill in skills:
+        name = re.sub(r"\s*\(.*?\)", "", skill.replace("**", "")).strip()
+        if len(name) >= 2 and name not in found and re.search(rf"(?<![\w+#]){re.escape(name.casefold())}(?![\w+#])", low):
+            found.append(name)
+    return found
+
+
+def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
+              skills: Callable[[str], list[str]] | None = None) -> list[dict[str, Any]]:
+    """The five leads to apply to this week: not applied to, not hidden, still listed and open, something a working
+    student can take (no internship, no full-time job, not more than 20 h a week), from a company without an
+    application — ranked by the lists' fit, the freshness of the posting, the skills of the bullet bank that the title,
+    the label and the stored posting name, and whether the job is saved. One lead per company. Deterministic; no AI."""
+    ranked = []
+    for lead in leads:
+        if (lead["id"] in listed or lead["hidden"] or lead["gone"] or lead["application_status"] not in (None, "to-apply")
+                or not lead["scopes"] or lead.get("also_applied")
+                or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
+            continue
+        text = f"{lead['title']} {lead.get('label') or ''}"
+        if lead["posting_warning"] or not working_student_check(text).ok:      # the stored posting's check, else the title's
+            continue
+        if lead.get("posting_facts") is not None:
+            text += " " + ((store.get_posting(lead["id"]) or {}).get("text") or "")
+        matches = _bank_matches(text, skills(lead["category"]) if skills else [])
+        score = (FIT_POINTS.get(lead["fit"], UNKNOWN_FIT_POINTS) + FRESH_POINTS[lead["freshness"]]
+                 + MATCH_POINTS * min(len(matches), MAX_MATCHES) + SAVED_POINTS * bool(lead["saved"]))
+        ranked.append((-score, FIT_RANK.get(lead["fit"], 5), lead["id"], lead, matches))
+    out, companies = [], set()
+    for _, _, _, lead, matches in sorted(ranked, key=lambda r: r[:3]):
+        if company_key(lead["company"]) in companies:
+            continue
+        companies.add(company_key(lead["company"]))
+        fresh = {"this week": "posted this week", "unknown": ""}.get(lead["freshness"], f"posted {lead['freshness']} ago")
+        detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"],
+                                        f"your bank has: {', '.join(matches[:MAX_MATCHES])}" if matches else "") if p)
+        item = _item(lead["id"], lead["company"], lead["title"], lead["category"], detail, "Make CV", "make")
+        if lead["cv_versions"] > 0:
+            item["action"] = {"label": "Open CV", "href": f"#/lead/{lead['id']}/cv"}
+        elif store.get_posting(lead["id"]):                   # the posting is there: one click makes the CV (and spends the request)
+            item["action"] = {"label": "Make CV — 1 AI request", "href": f"#/lead/{lead['id']}/cv"}
+            item["start"] = {"path": f"/leads/{lead['id']}/cv-runs"}
+        out.append(item)
+        if len(out) == BEST:
+            break
+    return out
+
+
 def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
     """One line when today's AI budget is used up (T59) — every AI button would answer with the same message."""
     if not budget or budget.get("left") != 0:
@@ -89,7 +191,9 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
                     "sent to the AI today. Raise the limit in Settings if you want to go on."}
 
 
-def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None) -> dict[str, Any]:
+def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
+               skills: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
+    """`skills`: category → the skills of the bullet bank (for "this week's best 5"); None: no bank to read."""
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
     by_id = {lead["id"]: lead for lead in leads}
@@ -111,7 +215,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         item = _item(app["lead_id"], app["company"], app["title"], app["category"], " · ".join(p for p in (sent, detail) if p), label, "activity")
         if label == "Draft e-mail":                           # T130: sent it? One click plans the next one in a week
-            item["done"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
+            item["second"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
         sections["follow_ups"].append(item)
         listed.add(app["lead_id"])
 
@@ -135,6 +239,8 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
             sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
                                           "Review & send", "activity"))
 
+    sections["builds"] = planned_builds(store, by_id, today)
+
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
            and l["id"] not in listed and not l["hidden"]
            and not l["gone"] and l["application_status"] is None and l["scopes"]]
@@ -154,10 +260,14 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                              for l in start[:MAX_START]]
 
+    # T133: a new pick every Monday, until "Seen" — not beside the first day's list, which is the same kind of offer
+    if not sections["start"] and store.get_state(BEST_SEEN_KEY) != week_of(today):
+        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills)
+
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key)} for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
     notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out,
-            "count": sum(len(s["items"]) for s in out if s["key"] != "start"),      # a suggestion is not something that waits
+            "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),      # a suggestion is not something that waits
             "notes": notes}

@@ -475,14 +475,13 @@ def refusal(text: str, entry_id: str, profile: Profile, said: Sequence[str]) -> 
 
 
 def _said_before(text: str, entry_id: str, profile: Profile, accepted: Sequence[CommentBullet]) -> str | None:
-    """The id of a fact of a comment that already says `text`: the same sentence, or the same thing in other words
-    with nothing the known one does not have (`projects.same_fact`: its numbers, tools and names are all there) —
-    under whatever entry. A proposal that says more is a new fact; the CV then says "twice" and the user keeps one."""
-    from ..projects import same_fact
+    """The id of a fact of a comment that is this sentence already — under whatever entry: one text, one line in
+    "New from your comment", one "Add to bank". Another wording is another proposal (the newer one may be the
+    better one); when a CV prints both, it says so and the user keeps one (`projects.duplicates`)."""
     facts = [(b.id, b.entry_id, b.text) for b in profile.bullets.values() if b.origin == "comment"] + \
             [(b.bullet_id, b.entry_id, b.text) for b in accepted]
     for known_id, _, known in facts:
-        if normalise_text(known).rstrip(".") == normalise_text(text).rstrip(".") or same_fact(text, known):
+        if normalise_text(known).rstrip(".") == normalise_text(text).rstrip("."):
             return known_id
     return None
 

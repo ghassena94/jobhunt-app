@@ -47,7 +47,7 @@ def test_a_short_edit_keeps_the_language_the_letter_has(client):
 
 @pytest.mark.parametrize("comment", [
     "mention that I am fluent in German", "I studied in German universities", "my thesis was written in English",
-    "Erwähne, dass ich fließend in Englisch kommuniziere", "not in German please", "bitte nicht auf Englisch",
+    "Erwähne, dass ich fließend in Englisch kommuniziere",      # ("not in German please" asks for English since T128)
     "I speak C1 in German and English", "I worked in English-speaking teams",
 ])
 def test_a_comment_that_mentions_a_language_does_not_ask_for_it(comment):

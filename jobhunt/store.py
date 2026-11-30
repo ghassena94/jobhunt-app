@@ -549,6 +549,21 @@ class Store:
             row = db.execute("SELECT * FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
         return self._project(row) if row else None
 
+    def update_project_idea(self, idea_id: int, **changes: Any) -> None:
+        """Merge fields into a stored idea (T132: `todo`, the user's plan to build it)."""
+        with self._tx() as db:
+            row = db.execute("SELECT data FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
+            if row is not None:
+                db.execute("UPDATE project_ideas SET data=? WHERE id=?",
+                           (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), idea_id))
+
+    def list_planned_ideas(self) -> list[dict[str, Any]]:
+        """The ideas of every lead that the user planned to build and has not built yet, oldest first."""
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM project_ideas ORDER BY id").fetchall()
+        ideas = [self._project(r) for r in rows]
+        return [i for i in ideas if i.get("todo") and not i["todo"].get("done_on")]
+
     def add_project_draft(self, lead_id: int, data: dict, model: str | None, now: str, idea_id: int | None = None) -> int:
         with self._tx() as db:
             return db.execute("INSERT INTO project_drafts(lead_id, idea_id, data, model, created_at, updated_at) VALUES (?,?,?,?,?,?)",

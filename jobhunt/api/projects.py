@@ -1,6 +1,8 @@
 """Routes of "Projects for this job" (T111). Thin: validate, call `projects` / `bank` / the store, map errors.
 
 - ideas: `POST /leads/{id}/projects/ideas` — one AI request, stored with the job; never part of a CV or the Bank.
+  `PUT /projects/ideas/{id}/todo` (T132): "Build by <date>" — a date on the idea for Today to remind of, nothing else;
+  `…/todo/postpone` moves it a week. The to-do ends when the user writes what they built (a draft of their own text).
 - the user's own project: `POST /leads/{id}/projects/drafts` (one AI request), `PUT /projects/drafts/{id}` (their
   edit, checked again, no request), `…/preview` (the diff, writes nothing), `…/write` (the click: master_cv.tex),
   `…/use` (a new CV version with it, no AI request).
@@ -11,6 +13,7 @@ remove the words from the entry or to write them into "You said". An idea alone 
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
@@ -60,6 +63,11 @@ class TargetBody(BaseModel):
     target: Literal["entry", "bullets"]
     section: str | None = Field(default=None, max_length=200)       # entry: the project section it goes into
     entry_id: str | None = Field(default=None, max_length=300)      # bullets: the entry they go into
+
+
+class TodoBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    build_by: str = Field(pattern=r"^(\d{4}-\d{2}-\d{2})?$")           # "" drops the plan
 
 
 class UseBody(BaseModel):
@@ -146,6 +154,51 @@ def more_ideas(lead_id: int, request: Request, body: IdeasBody | None = None):
     return {"ideas": deps.store.list_project_ideas(lead_id), "added": len(ideas)}
 
 
+# ---- an idea as a to-do (T132) -------------------------------------------------------------------------------
+
+MAX_PLAN_DAYS = 365
+POSTPONE_DAYS = 7
+
+
+def _any_idea(deps, idea_id: int) -> dict:
+    idea = deps.store.get_project_idea(idea_id)
+    if idea is None:
+        raise not_found("Project idea")
+    return idea
+
+
+@router.put("/projects/ideas/{idea_id}/todo")
+def plan_idea(idea_id: int, body: TodoBody, request: Request):
+    """"Build by <date>": the user plans to build this idea. Stored on the idea, shown in Today — and nowhere else:
+    a plan is no fact (no CV, no prompt, not the Bank). An empty date drops the plan. No AI request."""
+    deps = request.app.state.deps
+    idea = _any_idea(deps, idea_id)
+    today = deps.today()
+    if not body.build_by:
+        deps.store.update_project_idea(idea_id, todo=None)
+        return {"idea": deps.store.get_project_idea(idea_id)}
+    try:
+        day = date.fromisoformat(body.build_by)
+    except ValueError:
+        raise ApiError(422, "invalid_request", "That is not a date.") from None
+    if not today <= day <= today + timedelta(days=MAX_PLAN_DAYS):
+        raise ApiError(422, "invalid_request", "Choose a day from today on, within a year.")
+    deps.store.update_project_idea(idea_id, todo={"build_by": day.isoformat(), "set_on": ((idea.get("todo") or {}).get("set_on") or today.isoformat()),
+                                                  "done_on": None})
+    return {"idea": deps.store.get_project_idea(idea_id)}
+
+
+@router.post("/projects/ideas/{idea_id}/todo/postpone")
+def postpone_idea(idea_id: int, request: Request):
+    """"Not yet · +7" of Today's line: the plan is moved to a week from today."""
+    deps = request.app.state.deps
+    todo = _any_idea(deps, idea_id).get("todo")
+    if not todo or todo.get("done_on"):
+        raise ApiError(409, "not_planned", "Nothing is planned for this idea.")
+    deps.store.update_project_idea(idea_id, todo={**todo, "build_by": (deps.today() + timedelta(days=POSTPONE_DAYS)).isoformat()})
+    return {"idea": deps.store.get_project_idea(idea_id)}
+
+
 @router.post("/leads/{lead_id}/projects/drafts")
 def make_draft(lead_id: int, body: DraftBody, request: Request):
     """One AI request: what the user wrote about their project, as an entry — with what it says beyond their text."""
@@ -188,6 +241,9 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
             "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
             "added": check_project(project, own, profile)}
     draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
+    if idea and source == "said" and (idea.get("todo") or {}).get("build_by") and not idea["todo"].get("done_on"):
+        # T132: the user wrote what they built — the to-do is done (the text itself is checked like any other)
+        deps.store.update_project_idea(idea["id"], todo={**idea["todo"], "done_on": deps.today().isoformat()})
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
 

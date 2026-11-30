@@ -26,11 +26,11 @@ def leave_the_lists(client, cv_repo, company) -> None:
 
 def test_the_section_is_the_last_one_and_empty_on_a_fresh_install(client):
     view = today(client)
-    assert [s["key"] for s in view["sections"]] == ["follow_ups", "deadlines", "ready", "new", "start", "closed"]
+    assert [s["key"] for s in view["sections"]] == ["follow_ups", "deadlines", "ready", "builds", "new", "start", "best5", "closed"]
     last = view["sections"][-1]
     assert (last["title"], last["items"], last["total"]) == ("Closed or gone", [], 0)
     assert last["bulk"] == {"label": "Remove from Saved", "path": "/today/unsave-closed"}
-    assert all(s["bulk"] is None for s in view["sections"][:-1])
+    assert all(s["bulk"] is None for s in view["sections"][:-1] if s["key"] != "best5")
 
 
 def test_a_saved_job_whose_deadline_has_passed_is_listed_and_one_closing_today_is_not(client, clock):

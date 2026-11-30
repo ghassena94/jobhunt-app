@@ -219,18 +219,18 @@ from tests.test_profile import BSC      # noqa: E402
 LLAMAS = "I have painted zebra crossings for 30 llamas"
 
 
-def test_a_fact_said_again_in_other_words_is_the_fact_already_there(profile):
+def test_the_same_sentence_again_is_the_fact_already_there(profile):
     first = "Painted zebra crossings for 30 llamas."
     known = profile.with_bullets([(ACME, first)])
     [old] = [b for b in known.bullets.values() if b.origin == "comment"]
     said = [LLAMAS, "I painted 30 zebra crossings for llamas"]
-    for entry_id, text in ((ACME, "Painted 30 zebra crossings for llamas."), (BSC, first), (ACME, "Painted zebra crossings for 30 llamas")):
+    for entry_id, text in ((BSC, first), (ACME, "Painted zebra crossings for 30 llamas"), (BSC, "painted  zebra crossings for 30 llamas.")):
         ids, accepted, refused = adopt([ProposedBullet(id="new-1", entry_id=entry_id, text=text)], known, said)
         assert (ids, accepted, refused) == ({"new-1": old.id}, [], []), text
-    # … but a fact that says more is another one
-    ids, accepted, _ = adopt([ProposedBullet(id="new-1", entry_id=ACME, text="Painted zebra crossings for 30 llamas in Python.")], known,
-                             [LLAMAS + " in Python"])
-    assert len(accepted) == 1 and ids["new-1"] != old.id
+    # … another wording is another proposal: the newer one may be the better one
+    for text, comment in (("Painted zebra crossings for 30 llamas in Python.", LLAMAS + " in Python"), ("Painted 30 zebra crossings for llamas.", said[1])):
+        ids, accepted, _ = adopt([ProposedBullet(id="new-1", entry_id=ACME, text=text)], known, [comment])
+        assert len(accepted) == 1 and ids["new-1"] != old.id
 
 
 def chain(client, deps):
@@ -344,13 +344,13 @@ def test_done_plus_seven_on_the_follow_up_line(client, clock):
     put(client, lead, status="applied")                          # follow-up on 2026-12-05
     at(clock, 2026, 12, 6)
     due = line(client, "follow_ups", MUELLER)
-    assert due["done"] == {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}
+    assert due["second"] == {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}
     r = client.post(f"/api/leads/{lead['id']}/application/followed-up", json={})
     assert r.status_code == 200, r.text
     assert r.json()["application"]["follow_up_on"] == "2026-12-13"
     assert line(client, "follow_ups", MUELLER) is None and board(client)[MUELLER]["nudge"] is None
     assert ("followed_up", "next follow-up on 2026-12-13") in events(client, lead)
-    assert all(i.get("done") is None for s in client.get("/api/today").json()["sections"] if s["key"] != "follow_ups" for i in s["items"])
+    assert all(i.get("second") is None for s in client.get("/api/today").json()["sections"] if s["key"] != "follow_ups" for i in s["items"])
     # only for an application that is open, with the app's header, and for a lead there is
     assert client.post(f"/api/leads/{lead_of(client, 'Northwind AG')['id']}/application/followed-up", json={}).status_code == 409
     assert client.post("/api/leads/99999/application/followed-up", json={}).status_code == 404
