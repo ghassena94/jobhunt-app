@@ -389,9 +389,9 @@ def run() -> None:
             chrome.fill('[data-fact="hours_per_week"]', "16")
             chrome.fill('[data-fact="pay"]', "15 €/h")
             chrome.click("#set-facts-save")
-            chrome.wait_for("document.querySelector('#facts-card .ctlrow .note').textContent.startsWith('3 of 4')", "the saved facts")
+            chrome.wait_for("document.querySelector('#facts-card .ctlrow .note').textContent.startsWith('3 of 5')", "the saved facts")
             check(server.get("/api/settings")["application_facts"] == {"earliest_start": "1 February 2027", "hours_per_week": "16",
-                                                                      "pay": "15 €/h", "notice": ""}, "the facts were not stored")
+                                                                      "pay": "15 €/h", "notice": "", "remote": ""}, "the facts were not stored")
             chrome.js("document.querySelector('#facts-card').scrollIntoView({block: 'center'})")
             shoot(chrome, "settings-facts")
 
@@ -422,7 +422,7 @@ def run() -> None:
             chrome.wait_for_selector(".findings .st.flagged", timeout=60)
             kept = chrome.js("document.querySelector('.qas').innerText")
             check("in several projects" in kept, "the flagged sentence was removed instead of kept")
-            check("kept but may say more than your bullet bank" in chrome.js("document.querySelector('.okbox.warn').innerText"), "no warning about the experience claim")
+            check("kept but may say more than your bullet bank" in chrome.js("document.querySelector('#drawer .okbox.warn').innerText"), "no warning about the experience claim")
             check("course or skill" in chrome.js("document.querySelector('.findings').innerText") or "skills list" in chrome.js("document.querySelector('.findings').innerText"),
                   "the finding does not say what the claim is")
             chrome.js("document.querySelector('.findings').scrollIntoView({block: 'center'})")
@@ -462,10 +462,18 @@ def run() -> None:
             chrome.wait_for_selector('.today [data-today="new"] .trow')
             sections = chrome.js("[...document.querySelectorAll('.today .tsec')].map(s => s.dataset.today + ':' + s.querySelectorAll('.trow').length)")
             # new: this job and the one added by hand; best5 (T133): this week's pick of the leads not applied to
-            check(sections == ["deadlines:1", "ready:2", "new:2", "best5:5"], f"Today's sections: {sections}")
-            actions = chrome.js("[...document.querySelectorAll('.today .trow .btn')].map(b => b.textContent)")
-            check(actions[:5] == ["Apply", "Review & send", "Review & send", "Review", "Review"], f"Today's actions: {actions}")
-            check(len(actions) == 10 and all(a.startswith(("Make CV", "Open CV")) for a in actions[5:]), f"the best five's actions: {actions}")
+            # iteration 18: the application that is in an interview without a date asks for it (T156); the week's five keep
+            # their places — one of the two prepared jobs is among them and shows as "ready" there, the job that closes this
+            # week is listed under its deadline only (T164); "Next up" lists five more
+            rows = dict(pair.split(":") for pair in sections)
+            ready_in_five = chrome.js("document.querySelectorAll('.today [data-today=\"best5\"] .trow[data-state=\"ready\"]').length")
+            check(list(rows)[:4] == ["interviews", "deadlines", "ready", "new"] and (rows["interviews"], rows["deadlines"], rows["new"]) == ("1", "1", "2")
+                  and int(rows["ready"]) + ready_in_five == 2 and int(rows["best5"]) >= 4 and "next5" in rows, f"Today's sections: {sections}")
+            actions = chrome.js("[...document.querySelectorAll('.today .tsec:not([data-today=\"best5\"]):not([data-today=\"next5\"]) .trow .btn')].map(b => b.textContent)")
+            check(actions[:2] == ["Set the date", "Apply"] and actions[-2:] == ["Review", "Review"] and actions.count("Review & send") + ready_in_five == 2,
+                  f"Today's actions: {actions}")
+            five = chrome.js("[...document.querySelectorAll('.today [data-today=\"best5\"] .trow .btn, .today [data-today=\"next5\"] .trow .btn')].map(b => b.textContent)")
+            check(all(a.startswith(("Make CV", "Open CV", "Review & send", "Open")) for a in five), f"the best five's actions: {five}")
             best = chrome.js("document.querySelector('.today [data-today=\"best5\"]').innerText")
             check("best 5 to apply to" in best.lower() and "Seen — until next Monday" in best and "fit: " in best, f"the best five: {best!r}")
             check(not chrome.js("!!document.querySelector('#setup')"), "the first-run card is still on Home after the first CV")

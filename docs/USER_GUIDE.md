@@ -108,7 +108,14 @@ writes one bullet into `master_cv.tex` when you click it (see *How comments work
 
 Home → **Today** lists what needs you, most urgent first:
 
-- **Follow-ups due** — applications without an answer.
+- **✍️ Set your application facts** — the orange card on top until your **earliest start**, **hours per week** and
+  **remote / on-site** preference are in Settings → Application facts. Every form asks for them and only you know
+  them: the app never guesses. Until they are set, a question about them stays empty and your letters say nothing
+  about your availability. Pay and notice period are yours to leave open.
+- **🎤 Upcoming interviews** — "Interview in 3 days · Monday 7 December, 14:00 · Video call · with Tom Berg" →
+  **Prep**. An application in the interview stage without a date asks for the date. See §9.
+- **Follow-ups due** — applications without an answer; after an interview: the thank-you, later the question how
+  it stands.
 - **Closing this week** — saved jobs with a deadline.
 - **Ready to send** — jobs that already have CV, letter and answers.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
@@ -120,7 +127,12 @@ Home → **Today** lists what needs you, most urgent first:
   label, in German or English: "KI-Agenten" is "AI agents") and the skills of your bullet bank that the title or the
   posting names, also in the other language; no internships, no full-time jobs, nothing above 20 h a week, one job
   per company (a second one only when it is clearly ahead of the job it would push out — at least 4 points — and
-  never a third), no company you already applied to. A job that is in two of your lists (the Berlin list and an
+  never a third), no company you already applied to **or have a pack or an application waiting for**. A posting
+  whose **start date has passed** ("zum 1. Juli 2026") comes last and says so — check that it is still open.
+  "AI / ML" is said only where the title or the posting says it, not because a list labelled the job so.
+  **The five stay the same five all week**: one you prepared stays in the list as **ready** (Review & send), one you
+  sent as **sent ✓**; only a job you hid or that closed gives its place to the next. **➕ Next up** lists five more
+  by the same rules. A job that is in two of your lists (the Berlin list and an
   alert, "Siemens AG" and "Siemens") is one job here when it is in the same place: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
   first, then the newer posting. The line of each job says why it is there ("fit: high · posted this week · Berlin ·
   AI / ML · your bank has: AI Agents"). Nothing is sent to the AI for this list. **Make CV** opens the job where the
@@ -516,6 +528,21 @@ applied → follow-up date.
 
 The checklist's **Commit & push…** is §10 — it is not needed for applying; do it now or later.
 
+### What the posting asks you to send
+
+Under the checklist: **The posting asks for** — the documents the posting names (CV, cover letter — or "none
+needed" —, certificates, transcript of records, certificate of enrolment, portfolio, references, work permit) and
+what it wants stated (salary expectation, earliest start), each with the sentence that says so. The CV and the
+letter are ticked by the app once they are saved to the application folder; the others you tick yourself when
+you have the file ready.
+
+### People
+
+**People** lists whom the posting names as a contact (name, e-mail, LinkedIn profile) — **Edit** makes the list
+yours. **Find recruiters at <company> ↗** opens LinkedIn's people search in your browser; the app itself never
+opens LinkedIn. Follow-ups are addressed to the first person of the list, with **Open in your mail app** when
+there is an address.
+
 ## 9. Follow-ups
 
 The **Pipeline** card of a sent application says how long ago it was sent ("applied 20.11. · 10 days ago").
@@ -534,7 +561,35 @@ When the follow-up date arrives the job appears under **Follow-ups due** on Home
 its Activity tab; **Write follow-up e-mail** there writes a short, polite follow-up (one request) that you
 copy into your mail program. Change the status
 on the **Pipeline** board as answers come in (interview, offer, rejected, ghosted).
-**📅 Calendar file** on Home downloads deadlines and follow-up dates for your calendar app.
+**📅 Calendar file** on Home downloads deadlines, interviews and follow-up dates for your calendar app.
+
+### When you get an interview
+
+On the job's **Activity** tab enter **Interview on**, the **time**, the **place or link** and the
+**interviewer**, then **Save** — the application moves to *interview*. From then on:
+
+- no follow-up reminders: they answered. The follow-up date is ignored while the status is *interview*;
+- Today counts down under **Upcoming interviews** and links the **Prep** tab; the calendar file has the
+  interview with its time and place (download it again);
+- the day after: **Draft thank-you** — a short thank-you addressed to the interviewer. It says nothing about
+  what was said in the interview (the app was not there): add one line of your own. Press **Sent** when it is out;
+- five days later without news: **Draft e-mail** — a follow-up that refers to the interview; **Done · +7** asks
+  again in a week. A note, a next step or a new status counts as news and ends the reminder.
+
+On a phone the **Pipeline** shows one column at a time — the tabs above the board; the Interview column first
+when it has a card.
+
+### Friday: the week in one card
+
+From Friday to Sunday Today shows **Your week**: sent beside your goal, the answers of this week, open
+follow-ups, interviews ahead, the answers per CV category (applications the app made no CV for have a row of
+their own — they say nothing about which CV works) and next week's five as they look today.
+
+### A posting that says "du"
+
+A German posting that addresses you with "du" gets a letter that opens "Liebes Team von …" (or the greeting the
+AI wrote — never "Sehr geehrte Damen und Herren") and answers in du. A subject line has no "(m/w/d)" or ":in".
+German documents write "50 %", English ones "50%" — the CV and its letter the same way.
 
 ## LinkedIn profile (once, 10 minutes)
 
@@ -568,6 +623,14 @@ GitHub menu still names the old repository: **Menu → GitHub → unlink**, then
 `ghassena94/jobHunt` again and pull. Your files in Overleaf and on GitHub are not touched by re-linking.
 
 ---
+
+## Check your bullet bank (CVs page, 5 minutes, now and then)
+
+**CVs → Bullet bank check** is a read-only report on `master_cv.tex`: every **number that more than one bullet
+states** ("50%" in three bullets reads like one result counted three times — an interviewer will ask which is
+which), pairs of **nearly identical bullets**, and pairs that say nearly the same **with different numbers**. The
+app never edits the bank because of it — decide in Overleaf what to merge, reword or keep. Two wordings you mark
+as one point in the bank (`% variant`) are not listed.
 
 ## Two checks only you can do
 

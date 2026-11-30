@@ -346,7 +346,8 @@ def run() -> None:
         view = server.get("/api/today")
         lines = {s["key"]: [(i["company"], i["action"]["label"]) for i in s["items"]] for s in view["sections"]}
         check(("Blue Yonder Labs", "Apply") in lines["deadlines"], f"Today, closing this week: {lines['deadlines']}")
-        check(("Contoso Energy", "Review & send") in lines["ready"], f"Today, ready to send: {lines['ready']}")
+        # T164: a prepared job that is one of the week's five stays there, as "ready" — it is not listed a second time
+        check(("Contoso Energy", "Review & send") in lines["ready"] + lines["best5"], f"Today, ready to send: {lines['ready']} {lines['best5']}")
         check(("Wingtip Consulting GmbH", "Review") in lines["new"], f"Today, new: {lines['new']}")
         seen = {s["key"]: s["items"] for s in server.call("POST", "/api/today/seen", {})["sections"]}
         check(seen["new"] == [], "'Seen' did not clear the new leads")
@@ -354,7 +355,9 @@ def run() -> None:
         calendar = raw.decode("utf-8")
         check(status == 200 and headers.get("content-type", "").startswith("text/calendar") and calendar.startswith("BEGIN:VCALENDAR\r\n")
               and f"UID:jobhunt-deadline-{blue}@jobhunt.local" in calendar and f"DTSTART;VALUE=DATE:{closes:%Y%m%d}" in calendar
-              and f"UID:jobhunt-followup-{lead['id']}@jobhunt.local" in calendar, "the calendar file lacks the deadline or the follow-up")
+              # T156: this application is in an interview (moved there above) — it was answered, so it has no follow-up event
+              and f"UID:jobhunt-followup-{lead['id']}@jobhunt.local" not in calendar,
+              "the calendar file lacks the deadline, or has a follow-up for an application that is in an interview")
         step(f"Today: {view['count']} lines (deadline → Apply, pack ready → Review & send, new lead → Review; 'Seen' clears); "
              f"calendar.ics has {calendar.count('BEGIN:VEVENT')} events")
 

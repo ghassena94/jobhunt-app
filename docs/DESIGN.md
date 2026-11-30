@@ -421,6 +421,40 @@ class GitRepo:                                                       # seam: git
 ```
 `SubprocessGitRepo(cv_repo: Callable[[], Path], bin="git", runner=subprocess.run)`: arg lists, 60 s timeout, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1` (a folder comes from tracker.md; `hybrid/*` is a folder name, not a wildcard — review 2); refuses (`GitError("repository")`) a CV repo folder without its own `.git`, so it never acts on a repository further up the tree. The app's *own paths* are `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` and the folders of the Applications; `status` is asked only for those and only the files it returns are staged.
 
+**Iteration 18 — the interview stage, the checklist's documents (T156, T165).**
+```python
+def set_status(..., interview: Mapping | None = None, ...)          # {at, place, interviewer}: given keys change; at "" clears; a date moves to-apply / applied → interview
+def followed_up(lead_id, *, store, cv_repo, clock) -> dict          # applied: follow_up_on = today + 7 · interview that took place: interview.followed_up_on = today
+def thanked(lead_id, *, store, clock) -> dict                       # interview.thanked_on = today; NotOpen without an interview that took place
+def interview_day(interview) -> date | None
+def apply_checklist(lead_id, store) -> {"steps", "next", "documents": [{key, label, needed, said, auto, done}]}
+def tick_document(lead_id, key, done, *, store) -> dict             # only what the posting asks for and the app can not see; NotADocument
+def reply_rates(store) -> [...]                                     # + the row `no_cv`: applications the app made no CV for
+FOLLOW_UP_STATUSES = ("applied",)   THANK_YOU_DAYS = 2   INTERVIEW_FOLLOW_UP_DAYS = 5
+```
+`pipeline_view` adds `interview`, `interview_in_days` (None unless the status is `interview` and it has a date), `thank_you_due` (1–2 days after, not thanked) and `interview_follow_up_due` (≥ 5 days after, no news after the interview within the last 7 days, no follow-up within the last 7); `follow_up_due` and `nudge` are for `applied` only. The interview is one JSON value (`applications.interview`): `{at, place, interviewer, thanked_on, followed_up_on}`; a new `at` resets the last two. `_write_next_to_cv` adds no second timeline entry when the same text is saved again (T167). `ics.calendar_file` writes one `jobhunt-interview-<lead>` event per interview ahead (a floating local time, one hour; all-day without a time; `LOCATION`; an alarm a day before) and follow-up events for `applied` only.
+
+### 3.13b `today` — the week (iteration 18)
+```python
+def weekly_pick(store, leads, today, listed, skills, twins, kinds) -> (five, next_up)   # T163–T164; `best_five` = its first part
+def facts_card(facts) -> dict | None                                # T159: REQUIRED_FACTS that are not stated
+def weekly_review(store, today, goal, sections) -> dict | None      # T169: Friday to Sunday
+def stale_start(lead, today) -> str | None                          # posting_facts.start_date in the past
+```
+`weekly_pick` is the one place Today **writes**: `app_state.best5_pick = {"week", "leads"}` — the pinned five. Pinned leads keep their slot as `open` / `ready` / `sent`; a hidden, gone, closed or no-longer-fitting one is dropped and the list is topped up from `_ranked` (sorted by `(stale, -score, closes, -posted, id)`), choosing with `_choose` (one per company, none of a company in `taken`: the pinned ones' — and, in `_ranked`, none whose company has another lead with an application or a ready pack). `_job_focus`: the title, else the posting; a label only for what is not "AI / ML". Items carry `state`; `prepare_offer` and the `best5/prepare` route count the `open` ones only. A ready pack of the five is not in `ready` (a job is listed once) and counts in `count`. `next5` is empty while "Start here" is shown.
+
+### 3.13c `posting.documents`, `contacts`, `bankhygiene` (iteration 18)
+```python
+def required_documents(text) -> [{key, label, needed, said}]        # T165: cv, cover_letter, certificates, transcript, enrolment, portfolio, references, work_permit, salary, start
+def extract_contacts(text) -> [{name, role, email, linkedin}]       # T166: a person's name after a contact word; shared addresses as their own contact; ≤ 5
+def clean_contacts(contacts) -> list                                # the user's list; ValueError (a bad address, a link that is not https LinkedIn, > 5)
+def people_view(store, lead, posting) -> {contacts, source: "you"|"posting"|"none", search: {recruiters, team}}
+def people_search(company) -> {recruiters, team}                    # URLs only — nothing is requested
+def bank_report(cv_repo) -> {file, bullets, numbers, similar}       # T168: read-only; profile.read_bank
+def posting.facts.start_day(text) -> str | None                     # T163: posting_facts["start_date"] (backfilled at start)
+```
+The user's contacts and document ticks are in `lead_people(lead_id PK, contacts JSON NULL, documents JSON NULL)` — `contacts` NULL means "not edited: the posting's count".
+
 ### 3.13a `uploadnames` and `letterpdf` — the files a portal asks for (T69)
 ```python
 def header_name(tex) -> str                                         # the \name{…} of a cv.tex / preamble: "GHASSEN AICHA" → "Ghassen Aicha"
@@ -483,6 +517,8 @@ the language buttons before anything is generated (`documents[asked].text` on th
 follow-up) and asks `GET /leads/{id}/language?asked=&comment=[&document=true]` when a comment is typed; the letter
 tab warns when a button or a comment asks for another language than the job's newest CV.
 **Never silent (T137).** `language_ish(comment, language)`: a clause that talks about the language of the text ("language", "translate", or the name of the language the text is *not* in) while `asked_in_comment` and `unclear_request` read nothing — not what speaks of the candidate (`_ABOUT_ME`) or of languages as a subject (`_OF_SOMETHING`). `runs._with_language` lists it as `not_done` (kind `language`, with "Switch to …") unless a button decided. On the page each version says its own language in its header; the line under Generate is labelled as about the *next* CV once a version exists.
+
+**Iteration 18 (T160, T162).** `language.form_of_address(text) -> "du" | "sie" | None` (at least two such words, twice as many as of the other form) — read by `letters.write_cover_letter` and `pack.write_form_answers` from the posting they are given (`<address>du</address>` in the prompt; `letters.du_greeting` replaces a formal or rejected greeting; the standard questions have a `du` wording). `language.percent_style(text, language)` — "50 %" / "50%" — is applied where text is printed: `cv.render._Printed.text` (the tex and `printed_text`; the stored draft keeps the AI's text), the letter's paragraphs, an answer. `letterpdf.subject_title` drops the gender suffix of a title for a subject line. `letters.write_follow_up(kind=, interview_on=, contact=, address=)`: three system prompts (`FOLLOW_UP_SYSTEM`, `KIND_SYSTEM`), both days masked before the fact check, `earlier_contact` open only for the interview kinds, the contact the only name a greeting may use. `pack.fact_asked(question)` — the application fact a short question of a form asks for; `_SAME_AS_STANDARD` — what makes a form's question the same as a standard one.
 
 ### 3.14 `posting`, `analysis`, `letters`, `prep`
 ```python
@@ -746,7 +782,9 @@ leads(id PK, company, title, url, category, category_override NULL (set by PATCH
 lead_keys(key PK, lead_id FK)
 postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_check JSON, facts JSON,
          language 'de'|'en'|'' (looked at, neither)|NULL (not read yet — backfilled at start; T63))
-applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row)
+applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row,
+             interview JSON NULL)      -- T156, migration 12: {at "YYYY-MM-DD[THH:MM]", place, interviewer, thanked_on, followed_up_on}
+lead_people(lead_id PK FK, contacts JSON NULL, documents JSON NULL)   -- T165–T166: the user's contact list (NULL: the posting's), the ticked documents
 events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV saved, pushed, notes
 cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, provider, model,
         status, stage, error_code, error_message, created_at, finished_at,
@@ -765,6 +803,7 @@ imports(id PK, at, pulled INT, stats JSON)
 project_ideas(id PK, lead_id FK, data JSON {title, what_to_build, tools, shows, effort_hours, why_it_fits}, model, created_at)   -- T111, migration 10
 project_drafts(id PK, lead_id FK, idea_id FK NULL, data JSON {said, source, project, added, from_bullet, written, used_in}, model, created_at, updated_at)
 app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON),
+                                                       -- `best5_pick` (T164: {"week", "leads"} — the week's five, written when Today is read),
                                                        -- `bank_edited` (T104: "Add to bank" changed master_cv.tex since the last push)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
 ```
@@ -788,6 +827,13 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `GET /meta` | counts, provider status (`connected`, name, model), last import, CV repo path/health, tool checks (tectonic, claude), `setup` (T49: `setup.first_run` → `{needed, done, steps: [{key ai \| cv_repo \| first_cv, title, done, detail, action {label, href} \| null}]}`; `needed` until an AI is connected and one CV version exists — then `steps` is empty and nothing is computed) |
 | `GET /leads` | all non-gone leads (client filters/sorts, as today) with flags, Freshness, scopes, application status, `has_cv` |
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs; `posting_outlook` (T82): `posting.fetch_outlook(lead)` → `{fetchable, never, hosts}` — could a run read the posting from the job's own links (no request is made) |
+| `PUT /leads/{id}/application` (iteration 18) | also `interview: {at, place, interviewer}` — the keys given change, `at: ""` clears; 422 for a date that is none |
+| `POST /leads/{id}/application/thanked` | T156: the thank-you after the interview went out; 409 `not_open` without an interview that took place |
+| `POST /leads/{id}/follow-up` (iteration 18) | also `kind: auto\|status\|thank_you\|after_interview`; the stored doc carries `kind`, `to`, `to_name`; 409 `no_interview` for an interview kind before the interview |
+| `PUT /leads/{id}/documents` | T165: `{key, done}` — a document the posting asks for is ready; 422 for one the app sees itself or the posting does not ask for |
+| `PUT /leads/{id}/contacts` | T166: `{contacts: [{name, role, email, linkedin}]}` — the job's people as the user wants them; 422 for a bad address or a link that is not https LinkedIn |
+| `GET /bank/hygiene` | T168: the read-only report on `master_cv.tex`; 409 `profile_error` |
+| `GET /today` (iteration 18) | sections `interviews` and `next5`; items of `best5` carry `state`; `setup_facts`, `review` |
 | `PATCH /leads/{id}` | `{saved?, hidden?, notes?, category?}` |
 | `POST /leads` | add a lead by hand (`company, title, category, url?, location?, label?, fit?`) → `201 {lead, created: true}`, or `200` with `created: false` when it merged into an existing lead; written to `job_leads_app.md` |
 | `GET /leads/{id}/language?asked=auto\|en\|de&comment=` | the language a document for this job would be written in, and why: `{language, reason, text}` (T63; reads only, no AI). `GET /leads/{id}` carries the same for each button under `language.choices` |

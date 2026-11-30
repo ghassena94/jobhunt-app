@@ -45,16 +45,21 @@ _SAME_AS_STANDARD = (
 )
 # T159: a question about one of the application facts. The answer is the fact as the user states it in Settings —
 # never the AI's guess; without the fact the answer stays empty and says where to set it.
+_CAN_YOU = r"(?:can|could|would|are|will)\s+you|(?:kannst|könntest|möchtest|willst|bist|wirst)\s+du|(?:können|könnten|möchten|sind|wollen)\s+sie"
+_WHERE = r"(?:remote|home\s?-?office|on-?site|vor\s+ort|hybrid|im\s+büro|in\s+the\s+office|in\s+präsenz|präsenz)"
 _FACT_QUESTION = (
-    ("hours_per_week", re.compile(r"\bhow\s+many\s+hours\b|\bhours\s+(?:per|a)\s+week\b|\bweekly\s+hours\b|\bwie\s+viele\s+(?:wochen)?stunden\b|"
-                                  r"\bstunden\s+(?:pro|die|in\s+der)\s+woche\b|\bwochenstunden\b|\bstundenumfang\b", re.I)),
-    ("earliest_start", re.compile(r"\b(?:when|wann|ab\s+wann)\b.{0,60}\b(?:start\w*|begin\w*|anfangen|einsteigen|available|verfügbar|loslegen)\b|"
+    ("hours_per_week", re.compile(r"\bhours\s+(?:per|a|each)\s+week\b|\bweekly\s+hours\b|\bstunden\s+(?:pro|die|je|in\s+der)\s+woche\b|"
+                                  r"\bwochenstunden\b|\bstundenumfang\b|"
+                                  rf"\b(?:how\s+many\s+hours|wie\s+viele\s+stunden)\b.{{0,30}}\b(?:{_CAN_YOU})\b", re.I)),
+    ("earliest_start", re.compile(rf"\b(?:when|wann|ab\s+wann)\b.{{0,25}}\b(?:{_CAN_YOU})\b.{{0,30}}\b(?:start\w*|begin\w*|anfangen|einsteigen|available|verfügbar|loslegen)\b|"
                                   r"\b(?:earliest|frühest\w*|möglich\w*|gewünscht\w*|possible|preferred)\s+(?:possible\s+)?(?:start\w*|eintritt\w*|beginn|einstieg\w*)\b|"
                                   r"\b(?:start(?:ing)?\s+date|startdatum|starttermin|eintrittsdatum|eintrittstermin|available\s+from|verfügbar\s+ab)\b", re.I)),
     ("pay", re.compile(r"\b(?:salary|pay|compensation)\s+expectations?\b|\bexpected\s+(?:salary|pay|hourly)\b|\b(?:gehalts|vergütungs|lohn)vorstellung\w*\b|"
                        r"\bstundenlohn\b|\bdesired\s+(?:salary|pay)\b", re.I)),
     ("notice", re.compile(r"\bnotice\s+period\b|\bkündigungsfrist\b", re.I)),
-    ("remote", re.compile(r"\b(?:remote|home\s?-?office|on-?site|vor\s+ort|hybrid|präsenz)\b", re.I)),
+    # where the candidate wants to work — not experience with remote teams, not a hybrid-cloud project
+    ("remote", re.compile(rf"\b(?:prefer\w*|bevorzug\w*|möchtest|willst|bereit|willing|able|open\s+to|comfortable|vorstellen|{_CAN_YOU})\b.{{0,60}}\b{_WHERE}\b|"
+                          rf"\b{_WHERE}\s+(?:or|oder)\s+|\b(?:or|oder)\s+{_WHERE}\b|\barbeitsmodell\b|\bwork(?:ing)?\s+model\b", re.I)),
 )
 MAX_FACT_QUESTION = 160         # a longer question asks for more than a fact
 

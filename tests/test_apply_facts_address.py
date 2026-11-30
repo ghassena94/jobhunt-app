@@ -156,3 +156,37 @@ def test_a_german_cv_and_its_letter_write_per_cent_the_same_way(profile):
                    greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
     made, _ = write_cover_letter(LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": draft}))
     assert "um 50 % gesenkt" in made.text and made.findings == []
+
+
+def test_the_subject_of_an_e_mail_the_ai_wrote_has_no_gender_suffix_either(profile):
+    """Found with a real request (VERIFICATION §21.3): "Danke für das Gespräch – Werkstudent:in Data & AI (m/w/d)"."""
+    from datetime import date
+
+    from jobhunt.letters import write_follow_up
+    from jobhunt.prompts import LeadInfo
+    lead = LeadInfo(company="Horn & Company GmbH", title="Werkstudent:in Data & AI (m/w/d)")
+    answer = {"language": "de", "subject": "Danke für das Gespräch – Werkstudent:in Data & AI (m/w/d)", "greeting": "Guten Tag,",
+              "paragraphs": ["vielen Dank für das Gespräch am 3. Dezember 2026."], "closing": "Viele Grüße\nAlex Example"}
+    mail, _ = write_follow_up(lead, date(2026, 11, 20), profile, "de", FakeProvider({"follow_up": answer}), kind="thank_you",
+                              interview_on=date(2026, 12, 3))
+    assert mail.subject == "Danke für das Gespräch – Werkstudent Data & AI"
+
+
+@pytest.mark.parametrize("question, fact", [
+    ("Do you prefer remote or on-site work?", "remote"),
+    ("Möchtest du remote oder vor Ort arbeiten?", "remote"),
+    ("Bist du bereit, zwei Tage pro Woche im Büro in Berlin zu arbeiten?", "remote"),
+    ("Are you able to work on-site in Berlin?", "remote"),
+    ("Hast du Erfahrung mit Remote-Teams?", None),                          # about experience, not about where you work
+    ("Describe a hybrid cloud project you worked on.", None),
+    ("Which tools do you use for remote collaboration?", None),
+    ("Wie viele Stunden pro Woche kannst du arbeiten?", "hours_per_week"),
+    ("How many hours did your last project take?", None),
+    ("Ab wann bist du verfügbar?", "earliest_start"),
+    ("Frühestmöglicher Eintrittstermin", "earliest_start"),
+    ("What is your salary expectation?", "pay"),
+    ("When did you start programming?", None),
+])
+def test_what_counts_as_a_question_about_a_fact(question, fact):
+    from jobhunt.pack import fact_asked
+    assert fact_asked(question) == fact

@@ -34,7 +34,7 @@ def _words(text: str) -> set[str]:
 
 def bank_report(cv_repo: Path) -> dict[str, Any]:
     """{file, bullets, numbers: [{number, count, where: [{entry, text}]}], similar: [{a, b, similarity, conflict}]}.
-    `numbers`: every number that two or more bullets state, the most repeated first. `similar`: pairs of bullets that
+    `numbers`: every number that two or more bullets — or a bullet and a summary — state, the most repeated first. `similar`: pairs of bullets that
     share at least `SIMILAR_PERCENT` of their words and that the bank does not mark as wordings of one point
     (`% variant`); `conflict` lists the numbers only one of the two has (sorted), [] when they agree.
     Raises ProfileError (the bank can not be read). Reads only."""
@@ -42,6 +42,10 @@ def bank_report(cv_repo: Path) -> dict[str, Any]:
     bullets = [(entry, bullet) for entry in bank.entries for bullet in entry.bullets]
     place = lambda entry, bullet: {"entry": " · ".join(p for p in (entry.title, entry.line2_left) if p), "text": bullet.text.replace("**", "")}
     stated: dict[str, list[dict[str, str]]] = {}
+    summary = bank.section("summary")
+    for text in [summary.text if summary else "", *(s.text for s in bank.alternative_summaries)]:
+        for number in numbers(text):                          # a number of the summary is said once more
+            stated.setdefault(number, []).append({"entry": "Summary", "text": text.replace("**", "")})
     for entry, bullet in bullets:
         for number in numbers(bullet.text):
             stated.setdefault(number, []).append(place(entry, bullet))

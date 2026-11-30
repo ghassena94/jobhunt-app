@@ -208,3 +208,14 @@ def test_from_friday_on_today_has_the_review_of_the_week(client, clock):
     assert review["next_five"] and set(review["next_five"][0]) == {"lead_id", "company", "title"}
     at(clock, 2026, 12, 7)                                                  # Monday: a new week
     assert today(client)["review"] is None
+
+
+def test_a_number_of_the_summary_counts_too(cv_repo):
+    """On the owner's bank "50 %" is said three times: twice in bullets and once in the summary."""
+    path = cv_repo / "master_cv.tex"
+    text = path.read_text(encoding="utf-8")
+    opening = "\\textbf{Computer Science Master student} at Example University"
+    assert opening in text
+    path.write_text(text.replace(opening, "Cut manual effort by 50\\% as a " + opening, 1), encoding="utf-8")
+    fifty = next(n for n in bank_report(cv_repo)["numbers"] if n["number"] == "50%")
+    assert fifty["count"] == 3 and [w["entry"] for w in fifty["where"]].count("Summary") == 1

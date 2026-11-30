@@ -29,6 +29,8 @@ Iteration 7:   T63←T20,T21,T22,T25,T33   T64←T57   T65←T58   T66←T59,T57
 Iteration 8:   T69←T21,T40,T13   T70←T63   T71←T57,T66   T72←T58,T20   T73←T57,T64   T74 (gate)
 Iteration 9:   T75←T57,T64   T76←T69,T52   T77←T57   T78←T13,T69   T79←T57,T63   T80 (gate)
 Iteration 10:  T81←T63,T25   T82←T16,T33   T83←T10,T25,T69   T84←T36   T85←T15,T19   T86←T11,T49   T87←T55   T88 (gate)
+Iteration 18:  T156←T123,T130   T157←T156,T25   T158←T156   T159←T34   T160←T33,T63   T161←T69   T162←T63
+               T163←T133,T154   T164←T163   T165←T25   T166←T157   T167   T168←T104   T169←T141   T170   T171   T172 (gate)
 ```
 
 | Order | Ticket | Blocked by | Milestone | Status |
@@ -1467,3 +1469,95 @@ limits (VERIFICATION §20.2, §20.5); USER_GUIDE, SPEC D-54–D-60, DESIGN, IDEA
 - **One per company is relaxed by one** (≥ 4 points ahead of the lead it replaces, never a third) — SPEC D-59.
 - **Stored ticks that are no piece any more are dropped** when a chain is revised or a draft is read; the facts
   printed on CV versions already made stay on those versions.
+
+## Iteration 18 — getting interviews: the interview stage, the facts, a smarter week, what a posting asks for
+
+An independent tester simulated a week of job hunting on a copy of the owner's data and ran one real apply pack
+(Horn & Company, a German posting that says "du"). Nine items, in the order of the brief. The strict rule (never an
+invented fact) and the tick contract (D-50) stand; nothing here loosens the fact check.
+
+### T156 — The interview stage (SPEC D-61)
+`applications`: `FOLLOW_UP_STATUSES = ("applied",)` — `follow_up_due`, the one- / two-week reminder and the
+calendar's follow-up event no longer run during an interview. `set_status(interview={at, place, interviewer})`
+(migration 12: `applications.interview`, JSON); a date moves `to-apply` / `applied` to `interview`; the timeline has
+an `interview` event. `pipeline_view`: `interview_in_days`, `thank_you_due`, `interview_follow_up_due`. `today`:
+section **Upcoming interviews** (first; "Interview in N days · … → Prep", and "no date yet → Set the date"), the
+thank-you line for two days ("Sent" → `thanked`), the follow-up after five quiet days ("Done · +7" → `followed_up`).
+`ics`: `jobhunt-interview-<lead>` with time, place and an alarm the day before. Tests: `tests/test_interview_stage.py`.
+
+### T157 — The e-mail is the stage's (SPEC D-62)
+`letters.write_follow_up(kind="status" | "thank_you" | "after_interview", interview_on, contact, address)`: its own
+system prompt per kind; both days masked for the fact check; only the interview kinds may speak of an interview;
+the contact is the only name a greeting may use. `api.docs.mail_kind` chooses; the stored draft has `kind`, `to`,
+`to_name`. The Activity tab names the e-mail, shows whom it goes to, and before an interview says there is nothing
+to chase.
+
+### T158 — The interview on the page
+Activity: **Interview on / Time / Place or link / Interviewer**, the green line with the countdown and the link to
+Prep; Pipeline cards: the 🎤 chip (in N days / send a thank-you / no word — follow up / no date yet), **Prep**,
+**Draft thank-you**.
+
+### T159 — Application facts as a first-run blocker (SPEC D-63)
+`config.REQUIRED_FACTS` (start, hours, **remote** — a new fact); `today.facts_card` → the orange card on top of
+Today until the three are set; Settings marks them "needed" and `#/settings/facts` scrolls there. `pack.fact_asked`:
+a short question of a form about a fact is answered with the fact as written (when the AI's answer does not state
+it and nothing was ticked in the comment); without the fact: empty, with a `fact_missing` finding that says where
+to set it.
+
+### T160 — The form's own questions once; du / Sie (SPEC D-64)
+`pack._SAME_AS_STANDARD`: a standard question the form asks itself is left out. `language.form_of_address`;
+`<address>du</address>` in the letter's, the answers' and the follow-up's prompt; `letters.du_greeting` ("Liebes Team
+von <company without legal form>,") replaces a formal or rejected greeting; the standard questions in du.
+
+### T161 — Subject lines without the gender suffix
+`letterpdf.subject_title` (":in", "*in", "/in", "_innen", "(gn)", on top of "(m/w/d)", "(all genders)") — the
+letter's subject, the follow-up's fallback subject and the subject the AI wrote.
+
+### T162 — Per cent as the language writes it (SPEC D-65)
+`language.percent_style`: "50 %" (de) / "50%" (en) — `cv.render._Printed.text` (tex and `printed_text`), the
+letter's paragraphs, an answer. The stored draft keeps the AI's text.
+
+### T163 — The weekly pick: where the user already is, and stale postings (SPEC D-66)
+`weekly_pick`: a company with an application (any status) or a ready pack under another lead is skipped;
+`posting.facts.start_day` → `posting_facts.start_date` ("zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober
+2026", "starting July 1, 2026", "as of March 2027"; not after "bis" / "by" / "seit" / "gegründet"; backfilled at
+start); a start date in the past ranks after everything that is not stale and says so.
+
+### T164 — The five stay the week's five; "Next up"; AI / ML by the job's own words (SPEC D-66)
+`app_state.best5_pick`; items carry `state` (`open` / `ready` / `sent`); a hidden, gone or closed one gives its
+place to the next; `next5` (five more, not while "Start here" is shown); "Prepare" counts the open ones;
+`_job_focus`: the title, else the posting — a label only for data / business. Tests: `tests/test_weekly_pick.py`.
+
+### T165 — Required documents in the Apply checklist (SPEC D-67)
+`posting.documents.required_documents` (ten kinds, "none needed" recognised, the sentence that says it);
+`apply_checklist` → `documents` (`auto` for the CV and the letter — done when saved; the rest ticked by the user,
+`tick_document`, kept in `lead_people.documents`); `PUT /leads/{id}/documents`.
+
+### T166 — Contacts per application (SPEC D-67)
+`contacts.extract_contacts` (a person's name after a contact word, their address and LinkedIn profile nearby; a
+shared address as its own contact; never the data-protection address), `clean_contacts`, `people_view`,
+`people_search` (two LinkedIn people-search links — URLs only); `PUT /leads/{id}/contacts`; the follow-up is
+addressed to the first person, the thank-you to the interviewer; "Open in your mail app" when there is an address.
+
+### T167 — Minor
+One `letter_saved` / `answers_saved` timeline entry per saved text (the letter goes along with "Save CV" and was
+then saved again); `reply_rates`: a row `no_cv` for applications the app made no CV for. Titles of the bank in a
+German CV: not translated and not flagged — IDEAS #163.
+
+### T168 — Bank hygiene (SPEC D-68)
+`bankhygiene.bank_report` (`profile.read_bank`): numbers two or more bullets state, pairs of bullets with ≥ 70 % of
+their words in common — with the numbers in which they differ; declared wordings of one point left out.
+`GET /bank/hygiene`; the CVs page shows it. Read-only: a test compares the bytes of `master_cv.tex`.
+
+### T169 — Friday's review
+`today.weekly_review` (Friday to Sunday): sent beside the goal, this week's answers, the reply rates, open
+follow-ups, interviews ahead, next week's five.
+
+### T170 — The harness can not hang
+`dialog.confirmDialog` replaces the three `window.confirm` calls ("Prepare", "Replace the letter?" twice);
+`scripts/_chrome.py` dismisses and records a native dialog (`chrome.dialogs`) and keeps the id of its own call;
+`clock.clock_from_env` — `JOBHUNT_NOW` for scripted sessions (`Server(now=…)`).
+
+### T171 — The pipeline on a phone
+≤ 820 px: one column at a time, chosen with tabs that carry the counts; Interview first when it has a card, else
+Applied, else To apply. No sideways scroll (checked at 390 px by `screenshot.py --i18`).

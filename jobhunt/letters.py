@@ -16,7 +16,7 @@ from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, visible
 from .language import detect, form_of_address, percent_style
-from .leads.markdown import strip_gender
+from .letterpdf import subject_title
 from .prompts import LeadInfo, facts_block, job_block, posting_block, stated_block, stated_facts, untrusted, with_bank
 from .profile import Profile
 from .uploadnames import header_name
@@ -518,7 +518,7 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
 
     had_interview = ("interview",) if after else ()           # what `earlier_contact` takes as "the user said so"
     findings: list[Finding] = []
-    subject = one_line(raw.subject)[:200]
+    subject = subject_title(one_line(raw.subject)[:200])      # T161: no "(m/w/d)", no ":in" in a subject line
     found, _ = errors_and_warnings(check_text(without_day(subject), profile, "subject", language=lang, allowed=allowed, today=today,
                                               mention_only=job_words(lead)) + earlier_contact(subject, "subject", had_interview))
     found += [Finding(rule="contact", severity="error", where="subject", excerpt=person,
@@ -527,7 +527,7 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     if found or not subject:
         findings += [f.model_copy(update={"action": "removed", "message": f"{f.message} A plain subject is used."})
                      for f in found]
-        subject = KIND_SUBJECT[kind][lang].format(title=one_line(strip_gender(lead.title)))
+        subject = KIND_SUBJECT[kind][lang].format(title=subject_title(one_line(lead.title)))
     text, findings = checked_text(raw, lang, profile, (*allowed, contact) if contact else allowed, name, findings,
                                   mention_only=job_words(lead), today=today,
                                   people=(lead.company, lead.title, contact), strict_names=strict_names,   # rule 3: the contact, else no name
