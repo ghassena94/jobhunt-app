@@ -94,3 +94,36 @@ def test_only_a_needed_document_counts_as_needed_and_the_label_says_the_rest(cli
     assert [(k, d["needed"]) for k, d in rows.items()] == [("cv", True), ("cover_letter", False), ("enrolment", False)]
     assert rows["cover_letter"]["label"] == "Cover letter (Anschreiben) — optional"
     assert rows["enrolment"]["label"] == "Certificate of enrolment (Immatrikulationsbescheinigung) — can be handed in later"
+
+
+# ---- T175: the start date, as postings write it ----------------------------------------------------------------
+
+@pytest.mark.parametrize("text, day, shown", [
+    ("Start: as of 1 March 2026", "2026-03-01", "2026-03-01"),
+    ("Start: as of March 2027", "2027-03-01", "March 2027"),
+    ("Starting date: 01.03.2026", "2026-03-01", "2026-03-01"),
+    ("Start date: as of 01.03.2026", "2026-03-01", "2026-03-01"),
+    ("Start: March 1, 2026", "2026-03-01", "2026-03-01"),
+    ("Starting date: March 1st, 2026 in Berlin", "2026-03-01", "2026-03-01"),
+    ("Earliest start: from 1st of March 2027", "2027-03-01", "2027-03-01"),
+    ("Eintrittsdatum: per 01.04.2027", "2027-04-01", "2027-04-01"),
+    ("Wir suchen dich, z.B. im Bereich Daten, ab 1. März 2027.", "2027-03-01", "2027-03-01"),
+    ("Start: ab sofort", None, "now"),
+    ("Start: zum nächstmöglichen Zeitpunkt", None, "now"),
+    ("Wir suchen dich zum nächstmöglichen Zeitpunkt. Gegründet 2019.", None, "now"),
+    ("Start date: as soon as possible", None, "now"),
+    ("Start: ab sofort oder zum 01.03.2027", None, "now"),                  # "now" first: the posting is open today
+    ("As of March 2024 we are 200 people. Starting date: flexible.", None, None),
+])
+def test_start_dates_as_postings_write_them(text, day, shown):
+    from jobhunt.posting.facts import posting_facts
+    facts = posting_facts(text)
+    assert (facts["start_date"], facts["start"]) == (day, shown)
+
+
+def test_a_posting_that_starts_now_is_not_stale(client):
+    from jobhunt.today import stale_start
+    from datetime import date
+    from jobhunt.posting.facts import posting_facts
+    assert stale_start({"posting_facts": posting_facts("Start: ab sofort. Wir wurden zum 1. Januar 2020 gegründet.")}, date(2026, 11, 28)) is None
+    assert stale_start({"posting_facts": posting_facts("Start date: as of 01.03.2026")}, date(2026, 11, 28)) == "2026-03-01"

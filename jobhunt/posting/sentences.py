@@ -34,18 +34,20 @@ def _goes_on(text: str, stop: re.Match) -> bool:
     return False
 
 
-def split_sentences(block: str) -> list[str]:
-    """The sentences of one run of text (line breaks are spaces)."""
-    flat, out, start = " ".join(block.split()), [], 0
-    for stop in _STOP.finditer(flat):
-        if _goes_on(flat, stop):
-            continue
-        out.append(flat[start:stop.end()].strip())
-        start = stop.end()
-    out.append(flat[start:].strip())
-    return [s for s in out if s]
+def spans(text: str | None) -> list[tuple[int, int]]:
+    """Where each sentence stands in the text: (start, end) offsets, in order. A blank line ends a sentence too."""
+    text, out = text or "", []
+    for block in re.finditer(r"(?:[^\n]|\n(?!\s*\n))+", text):
+        part, start = block.group(), 0
+        for stop in _STOP.finditer(part):
+            if _goes_on(part, stop):
+                continue
+            out.append((block.start() + start, block.start() + stop.end()))
+            start = stop.end()
+        out.append((block.start() + start, block.end()))
+    return [(a, b) for a, b in out if text[a:b].strip()]
 
 
 def sentences(text: str | None) -> list[str]:
-    """Every sentence of the text; a blank line ends one too."""
-    return [s for block in re.split(r"\n\s*\n", text or "") for s in split_sentences(block)]
+    """Every sentence of the text, its line breaks and runs of blanks as one space."""
+    return [" ".join((text or "")[a:b].split()) for a, b in spans(text)]

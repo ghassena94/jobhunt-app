@@ -8,6 +8,7 @@ from typing import Any
 
 from .check import number, weekly_hours, working_student_check
 from .extract import money
+from .sentences import spans
 
 
 # ---- posting facts: what a card can show without opening the posting (T28) ---------------------------
@@ -27,10 +28,8 @@ _MONTHS = {name: n for n, names in enumerate((
     ("october", "oktober", "oct", "okt"), ("november", "nov"), ("december", "dezember", "dec", "dez")), start=1)
     for name in names}
 _MONTH = "(?:" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b\.?"
-_START_KEY = (r"(?:\b(?:start\w*(?:\s+date)?|beginn\w*|eintritt\w*)\b[:\s]*(?:(?:ab(?:\s+dem)?|zum|am|from|on)\s+)?"
-              r"|\bab(?:\s+dem)?\s+)")
-_START_DATE = re.compile(
-    _START_KEY + rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
+_BARE_AB = re.compile(                                           # "ab 01.03.2027", "ab dem 1. März 2027" — without a start word
+    rf"\bab(?:\s+dem)?\s+(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
     rf"|(?P<d2>\d{{1,2}})\.?\s+(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
     rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))", re.IGNORECASE)
 _START_NOW = re.compile(
@@ -50,56 +49,67 @@ def _hourly_pay(text: str) -> str | None:
     return None
 
 
+def _day(m: re.Match) -> tuple[str | None, str | None]:
+    """(the ISO day a date match names — a month alone is its first day; "<month> <year>" as written when it names no
+    day). (None, None): no day of the calendar."""
+    g = m.groupdict()
+    try:
+        if g.get("d"):
+            return date(int(g["y"]), int(g["m"]), int(g["d"])).isoformat(), None
+        if g.get("d2"):
+            return date(int(g["y2"]), _MONTHS[g["mon"].rstrip(".").casefold()], int(g["d2"])).isoformat(), None
+        if g.get("d4"):
+            return date(int(g["y4"]), _MONTHS[g["mon4"].rstrip(".").casefold()], int(g["d4"])).isoformat(), None
+        return date(int(g["y3"]), _MONTHS[g["mon3"].rstrip(".").casefold()], 1).isoformat(), f"{g['mon3'].rstrip('.')} {g['y3']}"
+    except ValueError:
+        return None, None
+
+
 def _start(text: str) -> str | None:
-    """When the job starts, if the text says so next to a start word: "now", an ISO day, or
-    "<month> <year>" as written."""
-    dated, now = _START_DATE.search(text), _START_NOW.search(text)
+    """When the job starts, if the text says so next to a start word: "now" ("ab sofort", "zum nächstmöglichen
+    Zeitpunkt"), an ISO day, or "<month> <year>" as written. Whichever the posting says first."""
+    now = _START_NOW.search(text)
+    dated = min((m for m in (_BARE_AB.search(text), _start_match(text)) if m), key=lambda m: m.start(), default=None)
     if dated and (now is None or dated.start() < now.start()):
-        try:
-            if dated.group("d"):
-                return date(int(dated.group("y")), int(dated.group("m")), int(dated.group("d"))).isoformat()
-            if dated.group("d2"):
-                month = _MONTHS[dated.group("mon").rstrip(".").casefold()]
-                return date(int(dated.group("y2")), month, int(dated.group("d2"))).isoformat()
-        except ValueError:
-            return "now" if now else None
-        return f"{dated.group('mon3').rstrip('.')} {dated.group('y3')}"
+        day, month = _day(dated)
+        return month or day or ("now" if now else None)
     return "now" if now else None
 
 
 # T163: the day the job starts, as a day — "zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober 2026" (the first of
 # the month), "starting July 1, 2026", "as of March 2027". A year is needed; a date after "bis" / "by" is a deadline,
 # one after "seit" / "gegründet" is history.
-_START_WORD = (r"\b(?:start(?:\s*date|datum|termin)?|starting|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg)\b\s*:?\s*"
-               r"(?:(?:ab(?:\s+dem)?|zum|am|on|from|in|im)\s+)?")
+_AS_OF = r"(?:(?:ab(?:\s+dem)?|zum|am|per|on|from(?:\s+the)?|in|im|as\s+of|as\s+from)\s+)?"
+_START_WORD = (r"\b(?:start(?:ing)?(?:[\s-]*date|datum|termin)?|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg(?:s(?:termin|datum))?)\b"
+               r"\s*[:–-]?\s*" + _AS_OF)
 # … or the sentence is about looking for somebody: "wir suchen dich zum …", "we are hiring … as of …" (review 18: a bare
-# "zum 1. Januar 2025" or "as of December 2023" is the company's history)
-_LOOKING = r"\b(?:such\w*|gesucht|hiring|looking\s+for|verstärk\w*|unterstütz\w*)\b[^.!?\n]{0,80}?\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from|from)\s+"
+# "zum 1. Januar 2025" or "as of December 2023" is the company's history). T175: within the sentence — an
+# abbreviation ("z.B.") does not end it (`sentences.spans`).
+_LOOKING = r"\b(?:such\w*|gesucht|hiring|looking\s+for|verstärk\w*|unterstütz\w*)\b[^\n]{0,80}?\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from|from)\s+"
 _DATE = (rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
          rf"|(?P<d2>\d{{1,2}})(?:\.|st|nd|rd|th)?\s+(?:of\s+)?(?P<mon>{_MONTH})\s+(?P<y2>20\d\d)"
          rf"|(?P<mon4>{_MONTH})\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y4>20\d\d)"
          rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))")
-_START_DAYS = (re.compile(_START_WORD + _DATE, re.IGNORECASE), re.compile(_LOOKING + _DATE, re.IGNORECASE))    # a start word first
+_START_WORD_DATE, _LOOKING_DATE = re.compile(_START_WORD + _DATE, re.IGNORECASE), re.compile(_LOOKING + _DATE, re.IGNORECASE)
 _NO_START_BEFORE = re.compile(r"(?:\bbis|\buntil|\bby|\bspätestens|\bseit(?:\s+dem)?|\bsince(?:\s+the)?|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
                               re.IGNORECASE)
 
 
+def _start_match(text: str) -> re.Match | None:
+    """The first date that is a start date: after a start word — else in a sentence about looking for somebody."""
+    def looking():
+        for a, b in spans(text):
+            yield from _LOOKING_DATE.finditer(text, a, b)
+    for m in (*_START_WORD_DATE.finditer(text), *looking()):
+        if not _NO_START_BEFORE.search(text[max(0, m.start() - 20):m.start()]) and _day(m)[0]:
+            return m
+    return None
+
+
 def start_day(text: str) -> str | None:
     """The day the posting says the job starts (ISO), or None: no such date, "ab sofort", a date that is none."""
-    for m in (m for pattern in _START_DAYS for m in pattern.finditer(text)):
-        if _NO_START_BEFORE.search(text[max(0, m.start() - 20):m.start()]):
-            continue
-        try:
-            if m.group("d"):
-                return date(int(m.group("y")), int(m.group("m")), int(m.group("d"))).isoformat()
-            if m.group("d2"):
-                return date(int(m.group("y2")), _MONTHS[m.group("mon").rstrip(".").casefold()], int(m.group("d2"))).isoformat()
-            if m.group("d4"):
-                return date(int(m.group("y4")), _MONTHS[m.group("mon4").rstrip(".").casefold()], int(m.group("d4"))).isoformat()
-            return date(int(m.group("y3")), _MONTHS[m.group("mon3").rstrip(".").casefold()], 1).isoformat()
-        except ValueError:
-            continue
-    return None
+    m = _start_match(text)
+    return _day(m)[0] if m else None
 
 
 _DEADLINE_KEY = (r"(?:bewerbungsfrist|bewerbungsschluss|bewerbungsende|bew[ei]rb\w*(?:\s+(?:dich|sie\s+sich|euch|bitte))*\s+bis"
