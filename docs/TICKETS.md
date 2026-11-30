@@ -1561,3 +1561,25 @@ follow-ups, interviews ahead, next week's five.
 ### T171 — The pipeline on a phone
 ≤ 820 px: one column at a time, chosen with tabs that carry the counts; Interview first when it has a card, else
 Applied, else To apply. No sideways scroll (checked at 390 px by `screenshot.py --i18`).
+
+### T172 — Verification gate
+**Build:** full suite (2 699), smoke (all sections; `--i18`: 6 steps against the real process, the clock at a
+Friday), screenshots (all sections; `--i18`: 14 pictures, four at 390 px, looked at); two real requests through the
+Claude CLI on a temp copy (a du letter with the facts; a thank-you — which found the gender suffix in the AI's
+subject, VERIFICATION §21.3); an independent review of the diff — twenty-three findings, two of them high (a
+thank-you could state what was "agreed"; the contact string was allowed text), twenty-one fixed test-first (two of them in part;
+`tests/test_review18.py`, 70 cases), two recorded as limits (VERIFICATION §21.2, §21.5); USER_GUIDE, SPEC
+D-61–D-69, DESIGN, IDEAS #158–#166.
+
+### Built differently from the brief (iteration 18)
+- **Thank-you "within 24 h" is by the day**: Today asks on the two days after the interview; the Activity tab
+  offers the draft on the interview's day too. Follow-up after an interview: N = 5 days, then weekly.
+- **A fact question is not always overwritten with the fact**: an empty answer becomes the fact as written; an
+  answer that passed the check stays, with a note (the review: a wrong match must not destroy a real answer).
+- **Stale postings rank last and are flagged — not removed.** A deadline in the past still removes a job.
+- **A prepared job of the five is "ready" inside the five and not also under "Ready to send"** (a job is listed
+  once); with the five put away it is under "Ready to send" again.
+- **Contacts are per job, not per application** — they are there before the application is.
+- **Titles of the bank in a German CV are neither translated nor flagged** (IDEAS #163 — the owner decides).
+- **`JOBHUNT_NOW`** was added so that the scripts can show a Friday; it is not a setting of the app.
+- **Weekly review**: answers are counted from status changes of this week; the per-category rates are all-time.

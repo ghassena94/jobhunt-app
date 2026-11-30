@@ -1214,3 +1214,74 @@ folder with `sqlite3 "file:…?immutable=1" .backup` and migrated there; nothing
 | 7 | Duplicate "Cover letter saved"; reply rates; "50 %" three times | One entry per saved text; a `no_cv` row; the bank's report | `test_apply_extras.py`: Save CV (the letter goes along) + Save on the letter tab → one entry, an edited text → a second; `no_cv`; the report on a bank with three planted bullets ("50%" ≥ 3 places, the pair "40% / 50%" as a conflict) and with a number in the summary; the bytes of `master_cv.tex` equal before and after (also through the route, also on the owner's file: sha256 unchanged). Screenshot `i18-bank-hygiene` |
 | 8 | Weekly review | Friday to Sunday | `test_apply_extras.py` (Thursday: none; Friday: literal title, text, applications, answers; Monday: none); smoke; in the pictures of Today |
 | 9 | `window.confirm` hangs drivers | In-page dialog; the driver dismisses and reports a native one | `grep -rn "confirm(" jobhunt/web/js` → only `confirmDialog`; `screenshot.py` no longer stubs `window.confirm` — it clicks the page's dialog (`i18-prepare-confirm`) and checks `chrome.dialogs == []`; `tests/test_clock_env.py` (5) for `JOBHUNT_NOW` |
+
+Suite: 2 699 tests (before the iteration 2 549). `scripts/smoke.py` (all sections, 65 steps; `--i18`: 6 steps against
+the real process with the clock at Friday 2026-12-04), `scripts/screenshot.py` (all sections; `--i18`: 14 pictures,
+four at 390 px — Today with the facts card and the review, the Activity tab, Today with an interview, the pipeline;
+looked at: Today, the Activity tab twice, the pipeline at 390 px, the bank's report). Three older steps of the two
+scripts were changed because the contract changed, not the scripts' luck: an application in an interview has no
+follow-up event; a prepared job of the week's five is "ready" there instead of under "Ready to send"; five facts.
+
+### 21.2 The independent review of the diff
+A separate agent (read-only; its own probes against the fixture bank and a temp client, no AI) reviewed
+`4cafdee..331c807`. Twenty-three findings; each fixed one has the reviewer's inputs in `tests/test_review18.py`
+(70 cases), red first.
+
+| # | Finding | Severity | What was done |
+|---|---|---|---|
+| 1 | A thank-you let "as we agreed, I start on Monday", "you promised", "recommended me", "wie besprochen" through — one stated "interview" switched the whole check off | high | fixed: after an interview a phrase that names the interview itself passes; what was agreed, promised, said or recommended is an error as before |
+| 2 | The contact string was allowed text: "Frau Weber Kubernetes expert 10 years Terraform" licensed the sentence; a posting can supply the contact | high | fixed: the contact is only a name a greeting may use (`people`), never in `allowed` |
+| 3 | A real answer replaced by a bare fact for questions that only contain a fact word | medium | fixed: an answer that passed the check is never replaced (a `fact_unstated` note says what it leaves out); questions about the past, about experience, or two in one are no fact questions |
+| 4 | Without the fact in Settings the AI's guess about availability was kept | medium | fixed: emptied, with `fact_missing` (unless the user ticked a sentence of the comment) |
+| 5 | Standard questions dropped by unrelated questions ("Why did you apply for a Master's programme?") | medium | fixed: "why us" needs the company or "us"; "good fit **for**", "why should we hire"; "describe … project / experience" |
+| 6 | A pinned job stayed "open" and in "Prepare" after the user applied elsewhere at the company or dealt with its twin | medium | fixed: such a job leaves the five |
+| 7 | `start_day` read history ("zum 1. Januar 2025 nach Berlin umgezogen", "as of December 2023 we have …") | medium | fixed: a start word, or a sentence about looking for somebody; a start word wins over an earlier date. A stale posting still ranks last (the brief: "push them down") |
+| 8 | "Contact Us Today", "Kontakt: Berlin Mitte", "Kontakt: Deutsche Bahn AG" were people — and the mail's addressee | medium | fixed: after a loose word a name needs a title, a role behind it or an address that carries it; "Sarah O'Connor" is read |
+| 9 | "not needed" leaked onto the neighbouring document; plain negations missed | medium / low | fixed: one pattern before the document, one after |
+| 10 | An interview on a job never marked applied: Today asked for a thank-you that could not be drafted | medium / low | fixed: the day the interview is recorded is `applied_on` |
+| 11 | After "Sent" the stage's e-mail was a "no word yet" follow-up on day 1 | low / medium | fixed: between the thank-you and day five there is nothing to send (409 `nothing_to_send`; the tab says so) |
+| 12 | `thanked` twice → two events; a corrected time asked for the thank-you again | low | fixed. Not changed: a note after the interview counts as news (as everywhere, D-47) |
+| 13 | Year 9999 → `OverflowError` in the calendar | low | fixed: 2000–2100, else 422 |
+| 14 | A stored pick that is no object → 500 on Today | low | fixed |
+| 15 | `form_of_address`: "du-Kultur (per du)" in a Sie posting was "du" | low / medium | fixed: "Ihre Aufgaben" / "Ihr Profil" count; "per du", "du-", "DU", "Dir." do not |
+| 16 | `percent_style` broke "%20" in a link and "100%ig" | low | fixed |
+| 17 | `subject_title` cut "Plug/in", "Check:in", "Sign_in" | low | fixed: only after the stem of a word for a person; "Praktikant/-in" is cut |
+| 18 | `du_greeting`: "Company, Inc." → ",,"; an empty company | low | fixed |
+| 19 | `bankhygiene.numbers`: ranges ("10-15%") and thousands ("1,000,000") are split | low | not fixed — a limit (21.5): the report is read by the owner, nothing acts on it |
+| 20 | Ticking a document drew the whole Activity tab again and wiped what was typed | low | fixed for the tick (only the checklist is drawn again); "Sent" and the people dialog still draw the tab — a limit |
+| 21 | `lettertab.js` read the open job after the awaited question | low | fixed |
+| 22 | A chosen empty column of the phone's pipeline jumps back on the next render | low | not fixed — a limit |
+| 23 | `prepare_offer` lost its docstring | low | fixed |
+
+### 21.3 Two real requests (Claude CLI, `claude-fable-5-2`, the owner's subscription; the fixture bank in a temp folder)
+1. `cover_letter` for "Horn & Company GmbH — Werkstudent:in Data & AI (m/w/d)", a posting that says du, the facts
+   start / hours / remote set: the letter opens "Liebes Horn & Company Team,", speaks in "ihr / euch", states "ab dem
+   1. Februar 2027 … 16 bis 20 Stunden pro Woche … hybrid in Berlin" (the three facts, nothing else about availability),
+   writes "50 %" and "90 %"; the checker removed nothing (one `new-capitalised` note: "Bau").
+2. `follow_up`, kind `thank_you`, contact "Frau Weber": "Hallo Frau Weber, Vielen Dank für das Gespräch am 3.
+   Dezember …" — nothing about what was said in the interview, one bullet of the bank, no finding. **Found by this
+   request:** the subject the model wrote kept "Werkstudent:in … (m/w/d)" — fixed test-first (T161).
+
+### 21.4 Not verified — the owner's to do
+- **Set your application facts** (Settings → Application facts: start, hours, remote). The app never fills them in.
+- A real pack for a du posting through the page (one request each was made here, not a full pack), and a real
+  thank-you after a real interview.
+- The interview event in *your* calendar app (the file is RFC 5545 by the tests; no calendar was opened).
+- The bank's report on your `master_cv.tex`: read here — "50%" in 2 bullets, "60%" in 2 bullets, plus whatever your
+  summary says; no near-identical pair. What to merge is yours to decide.
+- On the copy of your database only 2 jobs have a posting: documents, contacts and start dates of real postings
+  were checked on the brief's Horn & Company wording and on synthetic postings, not on many real ones.
+
+### 21.5 Known limits
+- One interview per application (IDEAS #159). The thank-you says nothing about the interview's content (#166).
+- The day, not the hour, decides Today's lines: on the interview's day the line is "Interview today", the thank-you
+  is asked for from the next day on (the Activity tab offers it on the day itself).
+- du / Sie, the documents, the contacts and the start date are read by patterns: a posting that is worded
+  unusually is read as "unclear" (formal), "nothing asked", "nobody named", "no date". None of them is a fact the
+  app states about the candidate.
+- A fact question is recognised by its shape; one that is not recognised is answered by the AI under the old rule
+  (only from the facts, else empty).
+- The week's five are written when Today is read — the one write of a GET. A pinned job that is shown further up
+  (it closes this week) holds its place: the list can show four rows.
+- The bank's report tokenises ranges and thousands crudely; summaries count for repeated numbers, not for similarity.
+- The pipeline's column tabs: a chosen column that becomes empty falls back to the default.

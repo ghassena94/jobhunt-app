@@ -284,7 +284,10 @@ def run() -> None:
         docs = server.get(f"/api/leads/{blue}")["docs"]
         check("Blue Yonder Labs" in docs["cover_letter"]["text"], "the pack's cover letter is missing")
         answers = docs["form_answers"]["answers"]
-        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers),
+        # review 18: the start is a fact only the user knows — not set in Settings and not ticked in the comment, so the
+        # answer stays empty (whatever the AI wrote) and says where to set it
+        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers[:3])
+              and answers[3]["answer"] == "" and any(f["rule"] == "fact_missing" for f in docs["form_answers"]["findings"]),
               f"the pack's form answers: {answers}")
         status, _, raw = server.request("POST", f"/api/leads/{blue}/form-answers/save", {})
         check(status == 409 and b"no_application" in raw, f"answers were saved without an application folder ({status})")
