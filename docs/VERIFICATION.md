@@ -1099,3 +1099,97 @@ the pattern machinery (`stated` and 30 regexes) is gone. The numbers of the fina
 - **The best five read the subject from words** of the title and label; `same_fact` across languages knows the words
   of `bilingual`'s table (19.2, 10 and 12).
 - **The LinkedIn kit's "focus"** text is an allowed source without a tick (19.2).
+
+## 20. Iteration 17: the tester's ten findings on iteration 16 (T143–T155)
+
+2026-11-30. Rules of the iteration: the owner's Anthropic API key is not spent; at most two real requests through
+the Claude CLI on temp copies (**one** was made — 20.3); `../jobHunt` (with the owner's uncommitted change) and
+`~/.jobhunt` are not touched (`../jobHunt/master_cv.tex` was *read* for the skills list, to rank the leads);
+`data/jobhunt.db` is not written — opened with `?immutable=1` (the owner's comments) and copied once into the scratch
+folder (Today on the 475 leads); nothing is pushed.
+
+### 20.1 What was verified, and how
+| # | Finding of the tester | Claim now | How |
+|---|---|---|---|
+| 1 | The LinkedIn kit's focus is an unticked fact source | The focus is an instruction; only a ticked sentence of it is allowed text; a tick must be a piece of the focus line | `test_iteration17.py` (the tester's line: "skilled in Kubernetes, Kafka and Rust" removed from About and headline; a ticked "I am available from March 2027" kept; route: three smuggled ticks → 422, one request counted); smoke `--i17`; screenshot `i17-linkedin-focus`; **one real request** (20.3) |
+| 2 | The server accepted any stretch | Exactly the pieces of the split; a piece cut off at "not" / "and" is refused | the tester's four inputs → `NotYourText`; six dangling texts; a reworded piece is a piece of the edited text only; 60 000 random texts: every non-dangling piece is accepted and `text[start:end]` is the piece; the reviewer's 40 000-case fuzz found no accepted join of two pieces |
+| 3 | The split mixed the user's and a named person's work | Two pieces; a short first part is not merged across "but" | the three sentences of the brief + German + a comma: the user's part is tickable alone, `refusal` names "React" / "Kafka" / "Terraform" as not the user's (a real entry id — the reviewer found the first version of this test tautological); "Docker Compose", "Kafka streams" are no person |
+| 4 | Flaky 500 of `GET /api/cvs/general/pdf` | One compile per document, a partial file of its own, the current file never deleted | `test_parallel_pdf.py` (6 threads, a slow compiler: one compile, equal bytes, no partial file; 3 rounds of 6 × `/pdf` + 2 × `/ats` after deleting the cache: 200 each; two documents do not wait for each other; the letter's PDF the same); red before the fix. Smoke `--i17`: the same 3 rounds against the real process and tectonic — 24 answers 200. **`scripts/screenshot.py` 4 full runs after the fix: no 500** (before: 1 of 4) |
+| 5 | "Prepare all five" without postings | "N of 5 have no posting" before the click; the missing ones are read first (never LinkedIn); the rest is asked about; title-only is an explicit choice | `test_prepare_postings.py` (9): the offer, the question (nothing spent, saved or queued), "skip", "title_only", `409 no_postings`, `409 ask_first`; smoke (one of two jobs without a posting); screenshots `i17-prepare-ask` (+ 390 px) |
+| 6 | "All of this is done" ticked hinted rows | Rows without a hint only; "2 rows left out — tick them yourself if true" | node tests of `tickcore.js`; screenshot `i17-you-said-left-out`; the i16 screenshot step now expects the plan unticked |
+| 7 | Confusing split of real comments | Filler parts are not offered; "add" stays with what it adds; the label is a grey question until ticked | the owner's comments (runs 3, 4, 5, 8, 11 of `data/jobhunt.db`, read-only) split as pinned in `test_iteration17.py`; the test of iteration 16 on the real database still passes (the piece of run 8 is accepted by the gate and by `refusal`, makes the fact with the tick, none without); screenshot `i17-comment-ticks` (+ 390 px): the computed colour of the label differs ticked / unticked |
+| 8 | Hints | "could have", "wish", "if I had", "rather than me", "instead of", "failed to", "just kidding" | table-driven, with four plain statements that keep no hint |
+| 9 | Tick race; reword replaced the first match | The text is split at the click; a tick whose piece is gone stops the request; ✎ replaces the piece at its place | node tests (`needsSplit` / `settle`, `reword` with the place and with a stale place); in the browser (`--i17`): the comment changed and Generate clicked in the same tick → toast, no run, budget unchanged |
+| 10 | Today: duplicates, filters, one per company | One job once (same company, title and place); "Start here" under the best five's filters; a second posting when ≥ 4 points ahead | `test_iteration17.py` (twins: CV / applied / hidden / saved count for the twin; another job of the company is no twin; eight places and kinds of job → two in "Start here"; the second posting, never a third); on a copy of the owner's data: lead 403 gone from "Start here", Siemens Energy "AI agent development" in the five |
+
+Suite: 2 549 tests (before the iteration 2 417). `scripts/smoke.py` (all sections; `iteration_17`: 4 steps),
+`scripts/screenshot.py` (all sections; `--i17`: 7 pictures, each looked at — the tick list at 1440 and 390 px, the
+question about the postings at both widths, "You said", LinkedIn, Today).
+
+### 20.2 The independent review of the diff
+A separate agent (read-only; its own probes and a node harness) reviewed `af62df6..HEAD` before the fixes below.
+Twenty-one findings; each fixed one has the reviewer's inputs in `tests/test_review17.py` (54 cases) or
+`tests/test_prepare_postings.py`, red first.
+
+| # | Finding | Severity | What was done |
+|---|---|---|---|
+| 1 | A part made only of filler was dropped **with its "not"**: "Not that I built the Kafka pipeline." → an unhinted "I built the Kafka pipeline."; "… . Not." vanished (a regression of this iteration) | high | **Fixed.** A part that says nothing but denies is never dropped: it goes back to its neighbour ("I built X but not" is one piece, cut off, not tickable) or stands as a row that cannot be ticked ("Not.", "Nein.", "In no case") |
+| 2 | The "that I / dass ich" cut separated a clause from the one that denies or plans it ("It is not true that I built …", "The plan is that I build …") — with pieces-only ticking the clean clause was the only tickable unit | high | **Fixed.** "that I …" is handed over only right after "add / include / mention / ergänze / erwähne"; no cut before "dass / that / whether / ob / which / who / what" after a comma; a part cut off at "not" takes the next part with it |
+| 3 | A hard line break cut the "not" off ("I did not⏎build the Kafka pipeline.") | medium | **Fixed** for a line that ends in a denial (it goes on in the next line; the place of the piece spans the break). A sentence wrapped elsewhere is still two pieces — 20.5 |
+| 4 | Another person's part in more words stayed in the user's piece ("Tom also built", "…, Tom the frontend", "Anna schrieb", "was built by Tom", "Tom's team") | medium | **Fixed** for these: a word between name and verb, no verb of their own, German strong preterites → a piece of its own; "by / von <Name>", "<Name>'s …" → hinted. **Not fixed:** "tom" / "TOM" (the shape of a name is its capital), "Tom designs" (present tense) — 20.5 |
+| 5 | Denials the hint missed ("neither … nor", "except", "nothing", "hardly", "weder", "nichts", "kaum", "zero", "lack") | medium | **Fixed** (hints) |
+| 6 | "title_only" queued the five *as they were at the second call* — after postings read at the first call had ruled four jobs out, four others the question never named were prepared from their titles | medium | **Fixed.** The question is kept on the server; the answer prepares exactly its jobs (`409 ask_first` without a question) |
+| 7 | A posting read at the click said "full-time", and the job was prepared anyway | medium | **Fixed.** The five are looked at again after reading; a job ruled out is named and not prepared (`409 nothing_to_prepare` when none is left) |
+| 8 | Twins merged the same title in München and in Berlin; hiding one hid both | medium | **Fixed.** The place is part of what makes two leads one job (Berlin, else the first word of the location) |
+| 9 | A lead that left the lists stood for its re-posted twin: both vanished | medium | **Fixed** |
+| 10 | The test of T144 was tautological (an entry id the fixture does not have) | low | **Fixed** — a real entry, and the refusal must name the other person's tool |
+| 11 | Quadratic time on a run of 4 000 spaces (1.6 s) | low | **Not fixed** — no user text looks like this; `/api/sentences` takes 4 000 characters at most — 20.5 |
+| 12 | ✎ after an emoji rewrote another sentence (the server counts signs, JavaScript UTF-16 units) | low | **Fixed** |
+| 13 | A piece with a NUL or U+FFFC inside is not found again by ✎ (nothing happens) | low | **Not fixed** — 20.5 |
+| 14 | "All of this is done" looked dead when every row has a hint | low | **Fixed** — the note is shown whenever the user asked for "all" and rows were left out |
+| 15 | Hint misses ("supposed to", "almost", "tried to", "about to", "learning") and false hints ("the company dashboard") | low | **Partly fixed** (the five plans). Hints stay hints |
+| 16 | The CV tab did not look at the lead again after the await at Generate | low | **Fixed** (read, not reproduced) |
+| 17 | Retry was blocked by the tick check although it resends the same request | low | **Fixed** |
+| 18 | Ticks stored under the older rule stayed facts on regenerate | low | **Fixed** — the chain's stored ticks pass the gate again (`stored=True`); what is no piece is dropped and listed as not ticked |
+| 19 | A PDF can still be gone in a narrow window: the path is returned before the `.tex` changes and another request compiles the new version | low | **Not fixed** — needs an edit of the file during a download — 20.5 |
+| 20 | LinkedIn: one tick list for both languages left an old list on screen | low | **Fixed** |
+| 21 | No test of `sendable()` and its call sites; the letter test did not count compiles; node tests skip silently without node | low | **Partly fixed**: the letter test counts; `sendable` is driven in the browser by `--i17`. The page code has no unit test runner (SPEC §6) |
+
+What the reviewer checked and found correct: the gate (40 000 fuzz cases: no non-dangling piece refused, no dangling
+piece accepted, no join of two pieces accepted; apostrophes and NBSP alike in `pieces` and `ticked`); only the
+user's own texts of the request in every route; keyword lines; tool lists not split; every button of the CV tab's
+listener still reached; every call site through `sendable`; `esc()` on every dynamic string; `allowed` of the kit;
+no nested locks, a compile ends after 120 s, a partial file is removed on an exception; "ask" changes nothing but
+the stored postings; never a third posting of a company.
+
+### 20.3 One real request (Claude CLI, `claude-fable-5-2`, the owner's subscription; the fixture bank in a temp folder)
+`linkedin_kit`, the tester's focus line — "Looking for ML roles; I want to learn Kubernetes and Kafka, my friend at
+Google uses Rust" — nothing ticked. The model wrote "I am looking for my next working-student job in machine
+learning" and named none of Kubernetes, Kafka, Rust (the only "Google" is the bank's "Google Apps Script"); the
+checker removed nothing. Prompt and gate agree. The CV and letter prompts did not change in this iteration.
+
+### 20.4 Not verified — the owner's to do
+- **The page by hand**: typing fast, pasting a hard-wrapped text, ✎ on a phone. The screenshots drive scripted clicks.
+- **The real "Prepare all"** on the owner's leads: which job pages can be read was not tried (no request left this
+  machine for it).
+- **The margin of the second posting** (4 points) and the place rule of "Start here" are the iteration's choices
+  (SPEC D-59).
+
+### 20.5 Known limits
+- **A tick is trusted.** A denial *inside* one piece ("I never used Kafka", "I built neither X nor Y") is hinted,
+  not blocked: ticked, its words are the user's (IDEAS #149).
+- **A name is told by its shape**: a capital, then a past verb, an auxiliary or an article. "tom built", "TOM built",
+  "Tom designs …" (present tense) are not split; a capitalised tool before "-ed" ("Kubernetes based") may be, with a
+  wrong hint. A wrong cut is two rows of one; ✎ rewords.
+- **A sentence wrapped by a hard line break** is two pieces unless the line ends in a denial; the second half can be
+  ticked by itself.
+- **The split costs 1.6 s on 4 000 spaces in a row**; a piece with an invisible control sign inside cannot be
+  reworded with ✎ (retype it).
+- **Twins exist in Today only.** The lists, Saved and the pipeline still show both leads (IDEAS #153). The place is
+  compared by its first word.
+- **A PDF path is returned outside the lock**: if the `.tex` changes between the answer and the download, the
+  download can fail once.
+- **The question of "Prepare all" lives in the process**: after a restart the answer is `409 ask_first` and the
+  page asks again.
+- Limits of §19.5 that still hold: hints are small patterns; `neutral_verb` looks at word shapes; the language
+  rules are patterns; the best five read the subject from words.

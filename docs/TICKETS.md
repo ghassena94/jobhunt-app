@@ -1447,3 +1447,23 @@ One company once, then a second posting replaces the last of the five when it is
 On the copy of the owner's data: Siemens Energy "AI agent development" (89) is in the five beside "Data Analytics &
 AI im Einkauf" (89) instead of a lead at 85.
 
+### T155 — Verification gate
+**Build:** full suite (2 549), smoke (`iteration_17`: 4 steps against the real process and tectonic), screenshots
+(`--i17`: 7 pictures, two at 390 px, looked at; four full runs without the 500); one real request (the LinkedIn kit
+with the tester's focus line — VERIFICATION §20.3); an independent review of the diff — twenty-one findings, two of
+them high (a "not" dropped with a filler part; "that I …" cut off from the clause that denies it), fifteen fixed
+test-first (`tests/test_review17.py`, 54 cases; three more in `tests/test_prepare_postings.py`), the rest recorded as
+limits (VERIFICATION §20.2, §20.5); USER_GUIDE, SPEC D-54–D-60, DESIGN, IDEAS (#148 / #149 updated, #153–#157).
+
+### Built differently from the brief (iteration 17)
+- **A piece cut off at "not" / "and" is shown, greyed, not hidden** — the user sees why it cannot be ticked and
+  finishes the sentence with ✎. A trailing "but not" goes back to the sentence it denies instead of being dropped
+  (the review: a dropped "not" is worse than a row too many).
+- **A reworded piece is not stored separately**: ✎ changes the user's text, the text is what is stored and sent,
+  and the server splits it again — so "the user's edited text, re-split server-side" holds without a second field.
+- **"Prepare all" asks in a window of the page**, after trying to read the postings; the answer is kept on the
+  server (the page sends only "skip" or "title_only"). A job whose freshly read posting rules it out is left out.
+- **Duplicates are merged at read time, in Today only**, and only for the same place. A real merge → IDEAS #153.
+- **One per company is relaxed by one** (≥ 4 points ahead of the lead it replaces, never a third) — SPEC D-59.
+- **Stored ticks that are no piece any more are dropped** when a chain is revised or a draft is read; the facts
+  printed on CV versions already made stay on those versions.

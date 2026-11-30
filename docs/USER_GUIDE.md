@@ -121,7 +121,7 @@ Home → **Today** lists what needs you, most urgent first:
   posting names, also in the other language; no internships, no full-time jobs, nothing above 20 h a week, one job
   per company (a second one only when it is clearly ahead of the job it would push out — at least 4 points — and
   never a third), no company you already applied to. A job that is in two of your lists (the Berlin list and an
-  alert, "Siemens AG" and "Siemens") is one job here: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
+  alert, "Siemens AG" and "Siemens") is one job here when it is in the same place: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
   first, then the newer posting. The line of each job says why it is there ("fit: high · posted this week · Berlin ·
   AI / ML · your bank has: AI Agents"). Nothing is sent to the AI for this list. **Make CV** opens the job where the
   work starts (its posting); when the posting is already stored the button says **Make CV — 1 AI request** and that
@@ -131,9 +131,9 @@ Home → **Today** lists what needs you, most urgent first:
   ("2 of 5 have no posting · about 9–15 AI requests"). After you confirm, the app first tries to read those
   postings from the job pages (LinkedIn is never read; no AI request). If one is still missing, nothing is
   prepared yet — a window lists the jobs without a posting, each with **Paste its posting →**, and you choose:
-  **Prepare the 3 with a posting** (the others are left out, not saved; paste their posting and prepare them from
+  **Prepare the 3 with a posting** (the green button; the others are left out, not saved; paste their posting and prepare them from
   their own page), or **Prepare all 5 — 2 from the title only** (your explicit choice: CV, letter and answers for
-  those two are then tailored to the job title alone), or **Cancel**. Until you choose, no AI request is sent. **Seen — until next Monday** puts the list away. The list is
+  those two are then tailored to the job title alone), or **Cancel**. Until you choose, no AI request is sent. A job whose posting, read just now, turns out to be full-time or an internship is left out and named. **Seen — until next Monday** puts the list away. The list is
   there from your first day on, beside *Start here* (a job is in one of the two lists only).
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
