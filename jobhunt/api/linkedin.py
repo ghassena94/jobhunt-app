@@ -3,14 +3,15 @@ A kit is kept per language in the app's own state (it belongs to no job)."""
 from __future__ import annotations
 
 import json
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
+from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
 from ..errors import ApiError
-from ..linkedin import LIMITS, MAX_FOCUS, write_profile_kit
+from ..linkedin import LIMITS, MAX_FOCUS, kit_focus, write_profile_kit
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
 
@@ -23,6 +24,7 @@ class KitBody(BaseModel):
     language: Literal["en", "de"]
     category: Literal["technical", "hybrid", "business"] = "hybrid"       # whose Base CV summary the AI reads first
     focus: str = Field(default="", max_length=MAX_FOCUS)
+    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked as a fact (T149)
 
 
 def _stored(deps, language: str) -> dict | None:
@@ -47,10 +49,14 @@ def make_kit(body: KitBody, request: Request):
         profile = load_profile(deps.cv_repo(), body.category)
     except (ProfileError, OSError) as exc:
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    try:                                    # a tick is only ever on a sentence of the focus line itself — before any request
+        stated = ticked(body.stated, [kit_focus(body.focus)])
+    except NotYourText as exc:
+        raise ApiError(422, "not_your_text", str(exc)) from None
     strict = deps.config is not None and deps.config.load().strict_names
     try:
-        kit, result = write_profile_kit(profile, body.language, body.focus, deps.provider_factory(), strict_names=strict,
-                                        today=deps.today())
+        kit, result = write_profile_kit(profile, body.language, body.focus, deps.provider_factory(), stated=stated,
+                                        strict_names=strict, today=deps.today())
     except AIError as exc:
         raise ai_failed(exc) from None
     doc = {**kit.model_dump(), "category": body.category, "model": result.model, "made_at": deps.stamp()}

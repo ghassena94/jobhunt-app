@@ -65,7 +65,7 @@ def test_a_list_is_one_piece_and_a_clause_of_ones_own_is_another():
 
 def test_an_instruction_and_what_it_hands_over_are_two_pieces():
     assert sentences("please rename the section to Projects and add that I built a dashboard at Flavity")[-1] == "I built a dashboard at Flavity"
-    assert sentences("add an end to end pipeline to test data cleaning") == ["an end to end pipeline to test data cleaning"]
+    assert sentences("add an end to end pipeline to test data cleaning") == ["add an end to end pipeline to test data cleaning"]     # T145: "add" stays with what it adds
 
 
 def test_the_keyword_chips_lines_can_not_be_ticked():
@@ -84,10 +84,12 @@ def test_every_piece_of_a_split_can_be_ticked(text):
 
 # ---- the gate: a tick is on the user's own words ---------------------------------------------------------------------
 
-def test_a_tick_must_be_a_stretch_of_the_users_text():
+def test_a_tick_must_be_a_piece_of_the_users_text():
     text = "I built the API.\nNext step is to   deploy it on AWS"
     assert ticked(["I built the API."], [text]) == ["I built the API."]
-    assert ticked(["built the API", "deploy it on AWS"], [text]) == ["built the API", "deploy it on AWS"]       # any stretch of it, reworded by them
+    for stretch in ("built the API", "deploy it on AWS"):                 # T143: a stretch that is no piece of the split is refused
+        with pytest.raises(NotYourText):
+            ticked([stretch], [text])
     assert ticked(["Next step is to deploy it on AWS"], [text]) == ["Next step is to deploy it on AWS"]         # spaces do not matter
     assert ticked(["", "  ", "I built the API.", "I built the API."], [text]) == ["I built the API."]
     for smuggled in ("I led a team of 12", "I built the API on Kubernetes", "built the AP", "deploy it on AWS and Azure"):
@@ -102,7 +104,7 @@ def test_a_hint_never_decides(profile):
     plan, mine = "Next step is to deploy it on AWS", "I deployed it on AWS"
     assert hint(plan) == "plan" and hint(mine) == ""
     assert hint("das Frontend hat mein Kollege mit Svelte gemacht") == "other" and hint("I learned that Netflix uses Spark") == "other"
-    assert [i["hint"] for i in tickable("I did not lead the team. Should I add it?")] == ["not", "question"]
+    assert [i["hint"] for i in tickable("I did not lead the team. Should I say so anyway?")] == ["not", "question"]
     bullet = "Deployed it on AWS."
     # a hinted sentence that is ticked counts (the user is the authority) …
     assert refusal(bullet, ACME, profile, [plan]) is None
@@ -186,8 +188,9 @@ def test_over_http_a_tick_that_is_not_the_users_text_is_refused_before_anything_
 
 def test_the_sentences_route_splits_and_stores_nothing(client):
     r = client.post("/api/sentences", json={"text": "I built the API but my colleague did the frontend"})
-    assert r.json() == {"sentences": [{"text": "I built the API", "hint": "", "hint_text": ""},
-                                      {"text": "but my colleague did the frontend", "hint": "other", "hint_text": "may be someone else's work"}]}
+    assert r.json() == {"sentences": [{"text": "I built the API", "hint": "", "hint_text": "", "start": 0, "end": 15, "tickable": True},
+                                      {"text": "but my colleague did the frontend", "hint": "other", "hint_text": "may be someone else's work",
+                                       "start": 16, "end": 49, "tickable": True}]}
 
 
 # ---- a letter and the form answers ------------------------------------------------------------------------------------

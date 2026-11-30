@@ -4,9 +4,13 @@
 import { $, esc, factCheckBox, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
+import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 
 const CATEGORIES = [['business', 'Business'], ['hybrid', 'Hybrid'], ['technical', 'Technical']];
 let data = null, error = '', busy = false, language = 'en', category = null, focus = null;
+// T149: the focus line is an instruction. A sentence of it is a fact only with its tick — like any other text of the user's.
+const ticks = newTicks();
+const noteNow = () => focus ?? data?.kits[language]?.focus ?? '';
 
 const count = (text, limit) => `<span class="count ${text.length > limit ? 'over' : ''}">${text.length} / ${limit}</span>`;
 const copyButton = (key, label = 'Copy') => `<button class="btn" data-li-copy="${esc(key)}">${esc(label)}</button>`;
@@ -48,6 +52,7 @@ function paint(main) {
         <div class="tag">Write kit</div>
         <label class="note" for="li-focus">What should the profile be found for? (optional)</label>
         <input class="inp" id="li-focus" maxlength="200" placeholder='e.g. "business / consulting roles", "AI automation, working student from March"' value="${esc(note)}">
+        ${tickBox('li-focus-ticks', ticks, 'focus')}
         <div class="ctlrow" style="margin-top:10px">
           <div class="fgroup" title="Language of the texts. LinkedIn lets you keep a second profile language: write both.">${[['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === language ? 'on' : ''}" data-li-lang="${k}">${label}</button>`).join('')}</div>
           <div class="fgroup" title="Whose summary the texts start from: the Base CV of this category.">${CATEGORIES.map(([k, label]) => `<button class="f ${k === cat ? 'on' : ''}" data-li-cat="${k}">${label}</button>`).join('')}</div>
@@ -55,9 +60,10 @@ function paint(main) {
         </div>
         ${connected ? '<p class="note">One AI request. “Write again” replaces the texts of this language.</p>' : '<p class="note amber">No AI connected — open <a href="#/settings">Settings</a>.</p>'}
         ${error ? `<div class="errbox">${esc(error)}</div>` : ''}
-        ${kit ? `<p class="note">${esc(kit.model || '')} · ${esc(String(kit.made_at || '').slice(0, 10))} · ${esc(kit.category)}${kit.focus ? ` · “${esc(kit.focus)}”` : ''}</p>` : ''}
+        ${kit ? `<p class="note">${esc(kit.model || '')} · ${esc(String(kit.made_at || '').slice(0, 10))} · ${esc(kit.category)}${kit.focus ? ` · “${esc(kit.focus)}”` : ''}${kit.stated?.length ? ` · ${kit.stated.length} sentence${kit.stated.length === 1 ? '' : 's'} of it ticked as a fact` : ''}</p>` : ''}
       </div></div>
     </div>`;
+  if (note.trim() && ticks.splitOf !== note) refreshTicks('li-focus-ticks', ticks, note, 0);      // a stored line: its sentences, none ticked
 }
 
 const on = () => location.hash.startsWith('#/linkedin');
@@ -69,6 +75,7 @@ export function renderLinkedin(main) {
 
 document.addEventListener('click', async e => {
   if (!on()) return;
+  if (tickEvent(e, 'li-focus-ticks', ticks, noteNow, text => { focus = text; const box = $('#li-focus'); if (box) box.value = text; })) return;
   const t = e.target.closest('[data-li-lang],[data-li-cat],[data-li-copy],#li-write');
   if (!t) return;
   const main = $('#main');
@@ -87,9 +94,12 @@ document.addEventListener('click', async e => {
   }
   if (t.id === 'li-write') {
     const kit = data?.kits[language];
+    const note = noteNow().trim();
+    const ticked = await sendable('li-focus-ticks', ticks, noteNow());       // only a ticked sentence of the line is a fact
+    if (ticked === null) return;
     busy = true; error = ''; paint(main);
     try {
-      const r = await api('POST', '/linkedin', { language, category: category ?? kit?.category ?? 'hybrid', focus: (focus ?? kit?.focus ?? '').trim() });
+      const r = await api('POST', '/linkedin', { language, category: category ?? kit?.category ?? 'hybrid', focus: note, stated: ticked });
       data.kits[language] = r.kit; focus = null; category = null;
     } catch (err) { error = err.message; }
     busy = false;
@@ -97,4 +107,4 @@ document.addEventListener('click', async e => {
   }
 });
 
-document.addEventListener('input', e => { if (e.target.id === 'li-focus') focus = e.target.value; });
+document.addEventListener('input', e => { if (e.target.id === 'li-focus') { focus = e.target.value; refreshTicks('li-focus-ticks', ticks, focus); } });

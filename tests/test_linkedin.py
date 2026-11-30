@@ -144,10 +144,12 @@ def test_a_german_kit_is_checked_in_german(profile):
     assert k.headline.startswith("Masterstudent")
 
 
-def test_the_focus_is_the_users_own_text_and_may_be_quoted(profile):
+def test_a_ticked_focus_is_the_users_own_statement_and_may_be_quoted(profile):
     said = "I am looking for a working-student role in SAP consulting from March 2027."
     assert said not in kit(profile, about=[said]).about
-    with_focus = checked_kit(draft(about=[said]), profile, "en", "SAP consulting, from March 2027", today=TODAY)
+    unticked = checked_kit(draft(about=[said]), profile, "en", "SAP consulting, from March 2027", today=TODAY)
+    assert unticked.about == ""                                # T149: the focus is an instruction — it licenses nothing by itself
+    with_focus = checked_kit(draft(about=[said]), profile, "en", "SAP consulting, from March 2027", stated=["SAP consulting, from March 2027"], today=TODAY)
     assert with_focus.about == said and with_focus.focus == "SAP consulting, from March 2027"
 
 

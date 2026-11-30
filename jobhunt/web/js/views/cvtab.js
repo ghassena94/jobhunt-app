@@ -1,6 +1,6 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
+import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, revealButton, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
@@ -363,15 +363,16 @@ function ticksOf(key) {
 }
 
 // "Tick afterwards": what the comments of this CV said and was not ticked — a tick and one more run make it a fact.
+const canTickLater = s => !s.ticked && s.tickable !== false;      // not what is ticked already, not a piece cut off at “not” / “and”
 function earlierBox(v) {
-  const open = (v.said || []).filter(s => !s.ticked);
+  const open = (v.said || []).filter(canTickLater);
   if (!open.length) return '';
   const on = ctx.earlier || [];
   return `<details class="ticks earlier" id="cv-earlier-ticks" ${on.length ? 'open' : ''}>
       <summary>Did you do something you wrote before? ${open.length} sentence${open.length === 1 ? ' is' : 's are'} not ticked “I did this”</summary>
       <p class="note">Without a tick a sentence of your comment is an instruction, not a fact. Tick what you did and regenerate — one AI request.</p>
       <ul class="plain">${open.map((s, i) => `<li class="tick"><label><input type="checkbox" data-earlier="${i}" ${on.includes(s.text) ? 'checked' : ''}>
-        <span class="tlabel">I did this</span> <span class="ttext">${esc(s.text)}</span></label>${s.hint ? ` <span class="chip warn" title="A hint only — it decides nothing.">${esc(s.hint_text)}</span>` : ''}</li>`).join('')}</ul>
+        <span class="ttext">${esc(s.text)}</span> <span class="tlabel">I did this</span></label>${s.hint ? ` <span class="chip warn" title="A hint only — it decides nothing.">${esc(s.hint_text)}</span>` : ''}</li>`).join('')}</ul>
     </details>`;
 }
 
@@ -487,7 +488,7 @@ const tickEvents = e => !!ctx && (tickEvent(e, 'cv-comment-ticks', ctx.ticks?.co
 $('#drawer').addEventListener('change', e => {
   if (ctx && e.target.id === 'cv-category') ctx.category = e.target.value;
   if (ctx && e.target.dataset.earlier !== undefined) {
-    const piece = (ctx.version.said || []).filter(s => !s.ticked)[Number(e.target.dataset.earlier)].text;
+    const piece = (ctx.version.said || []).filter(canTickLater)[Number(e.target.dataset.earlier)].text;
     ctx.earlier = e.target.checked ? [...new Set([...(ctx.earlier || []), piece])] : (ctx.earlier || []).filter(p => p !== piece);
   }
 });
@@ -581,7 +582,10 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
-  const ticked = stated(ctx.ticks?.comment, ctx.comment);         // T135: only what is ticked "I did this" is sent as a fact
+  if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
+  // T135: only what is ticked "I did this" is sent as a fact — T151: of the text as it stands at this click
+  const ticked = t.id === 'cv-regenerate' ? await sendable('cv-feedback-ticks', ctx.ticks?.feedback, ctx.feedback) : await sendable('cv-comment-ticks', ctx.ticks?.comment, ctx.comment);
+  if (ticked === null) return;
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category });
   if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
@@ -589,7 +593,7 @@ $('#drawer').addEventListener('click', async e => {
     const earlier = ctx.earlier || [];                             // sentences of earlier comments, ticked now
     if (!ctx.feedback.trim() && !earlier.length) return toast('Write what should change first — or tick something you did');
     // Auto: the server keeps the language of the version unless the feedback asks for another (T63)
-    return startRun({ comment: ctx.feedback, stated: [...stated(ctx.ticks?.feedback, ctx.feedback), ...earlier], language: lang(),
+    return startRun({ comment: ctx.feedback, stated: [...ticked, ...earlier], language: lang(),
                       category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });

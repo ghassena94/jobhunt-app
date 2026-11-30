@@ -1,7 +1,7 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
+import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
@@ -181,10 +181,12 @@ export async function letterClick(e, ctx, rerender) {
     if (dirty && !window.confirm('Replace the letter? Your unsaved edits are lost.')) return true;
     if (mine && !window.confirm('Replace the letter? It has your own edits — a new one is written from scratch.')) return true;
     const leadId = ctx.leadId;
+    const ticked = await sendable('letter-comment-ticks', ctx.letterTicks, ctx.letterComment || '');      // T151
+    if (ticked === null || ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: true, letterError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', stated: stated(ctx.letterTicks, ctx.letterComment || ''), language: lang(ctx) }); }
+    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', stated: ticked, language: lang(ctx) }); }
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: false, letterError: error });

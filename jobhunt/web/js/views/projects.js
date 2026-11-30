@@ -10,7 +10,7 @@ import { act, api } from '../api.js';
 import { dialog } from '../dialog.js';
 import { diffHtml } from '../bank.js';
 import { refreshMeta, state } from '../state.js';
-import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
+import { newTicks, refreshTicks, sendable, stated, tickBox, tickEvent } from '../ticks.js';
 
 let ctx = null;
 let hooks = { render() {}, async showVersion() {} };
@@ -112,7 +112,7 @@ function targetOptions(draft) {
 // The tick list of a stored draft: what the server made of "You said" and what was ticked — until the user types on.
 function draftTicks(draft) {
   const all = ctx.proj.dticks;
-  if (!all[draft.id]) all[draft.id] = { ...newTicks(), items: draft.sentences || [], on: [...(draft.stated || [])], text: draft.said || '' };
+  if (!all[draft.id]) all[draft.id] = { ...newTicks(), items: draft.sentences || [], on: [...(draft.stated || [])], text: draft.said || '', splitOf: draft.said || '' };
   return all[draft.id];
 }
 
@@ -210,6 +210,9 @@ async function saveEdits(id) {
   const card = document.querySelector(`[data-draft-card="${id}"]`);
   if (!card) return null;
   const leadId = ctx.leadId;
+  const said = card.querySelector('[data-pf="said"]')?.value ?? '';
+  if (ctx.proj.dticks[id] && await sendable(`pd-ticks-${id}`, ctx.proj.dticks[id], said) === null) return null;     // T151: the list follows the text first
+  if (ctx.leadId !== leadId || !card.isConnected) return null;
   const r = await act(api('PUT', `/projects/drafts/${id}`, fieldsOf(card)));
   if (ctx.leadId !== leadId) return null;
   if (r) { replaceDraft(r.draft); delete ctx.proj.edits[id]; delete ctx.proj.dticks[id]; }
@@ -296,7 +299,8 @@ $('#drawer').addEventListener('click', async e => {
   if (action === 'built') return startBuilt(id);
   if (action === 'draft') {
     if (!s.said.trim()) { toast('Write what you built first'); return $('#proj-said')?.focus(); }
-    const ticked = stated(s.ticks, s.said);
+    const ticked = await sendable('proj-said-ticks', s.ticks, s.said);      // T151
+    if (ticked === null || !same()) return;
     if (!ticked.length) {                              // no request is spent on a text that states nothing
       toast('Tick what you did first — “I did this”, or “All of this is done”');
       const list = $('#proj-said-ticks');

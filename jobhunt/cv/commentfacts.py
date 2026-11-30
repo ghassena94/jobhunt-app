@@ -61,50 +61,91 @@ _KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the
 # "the frontend was my colleague's") that no pattern settles — three iterations of patterns leaked plans and other
 # people's work into master_cv.tex. So the app does not decide it any more: the candidate does, sentence by sentence,
 # with a tick "I did this". A sentence without a tick states nothing — it is an instruction to the AI at most.
-#   `sentences`  splits a text into what can be ticked (deterministic; a suggestion — any stretch of the text may be
-#                ticked, and the user may reword theirs before ticking: it is their own text);
-#   `hint`       says what a sentence looks like ("plan", "other", "not", "question") — shown beside the tick, it
-#                never ticks, unticks or refuses anything;
-#   `ticked`     is the gate of every route: the ticked sentences, each of them a stretch of the user's own text —
-#                nothing that is not their text can be handed in as "stated" (`NotYourText`).
+#   `pieces`     splits a text into what can be ticked, each piece with its place in the text (deterministic);
+#   `sentences`  the pieces alone. The user may reword theirs before ticking (it is their own text: the page changes
+#                the text itself, and the edited text is split again here);
+#   `hint`       says what a sentence looks like ("plan", "other", "not", "question", "dangling") — shown beside the
+#                tick. It never ticks or unticks; only a piece cut off at "not" / "and" ("dangling") cannot be ticked;
+#   `ticked`     is the gate of every route: the ticked sentences, each of them EXACTLY one piece of the split of one
+#                of the user's own texts (T143) — not any stretch of it: "I built X but not" out of "I built X but
+#                not Y" is no piece. Nothing that is not their text can be handed in as "stated" (`NotYourText`).
 # Everything after this point (`refusal`, `unknown_words`, `adopt`) checks the AI's words against the ticked text.
 _SENTENCE_END = re.compile(r"(?<=[.;!?])\s+")
+_LINE = re.compile(r"[^\n\x85  ]+")
 # where a sentence falls into parts that one person may have done and another not: "…, but …", "… and I …",
 # "Ich habe die API gebaut, das Frontend hat mein Kollege gemacht" (a comma before a part with a verb or a subject of
 # its own — never the comma of a list: "Python, SQL and Docker")
 _OWN_CLAUSE = (r"(?:i|we|he|she|they|my|our|his|her|their|it|this|that|ich|wir|er|sie|es|mein\w*|unser\w*|sein\w*|ihr\w*|"
                r"is|are|was|were|has|have|had|will|would|did|does|ist|sind|war|waren|wurde|wurden|wird|werden|hat|habe|haben|hatte|hatten)")
 _CONTRAST = r"(?:but|while|whereas|although|though|however|without|except|aber|jedoch|während|obwohl|sondern|allerdings|ohne|außer)"
-# … and where an instruction hands over what was done: "you can add that I extended …", "please add a pipeline to …"
-_HANDS_OVER = (r"(?:(?:^|(?<=\band)|(?<=\bund)|(?<=\bplease)|(?<=\bbitte)|(?<=\bcan)|(?<=\bcould)|(?<=\bshould)|(?<=\balso)|(?<=,))\s*"
-               r"\b(?:add|include|mention|ergänze|erwähne)\s+(?:(?:that|dass)\s+)?|\s+(?:that|dass)\s+(?=(?:i|we|ich|wir)\b))")
-_CLAUSE = re.compile(rf"\s*,\s*(?=(?:(?:and|und|oder|or)\s+)?{_CONTRAST}\b)|\s+(?={_CONTRAST}\s)|"
-                     rf"\s*,\s*(?=[^,]*\b{_OWN_CLAUSE}\b)|"
-                     rf"\s+(?=(?:and|und)\s+(?:i|we|you|ich|wir|du|my|our|mein\w*|unser\w*|he|she|they|er|sie)\b)|{_HANDS_OVER}", re.IGNORECASE)
-_MIN_PART = 3           # words: a shorter part stays with its neighbour ("Yes, I built it")
+_DENIAL = r"(?:not|never|nicht|nie|kein\w*)"
+# … where an instruction hands over what was done: "you can add that I extended …" (the statement is the piece) — and
+# where it says what to add: "… and add what I did in my thesis" (the piece keeps its "add", T145)
+_ADD = r"(?:add|include|mention|ergänze|erwähne)"
+_INTRO = r"(?:and|und|you|du|can|could|should|please|also|then|just|bitte|dann)"
+# (what kind of cut, where). A part of fewer than `_MIN_PART` words stays with its neighbour only across a cut of a
+# kind in `_MERGED` — never across a contrast or into a named person's part ("I helped, but Tom built …", T144).
+_CUTS = (
+    ("contrast", re.compile(rf"\s*,\s*(?=(?:(?:and|und|oder|or)\s+)?{_CONTRAST}\b)|\s+(?={_CONTRAST}\s)|"
+                            rf"\s*,\s*(?=(?:(?:and|und|oder|or|but|aber)\s+)?{_DENIAL}\b)|\s+(?=(?:and|und|oder|or)\s+{_DENIAL}\b)", re.IGNORECASE)),
+    ("own", re.compile(rf"\s*,\s*(?=[^,]*\b{_OWN_CLAUSE}\b)|"
+                       rf"\s+(?=(?:and|und)\s+(?:i|we|you|ich|wir|du|my|our|mein\w*|unser\w*|he|she|they|er|sie)\b)", re.IGNORECASE)),
+    ("hands", re.compile(rf"(?:\s*,\s*|\s+)(?:{_INTRO}\s+)+(?={_ADD}\b)|\s*,\s*(?={_ADD}\b)|"
+                         rf"\s+(?:that|dass)\s+(?=(?:i|we|ich|wir)\b)", re.IGNORECASE)),
+)
+_MERGED = ("own", "hands")
+# A named person and what they did: a capitalised name — no tool in capitals (SAP) or CamelCase (FastAPI), no word a
+# sentence starts with — before a verb in the past or an auxiliary, English and German ("Tom built", "Anna hat … gemacht").
+# By the shape of the words (case matters here): "Docker Compose", "Kafka streams" are no person.
+_STARTERS = (r"(?:I|We|He|She|They|It|This|That|These|Those|There|Then|Also|Later|Afterwards|Additionally|Finally|First|Next|Now|"
+             r"Previously|Already|Just|Since|Still|Here|My|Our|And|But|Yes|No|Recently|Currently|Today|Yesterday|Once|When|While|"
+             r"Ich|Wir|Er|Sie|Es|Das|Dies|Dieses|Dann|Danach|Auch|Später|Zuerst|Dabei|Dort|Hier|Heute|Zuletzt|Außerdem|Der|Die|Den|Dem|Ein|Eine)")
+_NAME = rf"(?!{_STARTERS}\b)[A-ZÄÖÜ][a-zäöüß]+"
+_DID = (r"(?:(?!based\b|driven\b|powered\b|oriented\b|related\b|hosted\b|managed\b|backed\b|enabled\b|integrated\b)[a-z]{2,}ed|"
+        r"built|led|wrote|made|ran|did|won|took|set|gave|held|drew|kept|sent|taught|rebuilt|rewrote|oversaw|"
+        r"has|had|was|is|does|will|would|hat|hatte|war|macht|"
+        r"(?!write\b|site\b|route\b|remote\b|update\b|create\b|complete\b|execute\b|template\b|suite\b|state\b|private\b)[a-zäöüß]{3,}te)")
+_PERSON = re.compile(rf"\b({_NAME})\s+{_DID}\b")
+_PERSON_CUT = re.compile(rf"\s*,\s*(?=(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+{_DID}\b)|\s+(?=(?:and|und|but|aber|or|oder)\s+{_NAME}\s+{_DID}\b)")
+_BEFORE_A_THING = frozenset("""the a an my our your his her their this that these those with in on at by from of for to using via
+der die das den dem des ein eine einen einem einer mein meine unser unsere mit von für bei im am zum zur""".split())
+_MIN_PART = 3           # words: a shorter part stays with its neighbour ("At Acme, I built it")
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?")
+# words that say nothing by themselves: a part made only of them is no piece ("in this case", "and you can", "but not")
+_SAYS_NOTHING = frozenset("""a an the this that these those it its in on at of to for by as so if or and but nor not no yes ok okay
+case can could should would may might must please also just then now here there too them they he she you your i we me us my our
+rather than which what who whom add include mention feel free thanks thank well maybe
+der die das dies dieser diese dieses ein eine und oder aber nicht kein keine ja nein bitte auch dann jetzt hier da doch mal
+du ich wir es sie er man kann kannst könntest sollte sollst ergänze erwähne danke vielleicht fall diesem""".split())
+# a piece cut off where it turns: what stands before a "not" / "and" that nothing follows is never a fact (T143)
+_DANGLING = re.compile(r"\b(not|no|never|nor|neither|without|but|and|or|except|nicht|nie|kein\w*|ohne|aber|und|oder|sondern|außer)[\W_]*$",
+                       re.IGNORECASE)
 _HINTS = (
     ("question", re.compile(r"\?\s*$")),
-    ("plan", re.compile(r"\b(?:todo|to-do|next\s+steps?|plan(?:s|ned|ning)?|want(?:s|ed)?\s+to|going\s+to|gonna|would\s+(?:like|love)|will|"
+    ("plan", re.compile(r"\b(?:todo|to-do|next\s+steps?|plan(?:s|ned|ning)?|want(?:s|ed)?\s+to|going\s+to|gonna|would|will|"
                         r"need(?:s)?\s+to|have\s+to|thinking\s+(?:about|of)|soon|someday|not\s+yet|hope\s+to|intend\s+to|"
-                        r"geplant|vorhaben|nächster\s+schritt|möchte|werde|würde|plane|bald|noch\s+nicht)\b|\b(?:i|we)['’](?:ll|d)\b",
-                        re.IGNORECASE)),
-    ("not", re.compile(r"\b(?:not|never|no|cannot|without|nicht|nie|kein\w*|ohne)\b|n['’]t\b", re.IGNORECASE)),
+                        r"(?:could|should|might)\s+have|wish(?:ed)?|if\s+(?:i|we|only)|"
+                        r"geplant|vorhaben|nächster\s+schritt|möchte|werde|würde|plane|bald|noch\s+nicht|hätte\w*|könnte\w*|wäre|wenn\s+(?:ich|wir))\b|"
+                        r"\b(?:i|we)['’](?:ll|d)\b", re.IGNORECASE)),
+    ("not", re.compile(r"\b(?:not|never|no|cannot|without|instead\s+of|fail(?:ed|s)?\s+to|unable\s+to|(?:just\s+)?(?:kidding|joking)|"
+                       r"nicht|nie|kein\w*|ohne|anstatt|statt|nur\s+spaß|scherz)\b|n['’]t\b", re.IGNORECASE)),
     ("other", re.compile(r"\b(?:my|our|the|a)\s+(?:\w+\s+)?(?:team[\s-]?mates?|colleagues?|co-?workers?|boss|manager|supervisor|"
                          r"professor|friend|classmate|vendor|company|startup|team|client|customer)\b|"
                          r"\b(?:he|she|they|someone|somebody)\b|\b(?:mein\w*|unser\w*|der|die|das|ein\w*)\s+(?:\w+\s+)?(?:kolleg\w+|chef\w*|"
                          r"betreuer\w*|freund\w*|kommiliton\w+|firma|abteilung|team)\b|\b(?:uses?|used\s+by|nutzt|verwendet)\b|"
-                         r"\b(?:the\s+(?:posting|job|company|startup)|die\s+(?:stelle|firma|anzeige))\b", re.IGNORECASE)),
+                         r"\b(?:the\s+(?:posting|job|company|startup)|die\s+(?:stelle|firma|anzeige))\b|\brather\s+than\s+(?:me|us)\b", re.IGNORECASE)),
 )
-HINT_TEXT = {"question": "a question", "plan": "looks like a plan", "other": "may be someone else's work",
-             "not": "says “not” — tick only what you did"}
+HINT_TEXT = {"question": "a question", "plan": "looks like a plan or a what-if", "other": "may be someone else's work",
+             "not": "says “not” — tick only what you did",
+             "dangling": "cut off at “{word}” — finish the sentence (✎) before you tick it"}
 
 
 class NotYourText(ValueError):
-    """A sentence handed in as ticked is no stretch of the user's own text."""
+    """A sentence handed in as ticked is no piece of the user's own text."""
 
-    def __init__(self, sentence: str):
-        super().__init__(f"“{sentence[:120]}” is not a sentence of your text — only your own words can be ticked as “I did this”.")
+    def __init__(self, sentence: str, why: str = ""):
+        super().__init__(why or f"“{sentence[:120]}” is not a sentence of your text as the app split it — only your own sentences can be "
+                                "ticked as “I did this”. Tick it in the list under your text.")
         self.sentence = sentence
 
 
@@ -113,78 +154,124 @@ def _flat(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").replace("’", "'").replace("‘", "'")).strip()
 
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ufffc]")
-_NOT_THEIRS = "\ufffc"                    # stands where a line that is not the user's was: no tick reaches across it
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f￼]")
 
 
-def _own_lines(text: str, gap: bool = False) -> list[str]:
-    """The lines of a text that are the user's — not the ones the "+ keyword" chip wrote (the posting's words; with
-    `gap` such a line leaves a mark no tick can match). Signs nobody sees are spaces."""
-    lines = [_NOT_THEIRS if _KEYWORD_LINE.match(line) else line for line in _CONTROL.sub(" ", text or "").splitlines()]
-    return [line for line in lines if line.strip() and (gap or line != _NOT_THEIRS)]
+def _says_nothing(part: str) -> bool:
+    """A part made of filler words only, without a number: "in this case", "and you can", "but not"."""
+    words = _WORD.findall(part)
+    return not re.search(r"\d", part) and all(w.casefold() in _SAYS_NOTHING for w in words)
 
 
-def _clauses(sentence: str) -> list[str]:
-    """The parts of one sentence, each a stretch of it; a part of fewer than `_MIN_PART` words stays with its neighbour."""
-    spans, start = [], 0
-    for cut in _CLAUSE.finditer(sentence):
-        spans.append((start, cut.start()))
-        start = cut.end()
-    spans.append((start, len(sentence)))
-    parts: list[tuple[int, int]] = []
-    for span in spans:
-        short = lambda s: len(_WORD.findall(sentence[s[0]:s[1]])) < _MIN_PART
-        if not _WORD.search(sentence[span[0]:span[1]]):
+def _person(sentence: str) -> bool:
+    """Does `sentence` name a person and what they did ("Tom built …", "und Anna hat … gemacht")? Not after an
+    article or a preposition: "the Dashboard showed", "die Pipeline hat", "with Docker hosted" name a thing."""
+    for found in _PERSON.finditer(sentence):
+        before = re.search(r"([^\W\d_]+)\W*$", sentence[:found.start()])
+        if before is None or before.group(1).casefold() not in _BEFORE_A_THING:
+            return True
+    return False
+
+
+def _clauses(sentence: str) -> list[tuple[int, int]]:
+    """The parts of one sentence as (start, end) in it. A part that says nothing is left out; a part of fewer than
+    `_MIN_PART` words stays with its neighbour, except across a contrast or a named person's part."""
+    cuts = sorted(((m.start(), m.end(), kind) for kind, pattern in (*_CUTS, ("person", _PERSON_CUT)) for m in pattern.finditer(sentence)
+                   if m.end() > m.start()), key=lambda c: (c[0], c[0] - c[1]))
+    spans, start, how = [], 0, ""
+    for a, b, kind in cuts:
+        if a < start:                       # inside the cut before it
             continue
-        if parts and (short(span) or short(parts[-1])):
-            parts[-1] = (parts[-1][0], span[1])
+        spans.append((start, a, how))
+        start, how = b, kind
+    spans.append((start, len(sentence), how))
+    short = lambda a, b: len(_WORD.findall(sentence[a:b])) < _MIN_PART
+    parts: list[tuple[int, int]] = []
+    joins = -1                              # where the last kept part ended, if the next one may be joined to it
+    for a, b, kind in spans:
+        if not _WORD.search(sentence[a:b]) or _says_nothing(sentence[a:b]):
+            joins = -1
+            continue
+        if parts and joins == parts[-1][1] and kind in _MERGED and (short(a, b) or short(*parts[-1])):
+            parts[-1] = (parts[-1][0], b)
         else:
-            parts.append(span)
-    return [sentence[a:b] for a, b in parts]
+            parts.append((a, b))
+        joins = b
+    return parts
+
+
+def pieces(text: str) -> list[tuple[str, int, int]]:
+    """What of a text can be ticked, each with its place: (piece, start, end) — `text[start:end]` is the piece as the
+    user wrote it (whatever spaces and line breaks it has inside). The pieces are the text's sentences, and of a
+    sentence its clauses where one may be the candidate's work and the next not. Not the lines the "+ keyword" chip
+    wrote (the posting's words, T67), no part that says nothing; none empty; none twice (the first place counts)."""
+    clean = _CONTROL.sub(" ", text or "")                       # signs nobody sees are spaces (one for one: places stay)
+    out: list[tuple[str, int, int]] = []
+    for line in _LINE.finditer(clean):
+        if _KEYWORD_LINE.match(line.group(0)):
+            continue
+        marked = _ABBREVIATION.sub(lambda m: m.group(0)[:-1] + "\x00", line.group(0))       # "e.g." ends no sentence
+        begin = 0
+        for end in [*(m.span() for m in _SENTENCE_END.finditer(marked)), (len(marked), len(marked))]:
+            sentence = marked[begin:end[0]]
+            for a, b in _clauses(sentence):
+                raw = sentence[a:b]
+                a += len(raw) - len(raw.lstrip(" \t,;"))
+                b -= len(raw) - len(raw.rstrip(" \t,;"))
+                piece = _flat(sentence[a:b].replace("\x00", "."))
+                if _WORD.search(piece) and all(piece != known for known, _, _ in out):
+                    out.append((piece, line.start() + begin + a, line.start() + begin + b))
+            begin = end[1]
+    return out
 
 
 def sentences(text: str) -> list[str]:
-    """What of a text can be ticked: its sentences, and of a sentence its clauses where one may be the candidate's
-    work and the next not. Every piece is a stretch of the text (`ticked` accepts it); none is empty; none twice."""
-    out: list[str] = []
-    for line in _own_lines(text):
-        line = _ABBREVIATION.sub(lambda m: m.group(0)[:-1] + "\x00", line)
-        for sentence in _SENTENCE_END.split(line):
-            for part in _clauses(sentence):
-                piece = _flat(part.replace("\x00", ".")).strip(" ,;")
-                if _WORD.search(piece) and piece not in out:
-                    out.append(piece)
-    return out
+    """The pieces of a text that can be ticked (`pieces`, without their places). `ticked` accepts exactly these."""
+    return [piece for piece, _, _ in pieces(text)]
 
 
 def hint(sentence: str) -> str:
     """What a sentence looks like — "question", "plan", "other" (somebody else's work), "not" — or "". Shown beside
     the tick so that a plan is not ticked by mistake. It decides nothing: a hinted sentence can be ticked, and a
-    sentence without a hint states nothing either until it is."""
-    return next((name for name, pattern in _HINTS if pattern.search(sentence or "")), "")
+    sentence without a hint states nothing either until it is. The one exception is "dangling": a piece cut off at
+    "not" / "and" ("I built the API but not") cannot be ticked at all (`ticked`)."""
+    sentence = sentence or ""
+    if _DANGLING.search(sentence):
+        return "dangling"
+    found = next((name for name, pattern in _HINTS if pattern.search(sentence)), "")
+    return found or ("other" if _person(sentence) else "")
+
+
+def _hint_text(sentence: str, kind: str) -> str:
+    cut = _DANGLING.search(sentence) if kind == "dangling" else None
+    return HINT_TEXT.get(kind, "").replace("{word}", cut.group(1) if cut else "")
 
 
 def tickable(text: str) -> list[dict]:
-    """`sentences` for the page: [{text, hint, hint_text}]."""
-    return [{"text": s, "hint": (h := hint(s)), "hint_text": HINT_TEXT.get(h, "")} for s in sentences(text)]
+    """`pieces` for the page: [{text, hint, hint_text, start, end, tickable}] — `start` / `end`: the piece's place in
+    `text` (the page rewords exactly that stretch); `tickable` is False only for a piece cut off at "not" / "and"."""
+    return [{"text": s, "hint": (h := hint(s)), "hint_text": _hint_text(s, h), "start": a, "end": b, "tickable": h != "dangling"}
+            for s, a, b in pieces(text)]
 
 
 def ticked(stated: Sequence[str] | None, texts: Sequence[str], *, stored: bool = False) -> list[str]:
-    """The sentences the user ticked "I did this", checked: each is a stretch of one of their `texts` (whole words;
-    spaces and line breaks do not matter) — so nothing the AI or a posting wrote can be handed in as their statement.
-    Raises NotYourText. Empty and repeated ones are dropped. `stored`: ticks read back from the database — one that
-    is no stretch of the text (any more) is dropped instead of raised."""
-    own = [_flat(" ".join(_own_lines(text, gap=True))) for text in texts]
+    """The sentences the user ticked "I did this", checked: each is exactly one piece of the split (`sentences`) of
+    one of their `texts` (spaces and line breaks do not matter) — so nothing the AI or a posting wrote, no stretch
+    that leaves out the "not" of its sentence and no two pieces as one can be handed in as their statement. A piece
+    cut off at "not" / "and" is refused too. Raises NotYourText. Empty and repeated ones are dropped. `stored`: ticks
+    read back from the database — one that is no piece of the text (any more) is dropped instead of raised."""
+    theirs = {piece for text in texts for piece in sentences(text)}
     out: list[str] = []
     for raw in stated or ():
         sentence = _flat(_CONTROL.sub(" ", raw or ""))
         if not _WORD.search(sentence) or sentence in out:
             continue
-        if len(sentence) > MAX_TICK or len(out) >= MAX_TICKS or not any(
-                re.search(rf"(?<!\w)(?<!\d[.,]){re.escape(sentence)}(?!\w)(?![.,]\d)", text) for text in own):       # whole words, whole numbers
+        cut = _DANGLING.search(sentence)
+        if len(sentence) > MAX_TICK or len(out) >= MAX_TICKS or sentence not in theirs or cut:
             if stored:
                 continue
-            raise NotYourText(sentence)
+            raise NotYourText(sentence, f"“{sentence[:120]}” ends with “{cut.group(1)}” — a sentence cut off there says nothing for sure. "
+                                        "Finish or reword it (✎), then tick it." if cut and sentence in theirs else "")
         out.append(sentence)
     return out
 

@@ -2,7 +2,7 @@
 // five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
 // copy into the form. Every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
+import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
@@ -86,10 +86,12 @@ export async function answersClick(e, ctx, rerender) {
   }
   if (t.id === 'answers-write') {
     const leadId = ctx.leadId;
+    const ticked = await sendable('answers-comment-ticks', ctx.answersTicks, ctx.answersComment || '');   // T151
+    if (ticked === null || ctx.leadId !== leadId) return true;
     Object.assign(ctx, { answering: true, answersError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/form-answers`, { questions: formQuestions(ctx).slice(0, 20), comment: ctx.answersComment || '', stated: stated(ctx.answersTicks, ctx.answersComment || ''), language: lang(ctx) }); }
+    try { r = await api('POST', `/leads/${leadId}/form-answers`, { questions: formQuestions(ctx).slice(0, 20), comment: ctx.answersComment || '', stated: ticked, language: lang(ctx) }); }
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { answering: false, answersError: error });

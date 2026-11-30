@@ -8,13 +8,16 @@ Recruiters search LinkedIn first, so the profile should say what the best CV say
 - a role text belongs to an entry of the Bank: its title, organisation and dates are the Bank's (the AI
   gives only the id), and its text may name only the tools and numbers of that entry (`guard.misattributed`)
   — "50 %" is true at one employer and false at the other;
-- a skill is an item of the Bank's skills list or it is dropped.
+- a skill is an item of the Bank's skills list or it is dropped;
+- the user's "focus" line is an instruction (T149): it steers the AI and licenses nothing. A sentence of it is a
+  fact only when the user ticked it (`stated`, SPEC D-50) — "I want to learn Kubernetes, my friend uses Rust" made
+  "skilled in Kubernetes and Rust" pass while the whole line was an allowed source.
 It is text to copy into LinkedIn by hand: nothing is sent anywhere but to the AI provider.
 """
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Literal, Sequence
 
 from pydantic import BaseModel
 
@@ -23,7 +26,7 @@ from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, misattributed
 from .letters import candidate_name, one_line, sentences
 from .profile import Profile
-from .prompts import untrusted, with_bank
+from .prompts import stated_block, untrusted, with_bank
 
 MAX_HEADLINE = 220              # LinkedIn's limits (characters)
 MAX_ABOUT = 2600
@@ -61,6 +64,7 @@ class KitRole(BaseModel):
 class ProfileKit(BaseModel):
     language: Literal["en", "de"]
     focus: str = ""
+    stated: list[str] = []          # the sentences of `focus` the user ticked as a fact (T149)
     headline: str
     about: str                      # paragraphs separated by blank lines
     roles: list[KitRole] = []
@@ -73,8 +77,9 @@ You write the texts of a LinkedIn profile for the candidate whose bullet bank is
 a Master student who works as a working student and is looking for the next working-student job.
 
 Rules — a deterministic checker removes every sentence that breaks rule 1 or 2:
-1. Facts come only from the bank: no number, percentage, year, tool, technology, employer, degree, \
-language or level of seniority that the bank does not state. Do not round a number up.
+1. Facts come only from the bank and from <my_facts_stated> (the sentences of the candidate's note they ticked \
+as a fact): no number, percentage, year, tool, technology, employer, degree, language or level of seniority that \
+neither states. Do not round a number up.
 2. A role text states only what the bank entry with that id states: its own bullets, its own numbers and \
 its own tools — nothing that belongs to another entry.
 3. `headline`: one line of at most 200 characters: what the candidate is and does (study, current role, \
@@ -90,7 +95,8 @@ bank, the most relevant for <focus> first.
 7. `language`: the value of <language>. A German profile says "ich", never "Sie".
 8. Plain, specific sentences. No "passionate", no "results-driven", no "proven track record".
 
-<focus> is the candidate's own note. Follow only these rules and that note.
+<focus> is the candidate's own note about what the profile is for: an instruction, never a source of facts — \
+what it says the candidate wants, plans or likes is not something they did or can. Follow only these rules and that note.
 """
 
 
@@ -133,24 +139,32 @@ def bank_skills(profile: Profile) -> list[str]:
     return list(out.values())
 
 
-def write_profile_kit(profile: Profile, language: str, focus: str, provider: AIProvider, *,
+def kit_focus(focus: str) -> str:
+    """The focus line as it is stored, sent and ticked: one line, at most `MAX_FOCUS` characters."""
+    return one_line(focus)[:MAX_FOCUS]
+
+
+def write_profile_kit(profile: Profile, language: str, focus: str, provider: AIProvider, *, stated: Sequence[str] = (),
                       strict_names: bool = False, today: date | None = None) -> tuple[ProfileKit, AIResult]:
     """Raises AIError subclasses. `language`: "en" | "de"; `focus`: the user's line about what the profile is
-    for ("business / consulting roles") — it steers the AI and may be quoted, like a letter's comment."""
+    for ("business / consulting roles") — it steers the AI and states nothing; `stated`: the sentences of it the
+    user ticked as a fact (checked by the caller: `commentfacts.ticked`)."""
     language = language if language in ("en", "de") else "en"
-    focus = one_line(focus)[:MAX_FOCUS]
+    focus = kit_focus(focus)
     name = candidate_name(profile)
-    user = "\n\n".join([f"<candidate>{untrusted(name)}</candidate>", f"<focus>\n{untrusted(focus)}\n</focus>",
+    user = "\n\n".join([f"<candidate>{untrusted(name)}</candidate>", f"<focus>\n{untrusted(focus)}\n</focus>", stated_block(stated),
                         f"<language>{language}</language>", "Write the profile texts."])
     raw, result = ask(provider, "linkedin_kit", with_bank(SYSTEM, profile), user, KitDraft, max_tokens=8000)
-    return checked_kit(raw, profile, language, focus, strict_names=strict_names, today=today), result
+    return checked_kit(raw, profile, language, focus, stated=stated, strict_names=strict_names, today=today), result
 
 
-def checked_kit(raw: KitDraft, profile: Profile, language: str, focus: str = "", *, strict_names: bool = False,
-                today: date | None = None) -> ProfileKit:
-    """The AI's draft with everything the Bank does not state taken out (see the module text). Pure."""
+def checked_kit(raw: KitDraft, profile: Profile, language: str, focus: str = "", *, stated: Sequence[str] = (),
+                strict_names: bool = False, today: date | None = None) -> ProfileKit:
+    """The AI's draft with everything taken out that neither the Bank nor a ticked sentence of the focus (`stated`)
+    states (see the module text). The focus itself allows nothing. Pure."""
     name = candidate_name(profile)
-    allowed = (name, name.upper(), focus)
+    stated = [s for s in stated if s and s.strip()]
+    allowed = (name, name.upper(), *stated)
     findings: list[Finding] = []
 
     def removed(found: list[Finding], what: str) -> None:
@@ -211,4 +225,4 @@ def checked_kit(raw: KitDraft, profile: Profile, language: str, focus: str = "",
             findings.append(Finding(rule="term", severity="error", where="skills", excerpt=one_line(item)[:80], action="removed",
                                     message=f"“{one_line(item)[:80]}” is not in the skills list of your bullet bank — it was left out."))
     skills = [*ranked.values(), *(item for low, item in own.items() if low not in ranked)][:MAX_SKILLS]
-    return ProfileKit(language=language, focus=focus, headline=headline, about=about, roles=roles, skills=skills, findings=findings)
+    return ProfileKit(language=language, focus=focus, stated=stated, headline=headline, about=about, roles=roles, skills=skills, findings=findings)

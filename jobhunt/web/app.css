@@ -583,9 +583,13 @@ pre.diff .dat{color:var(--dim)}
 .ticks .tick.editing>.btn{grid-column:auto}
 .ticks .tick label{display:flex;gap:8px;align-items:flex-start;min-width:0;cursor:pointer;grid-column:1;grid-row:1}
 .ticks .tick input[type=checkbox]{margin-top:2px;flex:none;accent-color:var(--accent);width:16px;height:16px}
-.ticks .tlabel{flex:none;font-size:11.5px;font-weight:600;color:var(--hyb);white-space:nowrap}
+.ticks .tlabel{flex:none;font-size:11px;font-weight:500;color:var(--dim);white-space:nowrap;border:1px dashed #555;border-radius:999px;padding:0 7px;align-self:flex-start}
+.ticks .tlabel::after{content:'?'}
+.ticks .tick.cut{opacity:.6}.ticks .tick.cut label{cursor:not-allowed}.ticks .tick.cut .tlabel{display:none}
+.ticks .tleft{margin:8px 0 0}
 .ticks .tick:has(input:checked){border-left:3px solid var(--accent);background:#9cee6914}
-.ticks .tick:has(input:checked) .tlabel{color:var(--accent)}
+.ticks .tick:has(input:checked) .tlabel{color:var(--accent);font-weight:700;border:1px solid var(--accent)}
+.ticks .tick:has(input:checked) .tlabel::after{content:' ✓'}
 .ticks .ttext{overflow-wrap:anywhere;min-width:0}
 .ticks .tick .btn.sm{margin-top:0}
 .ticks .tick.editing .inp{flex:1 1 240px}
