@@ -91,7 +91,7 @@ _DATE = (rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"
          rf"|(?P<mon4>{_MONTH})\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y4>20\d\d)"
          rf"|(?P<mon3>{_MONTH})\s+(?P<y3>20\d\d))")
 _START_WORD_DATE, _LOOKING_DATE = re.compile(_START_WORD + _DATE, re.IGNORECASE), re.compile(_LOOKING + _DATE, re.IGNORECASE)
-_NO_START_BEFORE = re.compile(r"(?:\bbis|\buntil|\bby|\bspätestens|\bseit(?:\s+dem)?|\bsince(?:\s+the)?|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
+_NO_START_BEFORE = re.compile(r"(?:\bnach(?:\s+\w+)?|\bafter(?:\s+\w+)?|\bunser\w*|\bour|\bbis|\buntil|\bby|\bspätestens|\bseit(?:\s+dem)?|\bsince(?:\s+the)?|\bgegründet|\bfounded|\bbefristet|\bfrist|\bdeadline)\W*$",
                               re.IGNORECASE)
 
 

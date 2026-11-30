@@ -11,7 +11,9 @@ _NEVER_ENDS = frozenset("""z.b ggf bzw d.h ca nr e.g i.e inkl incl evtl bspw sog
 dipl ing u.a z.t z.zt i.d.r o.g tel str ref abt bzgl ggfs resp betr""".split())
 # … and those that often stand last: they end the sentence when a capitalised word follows ("SQL etc. Wir …")
 _MAY_END = frozenset("etc usw std u.ä o.ä u.v.m uvm usf".split())
-_MONTH = re.compile(r"(?:jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)", re.IGNORECASE)
+_MONTH = re.compile(r"(?:jan(?:uar|uary)?|feb(?:ruar|ruary)?|märz?|maerz|mar(?:ch)?|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?|"
+                    r"sept?(?:ember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|dez(?:ember)?|dec(?:ember)?)\b", re.IGNORECASE)
+_WINDOW = 40                    # how far back a full stop's word is looked for — a long text costs its length, not its square
 _STOP = re.compile(r"[.!?]+(?=\s|$)")
 
 
@@ -19,12 +21,18 @@ def _goes_on(text: str, stop: re.Match) -> bool:
     """Is the full stop at `stop` part of an abbreviation, an initial or a day — the sentence goes on after it?"""
     if stop.group() != "." or stop.end() >= len(text):
         return False
-    token = re.split(r"[\s(\[„“\"'/]", text[:stop.start()])[-1].casefold()
-    after = text[stop.end():].lstrip()
+    words = re.split(r"[\s(\[„“\"'/]", text[max(0, stop.start() - _WINDOW):stop.start()])
+    written, token = words[-1], words[-1].casefold()
+    after = text[stop.end():stop.end() + _WINDOW].lstrip()
     if not token or not after:
         return False
-    if token in _NEVER_ENDS or (len(token) == 1 and token.isalpha()):
+    if token in _NEVER_ENDS:
         return True
+    if len(token) == 1 and token.isalpha():
+        # "z. B.", "d. h.": a small letter. A capital is an initial ("Dr. J. Weber", "z. B. Python") when what stands
+        # before it is abbreviated too, or nothing does — "Klasse B. Bitte …" ends there.
+        before = next((w for w in reversed(words[:-1]) if w), "")
+        return written.islower() or not before or before.endswith(".")
     if token in _MAY_END:
         return not after[0].isupper()
     if token == "no":

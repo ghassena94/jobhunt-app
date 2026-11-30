@@ -231,10 +231,16 @@ def _highlights(version: dict) -> str:
     return "\n\n".join(part for part in (lines[0], "\n".join(items)) if part)
 
 
+def found_via_of(lead: dict) -> str:
+    """`Found via:` of job.md — where the lists found the job. The page the user picked for the posting (T183,
+    `own_url`) is no place the job was found."""
+    return ", ".join(_inline(p["name"]) for p in lead["platforms"] if p.get("url") != lead.get("own_url") or not lead.get("own_url")) or ", ".join(
+        sorted({o["list"] for o in lead["origins"]}))
+
+
 def render_job_md(lead: dict, posting: dict | None, version: dict, application: dict | None, existing: str = "") -> str:
     """job.md in the structure of `_template/job.md`."""
-    found_via = ", ".join(_inline(p["name"]) for p in lead["platforms"]) or ", ".join(
-        sorted({o["list"] for o in lead["origins"]}))
+    found_via = found_via_of(lead)
     applied_on = _field(existing, "Applied on") or ((application or {}).get("applied_on") or "")
     notes = _notes(existing)
     return "\n".join([

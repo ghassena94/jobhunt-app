@@ -1682,7 +1682,12 @@ Tests: `tests/test_careers.py` (72 cases) on recorded listings (`tests/fixtures/
 the network.
 
 ### T184 — Verification gate
-See VERIFICATION §22.
+**Build:** full suite (2 918), smoke (all eight sections; `--i19`: 4 steps against the real process), screenshots (all
+sections; `--i19`: 12 pictures, four at 390 px, looked at); two real requests through the Claude CLI on a temp copy
+and the two named companies through the app's own code against the real boards (VERIFICATION §22.3); an independent
+review of the diff — fifteen findings, two of them high (a greeting rewritten with the company's name; LinkedIn
+requested behind a trailing dot), all fifteen and four of its suspicions fixed test-first (`tests/test_review19.py`),
+three recorded as limits (VERIFICATION §22.2, §22.5); USER_GUIDE, SPEC D-70–D-72, DESIGN, IDEAS #158 done, #167–#174.
 
 ### Built differently from the brief (iteration 19)
 - **A sent sibling does not move its sibling out either** — the brief names preparation; the same loop ran when one of

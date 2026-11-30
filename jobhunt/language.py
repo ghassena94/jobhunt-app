@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date as _date
 
 LANGUAGES = ("en", "de")
 NAMES = {"en": "English", "de": "German"}
@@ -269,7 +270,7 @@ MONTH_NAMES = {"en": ("January", "February", "March", "April", "May", "June", "J
                       "November", "December"),
                "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
                       "November", "Dezember")}
-_ISO_DAY = re.compile(r"(?<![\w/.-])(20\d\d)-(\d\d)-(\d\d)(?![\w/-])")
+_ISO_DAY = re.compile(r"(?<![\w/.=?&#-])(20\d\d)-(\d\d)-(\d\d)(?![\w/-]|\.\d)")
 
 
 def natural_dates(text: str, language: str) -> str:
@@ -278,7 +279,9 @@ def natural_dates(text: str, language: str) -> str:
     a link or a longer number, is left alone."""
     def written(m: re.Match) -> str:
         year, month, day = (int(g) for g in m.groups())
-        if not (1 <= month <= 12 and 1 <= day <= 31):
+        try:
+            _date(year, month, day)
+        except ValueError:                                     # 2026-02-31: no day of the calendar
             return m.group()
         name = MONTH_NAMES["de" if language == "de" else "en"][month - 1]
         return f"{day}. {name} {year}" if language == "de" else f"{day} {name} {year}"

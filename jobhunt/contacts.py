@@ -90,7 +90,9 @@ def name_words(name: str) -> list[str]:
 
 
 def _surname(words: list[str]) -> str:
-    """The family name of a name of two or more words: its last word — with the particles that belong to it."""
+    """The family name of a name: its last word — with the particles that belong to it."""
+    if len(words) < 2:
+        return " ".join(words)
     at = next((i for i, w in enumerate(words[1:], start=1) if _A_PARTICLE.match(w) and w == w.lower()), len(words) - 1)
     return " ".join(words[at:])
 
@@ -99,9 +101,10 @@ def surname_greeting(greeting: str, names) -> str:
     """T176: a greeting never says "Frau <first name>". Where it does — a title, then the first name of a person in
     `names` and nothing of their family name — the first name is replaced by the family name ("Sehr geehrte Frau
     Özlem," → "Sehr geehrte Frau Yılmaz,"). "Liebe Özlem," (no title) and a greeting with the whole name stay."""
-    for name in names:
-        words = name_words(name)
-        if len(words) < 2:
+    known = [name_words(name) for name in names]
+    family = {_surname(words).split()[-1].casefold() for words in known if words}       # every family name that is known
+    for words in known:
+        if len(words) < 2 or words[0].casefold() in family:    # "Herr Martin" may be Peter Martin, not Martin Schulz
             continue
         said = re.compile(rf"(?P<title>\b(?:Frau|Herrn?|Ms|Mrs|Mr|Mx)\b\.?(?:\s+(?:Dr|Prof)\.?)*)\s+{re.escape(words[0])}\b(?!\s+[^\W\d_])",
                           re.IGNORECASE)
@@ -116,8 +119,10 @@ def match_contact(name: str, contacts: list[dict[str, str]]) -> dict[str, str] |
     asked = fold(name)
     if not asked:
         return None
+    # a contact of one word is a family name when a title stands before it ("Frau Weber") — else it may be a first name
+    titled = lambda c: bool(_TITLES.match(" ".join(c.get("name", "").split())))
     same = [c for c in contacts if (known := fold(c.get("name", ""))) and known[-1] == asked[-1]
-            and (len(asked) == 1 or len(known) == 1 or known[0] == asked[0])]
+            and (len(asked) == 1 or (len(known) == 1 and titled(c)) or (len(known) > 1 and known[0] == asked[0]))]
     return same[0] if len(same) == 1 else None
 
 

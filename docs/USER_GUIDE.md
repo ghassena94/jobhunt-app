@@ -194,6 +194,9 @@ LinkedIn's (or none at all):
    the job's own page and press **This is the job's page**. A company site the app can not list (jobs.siemens.com)
    is shown as a link: open it, find the job, paste its address.
 
+Picked the wrong one? The Posting tab then shows the page you picked with **Not the right job — remove the
+link**; the posting text stays until you replace or empty it.
+
 If the company's board is known and does **not** list the job, the panel says **possibly gone** — LinkedIn shows a
 posting longer than the company does. It is a hint: check before you spend an afternoon on the application.
 

@@ -723,6 +723,10 @@ class Store:
             db.execute("INSERT INTO lead_links(lead_id, url, at) VALUES (?, ?, ?) "
                        "ON CONFLICT(lead_id) DO UPDATE SET url=excluded.url, at=excluded.at", (lead_id, url, at))
 
+    def delete_lead_link(self, lead_id: int) -> None:
+        with self._tx() as db:
+            db.execute("DELETE FROM lead_links WHERE lead_id=?", (lead_id,))
+
     def get_cached(self, url: str) -> dict[str, str] | None:
         with self._tx() as db:
             row = db.execute("SELECT at, value FROM web_cache WHERE url=?", (url,)).fetchone()
@@ -732,6 +736,7 @@ class Store:
         with self._tx() as db:
             db.execute("INSERT INTO web_cache(url, at, value) VALUES (?, ?, ?) "
                        "ON CONFLICT(url) DO UPDATE SET at=excluded.at, value=excluded.value", (url, at, value))
+            db.execute("DELETE FROM web_cache WHERE at < ?", (at[:10],))      # what is older than today is of no use: read for a day only
 
     def add_event(self, lead_id: int, at: str, kind: str, detail: str = "") -> None:
         with self._tx() as db:

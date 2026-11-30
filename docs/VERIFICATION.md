@@ -1285,3 +1285,120 @@ A separate agent (read-only; its own probes against the fixture bank and a temp 
   (it closes this week) holds its place: the list can show four rows.
 - The bank's report tokenises ranges and thousands crudely; summaries count for repeated numbers, not for similarity.
 - The pipeline's column tabs: a chosen column that becomes empty falls back to the default.
+
+## 22. Iteration 19: the tester's findings on iteration 18, and the company's own posting (T173–T184)
+
+2026-11-30. Rules of the iteration: the owner's Anthropic API key is not spent; at most two real requests through
+the Claude CLI on temp copies (**two** were made — 22.3); `../jobHunt` (with the owner's uncommitted change to
+`master_cv.tex`, dated 29 November) and `~/.jobhunt` are not touched; `data/jobhunt.db` is not written — it was read
+with `mode=ro&immutable=1` and copied once into the scratch folder, where the copy was migrated; nothing is pushed.
+Requests to other sites: 10 GETs to learn the shapes of the boards' answers (Personio ×3, Ashby ×2, Greenhouse,
+SmartRecruiters, join.com, Lever, Recruitee) and 9 through the app's own code for the two named companies (22.3).
+None to LinkedIn.
+
+### 22.1 What was verified, and how
+| # | Item of the brief | Claim now | How |
+|---|---|---|---|
+| 1 | "Prepare all" knocked two prepared jobs out of the five | Two of the five at one company do not count each other; a job outside the five still frees the place; "Prepare" says when two are at one company | `tests/test_iteration19.py`: the five [Twice A, Twice B, 3 others], both prepared → the same five, both "ready" (red before: both gone); one sent → the other stays; an application at a third job of the company → both leave; `same_company`. Smoke `--i19` step 1 with real packs (tectonic). Screenshot `i19-prepare-same-company` |
+| 2 | Documents parser | Abbreviations end no sentence; needed / optional / later / not needed | 6 texts for `sentences`, 12 for the statuses (the brief's five wordings among them), the labels; smoke step 2; screenshot `i19-checklist-conflict` (optional and later rows greyed) |
+| 3 | Thank-you lost the interviewer's e-mail | The interviewer who is one contact of the job → their address; nobody's is guessed | the route with five spellings ("Frau Weber", "Jana Weber", "jana weber", "Ms Weber", "Dr. Weber"), a stranger and another Weber (no address); smoke step 3 |
+| 4 | Start-date parser | The brief's seven wordings and six more; "ab sofort" / "nächstmöglich" is "now", no date, never stale | 15 texts for `start` and `start_date` together; `stale_start` |
+| 5 | Contacts | Unicode names, particles; never "Frau <first name>" | 7 names; 8 greetings; a thank-you through `write_follow_up` |
+| 6 | Status mail before an interview | 409 `nothing_to_send` — with a date ahead and without a date | the route; back to `applied` → drafts again; the main smoke |
+| 7 | .ics | TZID + VTIMEZONE, 30 minutes before, 09:00 the day before for a day without a time | the file read back with `icalendar` 7.3: winter + 1 h, summer + 2 h, the file's own rules against the tz database for seven moments (both changes of 2027, 2036), the alarms, no VTIMEZONE without a time, no parser errors on a file with a deadline and an interview with umlauts and a semicolon |
+| 8 | Small UX | See T178, T180–T182 | one test each: the checklist's steps by status; "Start here" by company; the note after two days; the two reasons for a short list; `address_mix` (6), the yellow note in letter, answers, e-mail; `natural_dates`; the five prompts; `fact_conflicts` (14 + 10 of the review) and the route |
+| 9 | IDEAS #158 | See T183 | `tests/test_careers.py` (74): names (9), links (13), the seven listings (recorded: five; after the documentation: Lever, Recruitee), ten answers that are none, the matching, one GET per host (9 hosts, 18 addresses with robots.txt, none twice), the day cache (23 h / 25 h), nothing requested without a click, robots.txt (Disallow, 5xx), a silent site, a known board, a redirect to another host, the seeding, the routes (search, choose, the listing's text as the fallback, a paste, the week's five, an import leaves the link), the guard (`fetch_page`: LinkedIn — also behind a redirect —, a private address, a picture, 2 MB). Smoke `--i19` step 4. Screenshots `i19-company-*`, `i19-posting-*` |
+
+Suite: 2 918 tests (before the iteration 2 699). `scripts/smoke.py`: all eight sections (the main one 65 steps; `--i19`:
+4 steps against the real process, the clock at Friday 2026-12-04, real tectonic for two packs). `scripts/screenshot.py`:
+all sections (156 steps before `--i19`); `--i19`: 12 pictures, four at 390 px (`scrollWidth ≤ innerWidth` checked) —
+looked at: Today's five, the question before "Prepare", the window of results (wide and 390 px), the Posting tab's
+panel (wide and 390 px), the checklist (wide and 390 px). Changed in older steps because the contract changed: the
+main smoke's checklist (no follow-up step in the interview stage) and its follow-up (409, then the user's own
+choice; the day written out); `--i18`: the calendar's `DTSTART;TZID=…` and the thank-you's written-out date; one test
+of iteration 17 ("Start here" shows a company once), one of iteration 18 (409 before the interview), one of review 3
+(an ISO day is printed written out).
+
+Found while looking at the pictures: the search's button called jobs without any link "LinkedIn-only" (now "without
+a link the app can read"); with fetching switched off the window said "28 requests" although none was made
+(`FetchingOff`: none is counted, and the search says that fetching is off).
+
+### 22.2 The independent review of the diff
+A separate agent (read-only; its own probes, no network, no AI) reviewed `f96621b..HEAD` before these fixes.
+Fifteen numbered findings (two high) and eight suspicions; each fixed one has the reviewer's inputs in
+`tests/test_review19.py` (58 cases), red first. Two of my own were found the same hour (a host label over 63
+characters; the offline count) and are in `tests/test_careers.py`.
+
+| # | Finding | Severity | What was done |
+|---|---|---|---|
+| 1 | `surname_greeting` got the company and the job title as "names": "Sehr geehrte Frau Fischer," at "Fischer Consulting GmbH" became "Frau GmbH,"; "Herr Martin" with the contacts Peter Martin and Martin Schulz became "Herr Schulz" | high | fixed: only people are passed (the contact; the posting's contacts) — and a word that is a known family name is never replaced. `match_contact`: a contact of one word without a title matches only a name of one word |
+| 2 | `linkedin.com.` (a trailing dot) was requested — by the posting fetch as well; `careers._never` and `candidate_links` agreed | high | fixed: one `never_fetched(host)` (dot and case), used by the guard (so also for a redirect), `candidate_links` and `careers` |
+| 3 | A company name of more than 63 characters crashed the search (`UnicodeError` from the resolver); `"[" * 200000` raised `RecursionError` out of the parser | medium | fixed: names longer than a host label are not tried; the guard reads `UnicodeError` as "not found"; an answer nested beyond reading is no listing |
+| 4 | Quadratic time on a hostile listing (16 000 unclosed tags: 6–17 s; many minutes at 2 MB) | medium | fixed: Personio's file and join.com's page are cut with `str.find`; 40 000 tags in under 2 s (test) |
+| 5 | `sentences.spans` quadratic in the number of full stops (120 kB: 37 s) — on every `GET` of a lead | medium | fixed: the word before a full stop is looked for in the 40 characters before it; 60 000 sentences in under 2 s |
+| 6 | The city rule dropped the right job: München / Munich, Köln / Cologne, a country as the lead's place, "Berlin, Hamburg" | medium | fixed: a few cities under one spelling, a country or "remote" names no place, every part of the offer's place counts |
+| 7 | False conflict lines: "up to 20" against 10–15, "mindestens 16" against 20, "2 days a week", "bewirb dich ab sofort" beside a dated start | medium | fixed: "up to / max / bis zu" is a ceiling, "mindestens / at least" a floor (in the posting and in the fact), days are no hours, a dated start counts before "right away" |
+| 8 | False "optional" / "later": "Lebenslauf plus Zeugnisse", "(optional mit Foto)", "…, später lernen wir uns kennen", "we will later review your CV", "kann auch später aktualisiert werden"; missed "ist bei uns kein Muss" | medium | fixed: "a plus" needs its article, the bracket says only "optional", "later" ends its clause or stands directly before the document |
+| 9 | The five changed between two `GET`s (a sibling that was applied to and hidden) | medium / low | fixed: "outside the five" is decided before the pass |
+| 10 | Misleading messages: a known board that answers 404 "lists no open job — possibly gone"; 100 of 450 jobs read "and none looks like this one"; boards that timed out named as "tried"; nothing said for a company without a name | low / medium | fixed: "did not show a job list"; "only the first N were looked at"; who did not answer is named; a company without a name says so |
+| 11 | robots.txt: no wildcards in `urllib.robotparser`; a 429 remembered as "allowed" for a day | low | fixed: the app's own reading of the rules (RFC 9309: the agent's group else `*`, `*` and `$`, the longest rule, 500 000 characters); 429 and 5xx allow nothing and are asked again. Not changed: the rules are read for the agent "JobHunt" while the request carries the browser's User-Agent of every other fetch of the app (22.5) |
+| 12 | Five letters in common made "Marketing" = "Marketplace", "International" = "Intern" | low | fixed: one word is the other with an ending of at most four letters |
+| 13 | "Nach unserem Start im März 2020 …" was the job's start | low | fixed ("nach …", "after …", "unser", "our" before a start word) |
+| 14 | `natural_dates` inside a link's query; 2026-02-31; "2026-12-03.5" | low | fixed |
+| 15 | "Klasse B. Bitte …" was one sentence; "12. Marketing" read as a day of March | low | fixed |
+| — | suspected: "Company site" in `job.md`'s "Found via:" | — | confirmed and fixed (`found_via_of`) |
+| — | suspected: `choose` fetched the lead's first link, not the picked one, for a job that has other links; stored links with a user name or a private address | — | confirmed and fixed: the picked page is fetched; `pickable` refuses a user name, localhost, a private address (422) |
+| — | suspected: no way back from a wrong pick | — | fixed: "Not the right job — remove the link" (`DELETE …/company-posting/link`) |
+| — | suspected: `web_cache` is never pruned | — | fixed: rows of earlier days go when a new one is written |
+| — | suspected: Personio's `.com` boards asked on `.de`; an explicit `kind: "status"` during the interview stage still drafts; the five-in-one click can take minutes when hosts hang | — | not changed — limits (22.5); the explicit kind is D-62 ("the user's choice wins") |
+
+### 22.3 Real requests
+**Two through the Claude CLI** (`claude-fable-5-2`, the owner's subscription; the fixture bank in a temp folder):
+1. `follow_up`, kind `thank_you`, German, contact "Frau Özlem Yılmaz": "Sehr geehrte Frau Yılmaz, vielen Dank für
+   das Gespräch am 3. Dezember 2026 …" — the family name, the date written out, "Sie / Ihnen" throughout, one bullet
+   of the bank ("50 %"), no finding.
+2. `follow_up`, kind `status`, German, `address: du` (the prompt that said "formal" until this iteration): "Hallo
+   zusammen, ich habe mich am 20. November 2026 bei euch … beworben. Könnt ihr mir sagen …" — du throughout, no
+   finding.
+
+**The two named companies through the app's own code** (`careers.search` with the real `fetch_page`, on the copy of
+the owner's database):
+- contentbird GmbH — "Werkstudent*in Forward Deployment Content Agents (m/w/d)" (lead 74): 2 requests (robots.txt,
+  `/xml`), 9 jobs listed, first candidate the same title, Berlin, `working_student` (score 1.25); second "Forward
+  Deployment Specialist …" (full-time, 0.87). The job's page was then read by the posting fetch: 2 471 characters.
+- Moss — "Working Student Finance (f/m/d)" (lead 397): 5 requests — `moss.jobs.personio.de/robots.txt` says
+  `Disallow: /` (another company's board: obeyed, not asked), join.com has an empty page under that name, Ashby
+  lists 33 jobs: first candidate the same title, Berlin (1.25); second "(Associate) Finance Manager" (0.68, "not
+  listed as a student job"). The page was read: 4 339 characters.
+
+**On the copy of the owner's database, without a request:** 139 of 475 leads (100 companies) have no link but
+LinkedIn's. The import's seeding gives 82 companies a source (31 Personio, 9 join.com, 6 Ashby, 4 Greenhouse, 2
+SmartRecruiters, 30 sites) — but only 6 of the 100 LinkedIn-only companies (20 leads; a listable board for 2 of
+them, 3 leads): 15 of the 100 have another lead with a readable link at all, and most of those links are job
+portals. The brief's "38" could not be reproduced with the app's notion of a company's own host.
+
+### 22.4 Not verified — the owner's to do
+- **The hit rate.** 2 of 2 is no rate. One run over the 100 companies costs about 2 000 small requests the first
+  time (IDEAS #169) — yours to allow.
+- The search through the page against the real internet (here: the code path with the real guard, and the page
+  against recorded listings).
+- Lever and Recruitee were written after their documentation, not recorded — no lead of yours links there.
+- The interview in *your* calendar app: the file is read back by a parser here; no calendar was opened.
+- A real pack for a job found this way (search → "This is the job" → Prepare).
+
+### 22.5 Known limits
+- One name per board on the hosts that serve every company ("one GET per host"): a company whose Ashby or
+  Greenhouse name is not its name in one word is not found there (IDEAS #168). join.com's names are often a domain
+  ("chaptersgroupcom") — rarely guessed.
+- A guessed board can be another company's with the same name; only the title, the city and the kind of job stand
+  against that, and the user's click. A board that forbids robots is not read (moss.jobs.personio.de).
+- A company's own site (Workday, SuccessFactors, …) is linked, not listed (#167). Personio's `.com` boards are asked
+  under `.de`.
+- The matching is by words: a retitled job ("Werkstudent KI" ↔ "Working Student Applied AI") is found only through
+  the small list of German ↔ English words; cities under two names only for a handful.
+- robots.txt is read for the agent "JobHunt"; the request carries the browser-like User-Agent of the posting fetch.
+- The search of the five runs one job after another (5 s per request at worst): a minute or more when sites hang.
+- du / Sie: "Sie" at the start of a sentence is not flagged (it may be "she"); the note does not rewrite.
+- A conflict is read from the fact's text each time; a fact without a day or a number is not compared (#174).
+- The week's five: a pinned job shown further up still holds its place (the line under the list now says which).
+

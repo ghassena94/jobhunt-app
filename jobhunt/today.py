@@ -410,6 +410,9 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
         stored = {}                                          # garbage in the state is a new pick, not an error (review 18)
     pinned = [i for i in stored.get("leads", []) if isinstance(i, int)] if stored.get("week") == week_of(today) else []
 
+    # the pinned jobs that are still there to be shown — a sibling that was hidden is "elsewhere" from the first look
+    # on (review 19: the five changed between two looks)
+    still = {i for i in pinned if i in by_id and not by_id[i]["hidden"]}
     kept: list[tuple[dict, str]] = []
     for lead_id in pinned:
         lead = by_id.get(lead_id)
@@ -420,7 +423,7 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
         # T173: "another job" is one outside the five. Two of the five at one company (the second-posting rule) do
         # not count each other: preparing or sending one of the week's five never moves another out of them.
         own_sent = lead["application_status"] not in (None, "to-apply")
-        elsewhere = busy.get(company_key(lead["company"]), set()) - set(pinned)
+        elsewhere = busy.get(company_key(lead["company"]), set()) - still
         if not own_sent and (not twins.stands_for(lead) or twins.put_away(lead) or elsewhere):       # `busy` has every application
             continue
         if own_sent:

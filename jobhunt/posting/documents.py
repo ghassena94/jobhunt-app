@@ -42,18 +42,19 @@ _PLURAL = re.compile(r"^\s*(?:sind|are|wären|können|can|dürfen|may)\b", re.I)
 _NOT_AFTER = re.compile(rf"^\s*(?:\([^)]*\)\s*)?{_BE}?(?:nicht|not)\s+(?:nötig|notwendig|erforderlich|required|needed|necessary)", re.I)
 # T174 — optional: "(optional)", "ggf. ein Anschreiben", "references if available", "… sind keine Pflicht", "nice to have"
 _OPTIONAL_WORD = (r"(?:optional\b|freiwillig\b|kein\w*\s+(?:pflicht|muss|voraussetzung)|not\s+(?:mandatory|a\s+must|obligatory)|(?:an?\s+)?nice[\s-]to[\s-]have"
-                  r"|(?:an?\s+|ein\s+)?plus\b|(?:,\s*)?(?:if|when|where)\s+(?:available|applicable|you\s+have\s+(?:one|them|any))"
+                  r"|(?:an?|ein)\s+plus\b|(?:,\s*)?(?:if|when|where)\s+(?:available|applicable|you\s+have\s+(?:one|them|any))"
                   r"|(?:,\s*)?(?:falls|wenn|sofern|soweit)\s+vorhanden)")
-_OPTIONAL_AFTER = re.compile(rf"^\s*(?:\(\s*{_OPTIONAL_WORD}[^)]*\)|(?:\([^)]*\)\s*)?{_BE}?{_OPTIONAL_WORD})", re.I)
+# "(optional)" — the bracket says only that; "ist bei uns kein Muss" — a word or two between the verb and the word
+_OPTIONAL_AFTER = re.compile(rf"^\s*(?:\(\s*{_OPTIONAL_WORD}\s*\)|(?:\([^)]*\)\s*)?(?:{_BE}(?:\w+\s+){{0,2}}?)?{_OPTIONAL_WORD})", re.I)
 _OPTIONAL_BEFORE = re.compile(r"(?:\bggfs?\.?|\bgegebenenfalls|\boptional(?:ly)?\b:?|\bfreiwillig\b:?|\bevtl\.?|\beventuell|\bif\s+available,?"
                               r"|\bif\s+you\s+have\s+(?:one|them|any),?|\b(?:falls|wenn|sofern|soweit)\s+vorhanden,?|\bnice\s+to\s+have:?)\s+" + _ARTICLE + r"$", re.I)
 # … for later: "die Immatrikulationsbescheinigung reicht später", "kannst du nachreichen", "can be handed in later"
 _LATER_AFTER = re.compile(r"^\s*(?:\([^)]*\)\s*)?(?:(?:kann|können|kannst|könnt|can|may|darf|dürfen|darfst)\s+(?:\w+\s+){0,3}?"
-                          r"(?:nach(?:ge)?reich\w*|später\b|(?:be\s+)?(?:submitted|handed\s+in|provided|sent|added|supplied)\s+later|follow\s+later)"
+                          r"(?:nach(?:ge)?reich\w*|(?:be\s+)?(?:submitted|handed\s+in|provided|sent|added|supplied)\s+later|follow\s+later)"
                           r"|reich\w*\s+(?:(?:auch|uns|noch)\s+){0,2}(?:später|nach)\b"
                           r"|(?:ist|sind|is|are|wird|werden)\s+(?:erst\s+|only\s+)?(?:später|later|bei\s+(?:der\s+)?einstellung|bei\s+vertrags\w+|upon\s+hiring|needed\s+later)"
-                          r"|(?:,\s*)?(?:später|later|nachträglich)\b)", re.I)
-_LATER_BEFORE = re.compile(r"(?:\bspäter|\bnachträglich|\blater)\s+(?:\w+\s+){0,2}" + _ARTICLE + r"$", re.I)
+                          r"|(?:später|later|nachträglich)\s*(?:[.;!)]|$))", re.I)      # "…: Zeugnisse später." — the clause ends there
+_LATER_BEFORE = re.compile(r"(?:\bspäter|\bnachträglich|\blater)\s+(?:(?:noch|auch|dann)\s+)?" + _ARTICLE + r"$", re.I)
 _JOINED = re.compile(r"\s*(?:\([^)]*\)\s*)?(?:,|und|and|oder|or|sowie|&|/)\s*" + _ARTICLE + r"$", re.I)
 _LABEL = {"optional": "{} — optional", "later": "{} — can be handed in later"}
 

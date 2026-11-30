@@ -17,6 +17,11 @@ export function candidateRows(cp, leadId) {
 
 export function companyPostingPanel(d, ctx) {
   const cp = d.company_posting;
+  if (cp?.link) {       // a page was picked: say which, and offer the way back (a wrong pick)
+    return `<div class="panel" id="company-link" style="margin-bottom:12px"><div class="tag">The company’s own posting</div>
+      <p class="note" style="margin:0">You picked <a href="${esc(safeUrl(cp.link))}" target="_blank" rel="noopener noreferrer">${esc(cp.link)}</a> as this job’s page at the company.
+        <button class="btn sm" id="cp-unlink" title="Takes the link away from this job. The posting text below stays until you replace or empty it.">Not the right job — remove the link</button></p></div>`;
+  }
   if (!cp || !cp.eligible || d.posting) return '';
   const s = cp.source, link = s ? safeUrl(s.url) : '';
   return `<div class="panel" id="company-posting" data-state="${esc(cp.state)}" style="margin-bottom:12px">
@@ -48,6 +53,15 @@ export async function chooseCompanyPosting(leadId, url) {
 // Clicks of the panel. `hooks`: { render, reload } of the drawer. Returns true when the click was the panel's.
 export async function companyPostingClick(e, ctx, hooks) {
   const leadId = ctx.leadId;
+  if (e.target.id === 'cp-unlink') {
+    const r = await act(api('DELETE', `/leads/${leadId}/company-posting/link`));
+    if (!r || ctx.leadId !== leadId) return true;
+    toast('Link removed — the posting text is still there: replace or empty it if it was the wrong job');
+    await hooks.reload().catch(() => { ctx.detail.company_posting = r.company_posting; });
+    document.dispatchEvent(new Event('jobhunt:leads'));
+    hooks.render();
+    return true;
+  }
   if (e.target.id === 'cp-search') {
     Object.assign(ctx, { cpBusy: true, cpError: '' });
     hooks.render();

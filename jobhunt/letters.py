@@ -13,7 +13,7 @@ from typing import Literal, Mapping, Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .contacts import MAX_NAME as MAX_CONTACT_NAME, extract_contacts, surname_greeting
+from .contacts import extract_contacts, surname_greeting
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, visible
 from .language import MONTH_NAMES, address_mix, detect, form_of_address, natural_dates, percent_style
@@ -235,7 +235,8 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
                                   name, today=today,
                                   mention_only=job_words(lead), people=(lead.company, lead.title, posting_text or "", *stated),
                                   strict_names=strict_names, contact_stated=tuple(stated), employer=lead.company,
-                                  plain_greeting=du_greeting(lead.company) if address == "du" and lang == "de" else "")
+                                  plain_greeting=du_greeting(lead.company) if address == "du" and lang == "de" else "",
+                                  greeting_names=[c["name"] for c in extract_contacts(posting_text) if c["name"]])   # people, never the company
     findings += address_findings(text, lang, address)
     findings = [f if isinstance(f, LetterFinding) else LetterFinding(**f.model_dump()) for f in findings]
     return CoverLetter(language=lang, text=text, findings=findings, facts=facts), result
@@ -246,7 +247,7 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
                   people: tuple[str, ...] = (), strict_names: bool = False,
                   today: date | None = None, contact_stated: tuple[str, ...] = (),
                   mask=lambda text: text, employer: str = "", plain_greeting: str = "",
-                  had_interview: bool = False) -> tuple[str, list[Finding]]:
+                  had_interview: bool = False, greeting_names: Sequence[str] = ()) -> tuple[str, list[Finding]]:
     """Greeting, paragraphs and closing of an AI draft as one text; every sentence the guard rejects
     is removed and reported, a rejected greeting or closing is replaced by the plain one. `people`:
     the texts a contact person of the greeting must come from (the posting) — a name that is in none
@@ -290,8 +291,7 @@ def checked_text(raw, lang: str, profile: Profile, allowed: tuple[str, ...], nam
     elif plain_greeting and _FORMAL_GREETING.match(greeting):   # T160: the posting says "du" — no "Sehr geehrte …"
         greeting = plain_greeting
     else:                                                       # T176: never "Frau <first name>" — the family name of the person named
-        greeting = surname_greeting(greeting, [c["name"] for text in people for c in
-                                               ([{"name": text}] if len(text) <= MAX_CONTACT_NAME else extract_contacts(text)) if c["name"]])
+        greeting = surname_greeting(greeting, greeting_names)
     lines = [line for line in (one_line(l) for l in raw.closing.splitlines()) if line]
     closing = "\n".join(lines)
     found, warned = check(closing, "closing")
@@ -573,6 +573,6 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
     text, findings = checked_text(raw, lang, profile, allowed, name, findings,
                                   mention_only=job_words(lead), today=today,
                                   people=(lead.company, lead.title, contact), strict_names=strict_names,   # rule 3: the contact, else no name
-                                  mask=without_day, had_interview=after)
+                                  mask=without_day, had_interview=after, greeting_names=[contact] if contact else [])
     findings += address_findings(text, lang, address, doc="e-mail")
     return FollowUp(language=lang, subject=natural_dates(subject, lang), text=text, findings=findings, kind=kind), result

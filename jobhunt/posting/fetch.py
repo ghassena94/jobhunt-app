@@ -58,6 +58,13 @@ class PostingText:
     meta: dict = field(default_factory=dict)   # structured fields of a JSON-LD JobPosting (see `_meta`)
 
 
+def never_fetched(host: str | None) -> str | None:
+    """The name of the site ("LinkedIn") when this host is one the app never requests — whatever its case, and with
+    or without the dot a full name may end in ("www.linkedin.com.")."""
+    host = (host or "").rstrip(".").lower()
+    return next((label for domain, label in NEVER_FETCH.items() if host == domain or host.endswith("." + domain)), None)
+
+
 # ---- SSRF guard ---------------------------------------------------------------------------------
 
 def _system_resolve(host: str) -> list[str]:
@@ -85,7 +92,7 @@ def _checked(url: str, resolve: Callable[[str], Iterable[str]]) -> str:
         raise PostingBlocked("only http and https links can be fetched")
     if parts.username is not None or parts.password is not None:
         raise PostingBlocked("links with a user name are not fetched")
-    never = next((label for domain, label in NEVER_FETCH.items() if host.lower() == domain or host.lower().endswith("." + domain)), None)
+    never = never_fetched(host)
     if never:                                                   # also when a redirect leads there
         raise PostingBlocked(f"{never} is never read")
     _public_addresses(host, resolve)
@@ -262,7 +269,7 @@ def candidate_links(lead: dict) -> tuple[list[str], list[str]]:
     wanted, never = [], []
     for url in dict.fromkeys(u for u in urls if u):
         host = _host(url)
-        blocked = next((label for domain, label in NEVER_FETCH.items() if host == domain or host.endswith("." + domain)), None)
+        blocked = never_fetched(host)
         if blocked:
             never.append(blocked)
         elif host:

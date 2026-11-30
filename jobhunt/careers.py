@@ -24,12 +24,12 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Callable
-from urllib import robotparser
 from urllib.parse import urlsplit
 
 from .leads.view import _LEGAL_FORMS, company_key
 from .letterpdf import subject_title
 from .posting import FetchingOff, PostingError, candidate_links
+from .posting.fetch import never_fetched
 from .posting.extract import html_to_text
 
 CACHE_HOURS = 24
@@ -38,6 +38,7 @@ MAX_OFFERS = 300                # of one board that are kept
 MAX_TEXT = 12_000               # of one offer's description
 MAX_SLUG = 63                   # a name is a host label on Personio and Recruitee: DNS carries no longer one
 ROBOTS_AGENT = "JobHunt"
+MAX_ROBOTS = 500_000            # characters of a robots.txt that are read (RFC 9309 asks for at least 500 kibibytes)
 _GENERIC_LAST = {"group", "gruppe", "deutschland", "germany", "international", "europe", "holding"}
 _STUDENT = re.compile(r"werkstud|working[\s_-]*student|student(?:ische|en)?[\s_-]*(?:job|aushilfe|assistant|mitarbeiter)|studentische", re.IGNORECASE)
 
@@ -96,13 +97,28 @@ def _offer(title: Any, url: Any, location: Any = "", employment: Any = "", text:
 def _json(text: str) -> Any:
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):                       # nested beyond reading: no listing
         raise ValueError("not JSON") from None
 
 
+def _blocks(text: str, name: str) -> list[str]:
+    """What stands between each `<name>` and its `</name>`, in order — found with `str.find`, so a stranger's file of
+    a hundred thousand unclosed tags costs its length, not its square (review 19)."""
+    opening, closing, out, at = f"<{name}>", f"</{name}>", [], 0
+    while True:
+        start = text.find(opening, at)
+        if start < 0:
+            return out
+        end = text.find(closing, start + len(opening))
+        if end < 0:
+            return out
+        out.append(text[start + len(opening):end])
+        at = end + len(closing)
+
+
 def _tag(block: str, name: str) -> str:
-    m = re.search(rf"<{name}>(.*?)</{name}>", block, re.DOTALL)
-    return html.unescape(re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", m.group(1), flags=re.DOTALL)).strip() if m else ""
+    inner = next(iter(_blocks(block, name)), "")
+    return html.unescape(inner.replace("<![CDATA[", "").replace("]]>", "")).strip()
 
 
 def _personio(slug: str, text: str) -> list[dict]:
@@ -110,8 +126,8 @@ def _personio(slug: str, text: str) -> list[dict]:
     if "<workzag-jobs" not in text:
         raise ValueError("no Personio listing")
     out = []
-    for block in re.findall(r"<position>(.*?)</position>", text, re.DOTALL):
-        parts = [f"{_tag(d, 'name')}\n{html_to_text(_tag(d, 'value'))}" for d in re.findall(r"<jobDescription>(.*?)</jobDescription>", block, re.DOTALL)]
+    for block in _blocks(text, "position")[:MAX_OFFERS]:
+        parts = [f"{_tag(d, 'name')}\n{html_to_text(_tag(d, 'value'))}" for d in _blocks(block, "jobDescription")[:20]]
         number = _tag(block, "id")
         out.append(_offer(_tag(block, "name"), f"https://{slug}.jobs.personio.de/job/{number}" if number.isdigit() else "", _tag(block, "office"),
                           f"{_tag(block, 'employmentType')} {_tag(block, 'recruitingCategory')}", "\n\n".join(parts)))
@@ -167,11 +183,13 @@ def _smartrecruiters(slug: str, text: str) -> list[dict]:
 
 def _join(slug: str, text: str) -> list[dict]:
     """`https://join.com/companies/<slug>` — the page's own data (`__NEXT_DATA__`), no markup is read."""
-    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', text, re.DOTALL)
-    if not m:
+    start = text.find('<script id="__NEXT_DATA__"')
+    opened = text.find(">", start) if start >= 0 else -1
+    end = text.find("</script>", opened) if opened >= 0 else -1
+    if end < 0:
         raise ValueError("no join.com company page")
     try:
-        rows = _json(m.group(1))["props"]["pageProps"]["pageData"]["jobs"]["items"]
+        rows = _json(text[opened + 1:end])["props"]["pageProps"]["pageData"]["jobs"]["items"]
     except (KeyError, TypeError):
         raise ValueError("no join.com company page") from None
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
@@ -266,20 +284,35 @@ def _title_words(title: str) -> set[str]:
 
 
 def _alike(a: str, b: str) -> bool:
-    return a == b or (min(len(a), len(b)) >= 5 and a[:5] == b[:5])        # "agent" / "agents", "engineer" / "engineering"
+    """The same word, or one with an ending: "agent" / "agents", "engineer" / "engineering" — not "marketing" /
+    "marketplace", not "intern" / "international"."""
+    short, long = sorted((a, b), key=len)
+    return a == b or (len(short) >= 5 and long.startswith(short) and len(long) - len(short) <= 4)
 
 
 def _covered(words: set[str], by: set[str]) -> float:
     return sum(any(_alike(w, other) for other in by) for w in words) / len(words) if words else 1.0
 
 
+_CITY = {"munich": "muenchen", "cologne": "koeln", "nuremberg": "nuernberg", "vienna": "wien", "zurich": "zuerich", "hanover": "hannover",
+         "brunswick": "braunschweig", "frankfurt": "frankfurt"}
+_NO_CITY = frozenset("""remote hybrid germany deutschland german europe europa onsite office home homeoffice anywhere bundesweit deutschlandweit
+bavaria bayern hesse hessen saxony sachsen nrw area region metropolitan greater and und oder also others the main week part time full fixed term
+bis per pro max start stunden hours""".split())
+
+
+def _places(location: str) -> set[str]:
+    """The words of a location that may name a city — under one spelling ("Munich" is "muenchen")."""
+    return {_CITY.get(w, w) for w in re.findall(r"[a-z]{3,}", _plain(location or "")) if w not in _NO_CITY}
+
+
 def _same_city(lead_location: str, offer_location: str) -> bool | None:
-    """True: the offer's city is one of the lead's; False: both name a place and none is shared; None: one says nothing."""
-    mine, theirs = _plain(lead_location or ""), _plain((offer_location or "").split(",")[0])
-    cities = [w for w in re.findall(r"[a-z]{3,}", theirs) if w not in ("remote", "hybrid", "germany", "deutschland")]
-    if not cities or not re.search(r"[a-z]{3,}", mine):
+    """True: a place of the offer is one of the lead's; False: both name places and none is shared; None: one of
+    them names none (nothing, a country, "remote")."""
+    mine, theirs = _places(lead_location), _places(offer_location)
+    if not mine or not theirs:
         return None
-    return any(re.search(rf"\b{re.escape(city)}\b", mine) for city in cities)
+    return bool(mine & theirs)
 
 
 def candidates(lead: dict, offers: list[dict]) -> list[dict[str, Any]]:
@@ -333,12 +366,30 @@ def remember_source(store, company: str, url: str, now: str, origin: str = "user
 
 
 def _never(url: str) -> bool:
-    from .posting import NEVER_FETCH
     try:
-        host = (urlsplit(url).hostname or "").lower()
+        host = urlsplit(url).hostname
     except ValueError:
         return True
-    return any(host == domain or host.endswith("." + domain) for domain in NEVER_FETCH)
+    return never_fetched(host) is not None
+
+
+def pickable(url: str) -> bool:
+    """May this link become a job's page: http(s) to a named public host, no user name in it, not LinkedIn's. Only the
+    link is looked at — the guard checks the address again when it is fetched."""
+    import ipaddress
+    try:
+        parts = urlsplit((url or "").strip())
+        host = (parts.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not host or parts.username is not None or parts.password is not None or _never(url):
+        return False
+    if host == "localhost" or host.endswith(".localhost") or "." not in host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return True
 
 
 def seed_sources(store, now: str) -> int:
@@ -387,6 +438,38 @@ def _fresh(store, key: str, now: datetime) -> Any:
     return None
 
 
+def robots_allow(text: str, url: str, agent: str = ROBOTS_AGENT) -> bool:
+    """May `url` be requested, by the rules of this robots.txt (RFC 9309): the group that names the agent, else the
+    one for `*`; of the rules that match the path (`*` is any run of characters, `$` the end) the longest decides, an
+    `Allow` before a `Disallow` of the same length; no rule: allowed."""
+    parts = urlsplit(url)
+    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    groups: dict[str, list[tuple[bool, str]]] = {}
+    agents: list[str] = []
+    in_rules = False
+    for line in text.splitlines():
+        key, _, value = line.split("#", 1)[0].partition(":")
+        key, value = key.strip().casefold(), value.strip()
+        if key == "user-agent":
+            if in_rules:
+                agents, in_rules = [], False
+            agents.append(value.casefold())
+            groups.setdefault(value.casefold(), [])
+        elif key in ("allow", "disallow"):
+            in_rules = True
+            if value:
+                for name in agents:
+                    groups[name].append((key == "allow", value))
+    rules = next((groups[name] for name in groups if name != "*" and name and name in agent.casefold()), groups.get("*", []))
+    best: tuple[int, bool] | None = None
+    for allow, pattern in rules:
+        anchored = pattern.endswith("$")
+        expression = ".*".join(re.escape(piece) for piece in pattern.rstrip("$").split("*")) + ("$" if anchored else "")
+        if re.match(expression, path) and (best is None or (len(pattern), allow) > best):
+            best = (len(pattern), allow)
+    return best is None or best[1]
+
+
 class _Web:
     """The requests of one search: through the cache, robots.txt first, each address at most once — and counted."""
 
@@ -418,16 +501,16 @@ class _Web:
                 return None
             try:
                 page = self._ask(robots)
-                # RFC 9309: no robots.txt (4xx) allows everything; a server error allows nothing
-                rules = {"status": page.status, "text": page.text[:100_000] if page.status == 200 else ""}
+                if page.status == 429 or page.status >= 500:  # busy: allows nothing now, and is asked again next time
+                    return None
+                # RFC 9309: no robots.txt (4xx) allows everything
+                rules = {"status": page.status, "text": page.text[:MAX_ROBOTS] if page.status == 200 else ""}
             except PostingError:
                 return None                                    # the site did not answer: not remembered, asked again next time
             self.store.put_cached(robots, self.now.isoformat(timespec="seconds"), json.dumps(rules))
         if rules.get("status") != 200:
             return 400 <= int(rules.get("status") or 599) < 500
-        parser = robotparser.RobotFileParser()
-        parser.parse(str(rules.get("text") or "").splitlines())
-        return parser.can_fetch(ROBOTS_AGENT, url)
+        return robots_allow(str(rules.get("text") or ""), url)
 
     def board(self, provider: Provider, slug: str) -> dict[str, Any] | None:
         """`{status: "board" | "none" | "blocked", offers}` of one board; None: not known and no request may be made
@@ -455,9 +538,21 @@ class _Web:
             except ValueError:
                 offers = None
             answer = {"status": "none", "offers": []} if offers is None or (not offers and provider.empty_is_none) \
-                else {"status": "board", "offers": offers}
+                else {"status": "board", "offers": offers, "cut": _cut(provider.kind, page.text, offers)}
         self.store.put_cached(url, self.now.isoformat(timespec="seconds"), json.dumps(answer, ensure_ascii=False))
         return answer
+
+
+def _cut(kind: str, text: str, offers: list) -> bool:
+    """Did the board list more jobs than were read — SmartRecruiters gives 100 of `totalFound`, any board at most 300?"""
+    if len(offers) >= MAX_OFFERS:
+        return True
+    if kind == "smartrecruiters":
+        try:
+            return int(json.loads(text).get("totalFound") or 0) > len(offers)
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            return False
+    return False
 
 
 def _shown(source: dict | None) -> dict[str, Any] | None:
@@ -483,47 +578,64 @@ def search(lead: dict, store, get: Callable[[str], Any] | None, now: datetime) -
     known = source is not None and source["kind"] in _BY_KIND
     tries = [(_BY_KIND[source["kind"]], source["slug"])] if known else \
         [(provider, slug) for provider in PROVIDERS for slug in provider.guesses(lead["company"])]
-    asked = unanswered = 0
+    asked, silent, cut = 0, [], False
     for provider, slug in tries:
+        if web.off:
+            break
         board = web.board(provider, slug)
         if board is None:
-            unanswered += 1
+            if provider.name not in silent:
+                silent.append(provider.name)
             continue
         asked += 1
         if board["status"] != "board":
             continue
         found = candidates(lead, board["offers"])
+        cut = cut or bool(board.get("cut"))
         out["boards"].append({"kind": provider.kind, "name": provider.name, "url": provider.home(slug), "jobs": len(board["offers"])})
         if found:
             out["candidates"] = [{**c, "board": provider.name} for c in found]
             break
     out["requests"] = web.requests
+    host = out["source"]["host"] if out["source"] else ""
+    quiet = " and ".join(silent) + " did not answer"
     if web.off:
         out["message"] = "The app is set not to request other sites (JOBHUNT_NO_FETCH) — paste the company's careers page or the posting."
-        return out
-    host = out["source"]["host"] if out["source"] else ""
-    if out["candidates"]:
+    elif out["candidates"]:
         out["state"] = "found"
         out["message"] = f"{out['boards'][-1]['name']} lists {'a job' if len(out['candidates']) == 1 else 'jobs'} that may be this one — nothing is stored until you say which."
-    elif asked == 0 and (unanswered or not tries):
+    elif not tries:
+        out["message"] = "This company has no name the app could look for on a job board — paste its careers page below." if get is not None else ""
+    elif asked == 0 and get is None:
         if source is not None and not known:
             out["state"], out["message"] = "site", (f"Your leads point to {host} for this company — the app can not list a company's own "
                                                     "site. Open it, find the job and paste its address below.")
-        elif get is not None and tries:
-            out["message"] = "The job boards did not answer — try again later."
+    elif asked == 0:
+        out["message"] = "The job boards did not answer — try again later."
+    elif known and not out["boards"]:
+        # the board was not found, or forbids reading: nothing was listed, so nothing says the job is gone (review 19)
+        out["state"] = "none"
+        out["message"] = (f"{host} did not show a job list (the board is not there under this name, or it does not allow reading). "
+                          "Open the careers page, find the job and paste its address below.")
+    elif cut:
+        jobs = sum(b["jobs"] for b in out["boards"])
+        out["state"] = "none"
+        out["message"] = (f"{out['boards'][-1]['name']} lists more jobs than the app reads in one request — only the first {jobs} were looked at and "
+                          "none of them looks like this one. Open the board, find the job and paste its address below.")
     elif known:
-        jobs = out["boards"][0]["jobs"] if out["boards"] else 0
+        jobs = out["boards"][0]["jobs"]
         out["state"] = "possibly_gone"
         out["message"] = (f"{host} lists no open job right now" if not jobs else f"{host} lists {jobs} job{'' if jobs == 1 else 's'} and none looks like this one") + \
             " — the job is possibly gone (LinkedIn shows a posting longer than the company does), or it is listed somewhere else."
-    elif unanswered == 0 or get is not None:
-        if source is not None:
-            out["state"], out["message"] = "site", (f"No public job board lists this job. Your leads point to {host} for this company — open it, "
-                                                    "find the job and paste its address below.")
-        else:
-            out["state"] = "none"
-            out["message"] = ("No public job board lists this job under the company's name (tried " + ", ".join(p.name for p in PROVIDERS)
-                              + "). Paste the company's careers page below — it is remembered for " + lead["company"] + ".")
+    elif source is not None:
+        out["state"], out["message"] = "site", (f"No public job board lists this job. Your leads point to {host} for this company — open it, "
+                                                "find the job and paste its address below.")
+    else:
+        answered = [p.name for p in PROVIDERS if p.name not in silent]
+        out["state"] = "none"
+        out["message"] = ((f"{quiet}; " if silent else "") + ("no" if silent else "No") + " public job board lists this job under the company's name (tried "
+                          + ", ".join(answered) + "). " + ("Try again later, or paste" if silent else "Paste")
+                          + " the company's careers page below — it is remembered for " + lead["company"] + ".")
     return out
 
 

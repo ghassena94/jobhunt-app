@@ -36,6 +36,26 @@ def _written(day: date, month_only: bool) -> str:
     return f"in {_MONTHS[day.month - 1]} {day.year}" if month_only else f"on {day.day} {_MONTHS[day.month - 1]} {day.year}"
 
 
+_AT_LEAST = r"(?:\bmindestens|\bmind\.|\bmin\.|\bat\s+least|\bab)"
+_AT_MOST = r"(?:\bmaximal|\bmax\.?|\bbis\s+zu|\bup\s+to|\bhöchstens|\bat\s+most)"
+_DAYS = re.compile(r"(?<![\d.,])\d{1,2}(?:[.,]\d)?\s*(?:days?|tage?n?)\b", re.IGNORECASE)
+
+
+def _fact_hours(text: str) -> tuple[float, float] | None:
+    """(the fewest, the most) hours a week the fact names — "up to 20" is 0–20, "mindestens 16" is sixteen or more,
+    "2 days a week" names no hours. None: no number."""
+    text = _DAYS.sub(" ", text)
+    numbers = [float(n.replace(",", ".")) for n in _NUMBER.findall(text)]
+    if not numbers:
+        return None
+    low, high = min(numbers), max(numbers)
+    if len(numbers) == 1 and re.search(_AT_MOST, text, re.IGNORECASE):
+        low = 0.0
+    elif len(numbers) == 1 and re.search(_AT_LEAST, text, re.IGNORECASE):
+        high = float("inf")
+    return low, high
+
+
 def _hours(n: float) -> str:
     return str(int(n)) if n == int(n) else str(n)
 
@@ -50,22 +70,24 @@ def fact_conflicts(posting_text: str | None, facts: Mapping[str, str] | None, to
     if can:
         my_day, my_month_only = can
         starts, now = _start_match(text), _START_NOW.search(text)
-        if now and (starts is None or now.start() < starts.start()):
-            if (my_day - today).days > RIGHT_AWAY_DAYS:
-                out.append({"key": "start", "text": f"The posting wants a start right away — your facts say you can start “{mine}”."})
-        elif starts:
+        if starts:                                             # a dated start is what counts — "bewirb dich ab sofort" beside it is none
             iso, month = _day(starts)
             theirs = date.fromisoformat(iso)
             # a posting that names a month fits any day of that month; so does a fact that names the posting's month
             late = (my_day.year, my_day.month) > (theirs.year, theirs.month) if (month or my_month_only) else my_day > theirs
             if late:
                 out.append({"key": "start", "text": f"The posting starts {_written(theirs, bool(month))} — your facts say you can start “{mine}”."})
+        elif now and (my_day - today).days > RIGHT_AWAY_DAYS:
+            out.append({"key": "start", "text": f"The posting wants a start right away — your facts say you can start “{mine}”."})
     wanted = (facts.get("hours_per_week") or "").strip()
-    week = weekly_hours(text)
-    numbers = [float(n.replace(",", ".")) for n in _NUMBER.findall(wanted)]
-    if week and numbers:
+    week, mine_hours = weekly_hours(text), _fact_hours(wanted)
+    if week and mine_hours:
         low, high = week
-        if max(numbers) < low or min(numbers) > high:
-            said = _hours(low) if low == high else f"{_hours(low)}–{_hours(high)}"
+        if low == high and re.search(rf"{_AT_LEAST}\D{{0,12}}{_hours(low)}\b", text, re.IGNORECASE):
+            high = float("inf")                                # "mindestens 16 Stunden": sixteen or more
+        elif low == high and re.search(rf"{_AT_MOST}\D{{0,12}}{_hours(high)}\b", text, re.IGNORECASE):
+            low = 0.0                                          # "maximal 10 Stunden": ten or fewer
+        if mine_hours[1] < low or mine_hours[0] > high:
+            said = _hours(week[0]) if week[0] == week[1] else f"{_hours(week[0])}–{_hours(week[1])}"
             out.append({"key": "hours", "text": f"The posting says {said} h a week — your facts say “{wanted}”."})
     return out

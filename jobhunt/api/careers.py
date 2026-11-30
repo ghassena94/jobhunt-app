@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .. import careers
 from ..errors import ApiError, not_found
 from ..leads.view import shown
-from ..posting import MIN_CHARS, PostingError, fetch_for_lead, save_posting
+from ..posting import MIN_CHARS, PostingError, save_posting
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger("jobhunt.careers")
@@ -70,7 +70,7 @@ def choose_company_posting(lead_id: int, body: LinkBody, request: Request):
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     url = body.url.strip()
-    if careers._source(url) is None or careers._never(url):
+    if not careers.pickable(url):
         raise ApiError(422, "invalid_request", "url: a link to the job's page at the company is needed (http or https, not LinkedIn)")
     deps.store.set_lead_link(lead_id, url, deps.stamp())
     if careers.board_of(url):
@@ -78,7 +78,7 @@ def choose_company_posting(lead_id: int, body: LinkBody, request: Request):
     lead = deps.store.get_lead(lead_id)
     posting, problem = None, None
     try:
-        found = fetch_for_lead(lead, deps.fetch_posting, limit=1)
+        found = deps.fetch_posting(url)                         # the page that was picked — under the guard, like any job link
         posting = save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched", deps.stamp(), url=found.url,
                                meta=getattr(found, "meta", None))
     except PostingError as exc:
@@ -86,13 +86,24 @@ def choose_company_posting(lead_id: int, body: LinkBody, request: Request):
         if len(text) >= MIN_CHARS:
             posting = save_posting(deps.store, lead_id, text, "fetched", deps.stamp(), url=url)
         else:
-            problem = str(exc)
+            problem = f"Could not read the posting from that page ({exc}). Open it and paste the text here."
     except Exception:
         log.exception("posting fetch crashed for lead %s", lead_id)
         problem = "Could not read the posting. Open the job page and paste the text here."
     return {"lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today()), "posting": posting, "problem": problem,
             "company_posting": _search(deps, deps.store.get_lead(lead_id), network=False),
             "auto_analysis": bool(posting) and request.app.state.auto.consider(lead_id)}
+
+
+@router.delete("/leads/{lead_id}/company-posting/link")
+def remove_link(lead_id: int, request: Request):
+    """Not the right job after all: the picked link is taken away from the lead. The posting that was stored stays
+    until the user replaces or empties it; the company's careers source stays too."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    deps.store.delete_lead_link(lead_id)
+    lead = deps.store.get_lead(lead_id)
+    return {"lead": shown(deps.store, lead, deps.today()), "company_posting": _search(deps, lead, network=False)}
 
 
 @router.post("/today/best5/company-postings")
