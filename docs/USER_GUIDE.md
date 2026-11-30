@@ -205,6 +205,20 @@ can happen to what you ask, and the result tells you which, **on top, before any
 | **Something new about you** — "add that I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV may say it. The app checks that the bullet says only what you wrote (no number, tool or claim added) and marks it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
 | Anything that could not be done — a project that is not in your bank, "search the web", a fact you did not state | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
 
+**What counts as "something new about you".** Only what you say you **did**: "add that I built …", "I used SAP
+at Flavity for order processing", "we migrated …", "my part was the validation rules", "ich habe … gebaut". These
+state nothing, and no bullet is made from them:
+
+- a request to emphasise — "emphasize SAP" (the AI can only emphasise what your bank has);
+- a question — "is it ok to mention SAP?" (it lands in the yellow box: only you know);
+- a wish or a plan — "I want to learn Spark";
+- somebody else's work — "my teammate built the dashboard";
+- a denial — "I did not lead the team".
+
+When a comment mixes them ("I built the dashboard and I want to learn Spark"), only the stating part counts. If
+a fact of yours was refused with *"Your comment states nothing as something you did"*, say it as a sentence
+about your work and regenerate. The same holds for the comment of a cover letter and of the form answers.
+
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
 - **Add to bank…** — the thing is missing from your bullet bank. Write it as a bullet (see below), then
@@ -236,7 +250,10 @@ German CV a title is translated ("Projects" → "Projekte"). The e-mail address 
 a recruiter's system must be able to read it.
 
 **Why is my CV German?** Under the comment of every result: *Language of this CV: German — the posting is
-German*, with **Switch to English**. To never get German by itself: **Settings → Language → Always English**.
+German*, with **Switch to English**. A comment can ask for the language in plain words — "make it
+English", "in english please", "auf Deutsch bitte", "German version", "write it in German", "language: German".
+A comment that names both ("in English or German, whatever fits") decides nothing: the CV follows the other
+rules and the yellow box says so, with **Switch to …**. To never get German by itself: **Settings → Language → Always English**.
 
 What the AI still cannot do in a CV run, by design: state anything about you that is neither in your bank nor
 written by you in a comment — also when the posting asks for it — and look anything up on the internet. What
@@ -288,6 +305,11 @@ the entry into that CV word for word, runs the fact check and keeps the page at 
 bullets with the lowest priority are dropped and *What changed* lists them. No request is spent. Every CV you
 generate afterwards can choose the project like any entry of your bank.
 
+**The same thing twice.** If you stated a fact in a comment (it is a bullet under a degree or a job) and then
+wrote the same thing as a project, the CV has both after *Use in this CV*. The result says **⚠ This CV says one
+thing twice**, shows the two bullets and offers **Keep only the project — no AI request**: a new version without
+the bullet from your comment. The app compares words, not meaning — if they are two different things, leave both.
+
 **A bullet that should have been a project.** When a fact from a comment ended up as a bullet under a degree
 (blue box, *New from your comment*), **Move into a new project…** makes a draft from it (one AI request).
 After *Add to bank*, **Use in this CV** takes the bullet out of its old place and prints the project instead.
@@ -301,6 +323,20 @@ something you can talk about in the interview.
 
 What it costs: ideas 1 request, the professional version 1 request, everything else none. The counter in the
 sidebar counts them.
+
+## Prepare the interview for the CV you send (Prep tab)
+
+Besides the questions for the job, the **Prep** tab has **Your CV vN, line by line — 1 AI request**. An
+interviewer reads your CV and asks about its lines; for every bullet of that CV version you get:
+
+- the **question** the line invites, and the one that follows a first, general answer;
+- the **story** to have ready, as S · T · A · R (situation, task, action, result). Where your CV line does not
+  say it — most lines state no situation and many no result — the sheet says **Have ready: …** and what to
+  recall. The app does not invent your story; "⚠ Not in your bullet bank" marks anything the AI wrote beyond it.
+- **⚠ be ready to explain — from your comment** on every bullet that you stated in a comment and that is not
+  in your bullet bank: nothing but your memory backs it, and a good interviewer asks exactly there.
+
+The sheet belongs to that CV version; a new version has its own (one request each).
 
 ## 7. Save (1 minute)
 
@@ -369,6 +405,14 @@ applied → follow-up date.
 The checklist's **Commit & push…** is §10 — it is not needed for applying; do it now or later.
 
 ## 9. Follow-ups
+
+The **Pipeline** card of a sent application says how long ago it was sent ("applied 20.11. · 10 days ago").
+If you cleared the follow-up date, Today still reminds you **after one week** and **after two weeks** without
+a reply ("14 days ago, no reply — two weeks: follow up once more, or move on") — until you set a date, press
+**Done · +7 days**, or change the status. After three quiet weeks the card offers **Mark ghosted**. Above the
+board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV, how
+many were answered (interview, offer or rejection) and how many led to an interview. A hint about which CV
+works, not a statistic: with five applications one answer is 20 %.
 
 When the follow-up date arrives the job appears under **Follow-ups due** on Home. **Draft e-mail** opens
 its Activity tab; **Write follow-up e-mail** there writes a short, polite follow-up (one request) that you

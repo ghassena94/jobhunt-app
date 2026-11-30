@@ -548,6 +548,20 @@ def interview_prep(lead, posting_text, profile, provider) -> (PrepSheet, AIResul
 
 ---
 
+**Prep for one CV version (T122, D-44).** `prep.cv_prep(lead, posting_text, profile, lines: list[CvLine], provider, *, language, today) -> (CvPrep, AIResult)` —
+task `cv_prep`, schema `AskedCvPrep {stories: [{bullet_id, question, follow_up, situation, task, action, result}]}`. The route builds `lines` from the stored
+draft (`from_comment`: the bullet is a proposed fact that the Bank does not have). Cleaned in code: one story per line, in the CV's order, only for its lines;
+a line the AI left out or answered without a question gets the app's own neutral story (`_OWN_STORY`, both languages), so every line is on the sheet; the
+S/T/A/R fields go through `check_text(…, advice=True)` with the line's own text allowed → `unverified`.
+
+**Language requests (T120, D-46).** `language._MORE` adds the phrasings of the tester's list to `_ASKS` / `_BARE`; `unclear_request(comment)` returns the part
+of a comment that names both languages as the language of the text (one clause "X or Y" with a cue, or two clauses asking for different ones) and
+`asked_in_comment` is then None; `runs._with_language` lists it as `not_done` (kind `language`, source `app`) unless a button chose the language.
+
+**Follow-up tracking (T123, D-45).** `applications.pipeline_view`: `days_since_applied` (None for `to-apply`), `nudge` = the largest of `NUDGE_DAYS` (7, 14)
+reached, when the status is `applied`, no follow-up date is set, the last event is at least a week old and the card is not "possibly ghosted";
+`today_view` lists it under `follow_ups`. `applications.reply_rates(store)`: per category of the job's newest CV version (else the lead's).
+
 ### 3.15 `workspace`, `secrets`, `gitrepo` — where the CV repo comes from (iteration 11)
 
 **Seam: the CV workspace.** `workspace.Workspaces(paths, config, tokens)` answers one question for the rest of the app — *which folder is the CV repo?* (`folder()`, behind `Deps.cv_repo()`) — and owns how it got there.
@@ -607,6 +621,17 @@ def refusal(text, entry_id, profile, said) -> str | None      # the reason, in t
 ```
 `refusal`, in order: the entry exists; one line ≤ 300 characters; something was *stated* (`stated(said)`: without the `work in:` lines the "+ keyword" chip writes — those are the posting's words — and without clauses that deny, "I did not lead …"); `guard.check_text(text, profile, allowed=said, strict_names=True)` has no error (number, term, seniority, unstated claim, name); `guard.misattributed` finds no number or tool of *another* entry that the comment does not state; `unknown_words` is empty — every content word (stemmed) is in the comments or in **that entry** of the Bank, or is a Bank word that corrects the spelling of a comment word the Bank does not know ("exteneded" → "extended"; never "funded" → "founded"); and at least two content words are the comment's. A handle that equals a Bank id is ignored. `added` maps a fact the user put into the Bank in edited words to that Bank bullet, so it is neither offered nor printed twice.
 
+**What a comment states (T117, SPEC D-35 as amended).** `stated(said, *, own_text=False) -> list[str]` is the one place that says which
+stretches of the candidate's texts are statements. Each sentence (no "work in:" line, no question — `_QUESTION`: a "?" or "is it ok / can I / should I /
+darf ich …" —, no denial) is split into parts at a comma, a bracket, "and / but / while / und / aber …"; `_states(part)` answers True (first person +
+a past form of doing — `_done`: "-ed" but not `_NO_DOING`, or `_IRREGULAR` —, `_I_DO_NOW` for a short list of present verbs, German perfect / simple
+past, `_MY_PART` "my part was …", an `_ADD` imperative — cut to what follows "add" —, a part that starts with a past form), False (`_WISH`, `_OTHERS`
+somebody else as the doer, `_EMPHASIS`) or None (a continuation: it takes the state of the part before). A sentence starts as "states nothing" for a
+comment and as "states" for `own_text` — "You said" of the Projects panel, the comment of a letter and of the answers, which are about the candidate's
+own work by their place. Consecutive stating parts are joined again, so a phrase is still matched across "and". `told_tokens(clauses)` is the token set
+both `refusal` and `projects.added_words` compare short and technical tokens with — without the sign of the sentence at a token's end (T118).
+`neutral_verb(raw, said)`: one of `NEUTRAL_VERBS` (verb forms only) where `stated(said)` — the strict reading — is not empty (T119).
+
 ```python
 def entries(cv_repo) -> list[dict];  def preview(cv_repo, entry_id, text) -> Addition;  def add_bullet(cv_repo, entry_id, text) -> Addition
 ```
@@ -640,6 +665,12 @@ def preview_bullets(cv_repo, entry_id, texts) -> EntryAddition;  def add_bullets
 One `\begin{rSubsection}{title}{type line}{link}{}` … `\end{rSubsection}` block, each field through `rich_to_tex`, the bullets through `item_tex`; inserted above the empty line before the `\end{rSection}` of the section with that title (found in the file by the parser's own rule), with the file's line ends. A Bank without any project section gets `\begin{rSection}{Projects}` after its last section that has entries. **The proof** (`_same_but`): the new text is parsed; the new entry must be exactly what was asked (id, four header fields, bullets in order, none an alternative) and the parsed Bank with that entry taken out must **equal** the old one — preamble, summary, skills, every entry, bullet, marker and alternative summary. `_write` is the one atomic write (mode kept, a link stays a link, one writer). Raises `UnknownEntry` (no such section / entry), `AlreadyInBank` (an entry with this title and link; a bullet the entry has), `InvalidBullet` (empty title, > 80 characters, not 1–3 bullets of ≤ 300, a link that is not one address).
 
 **`RunService.add_bullets(version_id, bullet_ids, replaces=())`** (T112, D-42) — "Use in this CV": the stored draft plus those Bank bullets (priority 1; a new project entry after the last entry of its section), minus `replaces` (a comment fact that was moved; an education / work entry never loses its last bullet — a Base CV bullet takes its place). `guard.check` on the result (an error → `EntryRefused`), `render_cv` with the job's layout, compile, `_tighten_once` until one page — a step that would drop a new bullet is `CannotFitOnePage`. The change report is recomputed (`diff_against_base`, with the reverted texts and `from_comment` marks of the old one), `outcome.applied` says what was added and dropped, a `not_done` item about finding projects is settled, a German CV gets a `language` warning for the English bullets. `_derive` stores the version (shared with `relayout`): run with an empty comment, provider "app", the old version as parent.
+
+**A fact printed twice (T121, D-43).** `same_fact(a, b)`: at least `SAME_WORDS` (3) shared content stems that are `SAME_SHARE` (0.6) of the shorter and
+`SAME_OF_LONGER` (0.4) of the longer bullet, abbreviations written out. `duplicates(draft, proposed, profile)` → for every fact of a comment the draft prints,
+the first Bank bullet of a *project* entry in the same draft that says it. `GET /cv-versions/{id}` carries it (`duplicates`); `RunService.drop_duplicate(version_id,
+bullet_id)` checks that it is one and calls `add_bullets(version_id, [], replaces=[bullet_id], same_as={…}, note=…)` — the same rebuild as "Use in this CV"
+(guard, one page, a degree keeps a bullet), and the fact is `added_as` the project's bullet from then on.
 
 **Routes** (`api/projects.py`) keep the truth on the server: the draft row holds `said`, `source` ("said" | "idea" — "idea" when nothing was typed or `same_as_idea`), `project`, `added` (recomputed on every edit), `from_bullet`, `written`, `used_in`. `_planned` is the one gate of preview and write: not written yet, and `check_project` — run again at that moment, the stored `added` is not trusted — finds no added word → the bank function. Nothing a request carries overrides it (D-40; the body is closed, `accept_added` is `422`). An entry written from a suggestion alone keeps `from_idea` (its text): pasted into "You said" it is still the suggestion. A draft, an idea and a version are always checked to belong to the same lead.
 
@@ -760,7 +791,9 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /projects/drafts/{id}/preview` · `…/write` `{target: entry \| bullets, section?, entry_id?}` | the diff (writes nothing) · the click → `master_cv.tex`; `409 added_words` while the entry says more than the user wrote (no override), `409 already_in_bank`, `404` for a section / entry the bank does not have |
 | `POST /projects/drafts/{id}/use {version_id}` | **T112** a new CV version with the project, no AI request → `{version_id}`; `409 not_written` · `entry_refused` · `cannot_fit` |
 | `POST /cv-versions/{id}/save` | write Application folder → `{folder, path, application, letter}` — also the CV under its upload name (T69); a letter the job already has is saved with it (`letter: {saved_path, saved_pdf, pdf_error}` or null) |
-| `GET /applications` · `PUT /leads/{id}/application` | pipeline data · status/dates/next step |
+| `GET /applications` · `PUT /leads/{id}/application` | pipeline data (`applications` — since T123 each with `days_since_applied` and `nudge`: 7 \| 14 \| null — and `reply_rates`: per CV category `{category, sent, replied, interviews, rate}`, "all" last) · status/dates/next step |
+| `POST /cv-versions/{id}/duplicates/drop {bullet_id}` | **T121** "Keep only the project": a new version without the comment's bullet that a project of the same CV repeats → `{version_id}`; `409 not_a_duplicate`; no AI request |
+| `GET` · `POST /cv-versions/{id}/interview-prep` | **T122** the stored sheet of that version (`{prep}` or null) · one AI request (`cv_prep`): `{prep: {language, version_id, version_n, stories: [{bullet_id, entry, text, from_comment, question, follow_up, situation, task, action, result, unverified}]}}`; stored as doc kind `cv_prep:<version id>` |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
 | `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo (with `remote`, T85: `gitrepo.shown_remote` of `origin` — host and path, credentials never), profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
