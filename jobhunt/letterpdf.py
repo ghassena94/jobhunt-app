@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .locks import named, write_whole
 from .cv.ats import AtsReport, Expected, ats_check, expected_text
 from .cv.compile import CompileError, Compiler
 from .cv.draft import Finding
@@ -283,6 +284,9 @@ def recipient_lines(doc: dict, lead: dict, posting: dict | None) -> list[str]:
     return clean_recipient(doc.get("recipient")) or default_recipient(lead.get("company") or "", (posting or {}).get("text"))
 
 
+_MADE: dict[Path, dict[str, Any]] = {}       # folder → what `ensure_pdf` last made there (this process; the files are the truth)
+
+
 @dataclass
 class StoredLetterPdf:
     info: dict[str, Any]            # what the letter's doc carries under `pdf`
@@ -304,14 +308,24 @@ def ensure_pdf(doc: dict, lead: dict, posting: dict | None, *, preamble: str, se
     if not force and known.get("source") == source and (folder / f"{known.get('digest')}.pdf").is_file() \
             and (folder / f"{known.get('digest')}.tex").is_file():
         return StoredLetterPdf(known, folder / f"{known['digest']}.pdf", folder / f"{known['digest']}.tex")
-    made = compile_letter(doc.get("text") or "", preamble=preamble, search_path=search_path, language=language,
-                          title=lead.get("title") or "", recipient=recipient, today=today, compiler=compiler)
-    folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.iterdir():
-        if old.is_file() and old.suffix in (".pdf", ".tex"):
-            old.unlink()
-    pdf, tex = folder / f"{made.digest}.pdf", folder / f"{made.digest}.tex"
-    pdf.write_bytes(made.pdf)
-    tex.write_text(made.tex, encoding="utf-8")
-    info = {**made.summary(), "source": source, "filename": filename, "made_on": today.isoformat(), "recipient": recipient}
+    # T150: one request at a time makes a lead's letter PDF. A second one that waited takes what the first made (it
+    # read the letter's doc before that existed); files that are already these bytes are left alone — somebody may be
+    # downloading them — and only the files of older letters are removed.
+    with named(f"letter_pdf:{folder.resolve()}"):
+        last = _MADE.get(folder)
+        if not force and last and last["source"] == source and (folder / f"{last['digest']}.pdf").is_file() \
+                and (folder / f"{last['digest']}.tex").is_file():
+            return StoredLetterPdf(last, folder / f"{last['digest']}.pdf", folder / f"{last['digest']}.tex")
+        made = compile_letter(doc.get("text") or "", preamble=preamble, search_path=search_path, language=language,
+                              title=lead.get("title") or "", recipient=recipient, today=today, compiler=compiler)
+        folder.mkdir(parents=True, exist_ok=True)
+        pdf, tex = folder / f"{made.digest}.pdf", folder / f"{made.digest}.tex"
+        for path, data in ((pdf, made.pdf), (tex, made.tex.encode("utf-8"))):
+            if not (path.is_file() and path.read_bytes() == data):
+                write_whole(path, data)
+        for old in folder.iterdir():
+            if old.is_file() and old.suffix in (".pdf", ".tex") and old not in (pdf, tex):
+                old.unlink(missing_ok=True)
+        info = {**made.summary(), "source": source, "filename": filename, "made_on": today.isoformat(), "recipient": recipient}
+        _MADE[folder] = info
     return StoredLetterPdf(info, pdf, tex)

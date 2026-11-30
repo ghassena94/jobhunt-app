@@ -9,7 +9,6 @@ A document is only ever addressed by a name from the listing — no path comes f
 """
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,6 +16,7 @@ from pathlib import Path
 
 from .cv.compile import CompileError, Compiler
 from .leads.importer import CATEGORIES
+from .locks import named, write_whole
 from .store import Store
 from .clock import stamp
 
@@ -101,16 +101,19 @@ def cv_pdf(name: str, *, cv_repo: Path, store: Store, data_dir: Path, compiler: 
     cached = cache / f"{doc.name}-{version}.pdf"
     if cached.is_file():
         return cached
-    result = compiler.compile(doc.tex.read_text(encoding="utf-8"), cv_repo)
-    if not result.ok or not result.pdf:
-        raise CompileError(f"{doc.tex.name} did not compile.", result.log[-1500:])
-    cache.mkdir(parents=True, exist_ok=True)
-    for old in cache.glob(f"{doc.name}-*.pdf"):
-        if re.fullmatch(rf"{re.escape(doc.name)}-\d+-\d+\.pdf", old.name):
-            old.unlink(missing_ok=True)
-    partial = cached.with_suffix(f".{os.getpid()}.part")
-    partial.write_bytes(result.pdf)
-    partial.replace(cached)
+    # T150: one request compiles a document, the others wait and take its file. Before, each compiled, all wrote one
+    # `.{pid}.part`, and the cleanup of one deleted the PDF another was being served from (a 500 now and then).
+    with named(f"cv_pdf:{cache.resolve()}:{doc.name}"):
+        if cached.is_file():                              # made while this request waited
+            return cached
+        result = compiler.compile(doc.tex.read_text(encoding="utf-8"), cv_repo)
+        if not result.ok or not result.pdf:
+            raise CompileError(f"{doc.tex.name} did not compile.", result.log[-1500:])
+        cache.mkdir(parents=True, exist_ok=True)
+        write_whole(cached, result.pdf)
+        for old in cache.glob(f"{doc.name}-*.pdf"):       # older versions of this document — never the one just made
+            if old != cached and re.fullmatch(rf"{re.escape(doc.name)}-\d+-\d+\.pdf", old.name):
+                old.unlink(missing_ok=True)
     return cached
 
 
