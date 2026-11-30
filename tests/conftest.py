@@ -26,6 +26,15 @@ class FixedClock:
         return self.now
 
 
+@pytest.fixture(autouse=True)
+def fact_check_on():
+    """The tests of the never-invent rule run with the check on (T185); a test of the off switch calls force(False)."""
+    from jobhunt import factcheck
+    factcheck.force(True)
+    yield
+    factcheck.force(None)
+
+
 def pytest_collection_modifyitems(config, items):
     if TECTONIC:
         return

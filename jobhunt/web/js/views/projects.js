@@ -301,7 +301,7 @@ $('#drawer').addEventListener('click', async e => {
     if (!s.said.trim()) { toast('Write what you built first'); return $('#proj-said')?.focus(); }
     const ticked = await sendable('proj-said-ticks', s.ticks, s.said);      // T151
     if (ticked === null || !same()) return;
-    if (!ticked.length) {                              // no request is spent on a text that states nothing
+    if (!ticked.length && state.meta?.fact_check !== false) {   // no request is spent on a text that states nothing (T185: unless the check is off)
       toast('Tick what you did first — “I did this”, or “All of this is done”');
       const list = $('#proj-said-ticks');
       if (list) { list.scrollIntoView({ block: 'center' }); list.classList.add('flash'); setTimeout(() => list.classList.remove('flash'), 900); }

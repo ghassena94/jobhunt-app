@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from ..profile import Profile, bullet_id, normalise_text
 from ..words import _STOP as _WORD_STOP
 from .draft import MAX_BULLET, ProposedBullet
+from .. import factcheck
 from .guard import _STOP as _GUARD_STOP, check_text, content_words, misattributed, visible
 
 TYPO = 0.8              # how close a word must be to a word of the comment to count as its corrected spelling
@@ -301,6 +302,8 @@ def ticked(stated: Sequence[str] | None, texts: Sequence[str], *, stored: bool =
     that leaves out the "not" of its sentence and no two pieces as one can be handed in as their statement. A piece
     cut off at "not" / "and" is refused too. Raises NotYourText. Empty and repeated ones are dropped. `stored`: ticks
     read back from the database — one that is no piece of the text (any more) is dropped instead of raised."""
+    if not factcheck.strict():                          # T185: the check is off — all they wrote is theirs
+        return list(dict.fromkeys(piece for text in texts for piece in sentences(text) if _WORD.search(piece)))
     theirs = {piece for text in texts for piece in sentences(text)}
     out: list[str] = []
     for raw in stated or ():

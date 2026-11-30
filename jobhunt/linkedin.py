@@ -21,6 +21,7 @@ from typing import Literal, Sequence
 
 from pydantic import BaseModel
 
+from . import factcheck
 from .ai import AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings, misattributed
@@ -154,7 +155,7 @@ def write_profile_kit(profile: Profile, language: str, focus: str, provider: AIP
     name = candidate_name(profile)
     user = "\n\n".join([f"<candidate>{untrusted(name)}</candidate>", f"<focus>\n{untrusted(focus)}\n</focus>", stated_block(stated),
                         f"<language>{language}</language>", "Write the profile texts."])
-    raw, result = ask(provider, "linkedin_kit", with_bank(SYSTEM, profile), user, KitDraft, max_tokens=8000)
+    raw, result = ask(provider, "linkedin_kit", factcheck.relaxed(with_bank(SYSTEM, profile)), user, KitDraft, max_tokens=8000)
     return checked_kit(raw, profile, language, focus, stated=stated, strict_names=strict_names, today=today), result
 
 
@@ -221,6 +222,8 @@ def checked_kit(raw: KitDraft, profile: Profile, language: str, focus: str = "",
         low = one_line(item).casefold()
         if low in own:
             ranked.setdefault(low, own[low])
+        elif low and not factcheck.strict():                # T185: the check is off — their skill as the AI named it
+            ranked.setdefault(low, one_line(item))
         elif low:
             findings.append(Finding(rule="term", severity="error", where="skills", excerpt=one_line(item)[:80], action="removed",
                                     message=f"“{one_line(item)[:80]}” is not in the skills list of your bullet bank — it was left out."))

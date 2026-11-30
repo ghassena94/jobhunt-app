@@ -230,3 +230,6 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Automatic commit/push; force-push; Overleaf API.
 - Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
 - In-browser LaTeX editing of the generated CV (edit in Overleaf after pushing).
+
+**D-73 (T185, 30 Nov 2026).** The never-invent rule is a setting, `fact_check`, off by default at the user's explicit
+request in chat. It supersedes the "always" of D-40 / D-50 for the off state; with it on, those decisions stand.

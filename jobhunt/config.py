@@ -101,6 +101,7 @@ class Config(BaseModel):
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
     weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal (T141)
+    fact_check: bool = False                # T185: the never-invent rule blocks / reverts (on) or only notes (off) — off by the user's choice
     strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
     ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
@@ -114,7 +115,7 @@ class Config(BaseModel):
             raise ValueError("must be an object with link_labels and section_titles")
         return Layout.parse(value).model_dump()
 
-    @field_validator("strict_names", "pull_on_start", "auto_analyse", mode="before")
+    @field_validator("fact_check", "strict_names", "pull_on_start", "auto_analyse", mode="before")
     @classmethod
     def _really_a_switch(cls, value: Any) -> bool:
         if not isinstance(value, bool):
@@ -321,7 +322,7 @@ class ConfigStore:
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
-                "strict_names": effective.strict_names, "default_language": effective.default_language,
+                "fact_check": effective.fact_check, "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
                 "cv_layout": effective.cv_layout,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

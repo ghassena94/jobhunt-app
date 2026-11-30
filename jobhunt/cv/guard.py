@@ -12,6 +12,7 @@ from datetime import date
 
 from pydantic import BaseModel, computed_field
 
+from .. import factcheck
 from ..profile import Profile
 from ..words import forms, tokens
 from .derived import derive, mask, semesters_beyond
@@ -472,7 +473,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
     def add(rule: str, severity: str, where: str, excerpt: str, message: str) -> None:
         if (rule, where, excerpt.casefold()) not in seen:
             seen.add((rule, where, excerpt.casefold()))
-            findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
+            findings.append(Finding(rule=rule, severity=factcheck.severity(severity), where=where, excerpt=excerpt, message=message))
 
     def check_numbers(text: str, where: str, allowed: set[tuple[str, bool]], origin: str, values: set[str]) -> None:
         for excerpt, value, percent in numbers(text):
@@ -769,7 +770,7 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
     def add(rule: str, excerpt: str, message: str, severity: str = "error") -> None:
         if (rule, excerpt.casefold()) not in seen:
             seen.add((rule, excerpt.casefold()))
-            findings.append(Finding(rule=rule, severity=severity, where=where, excerpt=excerpt, message=message))
+            findings.append(Finding(rule=rule, severity=factcheck.severity(severity), where=where, excerpt=excerpt, message=message))
 
     # what the Bank's dates give is no claim to check (T64): those numbers are blanked for the number rules
     clean = plain(text)
@@ -854,7 +855,7 @@ def misattributed(text: str, profile: Profile, entry_id: str, *, language: str =
     tool or a name the Bank has, but in no bullet or header of this entry. What the Bank does not have at all
     is `check_text`'s to find; spans and counts the Bank's dates give (`derived`) are no finding."""
     facts, entry = _Facts(profile), profile.entry(entry_id)
-    if entry is None:
+    if entry is None or not factcheck.strict():
         return []
     at = entry.line2_left or entry.title
     own_text = " ".join([facts.header[entry_id], *(b.text for b in entry.bullets)])

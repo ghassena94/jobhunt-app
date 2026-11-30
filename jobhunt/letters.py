@@ -12,6 +12,7 @@ from typing import Literal, Mapping, Sequence
 
 from pydantic import BaseModel
 
+from . import factcheck
 from .ai import AIProvider, AIResult, ask
 from .contacts import extract_contacts, surname_greeting
 from .cv.draft import Finding
@@ -100,7 +101,7 @@ def candidate_name(profile: Profile) -> str:
 
 
 def system_prompt(profile: Profile) -> str:
-    return with_bank(SYSTEM, profile)
+    return factcheck.relaxed(with_bank(SYSTEM, profile))
 
 
 def sentences(paragraph: str) -> list[str]:
@@ -187,7 +188,7 @@ def earlier_contact(text: str, where: str, stated: tuple[str, ...] = (), intervi
     if any(_CONTACT_STATED.search(own or "") for own in stated):
         return []
     fine = lambda phrase: interview and _INTERVIEW_ITSELF.search(phrase) and not _SAID_IN_IT.search(phrase)
-    return [Finding(rule="contact", severity="error", where=where, excerpt=one_line(m.group(0)),
+    return [Finding(rule="contact", severity=factcheck.severity("error"), where=where, excerpt=one_line(m.group(0)),
                     message=f"“{one_line(m.group(0))}” refers to an interview, a call or an exchange nobody stated.")
             for m in _EARLIER_CONTACT.finditer(text) if not fine(m.group(0))]
 
@@ -546,7 +547,7 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
         f"<language>{language}</language>",
         "Write the thank-you e-mail." if kind == "thank_you" else "Write the follow-up e-mail.",
     ])
-    raw, result = ask(provider, "follow_up", with_bank(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM, profile),
+    raw, result = ask(provider, "follow_up", factcheck.relaxed(with_bank(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM, profile)),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
     allowed = allowed_names(profile, lead)

@@ -121,10 +121,14 @@ function languageCard() {
 // T60: what a name the bank does not have costs — the owner's switch (review 2, R2-5).
 function guardCard() {
   return `<div class="panel" id="factcheck"><div class="tag">Fact check</div>
+    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-factcheck" ${S.fact_check ? 'checked' : ''}> <span>Fact check: block words and facts that are not in my bank or my own text</span></label>
+    <p class="note">${S.fact_check
+      ? 'On: anything the AI adds beyond your bullet bank or your ticked text is removed or blocks the save.'
+      : 'Off: nothing is blocked or reverted, and everything you write in a comment counts as true. Read every CV and letter before you send it.'}</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-strict" ${S.strict_names ? 'checked' : ''}> <span>Strict: treat new company names as errors</span></label>
     <p class="note">${S.strict_names
       ? '<b>On.</b> A company, product or person name that is not in your bullet bank is rejected: in a CV the bullet goes back to your own wording, in a letter or a form answer the sentence is removed and shown to you.'
-      : '<b>Off (default).</b> A company, product or person name that is not in your bullet bank is flagged for you to read — a warning in the fact check — and stays in the text. Numbers, technologies, titles and degrees the bank does not state are always errors.'}</p>
+      : '<b>Off (default).</b> A company, product or person name that is not in your bullet bank is flagged for you to read — a warning in the fact check — and stays in the text. Numbers, technologies, titles and degrees the bank does not state are errors while the fact check is on.'}</p>
     <p class="note">English: every new capitalised word counts. German capitalises every noun, so there only words where a name stands are looked at (after bei / für / von, before GmbH / AG, after Frau / Herr) — it can miss a name, and take a rare noun for one.</p></div>`;
 }
 
@@ -267,6 +271,7 @@ document.addEventListener('change', async e => {
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
   else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
+  else if (e.target.id === 'set-factcheck') await save({ fact_check: e.target.checked }, e.target.checked ? 'Fact check is on' : 'Fact check is off: nothing is blocked');
   else if (e.target.id === 'set-strict') await save({ strict_names: e.target.checked }, e.target.checked ? 'Strict: a new name is an error from the next CV or letter on' : 'A new name is a warning again');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });

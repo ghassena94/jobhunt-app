@@ -142,6 +142,9 @@ def create_app(deps: Deps) -> FastAPI:
     install_log_redaction()
     app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.deps = deps
+    from . import factcheck
+    if deps.config is not None:
+        factcheck.install(lambda: deps.config.load().fact_check)    # T185: read at every check, so a change in Settings counts at once
     port = deps.paths.port
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     origins = {f"http://{h}" for h in hosts}

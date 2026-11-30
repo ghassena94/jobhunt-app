@@ -15,6 +15,7 @@ import re
 
 from pydantic import BaseModel
 
+from .. import factcheck
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
 from ..prompts import stated_block, LeadInfo, dump, job_block, posting_block, untrusted, with_bank
@@ -209,7 +210,7 @@ def budget_block(profile: Profile, language: str) -> str:
 
 def system_prompt(profile: Profile) -> str:
     """Depends on the Profile only, so it is identical for every job (and cacheable)."""
-    return with_bank(SYSTEM_RULES, profile)
+    return factcheck.relaxed(with_bank(SYSTEM_RULES, profile))
 
 
 def _findings_text(findings: Sequence[Finding], profile: Profile) -> str:

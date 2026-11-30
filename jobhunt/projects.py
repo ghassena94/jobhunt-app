@@ -23,7 +23,7 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from . import bilingual
+from . import bilingual, factcheck
 from .cv.commentfacts import _FUNCTION, NEUTRAL_VERBS, _stems, neutral_verb, shouted, told_tokens
 from .cv.draft import MAX_BULLET
 from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
@@ -226,7 +226,7 @@ def reformulate(said: str, profile: Profile, provider: AIProvider, *, lead: Lead
         parts.append(f"<idea>\n{untrusted(dump(idea.model_dump()))}\n</idea>")
     parts.append(f"<said>\n{untrusted(said)}\n</said>")
     parts.append("Write the project entry.")
-    raw, result = ask(provider, "project_entry", with_bank(PROJECT_SYSTEM, profile), "\n\n".join(parts), AskedProject, max_tokens=3000)
+    raw, result = ask(provider, "project_entry", factcheck.relaxed(with_bank(PROJECT_SYSTEM, profile)), "\n\n".join(parts), AskedProject, max_tokens=3000)
     return clean_project(raw), result
 
 
@@ -349,6 +349,8 @@ def check_project(project: Project, said: str | Sequence[str], profile: Profile)
     """What the entry says beyond what the candidate ticked "I did this" (`said`: the ticked sentences, or one
     text that is ticked as a whole): `[{field, text, words}]` for the title, the type line, each bullet
     ("bullets.0") and the link — empty when every word is theirs."""
+    if not factcheck.strict():                          # T185: the check is off
+        return []
     told = [said or ""] if isinstance(said, str) else [text for text in said if text]
     said = " ".join(told)
     found = []

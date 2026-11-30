@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict
 
+from .. import factcheck
 from .. import careers
 from ..ai import AIError
 from ..applications import NotADocument, UnknownLead, apply_checklist, record_portal_opened, tick_document
@@ -121,6 +122,7 @@ def meta(request: Request):
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day} (T59)
         "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # T86: said on the Posting tab
+        "fact_check": factcheck.strict(),                                # T185: off — no tick is needed, nothing is blocked
     }
 
 

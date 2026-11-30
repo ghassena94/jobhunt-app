@@ -1310,7 +1310,23 @@ def connect_overleaf() -> None:
         step("the token: in config.json (0600) only — no other file, no log line, no answer")
 
 
+
+def fact_check_off() -> None:
+    """T185: with the app's default (the fact check off) an invented bullet stays in the CV, nothing is reverted,
+    and a project entry with a word beyond the user's text is not blocked."""
+    with Server(fact_check=None) as server:
+        check(server.get("/api/settings")["fact_check"] is False, "the fact check is not off by default")
+        lead = server.get("/api/leads")["leads"][0]
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": "We build AI agents with Python and Odoo."})
+        version = server.make_cv(lead["id"], comment="I built a pipeline that is triggered nightly. [fake:invent]", category="hybrid")
+        check(version["guard"]["ok"], "a CV with the check off has standing errors")
+        check(not [f for f in version["guard"]["findings"] if f["action"] == "reverted"], "the check is off, yet something was reverted")
+        status, headers, _ = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
+        check(status == 200, f"the PDF route answered {status}")
+        step("fact check off (default): an added claim stays in the CV, nothing reverted, the PDF is made")
+
+
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
          else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
-         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else run)
+         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else fact_check_off if "--factcheck" in sys.argv else run)

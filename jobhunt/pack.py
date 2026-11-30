@@ -15,6 +15,7 @@ from typing import Callable, Literal, Mapping, Sequence
 
 from pydantic import BaseModel
 
+from . import factcheck
 from .ai import AIError, AIProvider, AIResult, ask
 from .cv.draft import Finding
 from .cv.guard import check_text, errors_and_warnings
@@ -160,7 +161,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         f"<language>{language}</language>",
         "Answer the questions.",
     ])
-    raw, result = ask(provider, "form_answers", with_bank(SYSTEM, profile), user, AnswersDraft, max_tokens=8000)
+    raw, result = ask(provider, "form_answers", factcheck.relaxed(with_bank(SYSTEM, profile)), user, AnswersDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
     allowed = (*allowed_names(profile, lead), *stated, *facts.values())      # T135: of the comment, what the user ticked
     findings: list[Finding] = []

@@ -1715,3 +1715,10 @@ three recorded as limits (VERIFICATION §22.2, §22.5); USER_GUIDE, SPEC D-70–
   name is what finds postings.
 - **The hit rate over the network was not measured** — the brief allows a handful of requests; the two named
   companies were run for real (VERIFICATION §22.3).
+
+## T185 — Fact check switch, off by default (30 Nov 2026, the user's request in chat)
+The user asked to remove the "never invent CV facts" constraints. `jobhunt/factcheck.py` + Settings → Fact check
+(`fact_check`, default **off**). Off: guard errors are notes (nothing reverted or removed), every sentence the user
+writes counts as theirs (no tick needed), the Projects / Add-to-bank word check blocks nothing, LinkedIn skills
+outside the bank are kept, the AI prompts say the check is off. On: the old behaviour (D-34…D-50). Tests run with
+it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on, `smoke.py --factcheck` checks off.
