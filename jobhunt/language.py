@@ -88,6 +88,8 @@ _MORE = {code: re.compile(
     rf"^\W*(?:please|bitte)\s+{name}e?[rsnm]?\W*$|"
     rf"\b(?:into|ins)\s+{name}e?[rsnm]?\b{_PLEASE}|"
     rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_PLEASE}|"
+    # "write English", "dont do german" — never what somebody can do ("I can write German", "we do German reports")
+    rf"(?<!\bi\s)(?<!\bwe\s)(?<!\bcan\s)(?<!\bich\s)(?<!\bwir\s)\b(?:write|do|schreib\w*)\s+(?:(?:it|this|es)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
     rf"(?<![\w-])(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_PLEASE}(?!\s*,)|"
     rf"^\W*{name}\W*$", re.IGNORECASE) for code, name in _NAME_OF.items()}
 _ANY = r"(?:deutsch|german|englisch|english)e?[rsnm]?"
@@ -135,9 +137,49 @@ def _asks_for(code: str, clause: str) -> bool:
     return code in _reads(clause)[0]
 
 
+# What is conceded about the posting or the company says nothing about the text to write: "… even though the posting
+# is German", "Although the company is German, …" (T137) — the concession runs to the next comma or the clause's end.
+_CONCEDED = re.compile(r"\b(?:even\s+though|even\s+if|although|though|whereas|despite|obwohl|auch\s+wenn|obgleich|trotz)\b[^,]*,?", re.IGNORECASE)
+# "<language> posting, but …": the posting described, then the request
+_DESCRIBED = re.compile(rf"\b{_ANY}\s+(?:posting|job\s+ad|ad|company|anzeige|stelle|firma)\b\s*,?", re.IGNORECASE)
+# The buttons' own names for the languages: "EN please", "in DE", "EN version" — the two letters in capitals, or alone
+_CODE_ALONE = re.compile(r"^\W*(?:(?:please|pls|bitte)\s+)?(en|de)(?:\s*,?\s*(?:please|pls|plz|bitte))?\W*$", re.IGNORECASE)
+_CODE_NAMED = re.compile(rf"\b(?:in|auf|to|into)\s+(EN|DE)\b|\b(EN|DE)\s+(?=(?i:{_THING}|please|pls|bitte)\b)")
+
+
+def _spelled_out(clause: str) -> str:
+    """A clause with "EN" / "DE" written as the language's name, where the two letters stand for it."""
+    name = lambda code: "English" if code.casefold() == "en" else "German"
+    alone = _CODE_ALONE.match(clause)
+    if alone:
+        return f"{name(alone.group(1))} please"
+    return _CODE_NAMED.sub(lambda m: m.group(0).replace(m.group(1) or m.group(2), name(m.group(1) or m.group(2))), clause)
+
+
 def _clauses(comment: str | None) -> list[str]:
     said = re.sub(rf"\b({_ANY})\s*\?\s*(?:no|nope|nein|nah|nö)\b", r"not \1", comment or "", flags=re.IGNORECASE)    # "German? no, English"
-    return [c for c in re.split(r"[.;!?\n]+", said) if c.strip()]
+    clauses = [_DESCRIBED.sub(" ", _CONCEDED.sub(" ", _spelled_out(c))) for c in re.split(r"[.;!?\n]+", said)]
+    return [c for c in clauses if c.strip()]
+
+
+_TALKS_OF_LANGUAGE = re.compile(r"\b(?:language|sprache|translat\w*|übersetz\w*)\b", re.IGNORECASE)
+
+
+def language_ish(comment: str | None, language: str) -> str | None:
+    """The part of a comment that talks about the language of the text although the app reads no request in it — or
+    None. "german is fine" on an English CV, "change language", "bitte übersetzen": nothing the app may guess, and
+    nothing it may pass over in silence either (T137) — a CV run lists it as "not done". Not what speaks of the
+    candidate ("my German skills") or of languages as a subject ("programming languages"), and not a language the
+    text is in anyway."""
+    if asked_in_comment(comment) or unclear_request(comment):
+        return None
+    other = _NAME_OF["en" if language == "de" else "de"]
+    for clause in re.split(r"[.;!?\n]+", comment or ""):
+        if _ABOUT_ME.search(clause) or _OF_SOMETHING.search(clause):
+            continue
+        if _TALKS_OF_LANGUAGE.search(clause) or re.search(rf"\b{other}e?[rsnm]?\b", clause, re.IGNORECASE):
+            return clause.strip()
+    return None
 
 
 def _code(name: str) -> str:

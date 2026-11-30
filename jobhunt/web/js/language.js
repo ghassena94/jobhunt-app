@@ -9,11 +9,14 @@ const TITLE = 'One rule for the CV, the letter, the answers, the prep sheet and 
 const isDocument = key => key !== 'cvLanguageView';
 
 // `key`: where ctx keeps the answer for the comment typed so far (the comment can ask for a language).
-export function languageNote(ctx, key, asked = 'auto', id = '') {
+// `label`: what the line is about — on the CV tab, once a CV exists, the NEXT one ("A new CV would be in"): the CV
+// shown says its own language itself, so the page never states two languages for one version (T137).
+export function languageNote(ctx, key, asked = 'auto', id = '', label = '') {
+  label = label || ctx[key + 'Label'] || 'Language';
   const v = (asked === 'auto' && ctx[key]) || ctx.detail?.language?.[isDocument(key) ? 'documents' : 'choices']?.[asked];
   if (!v) return '';
   const [name, ...why] = v.text.split(' — ');
-  return `<p class="note langline" ${id ? `id="${id}"` : ''} title="${esc(TITLE)}">Language: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}</p>`;
+  return `<p class="note langline" ${id ? `id="${id}"` : ''} title="${esc(TITLE)}">${esc(label)}: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}</p>`;
 }
 
 // After typing a comment: ask what Auto means now, and change only the line (a re-render would take the

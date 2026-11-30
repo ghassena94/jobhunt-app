@@ -12,11 +12,13 @@ import re
 from datetime import date
 from typing import Any, Callable
 
+from . import bilingual
 from .applications import pipeline_view
 from .cv.shortlist import finished_note, paused_note
 from .leads.view import FIT_RANK, applied_companies, company_key, present
 from .posting.check import working_student_check
 from .store import Store
+from .words import WordSet, text_words
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
@@ -117,8 +119,21 @@ BEST_SEEN_KEY = "best5_seen_week"
 FIT_POINTS = {"high": 40, "med-high": 30, "med": 20, "med-low": 10, "low": 0}
 UNKNOWN_FIT_POINTS = 10
 FRESH_POINTS = {"this week": 20, "1–2 weeks": 12, "2–4 weeks": 5, "older": 0, "unknown": 3}
-MATCH_POINTS, MAX_MATCHES = 6, 5
+MATCH_POINTS, MAX_MATCHES = 4, 4
 SAVED_POINTS = 5
+# T138: where the job is — the owner looks in Berlin, or remote within Germany
+BERLIN_POINTS, REMOTE_POINTS = 10, 8
+_BERLIN = re.compile(r"\bberlin\b", re.IGNORECASE)
+_REMOTE = re.compile(r"\bremote\b|\bhome[\s-]?office\b|\bdeutschlandweit\b|\bortsunabhängig\b|\bmobiles\s+arbeiten\b", re.IGNORECASE)
+# … and what it is about, read from the title and the label in both languages (`bilingual`): the first group that
+# names it counts. (the name shown, its points, the words that say it — as an English CV writes them)
+FOCUS: tuple[tuple[str, int, tuple[str, ...]], ...] = (
+    ("AI / ML", 15, ("AI", "artificial intelligence", "machine learning", "ML", "LLM", "GenAI", "generative AI", "agents", "agentic",
+                     "automation", "NLP", "data science", "deep learning", "chatbot", "copilot")),
+    ("data", 10, ("data", "analytics", "analysis", "BI", "business intelligence", "database", "SQL", "reporting")),
+    ("business / product engineering", 6, ("product", "product management", "software", "engineering", "engineer", "developer",
+                                           "development", "process optimization", "digitalization", "requirements")),
+)
 
 
 # what a title says that a working student can not take: a senior or lead role, an apprenticeship, a thesis, a
@@ -138,22 +153,42 @@ def mark_best_seen(store: Store, today: date) -> None:
 
 
 def _bank_matches(text: str, skills: list[str]) -> list[str]:
-    """The skills of the bullet bank that `text` names, as the bank writes them, in the bank's order, each once."""
-    low = text.casefold()
+    """The skills of the bullet bank that `text` names, as the bank writes them, in the bank's order, each once — in
+    another word form ("agent" for "Agents") or in the other language ("KI-Agenten" for "AI Agents", `bilingual`)."""
+    words = WordSet(text_words(text), [text])
     found = []
     for skill in skills:
         name = re.sub(r"\s*\(.*?\)", "", skill.replace("**", "")).strip()
-        if len(name) >= 2 and name not in found and re.search(rf"(?<![\w+#-]){re.escape(name.casefold())}(?![\w+#-])", low):
+        if len(name) >= 2 and name not in found and bilingual.match(name, words)[0]:
             found.append(name)
     return found
+
+
+def _focus(text: str) -> tuple[str, int]:
+    """(the subject a title names — "AI / ML", "data", "business / product engineering" — and its points); ("", 0)."""
+    words = WordSet(text_words(text), [text])
+    for name, points, terms in FOCUS:
+        if any(bilingual.match(term, words)[0] for term in terms):
+            return name, points
+    return "", 0
+
+
+def _place_points(lead: dict) -> int:
+    """Berlin counts most, remote work (the lists' "remote" scope, or the location says so) nearly as much."""
+    location = lead.get("location") or ""
+    if _BERLIN.search(location):
+        return BERLIN_POINTS
+    return REMOTE_POINTS if _REMOTE.search(location) or "remote" in (lead.get("scopes") or ()) else 0
 
 
 def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
               skills: Callable[[str], list[str]] | None = None) -> list[dict[str, Any]]:
     """The five leads to apply to this week: not applied to, not hidden, still listed and open, something a working
     student can take (no internship, no full-time job, not more than 20 h a week), from a company without an
-    application — ranked by the lists' fit, the freshness of the posting, the skills of the bullet bank that the title,
-    the label and the stored posting name, and whether the job is saved. One lead per company. Deterministic; no AI."""
+    application — ranked by the lists' fit, the freshness of the posting, where the job is (Berlin, remote), what its
+    title is about (AI / ML, data, business / product engineering), the skills of the bullet bank that the title, the
+    label and the stored posting name (in either language), and whether the job is saved. Equal scores: the one that
+    closes first, then the newest posting. One lead per company. Deterministic; no AI."""
     ranked = []
     for lead in leads:
         if (lead["id"] in listed or lead["hidden"] or lead["gone"] or lead["application_status"] not in (None, "to-apply")
@@ -165,17 +200,20 @@ def best_five(store: Store, leads: list[dict], today: date, listed: set[int],
             continue                                                            # the stored posting's check, else the title's
         if lead.get("posting_facts") is not None:
             text += " " + ((store.get_posting(lead["id"]) or {}).get("text") or "")
+        focus, focus_points = _focus(f"{lead['title']} {lead.get('label') or ''}")
         matches = _bank_matches(text, skills(lead["category"]) if skills else [])
-        score = (FIT_POINTS.get(lead["fit"], UNKNOWN_FIT_POINTS) + FRESH_POINTS[lead["freshness"]]
+        score = (FIT_POINTS.get(lead["fit"], UNKNOWN_FIT_POINTS) + FRESH_POINTS[lead["freshness"]] + _place_points(lead) + focus_points
                  + MATCH_POINTS * min(len(matches), MAX_MATCHES) + SAVED_POINTS * bool(lead["saved"]))
-        ranked.append((-score, FIT_RANK.get(lead["fit"], 5), lead["id"], lead, matches))
+        closes = lead["closes_in_days"] if lead["closes_in_days"] is not None else 10 ** 6       # no deadline known: after those that have one
+        posted = lead.get("newest_posted") or lead.get("posted_date")
+        ranked.append((-score, closes, -(date.fromisoformat(posted).toordinal() if posted else 0), lead["id"], lead, matches, focus))
     out, companies = [], set()
-    for _, _, _, lead, matches in sorted(ranked, key=lambda r: r[:3]):
+    for *_, lead, matches, focus in sorted(ranked, key=lambda r: r[:4]):
         if company_key(lead["company"]) in companies:
             continue
         companies.add(company_key(lead["company"]))
         fresh = {"this week": "posted this week", "unknown": ""}.get(lead["freshness"], f"posted {lead['freshness']} ago")
-        detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"],
+        detail = " · ".join(p for p in (f"fit: {lead['fit']}" if lead["fit"] else "", fresh, lead["location"], focus,
                                         f"your bank has: {', '.join(matches[:MAX_MATCHES])}" if matches else "") if p)
         item = _item(lead["id"], lead["company"], lead["title"], lead["category"], detail, "Make CV", "make")
         if lead["cv_versions"] > 0:
@@ -258,18 +296,19 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     sections["new"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                        for l in new[:MAX_NEW]]
 
+    # T133: a new pick every Monday, until "Seen" — from the first day on (T138), each lead in one list only
+    if store.get_state(BEST_SEEN_KEY) != week_of(today):
+        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills)
+    best = {i["lead_id"] for i in sections["best5"]}
+
     # T84: the first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
     # Until the user has pressed "Seen" once — and while nothing is new — the best leads nobody has touched are offered.
     if store.get_state(SEEN_KEY) is None and not new:
-        start = [l for l in leads if l["id"] not in listed and not l["hidden"] and not l["saved"] and not l["gone"]
+        start = [l for l in leads if l["id"] not in listed and l["id"] not in best and not l["hidden"] and not l["saved"] and not l["gone"]
                  and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]]
         start.sort(key=newest_best)
         sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                              for l in start[:MAX_START]]
-
-    # T133: a new pick every Monday, until "Seen" — not beside the first day's list, which is the same kind of offer
-    if not sections["start"] and store.get_state(BEST_SEEN_KEY) != week_of(today):
-        sections["best5"] = best_five(store, leads, today, listed | {i["lead_id"] for i in sections["new"]}, skills)
 
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
             "bulk": BULK.get(key)} for key, title in TITLES]

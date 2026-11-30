@@ -11,12 +11,14 @@ def test_first_day_offers_the_best_leads_to_start_with(client):
     assert start["title"] == "Start here — the best of your leads"
     assert 1 <= len(start["items"]) <= 8
     first = start["items"][0]
-    assert first["company"] == "Northwind AG"                                    # fit high, posted this week
+    five = next(s for s in view["sections"] if s["key"] == "best5")["items"]
+    assert "Northwind AG" in [i["company"] for i in five]                         # fit high, posted this week: among the best five (T138)
+    assert not {i["lead_id"] for i in five} & {i["lead_id"] for i in start["items"]}     # … and each lead in one list only
     assert first["action"] == {"label": "Review", "href": f"#/lead/{first['lead_id']}/posting"}
-    assert "fit: high" in first["detail"]
+    assert first["detail"].startswith("fit: ")
     ranks = [i["detail"].split(" · ")[0] for i in start["items"]]
     assert ranks == sorted(ranks, key=["fit: high", "fit: med-high", "fit: med", "fit: med-low", "fit: low"].index)
-    waiting = [i["company"] for sec in view["sections"] if sec["key"] != "start" for i in sec["items"]]
+    waiting = [i["company"] for sec in view["sections"] if sec["key"] not in ("start", "best5") for i in sec["items"]]
     assert waiting == ["Wingtip Consulting"]                                     # T123: sent on 20 Nov, a week without a reply
     assert view["count"] == 1                                                    # a suggestion is not something that is waiting
 

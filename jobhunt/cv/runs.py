@@ -28,7 +28,7 @@ from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import MAX_FIT_ROUNDS, CannotFitOnePage, CvRequest, Previous, _tighten_once, generate_cv
 from ..clock import local_day, stamp
-from ..language import describe as describe_language, for_lead, unclear_request, view as language_view
+from ..language import describe as describe_language, for_lead, language_ish, unclear_request, view as language_view
 
 log = logging.getLogger("jobhunt.runs")
 
@@ -495,14 +495,25 @@ class RunService:
 
 
 def _with_language(outcome: dict[str, Any], resolved, run: dict[str, Any]) -> dict[str, Any]:
-    """The outcome with why the CV is in its language — and, when the comment asked for a language without saying
-    which one (T120) and no button decided, that request as "not done"."""
-    unclear = unclear_request(run["comment"]) if run["language"] not in ("en", "de") else None
-    undone = [{"request": unclear[:300], "kind": "language", "source": "app", "entry_id": "", "text": "",
-               "reason": f"Your comment names both German and English, so the app could not tell which one you want. This CV is in "
-                         f"{describe_language(resolved)}.",
-               "how_to_fix": "Choose EN or DE with the language buttons — or name one language in the comment (“in German "
-                             "please”) — and regenerate."}] if unclear else []
+    """The outcome with why the CV is in its language — and, when no button decided and the comment asked for a
+    language without saying which one (T120), or talks about the language in words the app reads no request in
+    (T137), that part of it as "not done": never passed over in silence."""
+    chosen = run["language"] in ("en", "de")
+    unclear = None if chosen else unclear_request(run["comment"])
+    vague = None if chosen or unclear else language_ish(run["comment"], resolved.language)
+    undone = []
+    if unclear:
+        undone.append({"request": unclear[:300], "kind": "language", "source": "app", "entry_id": "", "text": "",
+                       "reason": f"Your comment names both German and English, so the app could not tell which one you want. This CV is in "
+                                 f"{describe_language(resolved)}.",
+                       "how_to_fix": "Choose EN or DE with the language buttons — or name one language in the comment (“in German "
+                                     "please”) — and regenerate."})
+    if vague:
+        undone.append({"request": vague[:300], "kind": "language", "source": "app", "entry_id": "", "text": "",
+                       "reason": f"This talks about a language, but the app could not read it as a request for one. This CV is in "
+                                 f"{describe_language(resolved)}.",
+                       "how_to_fix": "If you want the other language, choose EN or DE with the language buttons (or write “in German "
+                                     "please” / “in English please”) and regenerate. If you meant something else, nothing is to do."})
     return {**outcome, "not_done": [*outcome.get("not_done", []), *undone], "language": language_view(resolved)}
 
 

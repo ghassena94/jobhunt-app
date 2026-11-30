@@ -28,7 +28,7 @@ def test_the_five_best_leads_by_fit_freshness_and_the_words_of_the_bank(client, 
     job("Low Ltd", fit="low")
     job("Med Ltd", fit="med")
     job("High Ltd", fit="high")
-    job("Odoo Ltd", fit="high", title="Werkstudent Odoo Python")                 # two words of the bank in the title
+    job("Odoo Ltd", fit="high", title="Werkstudent Data Odoo Python")            # two words of the bank in the title
     job("MedHigh Ltd", fit="med-high")
     job("Sixth Ltd", fit="med-low")
     client.post("/api/today/seen", json={})                                         # none of them is "new" any more
@@ -90,6 +90,7 @@ def test_seen_puts_the_card_away_until_next_monday(client, clock):
     assert client.post("/api/today/best5/seen", json={}, headers={"Origin": "http://evil.example"}).status_code == 403
 
 
-def test_the_first_day_has_its_own_list(client):
-    view = today(client)                                                            # a fresh install: "Start here" is the list
-    assert next(s for s in view["sections"] if s["key"] == "start")["items"] and best(client) == []
+def test_the_first_day_has_both_lists(client):
+    view = today(client)                                    # a fresh install: "Start here", and the best five beside it (T138)
+    start = next(s for s in view["sections"] if s["key"] == "start")["items"]
+    assert start and best(client) and not {i["lead_id"] for i in start} & {i["lead_id"] for i in best(client)}
