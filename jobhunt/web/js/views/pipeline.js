@@ -35,8 +35,9 @@ export function appCard(a, { compact = false } = {}) {
 
 // T123: of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
 function replyRates() {
-  const rows = (state.replyRates || []).filter(r => r.sent);
+  let rows = (state.replyRates || []).filter(r => r.sent);
   if (!rows.length) return '';
+  if (rows.length === 2) rows = rows.filter(r => r.category !== 'all');      // one category: "All" would say the same again
   const cell = r => `<span class="chip ${r.category === 'all' ? '' : esc(r.category)}" title="${r.sent} sent · ${r.replied} answered (interview, offer or rejection) · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}"><b>${esc(r.category === 'all' ? 'All' : CATEGORY[r.category] || r.category)}</b> ${r.replied}/${r.sent} answered${r.rate === null ? '' : ` · ${r.rate}%`}${r.interviews ? ` · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}` : ''}</span>`;
   return `<p class="note" id="reply-rates">Replies by CV category: ${rows.map(cell).join(' ')}</p>`;
 }

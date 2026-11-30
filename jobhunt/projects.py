@@ -297,6 +297,19 @@ def _same_action(stem: str, raw: str, theirs: set[str], verbs: set[str]) -> bool
     return raw.casefold().endswith(("ed", "ing")) and any(_action_noun_of(other, stem) for other in theirs if other[0] == stem[0])
 
 
+_ITEM = r"[\w+#.-]+(?:\s+[\w+#.-]+){0,2}"
+_LIST = re.compile(rf"(?:{_ITEM}\s*,\s*)+{_ITEM}\s*,?\s+(?:and|und|sowie|&)\s+{_ITEM}", re.IGNORECASE)
+_PAIR = re.compile(r"\b[A-ZÄÖÜ][\w+#.-]*\s+(?:and|und|&)\s+[A-ZÄÖÜ][\w+#.-]*")
+
+
+def _listed(clauses: Sequence[str]) -> set[str]:
+    """How many things the candidate's text lists, as number values: "Python, SQL and Docker" → {"3"}; two names
+    joined by "and" → "2"."""
+    counts = {str(found.group(0).count(",") + 1 + (not re.search(r",\s+(?:and|und|sowie|&)\s", found.group(0))))
+              for clause in clauses for found in _LIST.finditer(clause)}
+    return counts | ({"2"} if any(_PAIR.search(clause) for clause in clauses) else set())
+
+
 def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     """The words of `text`, as written and in its order of kinds, that the candidate's own text (`said`) does not
     have: content words (a corrected spelling, the noun of an action they wrote — "extension" for "extended" — and
@@ -309,8 +322,12 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     told, verbs = told_tokens(clauses), _verbs(clauses)
     neutral = lambda raw: neutral_verb(raw, said)
     said_shouted = {w for clause in clauses for w in re.findall(r"[^\W\d_]+", clause) if shouted(w)}
+    counted = _listed(clauses)                                    # "three tools" for the three they listed is their count (T131)
+    their_count = {excerpt.casefold() for excerpt, value in number_words(text) if value in counted}
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
+        if raw.casefold() in their_count:
+            continue
         if shouted(raw) and raw.casefold() in _FUNCTION | {"a", "i"}:         # MIT, WHO, US, IT: a name, not "mit" / "who"
             if raw not in said_shouted and raw not in out and len(raw) >= 2:
                 out.append(raw)
@@ -325,8 +342,8 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     for excerpt, value, percent in numbers(text):                 # "50%" is not their "50 images"
         if (value, percent) not in said_numbers and excerpt not in out:
             out.append(excerpt)
-    for excerpt, _ in number_words(text):
-        if excerpt.casefold() not in told and excerpt not in out:
+    for excerpt, value in number_words(text):
+        if excerpt.casefold() not in told and excerpt.casefold() not in their_count and excerpt not in out:
             out.append(excerpt)
     for token, _ in words(text):
         low = token.casefold()

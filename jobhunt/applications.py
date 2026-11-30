@@ -607,8 +607,8 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
 
 
 def reply_rates(store: Store) -> list[dict[str, Any]]:
-    """Of the applications that were sent, how many got an answer — per CV category (the category of the newest CV
-    made for the job, else the job's) and for all ("all", last). `replied`: interview, offer or rejection;
+    """Of the applications that were sent, how many got an answer — per CV category (the category of the CV that was saved
+    for the application — else of the newest CV made for the job, else the job's) and for all ("all", last). `replied`: interview, offer or rejection;
     `interviews`: interview or offer; `rate`: replied in per cent of sent, None when nothing was sent. Counted
     from the statuses as they are now — a hint about which CV works, not a statistic."""
     counts: dict[str, dict[str, int]] = {}
@@ -616,7 +616,8 @@ def reply_rates(store: Store) -> list[dict[str, Any]]:
         if app["status"] not in SENT_STATUSES:
             continue
         versions = store.list_versions(app["lead_id"])
-        category = versions[-1]["category"] if versions else app["category"]
+        saved = [v for v in versions if v.get("saved_folder")]          # T131: the CV that was saved for the application
+        category = (saved or versions)[-1]["category"] if versions else app["category"]
         for key in (category, "all"):
             row = counts.setdefault(key, {"sent": 0, "replied": 0, "interviews": 0})
             row["sent"] += 1

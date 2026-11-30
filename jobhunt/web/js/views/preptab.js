@@ -7,9 +7,14 @@ import { refreshMeta, state } from '../state.js';
 import { rich } from '../diff.js';
 
 // T122 — the CV you send, line by line: the question each bullet invites and the STAR story to have ready. The
-// sheet belongs to one CV version (the newest of the job); it is read once per version, without an AI request.
+// sheet belongs to one CV version — the one that was saved for the application (the CV you send), else the newest;
+// another version can be chosen (T131). It is read once per version, without an AI request.
 function cvPrepPanel(body, ctx, connected) {
-  const versions = ctx.detail.versions || [], v = versions[versions.length - 1];
+  const versions = ctx.detail.versions || [], saved = versions.filter(x => x.saved_folder);
+  const sent = saved[saved.length - 1], v = versions.find(x => x.id === ctx.cvPrepPick) || sent || versions[versions.length - 1];
+  const pick = versions.length > 1 ? `<div class="acts" id="cvprep-versions" style="align-items:center;margin:6px 0"><span class="note">For which CV?</span>
+      ${versions.map(x => `<button class="btn sm ${x.id === v.id ? 'pri' : ''}" data-cvprep-version="${x.id}" ${ctx.cvPrepping ? 'disabled' : ''} title="${x.saved_folder ? 'Saved to your applications — the CV you send' : 'Not saved'}">v${x.n}${x.saved_folder ? ' · saved' : ''}</button>`).join('')}
+      <span class="note">${sent ? (v.id === sent.id ? 'the CV you saved for this application' : `not the one you saved (v${sent.n})`) : 'none is saved yet — the newest is taken'}</span></div>` : '';
   if (!v) return `<div class="panel" id="cvprep"><div class="tag">Your CV, line by line</div>
       <p class="note">Make a CV for this job first — then you can prepare the story behind each of its bullets.</p></div>`;
   if (ctx.cvPrepFor !== v.id) {
@@ -24,7 +29,7 @@ function cvPrepPanel(body, ctx, connected) {
   const p = ctx.cvPrep;
   const button = `<button class="btn ${p ? '' : 'pri'}" id="cvprep-run" ${!connected || ctx.cvPrepping ? 'disabled' : ''}>${ctx.cvPrepping ? 'Preparing…' : p ? `Prepare CV v${v.n} again — 1 AI request` : `Prepare my CV v${v.n}, line by line — 1 AI request`}</button>`;
   const error = ctx.cvPrepError ? `<div class="errbox">${esc(ctx.cvPrepError)}</div>` : '';
-  if (!p) return `<div class="panel" id="cvprep"><div class="tag">Your CV v${v.n}, line by line</div>
+  if (!p) return `<div class="panel" id="cvprep"><div class="tag">Your CV v${v.n}, line by line</div>${pick}
       <p class="note">An interviewer reads your CV and asks about its lines. For every bullet of CV v${v.n}: the question it invites and the story (situation, task, action, result) you must be able to tell. Bullets you stated in a comment are marked — nothing but your own memory backs them.</p>
       ${error}<div class="acts" style="margin-top:10px">${p === undefined ? '<span class="note">Loading…</span>' : button}</div></div>`;
   const explain = p.stories.filter(s => s.from_comment).length;
@@ -37,7 +42,7 @@ function cvPrepPanel(body, ctx, connected) {
       <ul class="plain star">${star('S', s.situation)}${star('T', s.task)}${star('A', s.action)}${star('R', s.result)}</ul>
       ${s.unverified?.length ? `<p class="note amber">⚠ Not in your bullet bank: ${s.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')} — the AI wrote this; say it only if it is true.</p>` : ''}
     </li>`;
-  return `<div class="panel" id="cvprep"><div class="tag">Your CV v${p.version_n}, line by line (${p.stories.length})</div>
+  return `<div class="panel" id="cvprep"><div class="tag">Your CV v${p.version_n}, line by line (${p.stories.length})</div>${pick}
       ${explain ? `<p class="note amber">${explain} bullet${explain === 1 ? ' is' : 's are'} from a comment, not from your bullet bank — be ready to explain ${explain === 1 ? 'it' : 'them'} in detail.</p>` : ''}
       <p class="note">“Have ready” means: the CV line does not say it — recall it yourself; the app does not invent it.</p>
       <ol class="prep">${p.stories.map(story).join('')}</ol>
@@ -81,6 +86,12 @@ export function renderPrepTab(body, ctx) {
 }
 
 export async function prepClick(e, ctx, rerender) {
+  const chosen = e.target.closest?.('[data-cvprep-version]');
+  if (chosen) {                                  // another CV version: its stored sheet is read, nothing is sent to the AI
+    Object.assign(ctx, { cvPrepPick: Number(chosen.dataset.cvprepVersion), cvPrepError: '' });
+    rerender();
+    return true;
+  }
   if (e.target.id === 'cvprep-run') {
     const leadId = ctx.leadId, versionId = ctx.cvPrepFor;
     Object.assign(ctx, { cvPrepping: true, cvPrepError: '' });

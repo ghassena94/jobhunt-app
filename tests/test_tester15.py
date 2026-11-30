@@ -355,3 +355,43 @@ def test_done_plus_seven_on_the_follow_up_line(client, clock):
     assert client.post(f"/api/leads/{lead_of(client, 'Northwind AG')['id']}/application/followed-up", json={}).status_code == 409
     assert client.post("/api/leads/99999/application/followed-up", json={}).status_code == 404
     assert client.post(f"/api/leads/{lead['id']}/application/followed-up", json={}, headers={"Origin": "http://evil.example"}).status_code == 403
+
+
+# ---- 8: minor ---------------------------------------------------------------------------------------------------------
+
+def test_the_reply_rate_counts_the_category_of_the_cv_that_was_saved(client, clock):
+    rates = lambda: {r["category"]: r["sent"] for r in client.get("/api/applications").json()["reply_rates"]}
+    start = rates()
+    lead = lead_of(client, "Northwind AG")
+    sent = make_cv(client, lead["id"], category="business", language="en")
+    assert client.post(f"/api/cv-versions/{sent['id']}/save", json={}).status_code == 200
+    make_cv(client, lead["id"], category="hybrid", language="en")               # tried afterwards, never saved
+    put(client, lead, status="applied")
+    now = rates()
+    assert now["business"] == start.get("business", 0) + 1 and now.get("hybrid", 0) == start.get("hybrid", 0)
+
+
+def test_the_cv_prep_checks_the_questions_too(profile):
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.prep import cv_prep
+    from tests.test_cv_prep import LEAD, LINES, story
+    provider = FakeProvider({"cv_prep": {"stories": [
+        story("a#1", question="You cut costs by 73% with Terraform — how?"), story("b#2", follow_up="Why did 4000 users leave?"), story("c#3")]}})
+    sheet, _ = cv_prep(LEAD, "We hire a working student.", profile, LINES, provider, language="en")
+    assert {"73%", "Terraform"} <= set(sheet.stories[0].unverified) and "4000" in sheet.stories[1].unverified
+    assert sheet.stories[2].unverified == []
+
+
+@pytest.mark.parametrize("said, text", [
+    ("I compared Great Expectations, HoloClean and Raha", "Compared three tools: Great Expectations, HoloClean and Raha."),
+    ("I used Python, SQL, Docker and Airflow", "Used four tools: Python, SQL, Docker and Airflow."),
+    ("I used Python and SQL", "Used two tools: Python and SQL."),
+    ("Ich habe Python, SQL und Docker verwendet.", "Drei Tools verwendet: Python, SQL und Docker."),
+])
+def test_a_number_word_that_counts_what_the_user_listed_is_theirs(profile, said, text):
+    assert [w for w in added_words(text, [said], profile) if w.casefold() not in ("tools",)] == [], added_words(text, [said], profile)
+
+
+def test_a_number_word_that_counts_nothing_listed_stays_marked(profile):
+    assert "five" in added_words("Compared five tools: Great Expectations, HoloClean and Raha.", ["I compared Great Expectations, HoloClean and Raha"], profile)
+    assert "three" in added_words("Led three teams.", ["I built a dashboard"], profile)

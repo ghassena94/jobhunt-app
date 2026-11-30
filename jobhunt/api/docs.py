@@ -399,7 +399,10 @@ def make_cv_prep(version_id: int, request: Request, body: PrepBody | None = None
     deps = request.app.state.deps
     version = _version_of(deps, version_id)
     lead = _lead(deps, version["lead_id"])
-    profile = _profile(deps, {"category": version["category"]})        # the Bank as this CV was made from it
+    # The lines are the version's own, word for word. The Bank is the one of today, in the version's category (a
+    # version does not keep the Bank it was made from): what the user can back up now is what an interview asks for —
+    # a comment's fact that was added to the Bank since is no longer "from a comment".
+    profile = _profile(deps, {"category": version["category"]})
     stated = {p["bullet_id"]: p for p in version["outcome"]["proposed"]
               if p["bullet_id"] not in profile.bullets and p.get("added_as") not in profile.bullets}
     lines = []

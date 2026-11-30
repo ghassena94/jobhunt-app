@@ -242,8 +242,8 @@ def cv_prep(lead: LeadInfo, posting_text: str | None, profile: Profile, lines: l
             language: str = "en", today: date | None = None) -> tuple[CvPrep, AIResult]:
     """One AI request: a question and a STAR story for every line of a CV version (`lines`, in the CV's order).
     Cleaned in code: one story per line and only for its lines; a line the AI left out, or answered without a
-    question, gets the app's own neutral one — every line is on the sheet; what a story says beyond the Bank and
-    the line is listed (`unverified`). Raises ValueError when the CV has no bullet (nothing is sent), AIError
+    question, gets the app's own neutral one — every line is on the sheet; what a story or its questions say beyond
+    the Bank and the line is listed (`unverified`). Raises ValueError when the CV has no bullet (nothing is sent), AIError
     subclasses."""
     lines = lines[:MAX_LINES]
     if not lines:
@@ -269,7 +269,7 @@ def cv_prep(lead: LeadInfo, posting_text: str | None, profile: Profile, lines: l
         item = answered.get(line.bullet_id)
         fields = [_text(getattr(item, name)) or fallback for name, fallback in
                   zip(("question", "follow_up", "situation", "task", "action", "result"), own)] if item else list(own)
-        found = check_text(" ".join(fields[2:]), profile, "story", language=language, today=today, advice=True,
+        found = check_text(" ".join(fields), profile, "story", language=language, today=today, advice=True,
                            allowed=(*allowed_names(profile, lead), line.text), mention_only=job_words(lead)) if item else []
         stories.append(Story(bullet_id=line.bullet_id, question=fields[0], follow_up=fields[1], situation=fields[2], task=fields[3],
                              action=fields[4], result=fields[5], entry=line.entry, text=line.text, from_comment=line.from_comment,
