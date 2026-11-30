@@ -111,7 +111,15 @@ Home → **Today** lists what needs you, most urgent first:
 - **Follow-ups due** — applications without an answer.
 - **Closing this week** — saved jobs with a deadline.
 - **Ready to send** — jobs that already have CV, letter and answers.
+- **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
+  line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
 - **New since your last visit** — fresh leads, best fit first.
+- **⭐ This week's best 5 to apply to** — picked by the app every Monday from the leads you have not applied to:
+  the lists' fit, how fresh the posting is, the skills of your bullet bank that the title or the posting names;
+  no internships, no full-time jobs, nothing above 20 h a week, one job per company, no company you already
+  applied to. Nothing is sent to the AI for this list. **Make CV** opens the job where the work starts (its
+  posting); when the posting is already stored the button says **Make CV — 1 AI request** and that one click makes
+  the CV. **Seen — until next Monday** puts the list away.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
 **On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
@@ -211,11 +219,24 @@ state nothing, and no bullet is made from them:
 
 - a request to emphasise — "emphasize SAP" (the AI can only emphasise what your bank has);
 - a question — "is it ok to mention SAP?" (it lands in the yellow box: only you know);
-- a wish or a plan — "I want to learn Spark";
+- a wish or a plan — "I want to learn Spark", "TODO: dbt pipeline", "planned for January";
 - somebody else's work — "my teammate built the dashboard";
-- a denial — "I did not lead the team".
+- a denial — "I did not lead the team", "… (not started yet)", "Not built yet." (that also takes back the
+  sentence before it);
 - something tried, almost done or only supposed — "I tried to build …", "if I had used …";
-- what you heard or read — "I heard the company built …".
+- what you heard or read — "I heard the company built …";
+- **"add" with a list of tools** — "add Spark, Airflow and dbt", "please add the missing skills: …", "the posting
+  asks for Spark — add it", "add them". That is the posting's wish list, not your work. "Add" counts when it says
+  what you did: "add **that I used** Spark at CarOnSale", "add an end-to-end pipeline **to test** the data
+  cleaning", "add **my** Tableau dashboard from Flavity";
+- an instruction — "Build something small with Spark" (the sentence of an idea).
+
+These do count (they were refused before iteration 15): German with the verb at the end and a list ("Ich habe
+Python, SQL und Docker verwendet."), "I built a tool used by 50 people", "I reduced the runtime by 30%", a
+statement followed by a question ("I created a Tableau dashboard at Flavity, could you add it?" — the statement
+counts, the question asks), "no-code", "not only … but also", "never loses data", "almost zero", a bank-style line
+("Thesis: extended REIN with Great Expectations"), "I have experience with Docker", "I was the scrum master of …",
+"I am a tutor for …".
 
 When a comment mixes them ("I built the dashboard and I want to learn Spark"), only the stating part counts. If
 a fact of yours was refused with *"Your comment states nothing as something you did"*, say it as a sentence
@@ -255,7 +276,9 @@ a recruiter's system must be able to read it.
 German*, with **Switch to English**. A comment can ask for the language in plain words — "make it
 English", "in english please", "auf Deutsch bitte", "German version", "write it in German", "language: German".
 A comment that names both ("in English or German, whatever fits") decides nothing: the CV follows the other
-rules and the yellow box says so, with **Switch to …**. To never get German by itself: **Settings → Language → Always English**.
+rules and the yellow box says so, with **Switch to …**. A language you refuse is not chosen — "dont write it in
+german", "skip the German version", "not German" give you **English** (and the other way round); "make it English,
+not German" and "English please, but keep German job titles" are English. To never get German by itself: **Settings → Language → Always English**.
 
 What the AI still cannot do in a CV run, by design: state anything about you that is neither in your bank nor
 written by you in a comment — also when the posting asks for it — and look anything up on the internet. What
@@ -274,6 +297,14 @@ card says **idea — not on your CV**: an idea is something to *do*. It is never
 your bank by the app. The ideas are kept with the job (opening the panel again costs nothing); **More ideas**
 is one more request and brings different ones.
 
+**Plan to build one: "Build by".** Every idea has a date field and **I will build this**. That sets a date on
+the idea and nothing else (no AI request): the card then says *🛠 you plan to build this by …*, Home → Today lists
+it in the last week before the day, and on the day asks **Done? Write what you built**. That button opens this
+panel with the idea as the starting point and an **empty** "what you built" box — you write it; the app does not
+fill it in from the idea. **Not yet · +7** moves the date a week; **Drop the plan** removes it. A plan is never a
+fact: it is in no CV, no AI request and not in your bank, and the to-do ends only when you write, in your own
+words, what you built.
+
 **2 · Your own project.** Write in the box what you actually built — a sentence is enough:
 
 > built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN,
@@ -283,7 +314,12 @@ is one more request and brings different ones.
 the project is for. The idea stays an idea — only your own text counts as what you did.) **Write it professionally — 1 AI request**
 gives you a card with two sides:
 
-- **You said** — your text, editable. Only what stands here counts as your statement.
+- **You said** — your text, editable. Only what stands here counts as your statement — and only where it says
+  what you **did** or describes the thing you made. A plan ("TODO: …", "Idea: …", "Want to build …", "Going to
+  build …", "planned for January"), "not started / not built / not done yet", an instruction ("Build a pipeline
+  with …") and "add Spark, Airflow" state nothing: such a text is refused before a request is spent ("Nothing in
+  this text says what you did"), and if you change the text of a draft into one, every word of the entry is
+  marked and it can not be saved. Write it as done: "I built …", "Built … with …".
 - **Professional version** — a title, a type line (the words beside the title, like "Applied AI / Operations
   Automation"), one to three bullets and an optional link — all editable.
 
@@ -310,7 +346,12 @@ generate afterwards can choose the project like any entry of your bank.
 **The same thing twice.** If you stated a fact in a comment (it is a bullet under a degree or a job) and then
 wrote the same thing as a project, the CV has both after *Use in this CV*. The result says **⚠ This CV says one
 thing twice**, shows the two bullets and offers **Keep only the project — no AI request**: a new version without
-the bullet from your comment. The app compares words, not meaning — if they are two different things, leave both.
+the bullet from your comment. The same box appears when a bullet from your comment repeats **a bullet your bank
+already has in the same entry** (*Keep only the bank's bullet*), and when **two comments** of one CV said the same
+thing in different words or under two entries — then each of the two has **Keep only this one**, and the other is
+gone from the CV and from "New from your comment" (it does not come back with the next Regenerate). The same
+sentence is listed once there, with one **Add to bank**. The app compares words, not meaning — if they are two
+different things, leave both.
 
 **A bullet that should have been a project.** When a fact from a comment ended up as a bullet under a degree
 (blue box, *New from your comment*), **Move into a new project…** makes a draft from it (one AI request).
@@ -338,7 +379,10 @@ interviewer reads your CV and asks about its lines; for every bullet of that CV 
 - **⚠ be ready to explain — from your comment** on every bullet that you stated in a comment and that is not
   in your bullet bank: nothing but your memory backs it, and a good interviewer asks exactly there.
 
-The sheet belongs to that CV version; a new version has its own (one request each).
+The sheet belongs to one CV version. The panel starts with **the version you saved to your applications** — the
+CV you send — or, when none is saved yet, the newest; **For which CV?** lets you choose another one (its stored
+sheet is shown; a new one costs one request). The story is checked against your bullet bank as it is today, and
+so are the questions: a number or a tool the AI put into a question is listed under "⚠ Not in your bullet bank".
 
 ## 7. Save (1 minute)
 
@@ -409,10 +453,14 @@ The checklist's **Commit & push…** is §10 — it is not needed for applying; 
 ## 9. Follow-ups
 
 The **Pipeline** card of a sent application says how long ago it was sent ("applied 20.11. · 10 days ago").
+**Mark applied** sets the follow-up date to **a week after the day you applied** — also when you enter an earlier
+day (applied on the 18th, marked on the 28th: the follow-up was due on the 25th and Today says so at once).
 If you cleared the follow-up date, Today still reminds you **after one week** and **after two weeks** without
 a reply ("14 days ago, no reply — two weeks: follow up once more, or move on") — until you set a date, press
-**Done · +7 days**, or change the status. After three quiet weeks the card offers **Mark ghosted**. Above the
-board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV, how
+**Done · +7** (on the Today line or the Pipeline card: you followed up, ask again in a week), or the application
+has news: a status that changed, a note, a next step. Editing a date is no news — the reminder stays. After three quiet weeks the card offers **Mark ghosted**. Above the
+board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV (the
+category of the CV you **saved** for the application), how
 many were answered (interview, offer or rejection) and how many led to an interview. A hint about which CV
 works, not a statistic: with five applications one answer is 20 %.
 

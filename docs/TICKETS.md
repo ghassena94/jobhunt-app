@@ -1096,3 +1096,153 @@ two were built.
 - **Prep per version is a second sheet**, not a change of the job's sheet: `interview_prep` and its schema are untouched; the lead detail's `docs` are as they were.
 - **The 7-day reminder mostly existed**: "Mark applied" sets a follow-up date a week later (T25). New is the reminder when no date is set, the second week, the days on the card, and the rates.
 - **Not built:** improvement c (an idea → a to-do in Today with a deadline) → IDEAS #130, next; weekly "best 5" → #136; the per-word confirmation log → #137 (the owner's decision).
+
+## Iteration 15 — the tester's second round, then a to-do for an idea and the week's best five
+
+The independent tester (Opus) used iteration 14 and reported eight verified findings: two holes in "a fact is only
+what the user says they did" (a plan and "add <keywords>" passed), one over-strictness (true statements refused),
+and five smaller ones. Rule of the iteration, unchanged: **"never invent CV facts" holds everywhere** (D-40 stays
+withdrawn; the owner has not decided otherwise). Then two improvements, both built.
+
+### T125 — Finding 1: a plan, a denial and an instruction in "You said"
+**Build:** `commentfacts`: `_PLAN` (a label "TODO: / Idea: / Plan: / next:", a first word "Want / Going / Would / Will /
+Planning …"), `_PLAN_OF` + `_UNMADE` + `_unmade` ("planned for January", "work in progress", "not started / built /
+done yet", "noch nicht gebaut" — of the whole sentence when the part has no subject, and `stated` takes back the
+sentence before when the denial is a sentence of its own), `_IMPERATIVE` (a sentence that starts with its verb).
+`api/projects.py`: `_own` returns nothing for such a text and `make_draft` answers `422` **before a request is
+spent**, also beside an idea; the draft view has `nothing_stated`; the panel says "Your text does not say that you
+did this".
+**AC:** `tests/test_tester15.py` — 22 plans / denials / instructions (the tester's nine and thirteen more, EN / DE):
+`stated(..., own_text=True) == []` and every word of the entry is marked; "Built" removed from the entry changes
+nothing; an idea's sentence with a word inserted states nothing; 5 plans over HTTP: `422`, the budget and the bank
+unchanged, no draft; a draft whose text is edited into a plan: `409` at preview and write for the entry as it was and
+as a bare noun phrase; 4 plain descriptions still count ("… built in my thesis", "Tests are not done yet for Spark"
+takes back nothing).
+
+### T126 — Finding 2: "add <the posting's keywords>" is no fact
+**Build:** `_ADD_ANY`, `_add_states` (a doing word after "add", "to / for <verb>", "add that I …", `_ADD_MINE`
+"add my …"), `_POSTING_TALK` (missing, posting, asks for, required, wants, needs, learn, skills, keywords — a
+sentence with one of them states only what a first-person statement in it states); `neutral_verb`: a making verb
+needs a making stated ("worked" needs a statement).
+**AC:** 15 comments ("the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt", "please add the
+missing skills: …", "add them.", "füge … hinzu", "add Spark and Airflow to my CarOnSale job" …) state nothing in
+both modes, "Worked with Spark, Airflow and dbt." is refused and its tools are marked; 6 "add" that state work still
+count — among them the owner's two real comments; "I maintain the pipeline" does not license "Built", "I use Spark
+every day" licenses "Worked" and not "Built".
+
+### T127 — Finding 3: true statements that were refused
+**Build:** `_PART_GERMAN` / `_german_perfect` (the list before a verb-final participle is one part), `_USED_BY` and
+the narrower `_BY_OTHER` ("by 30%", "by hand", "by automating"; German "von" only before a person or in a passive),
+`_ASKS` (the statement before the question of a sentence), `_NO_DENIAL` ("no-code", "not only", "so no one",
+"never loses", "with no downtime"), the narrower `_NOT_DONE` ("almost zero"; "fast" only as German "fast fertig";
+"remove / stop / delete" only as the first word; "wrong / false" only as "is false"), `_LABEL` ("Thesis: …", "My
+bachelor thesis: …", "At CarOnSale: …"), `_I_HAVE` ("I have experience with …"), `_I_AM` ("I was the …", "I am a
+…"), `_I_HAVE_BASE` ("I've build"), the subject before an apostrophe ("I've built" was refused).
+**AC:** 20 statements accepted by `stated` and by `refusal` with their bullet (the tester's sixteen and "by 30%",
+"a fast …", "a tool to remove duplicates and detect wrong values", "eine Analyse von Kundendaten"); 12 that must
+stay refused ("built by 50 people", "I have no / little experience", "I am not a tutor", "… nicht verwendet", "Mein
+Kollege hat … verwendet", "Tom: built …", "Wishlist: built …"). Two holes found on the way are closed: "my teammate
+built X and deployed Y" (Y was accepted) and "Mein Kollege hat Python, SQL und Docker genutzt" ("Docker genutzt").
+All of `tests/test_review14.py` and `tests/test_comment_statements.py` pass unchanged.
+
+### T128 — Finding 4: a refused language
+**Build:** `language._NO`, `_REFUSED`, `_ABOUT_IT`, `_reads` (asked, refused per clause), `_matches`; "X? no" is read
+as "not X"; a clause is read in pieces at ", but"; `asked_in_comment`: one language asked → it; none asked and one
+refused → the other.
+**AC:** 24 comments that refuse German give English (the tester's eight and "do not write it in german", "kein
+deutscher Lebenslauf", "use English instead of German" …) — also against a German posting; 6 the other way round;
+6 denials about a skill or the posting ask for nothing. The 35 + 19 + 6 phrases of T120 and the 27 mentions of
+review 14 pass; of review 3, "not in German please" / "bitte nicht auf Englisch" now choose the other language
+(they decided nothing before) — the one old expectation that changed.
+
+### T129 — Finding 5: one fact twice in one entry; the same text twice in the box
+**Build:** `projects.duplicates` returns `kind` — "project" (as before), "entry" (a bank bullet of the fact's own
+entry), "comment" (the fact of another comment, `either`); `RunService.drop_duplicate` takes either bullet of a
+"comment" pair, `add_bullets(forget=)` removes the dropped fact from the proposals and records it in
+`outcome.added` so that a regenerate does not adopt it again; `commentfacts._said_before`: a proposal that is the
+sentence of a known comment fact is that fact, under whatever entry; the version view lists a text once (older
+versions too). UI: each of two comment bullets has "Keep only this one".
+**AC:** the chain "I have painted … for 30 llamas" → "… in Python": two proposals, one duplicate (`comment`,
+`either`); dropping either → a new version with the other, one proposal, guard ok, no request, the bank untouched;
+after a regenerate it does not come back; a comment fact that repeats a bank bullet of its entry → `entry`; the
+same sentence under another entry or without its full stop is the known fact; a stored version with one text under
+two entries shows it once.
+**Differently:** a *reworded* fact is not merged when it is adopted — an existing test and the real Siemens run keep
+the newer wording ("… that tests the impact of …"), which is the better one. The CV says "twice" instead and the
+user keeps one.
+
+### T130 — Finding 6: follow-ups
+**Build:** `set_status`: follow_up_on = applied_on + 7; `applications._last_news` / `NEWS_KINDS` (status — not the
+marking as applied —, note, next_step) decides the quiet week of the reminder; `followed_up` + `POST
+/leads/{id}/application/followed-up`; Today items may carry `second` ("Done · +7").
+**AC:** applied on the 18th, marked on the 28th → follow-up 25th, due at once; setting and clearing the follow-up
+date, editing applied_on → the reminder stays; a note ends it; an application sent 18 days ago and marked today →
+"two weeks"; "Done · +7" → the date a week from today, the line gone, a `followed_up` event; `409` without an open
+application, `404`, `403` from another origin.
+
+### T131 — Findings 7 and 8
+**Build:** `preptab.js`: the saved version first, "For which CV?" with one button per version; the route's comment
+says which bank it reads (today's — a version does not keep its own; IDEAS #141). `reply_rates`: the category of
+the saved CV; the board shows one category once. `prep.cv_prep` checks question and follow-up too.
+`projects._listed`: a number word that equals the count of a list in the user's text ("three tools" for "A, B and
+C") is theirs.
+**AC:** a job with a saved business CV and a later unsaved hybrid one counts under business; a question with "73%"
+and "Terraform", a follow-up with "4000" → `unverified`; "three / four / two / drei tools" for a list of that
+length is not marked, "five" for three and "three teams" for none are. Screenshot `i15-prep-version`.
+
+### T132 — Improvement a: an idea as a to-do (IDEAS #130)
+**Build:** `todo` {build_by, set_on, done_on} in the idea's stored data (`Store.update_project_idea`,
+`list_planned_ideas` — no migration); `PUT /projects/ideas/{id}/todo`, `POST …/todo/postpone`; `make_draft` sets
+`done_on` when the draft is the user's own text for that idea; `today.planned_builds` (section `builds`); the panel's
+"Build by … / I will build this / Done? Write what you built / Drop the plan"; `#/lead/<id>/projects` and
+`#/lead/<id>/built-<idea>` (the panel open, the idea picked, "You said" empty and focused).
+**AC:** `tests/test_idea_todo.py` — the date and nothing else (no request, the bank byte-identical; past, far and
+malformed dates `422`; `404`; `403`); Today: not listed two weeks before, "in 5 days · ~10 h" with "Open the idea",
+on the day "Done? Write what you built" + "Not yet · +7", "3 days ago", postponed → a week from today; **a plan
+never becomes a fact**: with the day passed, the idea's text is in no CV, no prompt and not in the bank; the entry
+from the idea alone is `409` and the to-do stays; a plan typed beside the idea is `422`; the user's own sentence
+ends the to-do (`done_on`); a hidden job's plan is not in Today.
+
+### T133 — Improvement b: this week's best five (IDEAS #136)
+**Build:** `today.best_five` (D-48), `week_of`, `mark_best_seen`, `_bank_matches`; `today_view(skills=)`; `POST
+/today/best5/seen`; items with `start` (the CV run) when the posting is stored; Home: the section with its
+explanation, "Make CV" as a button that sends the request and opens the CV.
+**AC:** `tests/test_best_five.py` — six leads ranked by fit, the one whose title names two skills of the bank first
+("your bank has: Python, Odoo"); an internship, a full-time title, a posting with 30 h, a hidden job, an applied job,
+another job of a company applied to and a second job of the same company are left out; nothing is spent until
+`start` is posted (then exactly one request) and the line becomes "Open CV"; "Seen" on Saturday → nothing on
+Sunday, the list again on Monday; not on the first day; not counted.
+
+### T134 — Verification gate
+**Build:** smoke `iteration_15` (real process, real tectonic: 6 steps), screenshots `--i15` (8 pictures, read);
+one real request through the Claude CLI on a temp copy of the fixture bank; an independent review of the diff, its
+verified findings fixed test-first (`tests/test_review15.py`); USER_GUIDE, SPEC D-35 / D-43 / D-45 / D-46 amended,
+D-47–D-49, DESIGN (routes, Today), IDEAS (#130, #136 done; #141–#146), VERIFICATION §18.
+
+### Built differently from the brief (iteration 15)
+- **A refused language chooses the other one.** The brief asked only that "dont write it in german" must not choose
+  German. With a German posting "Auto" would still be German, against what was asked — so a refusal is read as a
+  request for the other language. One expectation of review 3 changed with it.
+- **"add my …" counts.** The brief: "add …" counts only with a doing verb or "that I …". "My" is the claim of
+  ownership the rule is about ("add my Tableau dashboard from Flavity"), and a letter's "add my scholarship" must
+  keep working; "add my skills: Spark, Airflow" is refused by the posting-talk rule.
+- **A not-made denial takes back the sentence before only when it has no subject of its own** ("Not built yet.",
+  "Work in progress."). "Tests are not done yet for Spark." denies its own sentence and leaves "Built a dbt
+  pipeline …" before it standing.
+- **A plan beside an idea is refused, too** — "Write the entry from the idea" (an empty text) is the button for an
+  entry from an idea; a plan in the box no longer spends a request on one.
+- **Reworded facts are not merged at adoption** (T129) — only the same sentence is. Merging by words lost the newer,
+  better wording in an existing test and in the replay of the real Siemens run.
+- **The quiet week ends on notes and next steps as well as on status changes.** The brief: "company events / status
+  changes away from applied". The app has no event that comes from a company; a note ("they wrote …") or a next
+  step is where the user records one. Date edits, "Done · +7", saving and pushing do not count.
+- **The to-do is listed in its last week, not from the day it is planned** (the brief: "on/after the date Today
+  asks"). A week of notice was added; before that the plan is on the idea's card only.
+- **The best five are shown all week, not on Monday only**, and are picked from every lead not applied to (IDEAS
+  #136 said alert leads). "Make CV" is per job; "Prepare all five" → IDEAS #144. Without a stored posting the
+  button opens the job at its posting instead of spending a request on a title.
+- **The CV prep reads today's bank** (finding 7 offered: load the bank of then, or fix the comment). A version does
+  not keep its bank; the lines are the version's own, and what the user can back up *now* is what an interview
+  asks for. The comment says so; keeping the bank's commit with a version → IDEAS #141.
+- **Not built:** marking in the UI which stretches of a text counted as statements (IDEAS #146, next); a parser in
+  place of the patterns (#145).
