@@ -119,20 +119,31 @@ Home → **Today** lists what needs you, most urgent first:
   **what it is about** (AI / ML first, then data, then business / product engineering — read from the title and the
   label, in German or English: "KI-Agenten" is "AI agents") and the skills of your bullet bank that the title or the
   posting names, also in the other language; no internships, no full-time jobs, nothing above 20 h a week, one job
-  per company, no company you already applied to. Of two jobs with the same score the one that closes first comes
+  per company (a second one only when it is clearly ahead of the job it would push out — at least 4 points — and
+  never a third), no company you already applied to. A job that is in two of your lists (the Berlin list and an
+  alert, "Siemens AG" and "Siemens") is one job here: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
   first, then the newer posting. The line of each job says why it is there ("fit: high · posted this week · Berlin ·
   AI / ML · your bank has: AI Agents"). Nothing is sent to the AI for this list. **Make CV** opens the job where the
   work starts (its posting); when the posting is already stored the button says **Make CV — 1 AI request** and that
   one click makes the CV. **Prepare all 5 — about 15 AI requests (N left today)** asks once, then saves the five and
   makes CV, cover letter and form answers for each in the background (the same queue as "Prepare my top 5" under
-  Saved; it pauses when today's budget is used up). **Seen — until next Monday** puts the list away. The list is
+  Saved; it pauses when today's budget is used up). **When some of the five have no posting** the button says so
+  ("2 of 5 have no posting · about 9–15 AI requests"). After you confirm, the app first tries to read those
+  postings from the job pages (LinkedIn is never read; no AI request). If one is still missing, nothing is
+  prepared yet — a window lists the jobs without a posting, each with **Paste its posting →**, and you choose:
+  **Prepare the 3 with a posting** (the others are left out, not saved; paste their posting and prepare them from
+  their own page), or **Prepare all 5 — 2 from the title only** (your explicit choice: CV, letter and answers for
+  those two are then tailored to the job title alone), or **Cancel**. Until you choose, no AI request is sent. **Seen — until next Monday** puts the list away. The list is
   there from your first day on, beside *Start here* (a job is in one of the two lists only).
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
 **On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
-**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, best fit first. Work through
+**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, best fit first — only jobs a
+working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
+remote, and each job once even when it is in two of your lists (a job you already have a CV for does not come
+back under its second source). Work through
 them the same way as through new leads on any later day:
 
 For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
@@ -236,15 +247,30 @@ know which of your sentences is your work. One click is cheaper than a wrong lin
 
 **How it goes — CV comment and feedback.**
 1. Type the comment. Under the box a list appears: your text, sentence by sentence (a long sentence is split where
-   one part may be yours and the next not — "I built the API | but my colleague did the frontend").
-2. Tick **I did this** for what you did. **Nothing is ticked for you.** A grey hint — *looks like a plan*, *may be
-   someone else's work*, *says "not"*, *a question* — only warns; it never decides. You may tick a hinted sentence,
-   and a sentence without a hint is no fact either until you tick it.
+   one part may be yours and the next not — "I built the API | but my colleague did the frontend", "I built the
+   API with FastAPI | and Tom built the React frontend", "I helped, | but Tom built the Kafka pipeline"). Parts that
+   say nothing by themselves ("in this case", "and you can") are not listed; "add …" stays with what it adds
+   ("add what I did in my thesis").
+2. Tick what you did. Each row ends in a small grey **I did this?** — a question, not a claim; it turns into a green
+   **I did this ✓** when you tick it. **Nothing is ticked for you.** An orange hint — *looks like a plan or a
+   what-if*, *may be someone else's work*, *says "not"*, *a question* — only warns; it never decides. You may tick
+   a hinted sentence, and a sentence without a hint is no fact either until you tick it. One kind of row cannot be
+   ticked: a sentence **cut off at "not" or "and"** ("I built the API but not", "I shipped the export and") — it is
+   greyed, and says *finish the sentence (✎) before you tick it*.
 3. A sentence is not quite what you mean? Press **✎**, reword it, **Save** — your comment above changes with it (it
    is your text), then tick it.
 4. **Generate** (or **Regenerate**). Only the ticked sentences are handed to the AI as your facts, and only their
    words — plus your bank's — may appear in the new bullet. The blue box **New from your comment** shows it, with
    **Add to bank…**.
+
+**Only the rows of the list can be ticked** — a whole row, as it stands. The app accepts no part of a row and no two
+rows as one, so "I built the API with FastAPI but not the Grafana dashboards" can never become "I built the API with
+FastAPI … Grafana": you tick "I built the API with FastAPI", and the row "but not the Grafana dashboards" stays
+unticked. If a row is cut in the wrong place, reword it with ✎ — the list is made again from your edited text.
+
+**Generate right after typing.** The list follows your text a moment after the last key. If you press Generate in
+that moment and a sentence you ticked is no longer in the text, nothing is sent: the app says *Your text changed
+after you ticked — look at the list again, then press once more*.
 
 **Forgot to tick?** Nothing is lost and nothing was invented. Under the feedback box of the CV:
 *Did you do something you wrote before? N sentences are not ticked "I did this"* — open it, tick, **Regenerate**
@@ -256,8 +282,12 @@ box lists it: *You ticked no sentence … Tick what you did … and run it again
   1 March", "I know the team from a meetup", "I used SAP every day at Flavity". Unticked, the comment only tells the AI
   *how* to write; a sentence of the letter that states something from an unticked line is removed and reported. (Start
   date, hours and pay are better kept in **Settings → Application facts** — those need no tick.)
-- **Projects for this job → You said** — **All of this is done** ticks every sentence; untick the plan, the idea's
-  text (hinted *the text of an idea*) or your colleague's part. Without a tick no AI request is spent, nothing is
+- **Projects for this job → You said** — **All of this is done** ticks every sentence **without a hint**. A row with
+  a hint (a plan, somebody else's work, a "not", a question, the text of an idea) is left out, and the list says so:
+  *2 rows left out — tick them yourself if true.*
+- **LinkedIn profile → "What should the profile be found for?"** — that line is an instruction too. "I want to learn
+  Kubernetes" does not make Kubernetes a skill of yours; tick **This is a fact** only for a sentence that is one
+  ("I am available from March 2027"). Without a tick no AI request is spent, nothing is
   saved, and **Add to bank** stays closed.
 - **"Done? Write what you built"** (the to-do of an idea in Today) — it is done when you have written what you built
   **and ticked it**.
@@ -511,7 +541,9 @@ on the **Pipeline** board as answers come in (interview, offer, rejected, ghoste
 **LinkedIn** in the sidebar writes the texts of your profile from the same bullet bank: a **headline**, the
 **About** text and a **description per role**, in English or German (LinkedIn can keep both). Type what the
 profile should be found for ("business / consulting roles"), choose the category whose summary fits, press
-**Write kit** (one AI request). Each block shows its length against LinkedIn's limit and has a **Copy** button;
+**Write kit** (one AI request). What you type there steers the AI and states nothing about you: a sentence of it
+is a fact only when you tick **This is a fact** in the list under the line (see *How facts from your comments
+work*) — what you want to learn or what a friend uses never reaches the profile. Each block shows its length against LinkedIn's limit and has a **Copy** button;
 you paste the texts into LinkedIn yourself — the app sends nothing there.
 
 The fact check is the letter's, and one step stricter for the roles: a description may only say what *that*
