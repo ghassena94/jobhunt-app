@@ -450,3 +450,14 @@ def test_a_site_under_the_companys_initials_is_its_own(client, deps):
     careers.seed_sources(deps.store, "2026-11-28T12:00:00+00:00")
     assert deps.store.get_company_source("deutschebahn")["url"] == "https://db.jobs/de-de/Suche/Werkstudent-Data-1"
     assert deps.store.get_company_source("kleinedatenbank") is None
+
+
+def test_with_fetching_switched_off_no_request_is_counted_and_the_search_says_so(paths, clock):
+    """JOBHUNT_NO_FETCH (offline, the scripts): the search asks nobody — and does not say that boards "did not answer"."""
+    from dataclasses import replace
+    deps = make_deps(replace(paths, no_fetch=True), clock, fetch_page=None, fetch_posting=None)
+    client = make_client(deps)
+    job = linkedin_job(client)
+    found = client.post(f"/api/leads/{job['id']}/company-posting/search", json={}).json()
+    assert found["requests"] == 0 and found["candidates"] == [] and found["state"] == "unknown"
+    assert found["message"] == "The app is set not to request other sites (JOBHUNT_NO_FETCH) — paste the company's careers page or the posting."

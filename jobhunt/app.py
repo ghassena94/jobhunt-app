@@ -130,8 +130,8 @@ def _page(url: str):
 
 
 def _no_fetch(url: str):
-    from .posting import PostingBlocked
-    raise PostingBlocked("fetching is switched off (JOBHUNT_NO_FETCH)")
+    from .posting import FetchingOff
+    raise FetchingOff("fetching is switched off (JOBHUNT_NO_FETCH)")
 
 
 def envelope(status: int, code: str, message: str) -> JSONResponse:

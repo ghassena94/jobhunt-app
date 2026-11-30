@@ -234,8 +234,9 @@ def run() -> None:
 
         checklist = server.get(f"/api/leads/{lead['id']}")["checklist"]
         done = [s["key"] for s in checklist["steps"] if s["done"]]
-        check(done == ["cv_saved", "cover_letter", "applied", "follow_up"] and checklist["next"] == "pushed",
-              f"apply checklist: done {done}, next {checklist['next']}")
+        # T178: the application is in the interview stage — there is no follow-up date to set any more
+        check(done == ["cv_saved", "cover_letter", "applied"] and checklist["next"] == "pushed"
+              and "follow_up" not in [s["key"] for s in checklist["steps"]], f"apply checklist: done {done}, next {checklist['next']}")
         mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
         check(COMPANY in mail["text"] and applied["applied_on"] in mail["text"] and mail["subject"] and not mail["findings"],
               f"odd follow-up draft: {mail}")
@@ -1224,7 +1225,7 @@ def iteration_19() -> None:
         check(shown["eligible"] and shown["state"] == "unknown" and shown["candidates"] == [], f"before the click: {shown}")
         offer = sec("best5").get("company_postings")
         asked = server.call("POST", f"/api/leads/{bird['id']}/company-posting/search", {})
-        check(asked["candidates"] == [] and asked["message"] == "The job boards did not answer — try again later.", f"a search without the network: {asked}")
+        check(asked["candidates"] == [] and asked["requests"] == 0 and "JOBHUNT_NO_FETCH" in asked["message"], f"a search with fetching switched off: {asked}")
         server.remember_board("personio", "contentbird", "personio_contentbird.xml")
         found = server.call("POST", f"/api/leads/{bird['id']}/company-posting/search", {})
         check(found["state"] == "found" and found["requests"] == 0 and found["candidates"][0]["url"] == "https://contentbird.jobs.personio.de/job/2902984"

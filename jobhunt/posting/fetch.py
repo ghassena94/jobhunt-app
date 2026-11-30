@@ -43,6 +43,10 @@ class PostingBlocked(PostingError):
     """The posting could not be read (refused URL, login wall, error status, too little text)."""
 
 
+class FetchingOff(PostingBlocked):
+    """No request was made: the app is set not to request other sites (JOBHUNT_NO_FETCH)."""
+
+
 class PostingTooLarge(PostingError):
     """The page is larger than 2 MB."""
 

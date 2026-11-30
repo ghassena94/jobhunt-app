@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 
 from .leads.view import _LEGAL_FORMS, company_key
 from .letterpdf import subject_title
-from .posting import PostingError, candidate_links
+from .posting import FetchingOff, PostingError, candidate_links
 from .posting.extract import html_to_text
 
 CACHE_HOURS = 24
@@ -390,7 +390,22 @@ class _Web:
     """The requests of one search: through the cache, robots.txt first, each address at most once — and counted."""
 
     def __init__(self, store, get: Callable[[str], Any] | None, now: datetime):
-        self.store, self.get, self.now, self.requests = store, get, now, 0
+        self.store, self.get, self.now, self.requests, self.off = store, get, now, 0, False
+
+    def _ask(self, url: str):
+        """One request, counted — unless the app is set to make none (`FetchingOff`: then no further one is tried)."""
+        if self.off:
+            raise FetchingOff("fetching is switched off")
+        try:
+            page = self.get(url)
+        except FetchingOff:
+            self.off = True
+            raise
+        except PostingError:
+            self.requests += 1
+            raise
+        self.requests += 1
+        return page
 
     def _robots(self, url: str) -> bool | None:
         """May this address be requested? None: not known — no request may be made, or the site did not answer."""
@@ -400,9 +415,8 @@ class _Web:
         if rules is None:
             if self.get is None:
                 return None
-            self.requests += 1
             try:
-                page = self.get(robots)
+                page = self._ask(robots)
                 # RFC 9309: no robots.txt (4xx) allows everything; a server error allows nothing
                 rules = {"status": page.status, "text": page.text[:100_000] if page.status == 200 else ""}
             except PostingError:
@@ -427,9 +441,8 @@ class _Web:
         if not allowed:
             answer = {"status": "blocked", "offers": []}
         else:
-            self.requests += 1
             try:
-                page = self.get(url)
+                page = self._ask(url)
             except PostingError:
                 return None
             if page.status >= 500 or page.status == 429:       # a busy site says nothing about the board
@@ -484,6 +497,9 @@ def search(lead: dict, store, get: Callable[[str], Any] | None, now: datetime) -
             out["candidates"] = [{**c, "board": provider.name} for c in found]
             break
     out["requests"] = web.requests
+    if web.off:
+        out["message"] = "The app is set not to request other sites (JOBHUNT_NO_FETCH) — paste the company's careers page or the posting."
+        return out
     host = out["source"]["host"] if out["source"] else ""
     if out["candidates"]:
         out["state"] = "found"
