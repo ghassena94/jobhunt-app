@@ -184,7 +184,7 @@ def test_prepare_all_five_says_what_it_costs_and_sends_nothing_before_the_click(
     five_jobs(client)
     spent = used(deps)
     view = next(s for s in today(client)["sections"] if s["key"] == "best5")
-    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 0, "requests_max": 15,
+    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 0, "requests_max": 15, "same_company": [],
                                "no_posting": 5, "left": deps.budget.usage()["left"]}        # T152: none of them has a posting yet
     assert used(deps) == spent and client.get("/api/pack-queue").json()["queue"]["status"] == "idle"
 

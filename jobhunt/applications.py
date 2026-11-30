@@ -17,6 +17,7 @@ from typing import Any, Callable, Mapping, Protocol
 from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker, one_at_a_time
 from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
+from .posting.conflicts import fact_conflicts
 from .posting.documents import required_documents
 from .store import Store
 from .clock import local_day, stamp
@@ -754,7 +755,7 @@ CHECKLIST = (("cv_saved", "CV saved to applications"), ("pushed", "Published to 
              ("applied", "Marked applied"), ("follow_up", "Follow-up date set"))
 
 
-def apply_checklist(lead_id: int, store: Store) -> dict[str, Any]:
+def apply_checklist(lead_id: int, store: Store, my_facts: Mapping[str, str] | None = None, today: date | None = None) -> dict[str, Any]:
     """Where the application stands, from stored facts only (versions, events, documents, the
     application row): {"steps": [{"key", "label", "done", "detail"}], "next": first open key | None}.
     "pushed" means: there was a Commit & push after the CV was last saved."""
@@ -783,7 +784,10 @@ def apply_checklist(lead_id: int, store: Store) -> dict[str, Any]:
     posting = store.get_posting(lead_id)
     documents = [{**doc, "auto": doc["key"] in seen, "done": seen[doc["key"]] if doc["key"] in seen else doc["key"] in ticked}
                  for doc in required_documents((posting or {}).get("text"))]
-    return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None), "documents": documents}
+    # T182: where the posting and the user's facts disagree (start, hours a week) — said, never acted on
+    conflicts = fact_conflicts((posting or {}).get("text"), my_facts, today) if my_facts and today else []
+    return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None), "documents": documents,
+            "conflicts": conflicts}
 
 
 class NotADocument(ValueError):

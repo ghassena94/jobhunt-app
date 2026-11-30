@@ -52,11 +52,13 @@ export function factCheckBox(findings, okText, before = 'you send it', putBack =
   if (!f.length) return `<div class="okbox">✓ ${esc(okText)}</div>`;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const removed = f.filter(x => x.action === 'removed').length;
-  const toRead = f.filter(x => x.action !== 'removed' && x.severity === 'warning').length;
-  const yours = f.length - removed - toRead;
+  const style = f.filter(x => x.action !== 'removed' && x.rule === 'address').length;       // T181: du / Sie mixed — style, not a fact
+  const toRead = f.filter(x => x.action !== 'removed' && x.severity === 'warning').length - style;
+  const yours = f.length - removed - toRead - style;
   const lines = [
     removed ? `The fact check removed ${n(removed, 'unsupported claim', 'unsupported claims')} — a sentence may be missing.` : '',
     toRead ? `${n(toRead, 'sentence was', 'sentences were')} kept but may say more than your bullet bank does — read ${toRead === 1 ? 'it' : 'them'} before ${before}.` : '',
+    style ? `${n(style, 'sentence mixes', 'sentences mix')} “du” and “Sie” — reword ${style === 1 ? 'it' : 'them'} before ${before}.` : '',
     yours ? `${n(yours, 'thing in your text is', 'things in your text are')} not in your bullet bank. Your text is kept — check it before ${before}.` : ''];
   return `<div class="okbox warn">${lines.filter(Boolean).map(esc).join(' ')}</div>
     <ul class="findings" style="margin-top:10px">${f.map((x, i) => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action === 'flagged' ? (x.severity === 'warning' ? 'read' : 'check') : x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}

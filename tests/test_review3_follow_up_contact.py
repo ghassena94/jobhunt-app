@@ -56,7 +56,8 @@ def test_an_invented_contact_or_count_costs_the_sentence(profile, language, clai
 ])
 def test_the_day_of_the_application_and_a_wish_stay(profile, language, sentence):
     mail = follow_up(profile, sentence, language=language)
-    assert sentence in mail.text and mail.findings == []
+    # T181: the sentence stays — a day written "2026-11-02" is printed the way the language writes it
+    assert sentence.replace("2026-11-02", "2 November 2026") in mail.text and mail.findings == []
 
 
 def test_a_subject_names_no_person(profile):

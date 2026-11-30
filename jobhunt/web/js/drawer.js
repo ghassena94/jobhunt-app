@@ -106,6 +106,7 @@ function checklistPanel(d) {
     <ul class="checklist">${c.steps.map(s => `<li class="${s.done ? 'done' : s.key === c.next ? 'next' : ''}">
       <span class="box">${s.done ? '✓' : ''}</span><span class="what">${esc(s.label)}${s.detail ? ` <span class="note">· ${esc(s.detail)}</span>` : ''}</span>
       ${s.done ? '' : stepAction(s.key, d.lead)}</li>`).join('')}</ul>
+    ${(c.conflicts || []).map(x => `<div class="okbox warn conflict" data-conflict="${esc(x.key)}">⚠️ ${esc(x.text)} <span class="note">Say it in your letter, or change it in <a href="#/settings/facts">Settings → Application facts</a>.</span></div>`).join('')}
     ${documentsList(c.documents)}
   </div>`;
 }

@@ -33,6 +33,12 @@ def today(request: Request):
     return request.app.state.deps.today()
 
 
+def _checklist(deps, lead_id: int) -> dict:
+    """The Apply checklist with the user's application facts beside the posting (T182)."""
+    return apply_checklist(lead_id, deps.store, my_facts=deps.config.load().application_facts if deps.config is not None else None,
+                           today=deps.today())
+
+
 @router.get("/leads")
 def list_leads(request: Request):
     deps = request.app.state.deps
@@ -51,7 +57,7 @@ def get_lead(lead_id: int, request: Request):
     detail["analysis"] = with_bank_coverage(detail["analysis"], request.app.state.deps, detail["lead"]["category"])
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
-    detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
+    detail["checklist"] = _checklist(request.app.state.deps, lead_id)
     detail["people"] = people_view(request.app.state.deps.store, detail["lead"], detail["posting"])      # T166
     # what each language button gives for this job — shown before a request is spent (T63)
     detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language(),
@@ -82,7 +88,7 @@ def portal_opened(lead_id: int, request: Request):
         record_portal_opened(lead_id, store=deps.store, clock=deps.clock)
     except UnknownLead:
         raise not_found("Lead") from None
-    return {"checklist": apply_checklist(lead_id, deps.store), "events": deps.store.list_events(lead_id)}
+    return {"checklist": _checklist(deps, lead_id), "events": deps.store.list_events(lead_id)}
 
 
 @router.patch("/leads/{lead_id}")
@@ -144,7 +150,8 @@ def put_document(lead_id: int, body: DocumentTick, request: Request):
     """A document the posting asks for is ready — or not (T165). Only what the app can not see itself."""
     deps = request.app.state.deps
     try:
-        return {"checklist": tick_document(lead_id, body.key, body.done, store=deps.store)}
+        tick_document(lead_id, body.key, body.done, store=deps.store)
+        return {"checklist": _checklist(deps, lead_id)}
     except UnknownLead:
         raise not_found("Lead") from None
     except NotADocument:

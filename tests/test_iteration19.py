@@ -344,3 +344,138 @@ def test_a_job_of_the_five_that_is_shown_further_up_is_named(client, clock):
     posting(client, leads[0], "Bewerbungsfrist: 02.12.2026")                # it closes this week: listed under "Closing this week"
     assert [i["company"] for i in section(client, "deadlines")] == ["Company 0"] and len(best(client)) == 4
     assert best_note(client) == "4 rows, not 5: Company 0 is one of this week's five and is shown further up (Closing this week)."
+
+
+# ---- T181: one form of address per document; dates as the language writes them --------------------------------------
+
+DU = ("Wir suchen dich als Werkstudent (m/w/d) für unser Team in Berlin. Du arbeitest 16–20 Stunden pro Woche mit uns an "
+      "KI-Agenten für Support-Teams. Deine Aufgaben: du baust Automatisierungen und bringst deine Ideen ein. Bewirb dich jetzt!")
+SIE = ("Wir suchen Sie als Werkstudent (m/w/d) für unser Team in Berlin. Sie arbeiten 16–20 Stunden pro Woche an KI-Agenten "
+       "für Support-Teams. Ihre Aufgaben: Sie bauen Automatisierungen. Wir freuen uns auf Ihre Bewerbung.")
+
+
+@pytest.mark.parametrize("text, expected, words", [
+    ("Ich freue mich auf euer Team. Gerne stelle ich mich Ihnen vor und zeige Ihre Stärken.", "du", ["Ihnen", "Ihre"]),
+    ("Ich freue mich darauf, dich kennenzulernen. Sie sucht Daten.", "du", []),          # "Sie" at a sentence's start may be "she"
+    ("Ich habe gesehen, dass Sie Python nutzen.", "du", ["Sie"]),
+    ("Gerne zeige ich dir meine Arbeit und freue mich auf eure Antwort.", "sie", ["dir", "eure"]),
+    ("Ich freue mich auf Ihre Antwort und stehe Ihnen gerne zur Verfügung.", "sie", []),
+    ("Ich arbeite mit Du Pont und im du-Format.", "sie", []),
+])
+def test_words_of_the_other_form_of_address(text, expected, words):
+    from jobhunt.language import address_mix
+    assert address_mix(text, expected) == words
+
+
+def test_a_du_letter_that_says_sie_gets_a_yellow_note(cv_repo):
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.letters import write_cover_letter
+    from jobhunt.profile import load_profile
+    from tests.test_letters import letter
+    from tests.test_pack import LEAD
+    profile = load_profile(cv_repo, "hybrid")
+    mixed = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.",
+                   "Gerne stelle ich mich Ihnen persönlich vor.", greeting="Hallo liebes Team,", closing="Viele Grüße\nAlex Example", language="de")
+    made, _ = write_cover_letter(LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": mixed}))
+    notes = [f for f in made.findings if f.rule == "address"]
+    assert "Gerne stelle ich mich Ihnen persönlich vor." in made.text                       # kept: it is no invented fact
+    assert [(f.severity, f.action, f.excerpt) for f in notes] == [("warning", "flagged", "Gerne stelle ich mich Ihnen persönlich vor.")]
+    assert notes[0].message == "The posting says “du”, this sentence says “Ihnen” — reword it before you send it."
+    formal = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.", "Gerne zeige ich dir meine Arbeit.",
+                    greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
+    made, _ = write_cover_letter(LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": formal}))
+    assert [f.message for f in made.findings if f.rule == "address"] == [
+        "A German letter is formal (“Sie”) unless the posting says “du” — this sentence says “dir”. Reword it before you send it."]
+    clean, _ = write_cover_letter(LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": letter(
+        "ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.", "Gerne zeige ich dir meine Arbeit.",
+        greeting="Hallo liebes Team,", closing="Viele Grüße\nAlex Example", language="de")}))
+    assert [f for f in clean.findings if f.rule == "address"] == []
+    english, _ = write_cover_letter(LEAD, DU, profile, "", "en", FakeProvider({"cover_letter": letter(
+        "I am applying for the Werkstudent KI/Agenten position at Müller & Söhne GmbH.", greeting="")}))
+    assert [f for f in english.findings if f.rule == "address"] == []                        # a German matter
+
+
+def test_answers_and_mails_are_checked_for_the_form_of_address_too(cv_repo):
+    from datetime import date
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.letters import write_follow_up
+    from jobhunt.pack import write_form_answers
+    from jobhunt.profile import load_profile
+    from tests.test_pack import LEAD
+    profile = load_profile(cv_repo, "hybrid")
+    texts = ["Ich möchte bei Ihnen arbeiten, weil mich KI-Agenten interessieren.", "Ich passe zu euch.", "Ich habe Automatisierungen gebaut."]
+    made, _ = write_form_answers(LEAD, DU, profile, [], "", "de", FakeProvider({"form_answers": {"language": "de", "answers": texts}}))
+    assert [(f.where, f.rule) for f in made.findings if f.rule == "address"] == [("answer 1", "address")]
+    answer = {"language": "de", "subject": "Nachfrage", "greeting": "Hallo zusammen,",
+              "paragraphs": ["am 21. November 2026 habe ich mich bei euch beworben.", "Ich freue mich auf Ihre Rückmeldung."],
+              "closing": "Viele Grüße\nAlex Example"}
+    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}), address="du")
+    assert [f.excerpt for f in mail.findings if f.rule == "address"] == ["Ich freue mich auf Ihre Rückmeldung."]
+    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))      # formal: "euch" is the odd one
+    assert [f.excerpt for f in mail.findings if f.rule == "address"] == ["am 21. November 2026 habe ich mich bei euch beworben."]
+
+
+@pytest.mark.parametrize("text, language, said", [
+    ("Ich kann ab dem 2027-02-01 starten.", "de", "Ich kann ab dem 1. Februar 2027 starten."),
+    ("I applied on 2026-11-21 and can start on 2027-02-01.", "en", "I applied on 21 November 2026 and can start on 1 February 2027."),
+    ("Version 2026-13-45 und Ticket 12026-11-211.", "de", "Version 2026-13-45 und Ticket 12026-11-211."),      # no day of the calendar
+    ("Siehe https://example.org/a/2026-11-21/b", "de", "Siehe https://example.org/a/2026-11-21/b"),
+])
+def test_an_iso_date_is_written_as_the_language_writes_it(text, language, said):
+    from jobhunt.language import natural_dates
+    assert natural_dates(text, language) == said
+
+
+def test_letters_answers_and_mails_write_dates_naturally_and_the_prompts_say_so(cv_repo):
+    from datetime import date
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.letters import FOLLOW_UP_SYSTEM, KIND_SYSTEM, write_cover_letter, write_follow_up
+    from jobhunt.letters import system_prompt
+    from jobhunt.pack import SYSTEM
+    from jobhunt.profile import load_profile
+    from tests.test_pack import LEAD
+    profile = load_profile(cv_repo, "hybrid")
+    for prompt in (system_prompt(profile), FOLLOW_UP_SYSTEM, KIND_SYSTEM["thank_you"], KIND_SYSTEM["after_interview"], SYSTEM):
+        assert "never as 2026-12-03" in prompt
+    answer = {"language": "de", "subject": "Nachfrage zur Bewerbung vom 2026-11-21", "greeting": "Guten Tag,",
+              "paragraphs": ["am 2026-11-21 habe ich mich bei Ihnen beworben."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
+    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))
+    assert "am 21. November 2026 habe ich mich" in mail.text and mail.subject == "Nachfrage zur Bewerbung vom 21. November 2026"
+    assert "2026-11-21" not in mail.text
+
+
+# ---- T182: where the posting and your facts disagree — one line in the Apply checklist --------------------------------
+
+@pytest.mark.parametrize("posting_text, facts, lines", [
+    ("Start: 1. Januar 2027. 20 Stunden pro Woche.", {"earliest_start": "1 February 2027", "hours_per_week": "20"},
+     ["The posting starts on 1 January 2027 — your facts say you can start “1 February 2027”."]),
+    ("Start: 1. Januar 2027.", {"earliest_start": "01.12.2026"}, []),                       # you can start before: fine
+    ("Start: 1. Januar 2027.", {"earliest_start": "ab sofort"}, []),
+    ("Start: March 2027.", {"earliest_start": "15 March 2027"}, []),                         # the posting names a month: the same month fits
+    ("Start: March 2027.", {"earliest_start": "April 2027"}, ["The posting starts in March 2027 — your facts say you can start “April 2027”."]),
+    ("Start: ab sofort.", {"earliest_start": "2027-04-01"}, ["The posting wants a start right away — your facts say you can start “2027-04-01”."]),
+    ("Start: ab sofort.", {"earliest_start": "2026-12-15"}, []),                              # within a month is "right away" enough
+    ("Wir bieten 20 Stunden pro Woche.", {"hours_per_week": "10–12"}, ["The posting says 20 h a week — your facts say “10–12”."]),
+    ("16–20 Stunden pro Woche.", {"hours_per_week": "20"}, []),
+    ("16–20 Stunden pro Woche.", {"hours_per_week": "up to 18 h"}, []),
+    ("Maximal 10 Stunden pro Woche.", {"hours_per_week": "16-20"}, ["The posting says 10 h a week — your facts say “16-20”."]),
+    ("Start: 1. Januar 2027. 20 Stunden pro Woche.", {}, []),
+    ("Wir bauen KI-Agenten.", {"earliest_start": "1 February 2027", "hours_per_week": "20"}, []),
+    ("Start: 1. Januar 2027.", {"earliest_start": "nach Absprache"}, []),                    # no day in the fact: nothing to compare
+])
+def test_conflicts_between_the_posting_and_the_facts(posting_text, facts, lines):
+    from datetime import date
+    from jobhunt.posting.conflicts import fact_conflicts
+    assert [c["text"] for c in fact_conflicts(posting_text, facts, date(2026, 11, 28))] == lines
+
+
+def test_the_apply_checklist_has_the_conflict_line(client, deps):
+    lead = job(client, "Conflict Ltd")
+    posting(client, lead, "Start: 1. Januar 2027.")
+    checklist = lambda: client.get(f"/api/leads/{lead['id']}").json()["checklist"]
+    assert checklist()["conflicts"] == []
+    r = client.put("/api/settings", json={"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "10", "remote": "hybrid"}})
+    assert r.status_code == 200, r.text
+    assert checklist()["conflicts"] == [
+        {"key": "start", "text": "The posting starts on 1 January 2027 — your facts say you can start “1 February 2027”."},
+        {"key": "hours", "text": "The posting says 16–20 h a week — your facts say “10”."}]

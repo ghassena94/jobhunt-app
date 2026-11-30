@@ -250,6 +250,41 @@ def form_of_address(text: str | None) -> str | None:
     return None
 
 
+# T181: one form of address per document. A German text that is written in "du" has no "Sie / Ihnen / Ihr" (with a
+# capital, inside a sentence — at its start "Sie" may be "she" and "Ihr" is the plural of "du"), one in "Sie" no "du".
+_IHNEN = re.compile(r"\bIhnen\b")
+
+
+def address_mix(text: str | None, expected: str) -> list[str]:
+    """The words of `text` that speak in the other form of address than `expected` ("du" | "sie"), in their order."""
+    text = text or ""
+    if expected == "du":
+        hits = {m.start(): m.group() for pattern in (_SIE, _IHNEN) for m in pattern.finditer(text)}
+        return [hits[at] for at in sorted(hits)]
+    return [m.group() for m in _DU.finditer(text)]
+
+
+# ---- dates (T181) ---------------------------------------------------------------------------------------------
+MONTH_NAMES = {"en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                      "November", "December"),
+               "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+                      "November", "Dezember")}
+_ISO_DAY = re.compile(r"(?<![\w/.-])(20\d\d)-(\d\d)-(\d\d)(?![\w/-])")
+
+
+def natural_dates(text: str, language: str) -> str:
+    """A day written as a machine writes it ("2026-12-03") the way the language does: "3. Dezember 2026" in German,
+    "3 December 2026" in English — at print time, like `percent_style`. What is no day of the calendar, or part of
+    a link or a longer number, is left alone."""
+    def written(m: re.Match) -> str:
+        year, month, day = (int(g) for g in m.groups())
+        if not (1 <= month <= 12 and 1 <= day <= 31):
+            return m.group()
+        name = MONTH_NAMES["de" if language == "de" else "en"][month - 1]
+        return f"{day}. {name} {year}" if language == "de" else f"{day} {name} {year}"
+    return _ISO_DAY.sub(written, text or "")
+
+
 # ---- per cent (T162) ------------------------------------------------------------------------------------------
 _PERCENT = re.compile(r"(?<=\d)[ \u00a0\u202f]*%(?!\w)")        # not "100%ig", not the "%20" of a link
 
