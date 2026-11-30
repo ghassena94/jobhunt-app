@@ -445,7 +445,7 @@ def stale_start(lead, today) -> str | None                          # posting_fa
 
 ### 3.13c `posting.documents`, `contacts`, `bankhygiene` (iteration 18)
 ```python
-def required_documents(text) -> [{key, label, needed, said}]        # T165: cv, cover_letter, certificates, transcript, enrolment, portfolio, references, work_permit, salary, start
+def required_documents(text) -> [{key, label, status, needed, said}]   # T165, T174 (§3.13d): cv, cover_letter, certificates, transcript, enrolment, portfolio, references, work_permit, salary, start
 def extract_contacts(text) -> [{name, role, email, linkedin}]       # T166: a person's name after a contact word; shared addresses as their own contact; ≤ 5
 def clean_contacts(contacts) -> list                                # the user's list; ValueError (a bad address, a link that is not https LinkedIn, > 5)
 def people_view(store, lead, posting) -> {contacts, source: "you"|"posting"|"none", search: {recruiters, team}}
@@ -454,6 +454,60 @@ def bank_report(cv_repo) -> {file, bullets, numbers, similar}       # T168: read
 def posting.facts.start_day(text) -> str | None                     # T163: posting_facts["start_date"] (backfilled at start)
 ```
 The user's contacts and document ticks are in `lead_people(lead_id PK, contacts JSON NULL, documents JSON NULL)` — `contacts` NULL means "not edited: the posting's count".
+
+### 3.13d Iteration 19: `posting.sentences`, `posting.conflicts`, `careers`
+```python
+# posting.sentences — for everything that reads a posting sentence by sentence
+def spans(text) -> [(start, end)]                                   # offsets; an abbreviation, an initial or a day ends none; a blank line does
+def sentences(text) -> [str]                                        # the spans, white space as one blank
+# posting.documents (T174)
+def required_documents(text) -> [{key, label, status: "needed"|"optional"|"later"|"not_needed", needed, said}]
+# posting.facts (T175): one date grammar — `_start_match` (after a start word; else in a sentence about looking for somebody), `_day`
+# posting.conflicts (T182)
+def fact_conflicts(posting_text, facts, today) -> [{key: "start"|"hours", text}]
+# contacts (T176, T177)
+def surname_greeting(greeting, names) -> str                        # "Frau <first name>" → "Frau <family name>"
+def match_contact(name, contacts) -> contact | None                 # the one contact with that family name and no other first name
+# language (T181)
+def address_mix(text, expected: "du"|"sie") -> [words of the other form]
+def natural_dates(text, language) -> str                            # "2026-12-03" → "3. Dezember 2026" / "3 December 2026"; print time
+# careers (T183) — the company's own posting for a job the app can read no posting for
+def eligible(lead) -> bool                                          # no link the app may read (LinkedIn's only, or none)
+def search(lead, store, get | None, now) -> {eligible, source, candidates (≤ 3), boards, state, message, requests, link, company}
+def seed_sources(store, now) -> int                                 # from the leads' links; never over what the user gave
+def remember_source(store, company, url, now, origin) -> source     # ValueError: no http(s) link, LinkedIn's
+def board_of(url) -> {kind, slug, url} | None                       # a link that is one of the seven boards
+def offer_text(store, url, now) -> str                              # the listing's description of a job (the fallback for a page that needs JavaScript)
+```
+**`careers` is one deep module**: its interface is `search` (and the three small functions around the source); the
+seven boards, the names a company may have, the robots rule, the cache and the matching are behind it. `get` is the
+seam — `Deps.fetch_page` (`posting.fetch_page`) in the app, a dict of recorded answers in the tests, `None` for "read
+what is remembered, request nothing" (every `GET`, and the lead's detail). `PROVIDERS` is data: per board the
+listing's address, the board as a person opens it, the names tried, the parser, the pattern of its links. A listing is
+a stranger's file: read with patterns and `json.loads`, never an XML parser; every offer's link must be `https://`.
+
+`search`: a company with a known board (`company_sources.kind` is a board) is asked there only; otherwise each
+board under the names of `provider.guesses` until one lists a job that `candidates` accepts. Per address: the day
+cache (`web_cache`), else robots.txt of the host (cached; RFC 9309 — 4xx allows, 5xx forbids; an unanswered one is
+not remembered), then one GET. 429 / 5xx / no answer: not remembered. A redirect to another host and an answer that
+is no listing are "no board"; SmartRecruiters answers 200 with nothing for an unknown name (`empty_is_none`).
+`state`: `found` · `possibly_gone` (a known board without the job) · `site` (a known careers site the app can not
+list) · `none` · `unknown` (not searched).
+
+`candidates`: the title's words without the gender suffix, the words for "working student" and small words, a few
+German words as their English ones; a word is another's when they are equal or share five letters at the start;
+`0.6 · (the lead's words found) + 0.4 · (the offer's words found)` ≥ 0.55 with at least 60 % of the lead's; another
+city rules a job out, a senior role too for a student's lead; +0.1 for the city, ±0.15 for student / not.
+
+**Where a link the user picked lives.** `leads.platforms` belongs to the lists (every import writes it), so the
+job's page at the company is `lead_links(lead_id, url)`; `Store._lead` puts it first among the lead's `platforms`
+as "Company site" — `candidate_links`, "Fetch from job link" and the CV run's own fetch then use it without knowing.
+
+**T173.** `weekly_pick`: `elsewhere = busy[company] − pinned` — siblings inside the pin do not count; `companies_busy`
+is shared with "Start here"; `short_five` explains a short list from `app_state.best5_pick` and the sections above.
+
+**T179.** `ics.VTIMEZONE` (Europe/Berlin: CET / CEST, `RRULE` last Sunday of March / October) is inserted after the
+header when a timed interview is in the file; `_alarm(text, trigger)`.
 
 ### 3.13a `uploadnames` and `letterpdf` — the files a portal asks for (T69)
 ```python
@@ -806,6 +860,9 @@ app_state(key PK, value)                               -- `today_seen_at` (T36),
                                                        -- `best5_pick` (T164: {"week", "leads"} — the week's five, written when Today is read),
                                                        -- `bank_edited` (T104: "Add to bank" changed master_cv.tex since the last push)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
+company_sources(company PK, kind, slug, url, origin 'leads'|'confirmed'|'user', at)   -- T183, migration 13: company = `company_key`; kind = a board of `careers.PROVIDERS` or 'site'
+lead_links(lead_id PK FK, url, at)                     -- T183: the job's page at the company, picked by the user ("This is the job")
+web_cache(url PK, at, value JSON)                      -- T183: a board's listing {status, offers} or a robots.txt {status, text}; read for 24 h
 ```
 Timestamps are ISO-8601 UTC strings from the injected `clock` (`clock.stamp`; the user's calendar day is `clock.local_day`; routers use `Deps.stamp()` / `Deps.today()`). Derived at read time by `leads.view.present(lead, today)` — the lead as every route returns it — and never stored: Freshness, `closes_on` / `closes_in_days` / `closing_soon` (T31), `has_cv`, scopes (a lead can have several: `remote` when `remote` is set; `berlin` when it has a Berlin/app Origin or is not remote; `alerts` when it has an alerts Origin), "follow-up due", "possibly ghosted" (applied > 21 days, no event since).
 
@@ -877,6 +934,8 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /today/best5/prepare` | "Prepare all five" (T140): the best five as the server computes them now are saved and queued in the pack queue (`PackQueue.start(lead_ids=…)`) → `202 {queue, …view}` · `409 nothing_to_prepare` · `409 queue_busy`. The only AI requests of the list are spent after this click; the `best5` section of `GET /today` says before it what it costs: `prepare: {label, path, jobs, no_posting, requests (3 per job that has its posting), requests_max, left}`. **T152 — body `{without_posting?: "ask" \| "skip" \| "title_only"}`** (default "ask"): the jobs of the five without a stored posting are read from their job pages first (`fetch_for_lead`, two links at most, never LinkedIn; no AI). The five are then looked at again: a job whose freshly read posting rules it out (full-time, an internship, > 20 h) is left out (`ruled_out`; `409 nothing_to_prepare` when none is left). If a posting is still missing, "ask" answers `200 {ask: {jobs, with_posting, missing: [{lead_id, company, title, why, href}], ruled_out, requests, requests_title_only, left}, …view}`, keeps the question in `app.state.prepare_ask` and saves, queues and sends nothing; "skip" / "title_only" answer **that question** (its jobs — never a list from the page, never the five as they are by then; `409 ask_first` without one): "skip" queues the jobs that have a posting (`202 {queue, skipped, …view}`; `409 no_postings` when none has), "title_only" — the user's explicit choice — queues all of them |
 | `POST /applications/reveal {path}` | **T78** show a saved application in Finder: `path` relative to `application_cvs/` — `<category>/<folder>` (the upload CV inside it is selected) or `<category>/<folder>/<file>`. `reveal.target` confines it like Save (`_confined`; no link, no `..`, no absolute path, the file must exist) → `400 path_not_allowed` / `404`; then `Deps.reveal(path)` = macOS `open -R <abs path>` (argument list, no shell) → `{revealed, dry_run}`; `501 not_supported` off macOS, `500 reveal_failed` — both with the path to copy. `JOBHUNT_NO_REVEAL=1` records instead of running |
 | `GET /linkedin` · `POST /linkedin {language: en\|de, category?, focus?, stated?}` | **T79** the stored kits per language + LinkedIn's limits · write the kit for one language (one AI request, counted; **T149**: `focus` is an instruction — `stated` are the sentences of it the user ticked as a fact, each a piece of the focus line, else `422 not_your_text` before the request; only they are an allowed source beside the Bank): `{kit: {language, focus, stated, category, headline, about, roles[{entry_id, section, title, organisation, dates, text}], skills[], findings[], model, made_at}}`; stored in `app_state` under `linkedin_kit:<language>` |
+| `GET /leads/{id}/company-posting` · `POST …/search` · `PUT …/source {url}` · `POST …/choose {url}` | **T183** what is remembered about where the company lists this job (no request; also `company_posting` of `GET /leads/{id}`) · the click: ask the board(s) (`careers.search`) · remember the company's careers page (`422` for no http(s) link or LinkedIn's) · "this is the job": `lead_links`, the company's source when the link is a board's (`origin: confirmed`), then `fetch_for_lead(limit=1)` → `{lead, posting, problem, company_posting, auto_analysis}` — a page that can not be read: the listing's description, else `posting: null` and `problem` |
+| `POST /today/best5/company-postings` | **T183** the search for every open job of the week's five that has no posting and no link the app may read (as the server computes the five) → `{results: [{lead_id, title, …search}], requests}`; nothing is stored about a job |
 | `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
 ---
@@ -894,6 +953,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 - **Filesystem.** Folder names come from `slug()` (no dots, slashes, or leading dashes); every write path is resolved and asserted to be inside the CV repo's `application_cvs/` or the data dir. No symbolic link on the way (T48, REVIEW SEC-7): `applications._confined` refuses a symlinked `application_cvs/`, category folder or Application folder, and `_own_file` a `cv.tex` / `cv.pdf` / `job.md` / `cover_letter.md` / `form_answers.md` that is a link — `PathNotAllowed`, checked for all files of a save before the first is written. PDFs are served by id lookup, never by client-supplied path.
 - **Subprocesses.** `tectonic`, `claude`, `git` are called with argument lists (no shell), fixed binaries, timeouts. Prompts go via stdin. Git touches only explicit paths, never `add -A`, never force-push, only on an explicit click.
 - **Posting fetch (SSRF).** `http/https` only; hostname resolved and refused if loopback/private/link-local; redirects followed manually (max 3) with the same check; 10 s timeout; 2 MB cap; no cookies; a plain browser-like User-Agent with no personal data; at most three links of one lead per user click (no crawling); `trust_env` off (no proxy or `.netrc` credentials); only `text/html` and `application/pdf` are read. The address is checked before the request and again when the connection is made: the app's own client (`fetch.own_client`) connects through `VettedBackend`, which looks the name up at that moment, requires every answer to be public and opens the socket to that address — there is no second lookup a rebinding DNS could answer differently (review 2; before it this was an accepted limit, REVIEW SEC-4). TLS still names the host of the link.
+- **Job boards (T183).** The second kind of outbound request: `posting.fetch_page` — the same guard as the posting fetch (`_download`: http/https, public addresses, redirects by hand and checked, `VettedBackend`, 2 MB, no cookies), 5 s, any status is an answer. The addresses are built by the app from a fixed list of seven hosts and a name made of `[a-z0-9-]` (from the company's name) or taken from a link that matches a board's pattern (`board_of`: host and the path's start only); nothing a board answers is requested during a search. `_checked` refuses `linkedin.com` for every request — also when a redirect leads there. robots.txt of each host is read first and obeyed (agent `JobHunt`, else `*`). A listing is untrusted: parsed with patterns / `json.loads`, capped (300 offers, 12 000 characters of description, kept for student jobs only), an offer needs an `https://` link, and the page shows it through `esc` / `safeUrl`. A request is made only on a click (`POST`), never by a `GET`, at start or by an import (which only reads the leads' links to seed `company_sources`). "This is the job" takes a link the user chose (a candidate, or pasted): it is fetched through the same guard like any job link. No AI is involved.
 - **Posting from the browser (T26).** The bookmarklet makes no request from the page it runs on: it opens `http://127.0.0.1:<port>/#/inbox/<JSON>` (the fragment never reaches a server or a log), the app's own page takes the payload out of the address bar and posts it to `POST /api/postings/inbox` under the normal CSRF rule. Because any site could open such a link, the payload must carry the per-install token (`~/.jobhunt/inbox_token`, 0600, compared in constant time, not part of `GET /settings`); without it nothing is stored. The text is a Posting like any other: untrusted, capped (30 000 characters from the bookmarklet, 200 000 at the route), matched to a lead by its dedupe keys only. Known limit: a bookmarklet runs in the script world of the page it is clicked on, so a hostile job page could read the token and later hand in posting text for a lead whose link it knows — untrusted text like any posting, no read access. PDF postings are read with pypdf (text only, ≤ 10 pages, same 2 MB cap).
 - **Posting facts (T28).** `posting.posting_facts(text, meta)` is deterministic and literal: weekly hours (the working-student check's reading), an hourly wage only when the text gives amount + currency + "per hour" (or follows "Stundenlohn"/"hourly rate"), a start only next to a start word, and the JSON-LD `employmentType`, `datePosted`, `validThrough`, `jobLocationType`, `baseSalary` when they have the schema.org shape. Stored with the Posting (`postings.facts`), shown as chips; a missing fact is no chip.
 - **Deadline reminder (T31).** `posting_facts` also reads `deadline`: a date that stands right after a deadline word ("Bewerbungsfrist", "Bewerbungsschluss", "bewirb dich bis", "apply by", "application deadline", "applications close", "closing date") — a date anywhere else is no deadline. `leads.view.closing` (part of `present`, so of every lead the API returns): `closes_on` = that deadline, else JSON-LD `validThrough`; `closes_in_days`; `closing_soon` = 0–7 days left on a job that is saved or waiting as `to-apply`, not hidden and not applied to. Card chip from 14 days before ("closes in 3 days", amber within a week, "closed <date>" after), Home row "Closing soon" (soonest first). Facts stored before T31 get the `deadline` key at start (`backfill_facts`).

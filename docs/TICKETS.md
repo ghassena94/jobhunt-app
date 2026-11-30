@@ -1583,3 +1583,130 @@ D-61–D-69, DESIGN, IDEAS #158–#166.
 - **Titles of the bank in a German CV are neither translated nor flagged** (IDEAS #163 — the owner decides).
 - **`JOBHUNT_NOW`** was added so that the scripts can show a Friday; it is not a setting of the app.
 - **Weekly review**: answers are counted from status changes of this week; the per-category rates are all-time.
+
+## Iteration 19 — the tester's findings on iteration 18, and the company's own posting for a LinkedIn-only job
+
+An independent tester verified iteration 18 on a copy of the owner's data: eight findings (one medium-high: "Prepare
+all" knocked two prepared jobs out of the week's five), then IDEAS #158 as the feature. The strict rule (never an
+invented fact) and the tick contract (D-50) stand; nothing here loosens the fact check, and nothing here spends an AI
+request.
+
+### T173 — The week's five never change because they were prepared (SPEC D-66, amended)
+The owner's five held two Siemens Energy jobs (the second-posting rule, T154); preparing both made each count the
+other as "the user is at this company already", both left, and the pick went [390, 1, 383, 104, 72] →
+[1, 104, 72, 73, 5]. `today.weekly_pick`: for a pinned job, "another job of the company" is one **outside the five**
+(`busy − pinned`); the redundant `also_applied` test is gone (`busy` has every application). A job outside the five —
+an application, a pack — still frees the place (review 18's rule stands). `prepare_offer.same_company`: two open jobs
+of the five at one company are said in the question before "Prepare" (each gets its own CV, letter and answers).
+Tests: `tests/test_iteration19.py` (three cases; the first red with the tester's shape).
+
+### T174 — Sentences of a posting; a document is needed, optional, for later or not needed (SPEC D-67, amended)
+`posting.sentences` (new): `spans` / `sentences` — a full stop ends a sentence unless it belongs to an abbreviation
+("z.B.", "ggf.", "bzw.", "u.a.", "d.h.", "ca.", "Nr.", "e.g.", "i.e.", …), an initial ("z. B.") or a day ("1. März");
+"etc." / "usw." end one when a capital follows; a blank line ends one, a wrapped line does not.
+`posting.documents.required_documents`: each row has `status` — `needed`, `optional` ("Anschreiben (optional)", "ggf.
+ein Anschreiben", "references if available", "… sind keine Pflicht", "nice to have", "freiwillig"), `later` ("reicht
+später", "kannst du nachreichen", "can be handed in later") or `not_needed`; `needed` is true for `needed` only (the
+count "still open"). What stands directly with a document is its own; what a plural verb says of a list is said of
+each of the list. The checklist shows optional and later rows greyed, tickable, with the label saying which.
+
+### T175 — The start date as postings write it (SPEC D-66)
+`posting.facts`: one date grammar (`_DATE`, `_day`) for the card's `start` and the pick's `start_date`: "Start: as of
+1 March 2026", "Start: as of March 2027", "Starting date: 01.03.2026", "Start date: as of 01.03.2026", "Start: March
+1, 2026", "March 1st, 2026", "per 01.04.2027", "from 1st of March 2027". "ab sofort" / "zum nächstmöglichen Zeitpunkt"
+/ "as soon as possible" is `start: "now"`, no date — never stale. "Wir suchen … ab 1. März 2027" is read within its
+sentence (`sentences.spans`: "z.B." in between no longer hides it).
+
+### T176 — Names in their own letters; never "Frau <first name>" (SPEC D-67)
+`contacts`: a name's letters are every capital and small letter of the Latin scripts ("Frau Özlem Yılmaz | Recruiting",
+"Łukasz Żółkowski", "Søren Ångström", "Çağla Öztürk-Şahin"); particles belong to the family name ("Jana van der Berg,
+Recruiterin", "Herr von der Heide", "María José de la Cruz"). `surname_greeting`: a greeting that has a title and the
+first name of the person named ("Sehr geehrte Frau Özlem,") gets the family name ("… Frau Yılmaz,") — in the letter
+(the posting's contacts) and the e-mails (the contact); "Liebe Özlem," and the whole name stay.
+
+### T177 — The thank-you has the interviewer's address; nothing to send before an interview (SPEC D-62)
+`contacts.match_contact`: the interviewer typed on the Activity tab ("Frau Weber", "Jana Weber", "Dr. Weber") is the
+one contact with that family name and no other first name → `to` is their address and "Open in your mail app" is
+there; nobody's address is guessed (two Webers, another first name: none). `api.docs.mail_kind`: an application in
+the interview stage whose interview is ahead — or has no date — is `before`: `POST /follow-up` answers 409
+`nothing_to_send`, as the page says. An explicit `kind` is still the user's choice (D-62).
+
+### T178 — From the interview on there is no follow-up date
+`applications.apply_checklist`: the step "Follow-up date set" belongs to `to-apply` / `applied`; the Activity form
+hides "Follow up on" for the stages after (and does not send it).
+
+### T179 — The calendar file: Berlin time, a time zone, reminders a calendar shows
+`ics`: a timed interview is `DTSTART;TZID=Europe/Berlin:…` with a `VTIMEZONE` (CET / CEST, the last Sundays of March
+and October) before the events — only when a time needs it; alarms: the day before and 30 minutes before; an
+interview without a time: 09:00 the day before (`-PT15H`, as for a deadline). Tests read the file back with the
+`icalendar` parser (a dev dependency) and compare the file's rules with the tz database for seven moments.
+
+### T180 — Today, small things
+"Start here" (the first day): no company the user is at already (an application, a pack that waits) and each company
+once — its best lead. The note "Your shortlist finished" is said on the day and the two after (`finished_note(today)`;
+"Seen" is only there when leads are new). Fewer than five rows under "This week's best 5" say why (`short`: a job of
+the five is shown further up — which, and where; or no other lead qualifies).
+
+### T181 — One form of address per document; dates as the language writes them (SPEC D-64, D-70)
+`language.address_mix` / `letters.address_findings`: in a German letter, answer or e-mail that speaks "du", a sentence
+with "Sie / Ihnen / Ihr" (with a capital, inside a sentence) gets a yellow note — and "du / dein / euch" in a formal
+one. The sentence is kept: style, not a fact. `language.natural_dates`: "2026-12-03" is printed "3. Dezember 2026" /
+"3 December 2026" (letter, answers, e-mail text and subject — at print time, after the fact check); the five prompts
+say so. Found in the prompts: the status e-mail's said "A German e-mail is formal" although `<address>du</address>`
+was passed — it now says "unless <address> says du".
+
+### T182 — Where the posting and the facts disagree (SPEC D-63)
+`posting.conflicts.fact_conflicts` → `apply_checklist(...).conflicts`: the posting's start is before the day the
+user's facts say (or it wants a start right away and theirs is more than a month off); the hours a week of the two
+do not overlap. One line each above the documents, with the link to Settings. A hint: nothing is changed or hidden.
+
+### T183 — The company's own posting for a LinkedIn-only job (IDEAS #158; SPEC D-71)
+139 of the owner's 475 leads (100 companies) have no link but LinkedIn's, which is never read.
+- **`careers`** (new, deterministic, no AI): `slug_variants` (the name in one word, with hyphens, with its legal form,
+  without "Group"), seven boards with their documented public listing (`PROVIDERS`: Personio `/xml`, join.com's
+  company page, Ashby's posting API, Greenhouse's boards API, SmartRecruiters' postings, Lever's postings, Recruitee's
+  offers), `parse_offers` (patterns and JSON — never an XML parser), `candidates` (title words either way, the city,
+  student / senior; at most three), `search` (a known board alone — else by name until one lists the job; robots.txt
+  first; a day's cache; a site that does not answer is not remembered), `seed_sources` (from the leads' links, at
+  every import), `remember_source`, `offer_text`.
+- **`posting.fetch.fetch_page`** — the guard's second door (`_download` is shared with `fetch_posting`): any status
+  is an answer, 5 s; `_checked` refuses LinkedIn — also behind a redirect.
+- **Store** (migration 13): `company_sources`, `lead_links` (the job's page at the company — the lists own
+  `leads.platforms`; shown as the lead's first link "Company site"), `web_cache`.
+- **Routes** (`api.careers`): `GET /leads/{id}/company-posting` (memory only), `POST …/search` (the click), `POST
+  …/choose` ("this is the job": the link, the company's source, the posting through the lead's links — else the
+  listing's description, else `problem`), `PUT …/source` (a pasted careers page), `POST /today/best5/company-postings`.
+- **Page**: the panel "The company's own posting" on the Posting tab; the button in the week's five with one
+  confirmation and a window of results.
+Tests: `tests/test_careers.py` (72 cases) on recorded listings (`tests/fixtures/ats`, `SOURCES.txt`) — no test uses
+the network.
+
+### T184 — Verification gate
+See VERIFICATION §22.
+
+### Built differently from the brief (iteration 19)
+- **A sent sibling does not move its sibling out either** — the brief names preparation; the same loop ran when one of
+  the two was marked applied. Only a job outside the five frees a place.
+- **"Says so" is a sentence in the question before "Prepare"** — both jobs are still prepared when the user confirms;
+  there is no per-job choice in that window (one can prepare a job from its own page).
+- **"References are welcome" stays "needed"** (an existing test of iteration 18 says so); "(optional)", "ggf.", "if
+  available", "keine Pflicht", "nice to have", "freiwillig" are optional.
+- **"Start here" shows a company once** (the brief: "dedupes") — the test of iteration 17 that expected two jobs of
+  one company there was changed; hiding the first brings the second.
+- **du / Sie is a yellow note, not a repair request** — a second request would spend AI for style; the user rewords.
+- **An ISO date is rewritten at print time** as well as asked for in the prompts — the fake provider and a real model
+  both write ISO now and then. A fact typed in Settings is printed as typed.
+- **The calendar keeps the reminder of the day before** for a timed interview and adds the one 30 minutes before.
+- **"One GET per host"** is kept literally: on the hosts that serve every company (Ashby, Greenhouse, Lever,
+  SmartRecruiters, join.com) one name is tried; the further spellings are tried where the name is the host (Personio:
+  three, Recruitee: two). Each host's robots.txt is one more request, once a day. A company nobody lists costs up
+  to 9 listings + 9 robots.txt the first time.
+- **A guessed board is not the company's source until the user confirms a job there** — a name can be another
+  company's (moss.jobs.personio.de exists and forbids robots; join.com/companies/moss is somebody's empty page).
+- **"Possibly gone" is said for a known board** (from the leads, confirmed, pasted) that does not list the job — for a
+  guessed one the app says that no board lists it and asks for the careers page.
+- **Seeding covers little of the owner's data**: 15 of the 100 LinkedIn-only companies have another lead with a
+  readable link, 6 of them one that is the company's own (2 boards, 4 sites) — the rest are job portals. The search by
+  name is what finds postings.
+- **The hit rate over the network was not measured** — the brief allows a handful of requests; the two named
+  companies were run for real (VERIFICATION §22.3).

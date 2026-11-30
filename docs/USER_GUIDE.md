@@ -131,7 +131,10 @@ Home → **Today** lists what needs you, most urgent first:
   whose **start date has passed** ("zum 1. Juli 2026") comes last and says so — check that it is still open.
   "AI / ML" is said only where the title or the posting says it, not because a list labelled the job so.
   **The five stay the same five all week**: one you prepared stays in the list as **ready** (Review & send), one you
-  sent as **sent ✓**; only a job you hid or that closed gives its place to the next. **➕ Next up** lists five more
+  sent as **sent ✓**; only a job you hid or that closed gives its place to the next — and preparing or sending one of
+  the five never moves another of them out, also not the second job of the same company. When fewer than five
+  rows are shown, a line under the list says why (one of the five is shown further up, e.g. under "Closing this
+  week"; or no other lead qualifies). **➕ Next up** lists five more
   by the same rules. A job that is in two of your lists (the Berlin list and an
   alert, "Siemens AG" and "Siemens") is one job here when it is in the same place: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
   first, then the newer posting. The line of each job says why it is there ("fit: high · posted this week · Berlin ·
@@ -139,7 +142,10 @@ Home → **Today** lists what needs you, most urgent first:
   work starts (its posting); when the posting is already stored the button says **Make CV — 1 AI request** and that
   one click makes the CV. **Prepare all 5 — about 15 AI requests (N left today)** asks once, then saves the five and
   makes CV, cover letter and form answers for each in the background (the same queue as "Prepare my top 5" under
-  Saved; it pauses when today's budget is used up). **When some of the five have no posting** the button says so
+  Saved; it pauses when today's budget is used up). When two of the five are at one company, the question says so
+  ("2 of them are at Siemens Energy — each gets its own CV, letter and answers") — prepare one from its own page
+  instead if you only want one. **🔎 Find the company's posting for N LinkedIn-only jobs** looks for the postings
+  LinkedIn does not give the app — see "A job from LinkedIn" below; do that first. **When some of the five have no posting** the button says so
   ("2 of 5 have no posting · about 9–15 AI requests"). After you confirm, the app first tries to read those
   postings from the job pages (LinkedIn is never read; no AI request). If one is still missing, nothing is
   prepared yet — a window lists the jobs without a posting, each with **Paste its posting →**, and you choose:
@@ -154,8 +160,9 @@ Home → **Today** lists what needs you, most urgent first:
 **On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
 **👋 Start here — the best of your leads**: up to eight jobs nobody has touched, best fit first — only jobs a
 working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
-remote, and each job once even when it is in two of your lists (a job you already have a CV for does not come
-back under its second source). Work through
+remote, each job once even when it is in two of your lists (a job you already have a CV for does not come
+back under its second source), each company once (its best lead), and no company you already have an
+application or a waiting pack at. Work through
 them the same way as through new leads on any later day:
 
 For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
@@ -165,6 +172,37 @@ through, press **Seen — clear the list**; from then on this place lists the le
 
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
+
+## A job from LinkedIn: find the company's own posting (1 minute, no AI)
+
+LinkedIn is never read by the app, so a job that came from a LinkedIn alert has no posting — and a CV made from
+the title alone is three requests for little. Most companies list the same job on a job board of their own.
+
+**On the job's Posting tab** the panel **The company's own posting** appears when the job has no link but
+LinkedIn's (or none at all):
+
+1. **Search the company's job board.** The app asks the public listings of Personio, join.com, Ashby, Greenhouse,
+   SmartRecruiters, Lever and Recruitee under the names the company may have there ("contentbird",
+   "doc-cirrus-gmbh"). One request per site and its robots.txt, remembered for a day; a company nobody lists costs
+   up to about 20 small requests. **No AI request, never LinkedIn, and nothing is stored about the job.**
+2. Up to **three candidates** come back, the best first — the board's title, city and kind of job; "not listed as
+   a student job" is said in orange. **Open ↗** shows the page; **This is the job** stores the link as the job's
+   first link ("Company site") and fetches the posting from it. From then on "Fetch from job link" works, and the
+   company's board is remembered for its other jobs.
+3. **Nothing found?** Paste the company's careers page into the box and press **Remember as careers page** — it is
+   kept for every job of that company; if it is one of the seven boards, **Search again** looks there. Or paste
+   the job's own page and press **This is the job's page**. A company site the app can not list (jobs.siemens.com)
+   is shown as a link: open it, find the job, paste its address.
+
+If the company's board is known and does **not** list the job, the panel says **possibly gone** — LinkedIn shows a
+posting longer than the company does. It is a hint: check before you spend an afternoon on the application.
+
+**For the week's five at once:** the button **🔎 Find the company's posting for N LinkedIn-only jobs** under "This
+week's best 5" asks once ("Search — no AI request"), then lists each job with its candidates; press **This is the
+job** per job. Then **Prepare** has the postings it needs.
+
+Where the app already knows a company's board — because another of your leads links to it — the search goes there
+directly (Settings shows nothing for this; the panel names the source and where it came from).
 
 ## 5. Make a CV for one job (5 minutes)
 
@@ -536,12 +574,24 @@ what it wants stated (salary expectation, earliest start), each with the sentenc
 letter are ticked by the app once they are saved to the application folder; the others you tick yourself when
 you have the file ready.
 
+A document the posting calls **optional** ("Anschreiben (optional)", "ggf.", "if available", "keine Pflicht", "nice
+to have") or wants **later** ("die Immatrikulationsbescheinigung reicht später") is listed greyed with that word
+behind it and does not count as open — tick it if you send it anyway. Only what is needed now counts in "N still
+open".
+
+**Where the posting and your facts disagree** the checklist says so in an orange line above the documents: "The
+posting starts on 1 January 2027 — your facts say you can start 1 February 2027", "The posting says 20 h a week —
+your facts say 10". Nothing is changed or hidden: say it in your letter, or change the fact in Settings →
+Application facts. A fact without a day or a number ("nach Absprache") is not compared.
+
 ### People
 
 **People** lists whom the posting names as a contact (name, e-mail, LinkedIn profile) — **Edit** makes the list
 yours. **Find recruiters at <company> ↗** opens LinkedIn's people search in your browser; the app itself never
 opens LinkedIn. Follow-ups are addressed to the first person of the list, with **Open in your mail app** when
 there is an address.
+A name is read in its own letters ("Frau Özlem Yılmaz", "Jana van der Berg"); a greeting uses the family
+name, never "Frau Özlem".
 
 ## 9. Follow-ups
 
@@ -568,11 +618,15 @@ on the **Pipeline** board as answers come in (interview, offer, rejected, ghoste
 On the job's **Activity** tab enter **Interview on**, the **time**, the **place or link** and the
 **interviewer**, then **Save** — the application moves to *interview*. From then on:
 
-- no follow-up reminders: they answered. The follow-up date is ignored while the status is *interview*;
+- no follow-up reminders: they answered. The checklist has no "Follow-up date" step and the form no "Follow up
+  on" while the status is *interview* or later; before the interview there is no e-mail to write ("nothing to chase");
 - Today counts down under **Upcoming interviews** and links the **Prep** tab; the calendar file has the
-  interview with its time and place (download it again);
-- the day after: **Draft thank-you** — a short thank-you addressed to the interviewer. It says nothing about
-  what was said in the interview (the app was not there): add one line of your own. Press **Sent** when it is out;
+  interview with its time (Berlin time, summer and winter) and place, and reminds you the day before and 30
+  minutes before — without a time: at 09:00 the day before (download the file again after a change);
+- the day after: **Draft thank-you** — a short thank-you addressed to the interviewer. If the interviewer is one
+  of the job's **People** ("Frau Weber" for "Frau Dr. Jana Weber"), their address is filled in and **Open in your
+  mail app** is there; nobody's address is guessed. It says nothing about what was said in the interview (the
+  app was not there): add one line of your own. Press **Sent** when it is out;
 - five days later without news: **Draft e-mail** — a follow-up that refers to the interview; **Done · +7** asks
   again in a week. A note, a next step or a new status counts as news and ends the reminder.
 
@@ -590,6 +644,11 @@ their own — they say nothing about which CV works) and next week's five as the
 A German posting that addresses you with "du" gets a letter that opens "Liebes Team von …" (or the greeting the
 AI wrote — never "Sehr geehrte Damen und Herren") and answers in du. A subject line has no "(m/w/d)" or ":in".
 German documents write "50 %", English ones "50%" — the CV and its letter the same way.
+
+A letter, an answer or an e-mail keeps **one form of address**: if a sentence says "Sie / Ihnen / Ihr" in a du
+document (or "du / dein / euch" in a formal one) the yellow box lists it — "sentences mix du and Sie" — and the
+sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
+"3 December 2026"), never "2026-12-03".
 
 ## LinkedIn profile (once, 10 minutes)
 
