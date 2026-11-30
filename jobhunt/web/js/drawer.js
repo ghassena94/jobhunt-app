@@ -4,6 +4,7 @@ import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { publishDialog } from './publish.js';
 import { act, api } from './api.js';
+import { dialog } from './dialog.js';
 import { factChips } from './card.js';
 import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
@@ -83,7 +84,7 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened' };
+const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you' };
 
 // What to do next for an open step of the apply checklist (the server decides what is done).
 function stepAction(key, lead) {
@@ -105,7 +106,66 @@ function checklistPanel(d) {
     <ul class="checklist">${c.steps.map(s => `<li class="${s.done ? 'done' : s.key === c.next ? 'next' : ''}">
       <span class="box">${s.done ? '✓' : ''}</span><span class="what">${esc(s.label)}${s.detail ? ` <span class="note">· ${esc(s.detail)}</span>` : ''}</span>
       ${s.done ? '' : stepAction(s.key, d.lead)}</li>`).join('')}</ul>
+    ${documentsList(c.documents)}
   </div>`;
+}
+
+// T165: what the posting asks to be sent. The CV and the letter are ticked by the app (saved next to each other);
+// a transcript or a certificate of enrolment only you know about — your tick is kept.
+function documentsList(docs) {
+  if (!docs?.length) return '';
+  const open = docs.filter(x => x.needed && !x.done).length;
+  return `<ul class="docs-asked" id="docs-asked"><li style="display:block"><span class="tag">The posting asks for · ${open ? `${open} still open` : 'all there'}</span></li>
+    ${docs.map(x => `<li class="${x.needed ? '' : 'no'}"><input type="checkbox" data-doc="${esc(x.key)}" ${x.done ? 'checked' : ''} ${x.auto || !x.needed ? 'disabled' : ''} aria-label="${esc(x.label)}">
+      <span>${esc(x.label)}${x.auto && x.needed ? ` <span class="note">· ${x.done ? 'saved in the application folder' : 'not saved to applications yet'}</span>` : ''}
+        <span class="said" title="${esc(x.said)}">“${esc(x.said)}”</span></span></li>`).join('')}</ul>`;
+}
+
+// T166: the people of the job — whom a follow-up goes to. Read from the posting, yours to edit.
+function peoplePanel(d) {
+  const p = d.people;
+  if (!p) return '';
+  const who = p.source === 'you' ? 'your list' : p.source === 'posting' ? 'named in the posting' : 'nobody named yet';
+  const link = c => safeUrl(c.linkedin);
+  return `<div class="panel people" id="people" style="margin-top:12px">
+    <div class="tag">People · ${who}</div>
+    ${p.contacts.length ? `<ul class="plist">${p.contacts.map(c => `<li><b>${esc(c.name || '—')}</b>${c.role ? `<span class="chip">${esc(c.role)}</span>` : ''}
+      ${c.email ? `<a href="mailto:${esc(encodeURIComponent(c.email).replace(/%40/g, '@'))}">${esc(c.email)}</a>` : ''}
+      ${link(c) ? `<a href="${esc(link(c))}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}</li>`).join('')}</ul>`
+      : '<p class="note">The posting names no contact person. A follow-up that reaches a person is answered more often — look for the recruiter, then add them here.</p>'}
+    <div class="acts" style="flex-wrap:wrap">
+      <a class="btn" id="people-search" href="${esc(p.search.recruiters)}" target="_blank" rel="noopener noreferrer">Find recruiters at ${esc(d.lead.company)} ↗</a>
+      <a class="btn" href="${esc(p.search.team)}" target="_blank" rel="noopener noreferrer">Everyone there ↗</a>
+      <button class="btn" id="people-edit">${p.contacts.length ? 'Edit' : 'Add a contact'}</button></div>
+    <p class="note" style="margin-bottom:0">The two links open LinkedIn’s people search in your browser. The app itself never opens LinkedIn and reads nothing from it. Follow-ups and thank-yous are addressed to the first person here (a thank-you to the interviewer, if you named one).</p></div>`;
+}
+
+async function editPeople() {
+  const leadId = ctx.leadId, rows = [...ctx.detail.people.contacts, { name: '', role: '', email: '', linkedin: '' }].slice(0, 5);
+  const field = (c, k, hint) => `<input class="inp" data-pf="${k}" maxlength="${k === 'linkedin' ? 300 : 200}" placeholder="${hint}" value="${esc(c[k] || '')}" aria-label="${hint}">`;
+  const body = `<div class="people">${rows.map(c => `<div class="prow">${field(c, 'name', 'Name')}${field(c, 'role', 'Role, e.g. recruiter')}${field(c, 'email', 'E-mail')}${field(c, 'linkedin', 'LinkedIn profile link (linkedin.com/in/…)')}<span></span></div>`).join('')}</div>
+    <p class="note">Empty a row to remove it. Saved for this job only; nothing is sent anywhere.</p><div class="errbox" id="people-error" hidden></div>`;
+  await dialog({ title: 'People of this job', body, ok: 'Save', onOk: async back => {
+    const contacts = [...back.querySelectorAll('.prow')].map(r => Object.fromEntries([...r.querySelectorAll('[data-pf]')].map(i => [i.dataset.pf, i.value.trim()])))
+      .filter(c => Object.values(c).some(Boolean));
+    try {
+      const r = await api('PUT', `/leads/${leadId}/contacts`, { contacts });
+      if (ctx.leadId === leadId && ctx.detail) ctx.detail.people = r.people;
+    } catch (err) { const box = back.querySelector('#people-error'); box.hidden = false; box.textContent = err.message; return false; }
+    return true;
+  } });
+  if (ctx.leadId === leadId && ctx.tab === 'activity') renderTab();
+}
+
+// T157: the e-mail the stage needs — nobody answered: a follow-up; the interview was yesterday: a thank-you; days
+// after it without word: a follow-up about the interview. Before an interview there is nothing to send.
+const MAIL = { status: ['Follow-up e-mail', 'Write follow-up e-mail'], thank_you: ['Thank-you e-mail', 'Write thank-you e-mail'],
+               after_interview: ['Follow-up after the interview', 'Write follow-up e-mail'] };
+function mailKind(a, board) {
+  if (a.status !== 'interview') return 'status';
+  const days = board?.interview_in_days;
+  if (!a.interview || days === null || days === undefined || days > 0) return 'wait';
+  return -days <= 2 && !a.interview.thanked_on ? 'thank_you' : 'after_interview';
 }
 
 function followUpPanel(d, board) {
@@ -113,19 +173,32 @@ function followUpPanel(d, board) {
   if (!a || !['applied', 'interview'].includes(a.status) || !a.applied_on) return '';
   const connected = !!state.meta?.provider?.connected;
   const removed = (mail?.findings || []).length;
-  return `<div class="panel" id="followup" style="margin-top:12px">
-    <div class="tag">Follow-up e-mail</div>
+  const kind = mailKind(a, board);
+  if (kind === 'wait') {
+    return `<div class="panel" id="followup" style="margin-top:12px"><div class="tag">E-mail</div>
+      <p class="note" style="margin:0">You are in the interview stage — nothing to chase. ${a.interview ? 'After the interview this is where the thank-you is drafted (within 24 hours is best).' : 'Add the interview’s date below: Today then counts down to it, and afterwards asks for the thank-you.'}
+      <a href="#/lead/${d.lead.id}/prep">Prepare for the interview →</a></p></div>`;
+  }
+  const mine = mail && (mail.kind || 'status') === kind;      // a draft of an earlier stage is not this stage's e-mail
+  const to = mail?.to ? `<a href="mailto:${esc(encodeURIComponent(mail.to).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent(mail.subject))}&amp;body=${esc(encodeURIComponent(mail.text))}" id="followup-mailto" class="btn">Open in your mail app</a>` : '';
+  return `<div class="panel" id="followup" data-kind="${kind}" style="margin-top:12px">
+    <div class="tag">${MAIL[kind][0]}${mail && !mine ? ' · the draft below is from an earlier stage' : ''}</div>
+    ${mail?.to || mail?.to_name ? `<div class="note" style="margin-bottom:4px">To: <b>${esc(mail.to_name || '')}</b> ${esc(mail.to || '')}</div>` : ''}
     ${mail ? `<div class="note" style="margin-bottom:6px">Subject: <b id="followup-subject">${esc(mail.subject)}</b></div>
       <textarea class="ta" id="followup-text" readonly style="min-height:190px">${esc(mail.text)}</textarea>
       ${removed ? `<div style="margin-top:8px">${factCheckBox(mail.findings, '')}</div>` : ''}`
-      : `<p class="note">A short, polite e-mail that asks about your application of ${esc(a.applied_on)}. Facts come only from your bullet bank.</p>`}
+      : `<p class="note">${kind === 'thank_you' ? `A short thank-you for the interview on ${esc(a.interview.at.slice(0, 10))} — best sent within 24 hours. It says nothing about what was said in the interview: add a line of your own.`
+        : kind === 'after_interview' ? `A short, polite e-mail that refers to your interview on ${esc(a.interview.at.slice(0, 10))} and asks how things stand.`
+        : `A short, polite e-mail that asks about your application of ${esc(a.applied_on)}.`} Facts come only from your bullet bank.</p>`}
     ${connected ? '' : '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> to have it written.</p>'}
     ${ctx.followError ? `<div class="errbox">${esc(ctx.followError)}</div>` : ''}
     ${languageNote(ctx, 'followLanguageView')}
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn ${board?.follow_up_due && !mail ? 'pri' : ''}" id="followup-write" ${connected && !ctx.following ? '' : 'disabled'}>${ctx.following ? 'Writing…' : mail ? 'Write again' : 'Write follow-up e-mail'}</button>
-      ${mail ? '<button class="btn pri" id="followup-copy">Copy</button>' : ''}
+      <button class="btn ${(board?.follow_up_due || board?.thank_you_due || board?.interview_follow_up_due) && !mine ? 'pri' : ''}" id="followup-write" ${connected && !ctx.following ? '' : 'disabled'}>${ctx.following ? 'Writing…' : mine ? 'Write again' : MAIL[kind][1]}</button>
+      ${mail ? '<button class="btn pri" id="followup-copy">Copy</button>' : ''}${to}
       ${board?.follow_up_due ? '<button class="btn" id="followup-done" title="You followed up: remind again in 7 days">Done · +7 days</button>' : ''}
+      ${board?.thank_you_due ? '<button class="btn" id="followup-thanked" title="You sent the thank-you: Today stops asking">Sent</button>' : ''}
+      ${board?.interview_follow_up_due ? '<button class="btn" id="followup-asked" title="You followed up after the interview: Today asks again in 7 days">Done · +7 days</button>' : ''}
     </div></div>`;
 }
 
@@ -133,17 +206,26 @@ function renderActivity(body) {
   const d = ctx.detail, a = d.application;
   const board = state.applications.find(x => x.lead_id === ctx.leadId);
   const applied = a && a.status !== 'to-apply';
-  body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}<div class="panel" style="margin-top:12px">
+  const iv = a?.interview, days = board?.interview_in_days;
+  const showInterview = !!iv || ['applied', 'interview'].includes(a?.status);
+  body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}${peoplePanel(d)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save — it is added to <code>tracker.md</code>.</p>'}
     ${board?.possibly_ghosted ? `<div class="okbox warn">No news for ${board.days_quiet} days. Follow up once more, or set the status to <b>ghosted</b>.</div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
+    ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
+    ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
+    ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown, the calendar file and the thank-you.</div>' : ''}
     <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}
       ${a?.folder ? `<span class="note">Folder: <code>application_cvs/${esc(a.folder)}</code></span>` : ''}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
       <label>Follow up on<input class="inp" type="date" id="act-follow" value="${esc(a?.follow_up_on || '')}"></label>
+      ${showInterview ? `<label>Interview on<input class="inp" type="date" id="act-int-day" value="${esc(iv?.at?.slice(0, 10) || '')}"></label>
+      <label>Time<input class="inp" type="time" id="act-int-time" value="${esc(iv?.at?.slice(11) || '')}"></label>
+      <label class="wide">Place or link<input class="inp" id="act-int-place" maxlength="300" placeholder="e.g. the video-call link, or Friedrichstr. 1, 5th floor" value="${esc(iv?.place || '')}"></label>
+      <label class="wide">Interviewer<input class="inp" id="act-int-who" maxlength="120" placeholder="e.g. Ms Weber — the thank-you is addressed to them" value="${esc(iv?.interviewer || '')}"></label>` : ''}
       <label class="wide">Next step<input class="inp" id="act-next" maxlength="300" placeholder="e.g. Tech interview on Tuesday" value="${esc(a?.next_step || '')}"></label>
       <label class="wide">Notes<textarea class="ta" id="act-notes" placeholder="Contacts, salary range, impressions…">${esc(a?.notes || '')}</textarea></label>
     </div>
@@ -289,12 +371,27 @@ $('#drawer').addEventListener('click', async e => {
     const d = new Date(); d.setDate(d.getDate() + 7);
     return saveApplication({ follow_up_on: d.toLocaleDateString('sv') }, 'Next reminder in 7 days');
   }
+  if (e.target.id === 'followup-thanked' || e.target.id === 'followup-asked') {
+    const r = await act(api('POST', `/leads/${ctx.leadId}/application/${e.target.id === 'followup-thanked' ? 'thanked' : 'followed-up'}`, {}));
+    if (!r) return;
+    await Promise.all([reloadDetail(), refreshApplications()]);
+    toast(e.target.id === 'followup-thanked' ? 'Noted — the thank-you is sent' : 'Noted — Today asks again in a week');
+    return renderTab();
+  }
+  if (e.target.id === 'people-edit') return editPeople();
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
     if (!status) return toast('Pick a status first');
-    return saveApplication({ status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
-                             next_step: $('#act-next').value, notes: $('#act-notes').value }, 'Application saved');
+    const changes = { status, applied_on: $('#act-applied-on').value, follow_up_on: $('#act-follow').value,
+                      next_step: $('#act-next').value, notes: $('#act-notes').value };
+    // T156: the interview — a date given for the first time moves the application to "interview"; an emptied date clears it
+    const had = ctx.detail.application?.interview, day = $('#act-int-day')?.value || '', time = $('#act-int-time')?.value || '';
+    if ($('#act-int-day') && (day || had)) {
+      changes.interview = day ? { at: time ? `${day}T${time}` : day, place: $('#act-int-place').value, interviewer: $('#act-int-who').value } : { at: '' };
+      if (day && !had && status === ctx.detail.application?.status && ['to-apply', 'applied'].includes(status)) changes.status = 'interview';
+    } else if ($('#act-int-day') && time) { return toast('An interview needs its day — pick the date too'); }
+    return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today and in the calendar file' : 'Application saved');
   }
   if (e.target.id === 'posting-paste') {
     let text = '';
@@ -332,4 +429,15 @@ $('#drawer').addEventListener('input', e => {
   if (e.target.id === 'posting-text') ctx.postingDraft = e.target.value;
   if (ctx.tab === 'letter' && ctx.detail) letterInput(e, ctx);
   if (ctx.tab === 'answers' && ctx.detail) answersInput(e, ctx);
+});
+
+// T165: a document the posting asks for is ready — the tick is kept with the job
+$('#drawer').addEventListener('change', async e => {
+  const key = e.target.dataset?.doc;
+  if (!key || !ctx.detail) return;
+  const leadId = ctx.leadId;
+  const r = await act(api('PUT', `/leads/${leadId}/documents`, { key, done: e.target.checked }));
+  if (ctx.leadId !== leadId || !ctx.detail) return;
+  if (r) ctx.detail.checklist = r.checklist;
+  if (ctx.tab === 'activity') renderTab();
 });

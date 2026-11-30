@@ -1,8 +1,8 @@
 import { esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
-import { dialog } from '../dialog.js';
-import { AGE, alertOnly, fitRank, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
+import { confirmDialog, dialog } from '../dialog.js';
+import { AGE, CATEGORY, alertOnly, fitRank, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
   <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
@@ -29,7 +29,7 @@ function setupHtml() {
 }
 
 // ---- Today (T36): what to do today, each line with its one next action -----------------------------
-const TODAY_ICON = { follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', best5: '⭐', closed: '🚪' };
+const TODAY_ICON = { interviews: '🎤', next5: '➕', follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', best5: '⭐', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 // A line has one next action (the row is its link). Two kinds of line have a click that acts at once (T130, T132,
@@ -39,12 +39,15 @@ function todayRow(i, key) {
   const who = `<span class="tdot ${esc(i.category)}"></span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
     <span class="tdetail">${esc(i.detail)}</span>`;
-  if (!i.second && !i.start) return `<a class="trow ${key === 'closed' ? 'quiet' : ''}" href="${esc(i.action.href)}">${who}<span class="btn ${key === 'closed' ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
+  // T164: one of the week's five that is ready to send, or sent — it keeps its place and says so
+  const state = i.state === 'ready' ? '<span class="chip fit-high tstate">ready</span>' : i.state === 'sent' ? '<span class="chip tstate">sent ✓</span>' : '';
+  const quiet = key === 'closed' || key === 'next5' || i.state === 'sent';
+  if (!i.second && !i.start) return `<a class="trow ${quiet ? 'quiet' : ''}" data-state="${esc(i.state || '')}" href="${esc(i.action.href)}">${who}${state}<span class="btn ${quiet ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
   const main = i.start
     ? `<button class="btn pri" data-today-start data-path="${esc(i.start.path)}" data-href="${esc(i.action.href)}" title="Sends one request to the AI now and opens the CV. Nothing was sent for this list.">${esc(i.action.label)}</button>`
     : `<a class="btn pri" href="${esc(i.action.href)}">${esc(i.action.label)}</a>`;
   return `<div class="trow two"><a class="tlink" href="${esc(i.action.href)}">${who}</a>
-    <span class="tacts">${main}${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
+    <span class="tacts">${main}${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : i.second.label === 'Sent' ? 'You sent the thank-you: this line is done' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
 }
 
 // T141: the applications sent this week beside the goal of Settings — a count, nothing else.
@@ -91,6 +94,30 @@ async function askAboutPostings(ask) {
   return choice === true ? 'skip' : choice === 'extra' ? 'title_only' : null;
 }
 
+// T159: the application facts every form asks for — until start, hours and remote are set, the first thing Today says.
+function factsCard(f) {
+  if (!f) return '';
+  return `<a class="tfacts" id="today-facts" href="${esc(f.href)}"><span class="twho"><b>✍️ ${esc(f.text)}</b><span>${esc(f.detail)}</span></span>
+    <span class="btn pri">Set them in Settings →</span></a>`;
+}
+
+// T169: Friday's review — the week in one card: sent beside the goal, answers, what is open, next week's five.
+function reviewCard(r) {
+  if (!r) return '';
+  const cat = r.by_category.filter(c => c.sent && c.category !== 'all').map(c => `<span class="chip ${esc(c.category)}">${esc(c.category === 'no_cv' ? 'no CV from the app' : CATEGORY[c.category] || c.category)} ${c.replied}/${c.sent}${c.interviews ? ` · ${c.interviews} interview${c.interviews === 1 ? '' : 's'}` : ''}</span>`).join(' ');
+  return `<div class="tsec treview" id="today-review"><h3>🗓 ${esc(r.title)} <span>${esc(r.text)}</span></h3>
+    <div class="rgrid">
+      <div><b>${r.sent}${r.goal ? ` / ${r.goal}` : ''}</b><span>sent this week</span></div>
+      <div><b>${r.replies.replied}</b><span>answer${r.replies.replied === 1 ? '' : 's'} this week · ${r.replies.interviews} interview${r.replies.interviews === 1 ? '' : 's'} · ${r.replies.rejections} rejection${r.replies.rejections === 1 ? '' : 's'}</span></div>
+      <div><b>${r.open_follow_ups}</b><span>follow-up${r.open_follow_ups === 1 ? '' : 's'} open</span></div>
+      <div><b>${r.interviews_ahead}</b><span>interview${r.interviews_ahead === 1 ? '' : 's'} ahead</span></div>
+    </div>
+    ${r.applications.length ? `<p class="note">Sent: ${r.applications.map(a => `<a href="#/lead/${a.lead_id}/activity">${esc(a.company)}</a> (${esc(a.status)})`).join(' · ')}</p>` : '<p class="note">Nothing was marked as sent this week.</p>'}
+    ${cat ? `<p class="note">Answers by CV category, all time: ${cat}</p>` : ''}
+    ${r.next_five.length ? `<p class="note">Next week's five, as it looks today: ${r.next_five.map(n => `<a href="#/lead/${n.lead_id}/posting">${esc(n.company)}</a>`).join(' · ')}</p>` : ''}
+  </div>`;
+}
+
 function todayHtml() {
   const T = state.today;
   if (!T) return '';
@@ -105,14 +132,16 @@ function todayHtml() {
         <a class="btn" href="${esc(n.href)}">Show</a></span></div>`
     : `<a class="tnote" href="${esc(n.href)}">⚡ ${esc(n.text)} <span>Open →</span></a>`)).join('');
   if (!sections.length) {
-    return `<section class="today">${head}${notes}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${T.since ? esc(longDate(T.since.slice(0, 10))) : 'the first import'}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
+    return `<section class="today">${head}${factsCard(T.setup_facts)}${notes}${reviewCard(T.review)}<p class="note">No follow-up is due, no saved job closes this week, no application is waiting to be sent and no lead is new since ${T.since ? esc(longDate(T.since.slice(0, 10))) : 'the first import'}. Pick a job below, or save a few and press “Prepare my top 5” under <a href="#/saved">Saved</a>.</p></section>`;
   }
-  return `<section class="today">${head}${notes}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
+  return `<section class="today">${head}${factsCard(T.setup_facts)}${notes}${reviewCard(T.review)}${sections.map(s => `<div class="tsec" data-today="${esc(s.key)}">
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.key === 'best5' ? prepareButton(s.prepare) : ''}
         ${s.bulk ? `<button class="btn" id="${s.key === 'best5' ? 'today-best-seen' : 'today-bulk'}" data-today-bulk data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
-      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week; one job per company, a second only when it is clearly ahead. Nothing was sent to the AI; “Make CV” — or “Prepare all” — is the first request. A new pick every Monday.</p>' : ''}
+      ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week; one job per company (none where you already have a pack or an application), a second only when it is clearly ahead; a posting whose start date has passed comes last and says so. The five stay the same all week: one you prepared shows as “ready”, one you sent as “sent”. Nothing was sent to the AI; “Make CV” — or “Prepare” — is the first request. A new pick every Monday.</p>' : ''}
+      ${s.key === 'next5' ? '<p class="note tstart">What ranks next, by the same rules — for when the five are done, or one of them is not for you. Nothing was sent to the AI.</p>' : ''}
+      ${s.key === 'interviews' ? '<p class="note tstart">The date is on the job’s Activity tab; the calendar file has it too. After the interview Today asks for the thank-you.</p>' : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the best to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
@@ -140,7 +169,8 @@ document.addEventListener('click', async e => {
     e.target.disabled = true;
     const r = await act(api('POST', e.target.dataset.path, {}));
     if (!r) { e.target.disabled = false; return; }
-    toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : `Next follow-up on ${r.application.follow_up_on}`);
+    toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : e.target.dataset.path.endsWith('/thanked') ? 'Noted — the thank-you is sent'
+      : r.application.status === 'interview' ? 'Noted — Today asks again in a week' : `Next follow-up on ${r.application.follow_up_on}`);
     await refreshToday();
     paintToday();
     return;
@@ -156,7 +186,8 @@ document.addEventListener('click', async e => {
     const d = e.target.dataset, none = Number(d.none) || 0;
     const posting = none ? `\n\n${none} of ${d.jobs} ${none === 1 ? 'has' : 'have'} no posting yet. The app first tries to read ${none === 1 ? 'it' : 'them'} from the job page (LinkedIn is never read). A job whose posting cannot be read is NOT prepared from its title alone — you are asked first.` : '';
     const cost = none ? `at most ${d.max}` : `about ${d.requests}`;
-    if (!window.confirm(`Prepare all ${d.jobs}?\n\nThe jobs are saved, and for each the app makes the CV, the cover letter and the form answers — ${cost} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.${posting}`)) return;
+    if (!(await confirmDialog({ title: `Prepare ${d.jobs === '1' ? 'this job' : `these ${d.jobs} jobs`}?`, ok: `Prepare — ${cost} AI requests`, cancel: 'Not now',
+                                text: `The jobs are saved, and for each the app makes the CV, the cover letter and the form answers — ${cost} AI requests (${d.left}), one job after another in the background. If today's budget runs out, the queue pauses and asks.${posting}` }))) return;
     e.target.disabled = true;
     if (none) toast('Reading the missing postings from the job pages…');
     let r = await act(api('POST', d.path, {}));

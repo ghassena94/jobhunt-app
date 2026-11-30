@@ -55,7 +55,9 @@ def free_port() -> int:
 class Server:
     """`with Server() as server:` — the app on http://127.0.0.1:<port> with throwaway state."""
 
-    def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False) -> None:
+    def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False,
+                 now: str | None = None) -> None:
+        self.now = now                    # T170: the moment the process's clock stands at (JOBHUNT_NOW); None: the real clock
         # fresh (iteration 11): a new install — no CV repo anywhere; `self.overleaf` is a bare repository that stands in
         # for an Overleaf project (branch master, one main.tex in moderncv). Nothing of the user's is near it.
         self.fresh = fresh
@@ -105,6 +107,8 @@ class Server:
                    JOBHUNT_NO_REVEAL="1")
         if self.provider:
             env.update(JOBHUNT_PROVIDER=self.provider)
+        if self.now:
+            env.update(JOBHUNT_NOW=self.now)
         saved = {} if self.budget is None else {"ai_daily_budget": self.budget}
         if self.fresh:                    # the default folder (../jobHunt beside the app) must not be what a fresh start finds
             saved["cv_repo"] = str(self.tmp / "no-cv-yet")

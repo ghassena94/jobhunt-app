@@ -269,8 +269,8 @@ def run() -> None:
             # the letter that goes out must not keep the invented claim: write it again, without the directive
             chrome.fill("#letter-comment", "mention that I can start in January")
             tick(chrome, "letter-comment-ticks")
-            chrome.js("window.confirm = () => true")
             chrome.click("#letter-write")
+            chrome.click('.modal [data-m="ok"]')                             # T170: "Replace the letter?" is asked in the page
             chrome.wait_for("!document.querySelector('#letter-text').value.includes('Globex') && document.querySelector('#letter-write').textContent === 'Write again'",
                             "the letter written again", timeout=60)
             # T69: the PDF for the upload — recipient, Make PDF, one page, read back, the recruiter's file names
@@ -1686,8 +1686,9 @@ def iteration_17() -> None:
             time.sleep(0.6)
             shoot(chrome, "i17-today")
             spent = budget()
-            chrome.js("window.confirm = () => true")
             chrome.click("#today-best-prepare")
+            chrome.wait_for("document.querySelector('.modal h3')?.textContent.startsWith('Prepare')", "the question before the requests")
+            chrome.click('.modal [data-m="ok"]')                             # T170: asked in the page, no native confirm()
             chrome.wait_for_selector(".modal .pmissing li", timeout=60)
             modal = chrome.js("document.querySelector('.modal').innerText")
             check("no posting" in modal and "Paste its posting" in modal and "title only" in modal and budget() == spent
@@ -1771,6 +1772,160 @@ def iteration_17() -> None:
          "a cut-off piece not tickable); a stale tick at Generate is not sent; 'All of this is done' leaves hinted rows out; the LinkedIn focus with its tick")
 
 
+DU_POSTING = """Werkstudent (m/w/d) Data & AI — 16 bis 20 Stunden pro Woche, Berlin oder remote.
+
+Wir suchen dich zum 1. Februar 2027 für unser Data-Team. Du baust mit uns KI-Agenten und Datenpipelines mit Python und SQL.
+Deine Aufgaben: du automatisierst Reports und bringst deine Ideen ein.
+
+Bitte sende uns deine vollständigen Bewerbungsunterlagen: Lebenslauf, Zeugnisse, einen aktuellen Notenspiegel
+und deine Immatrikulationsbescheinigung. Ein Anschreiben ist nicht nötig.
+
+Deine Ansprechpartnerin: Frau Jana Weber (Recruiting), jana.weber@northwind.example
+"""
+
+
+def iteration_18() -> None:
+    """Iteration 18 (T156–T171), the clock standing at Friday 2026-12-04: Today with the facts card and the week's
+    review; the question before "Prepare" asked in the page (no native confirm); Settings → Application facts; the
+    Activity tab with the posting's documents, its people, the interview's date; Today's "Upcoming interviews"; the
+    pipeline (on a phone: one column, Interview first, no sideways scroll); the thank-you after the interview; the
+    bank's report. Pictures: `i18-*.png`, Today, Activity and the pipeline also 390 px wide."""
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True, now="2026-12-04T10:00:00+00:00") as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+            lead = leads["Northwind AG"]
+            narrow_ok = lambda what: check(not chrome.js("document.documentElement.scrollWidth > window.innerWidth + 1"), f"{what} scrolls sideways at 390 px")
+
+            def narrow(name: str, what: str, into: str = "") -> None:
+                chrome.resize(390, 844)
+                time.sleep(0.6)
+                if into:
+                    chrome.js(f"document.querySelector({json.dumps(into)})?.scrollIntoView({{block: 'start'}})")
+                    time.sleep(0.3)
+                narrow_ok(what)
+                png = chrome.screenshot(SCREENS / f"{name}.png")
+                step(f"{name}.png  ({len(png) // 1024} kB, 390 px wide, no sideways scroll)")
+                chrome.resize(WIDTH, HEIGHT)
+                time.sleep(0.3)
+
+            # Today: the facts card first, Friday's review
+            server.call("POST", "/api/today/seen", {})
+            chrome.goto(server.base + "/?fresh=1#/home")
+            chrome.wait_for_selector("#today-facts")
+            chrome.wait_for_selector("#today-review")
+            card = chrome.js("document.querySelector('#today-facts').innerText")
+            check("3 are missing" in card and "never guesses" in card, f"the facts card: {card!r}")
+            chrome.js("document.querySelector('#today').scrollIntoView({block: 'start'})")
+            time.sleep(0.5)
+            shoot(chrome, "i18-today-facts")
+            narrow("i18-today-facts-narrow", "Today with the facts card", "#today")
+
+            # "Prepare": the question is asked in the page
+            chrome.js("document.querySelector('#today-best-prepare').scrollIntoView({block: 'center'})")
+            chrome.click("#today-best-prepare")
+            chrome.wait_for("document.querySelector('.modal h3')?.textContent.startsWith('Prepare')", "the question in the page")
+            check(chrome.dialogs == [], f"a native dialog opened: {chrome.dialogs}")
+            shoot(chrome, "i18-prepare-confirm", overlay=True)
+            chrome.click('.modal [data-m="cancel"]')
+            check(server.get("/api/pack-queue")["queue"]["status"] == "idle", "'Not now' started the queue")
+
+            # Settings → Application facts
+            chrome.goto(server.base + "/?fresh=2#/settings/facts")
+            chrome.wait_for_selector("#facts-missing")
+            time.sleep(0.5)
+            shoot(chrome, "i18-settings-facts")
+            for key, value in (("earliest_start", "1 February 2027"), ("hours_per_week", "16–20"), ("remote", "hybrid in Berlin, or remote")):
+                chrome.fill(f'[data-fact="{key}"]', value)
+            chrome.click("#set-facts-save")
+            chrome.wait_for("!document.querySelector('#facts-missing')", "the facts saved")
+            check(server.get("/api/today")["setup_facts"] is None, "Today still asks for the facts")
+
+            # the Activity tab: the posting's documents, its people, the interview
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DU_POSTING})
+            server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied", "applied_on": "2026-11-27", "confirm_duplicate": True})
+            chrome.goto(server.base + f"/?fresh=3#/lead/{lead['id']}/activity")
+            chrome.wait_for_selector("#docs-asked [data-doc='transcript']")
+            chrome.click("#docs-asked [data-doc='transcript']")
+            chrome.wait_for("document.querySelector(\"#docs-asked [data-doc='transcript']\")?.checked", "the transcript ticked")
+            people = chrome.js("document.querySelector('#people').innerText")
+            check("Frau Jana Weber" in people and "jana.weber@northwind.example" in people and "Find recruiters at Northwind AG" in people, f"the people panel: {people!r}")
+            check(chrome.js("document.querySelector('#people-search').href").startswith("https://www.linkedin.com/search/results/people/?keywords=Northwind"),
+                  "the people search is no LinkedIn search link")
+            shoot(chrome, "i18-activity-documents")
+            chrome.fill("#act-int-day", "2026-12-07")
+            chrome.fill("#act-int-time", "14:00")
+            chrome.fill("#act-int-place", "Video call — https://meet.example/northwind")
+            chrome.fill("#act-int-who", "Tom Berg")
+            chrome.click("#act-save")
+            chrome.wait_for_selector("#act-interview-note")
+            check(server.get(f"/api/leads/{lead['id']}")["application"]["status"] == "interview", "a date did not move the application to interview")
+            chrome.js("document.querySelector('#followup').scrollIntoView({block: 'start'})")
+            time.sleep(0.4)
+            shoot(chrome, "i18-activity-interview")
+            narrow("i18-activity-interview-narrow", "the Activity tab", "#act-interview-note")
+            chrome.click("#people-edit")
+            chrome.wait_for_selector(".modal .prow")
+            shoot(chrome, "i18-people-edit", overlay=True)
+            chrome.click('.modal [data-m="cancel"]')
+
+            # Today: the interview ahead
+            chrome.goto(server.base + "/?fresh=4#/home")
+            chrome.wait_for_selector('.today [data-today="interviews"] .trow')
+            row = chrome.js("document.querySelector('.today [data-today=\"interviews\"] .trow').innerText")
+            check("Interview in 3 days" in row and "Prep" in row, f"the interview line: {row!r}")
+            check(chrome.js("document.querySelector('.today [data-today=\"interviews\"] .trow').getAttribute('href')") == f"#/lead/{lead['id']}/prep",
+                  "the interview line does not open Prep")
+            chrome.js("document.querySelector('#today').scrollIntoView({block: 'start'})")
+            time.sleep(0.5)
+            shoot(chrome, "i18-today-interview")
+            narrow("i18-today-interview-narrow", "Today with an interview", "#today")
+
+            # the pipeline: six columns on a desktop — one at a time on a phone, Interview first
+            chrome.goto(server.base + "/?fresh=5#/pipeline")
+            chrome.wait_for_selector(".kanban .kcard")
+            shoot(chrome, "i18-pipeline")
+            chrome.resize(390, 844)
+            time.sleep(0.6)
+            narrow_ok("the pipeline")
+            shown = chrome.js("[...document.querySelectorAll('.kcol')].filter(c => getComputedStyle(c).display !== 'none').map(c => c.dataset.status)")
+            check(shown == ["interview"] and chrome.js("document.querySelector('.ktab.on').dataset.kcol") == "interview", f"the column a phone shows first: {shown}")
+            png = chrome.screenshot(SCREENS / "i18-pipeline-narrow.png")
+            step(f"i18-pipeline-narrow.png  ({len(png) // 1024} kB, 390 px wide, no sideways scroll, the Interview column first)")
+            chrome.click('.ktab[data-kcol="applied"]')
+            shown = chrome.js("[...document.querySelectorAll('.kcol')].filter(c => getComputedStyle(c).display !== 'none').map(c => c.dataset.status)")
+            check(shown == ["applied"], f"the tab 'Applied' shows: {shown}")
+            narrow_ok("the pipeline's Applied column")
+            chrome.resize(WIDTH, HEIGHT)
+
+            # the day after the interview: the thank-you, addressed to the interviewer
+            server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
+            chrome.goto(server.base + f"/?fresh=6#/lead/{lead['id']}/activity")
+            chrome.wait_for_selector('#followup[data-kind="thank_you"] #followup-write')
+            chrome.click("#followup-write")
+            chrome.wait_for("document.querySelector('#followup-text')?.value.includes('Tom Berg')", "the thank-you", timeout=60)
+            mail = chrome.js("document.querySelector('#followup-text').value")
+            check(mail.startswith(("Dear Tom Berg,", "Guten Tag Tom Berg,")) and chrome.js("!!document.querySelector('#followup-thanked')"), f"the thank-you: {mail[:80]!r}")
+            shoot(chrome, "i18-thank-you")
+            chrome.click("#followup-thanked")
+            chrome.wait_for("!document.querySelector('#followup-thanked')", "'Sent' ends the reminder")
+
+            # CVs: the bank's report
+            chrome.goto(server.base + "/?fresh=7#/cvs")
+            chrome.wait_for_selector("#bank-hygiene", timeout=60)
+            chrome.js("document.querySelector('#bank-hygiene details')?.setAttribute('open', '')")
+            chrome.js("document.querySelector('#bank-hygiene').scrollIntoView({block: 'start'})")
+            time.sleep(0.6)
+            report = chrome.js("document.querySelector('#bank-hygiene').innerText")
+            check("read-only" in report and "never edits your bank" in report, f"the bank's report: {report[:120]!r}")
+            shoot(chrome, "i18-bank-hygiene")
+            check(chrome.dialogs == [], f"a native dialog opened: {chrome.dialogs}")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("iteration 18: the facts card and Friday's review in Today; 'Prepare' asks in the page; Settings → Application facts; the Activity tab with the "
+         "posting's documents, its people and the interview; 'Upcoming interviews'; the pipeline on a phone (one column, Interview first); the thank-you; the bank's report")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
@@ -1779,9 +1934,11 @@ def run_all() -> None:
     iteration_15()
     iteration_16()
     iteration_17()
+    iteration_18()
 
 
 if __name__ == "__main__":
     main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
          else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv
-         else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv else run_all)
+         else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
+         else iteration_18 if "--i18" in sys.argv else run_all)

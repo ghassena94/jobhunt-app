@@ -3,6 +3,14 @@
 // `extra` (T82): a second, plain choice beside Cancel — resolves with 'extra'; Escape and a click outside stay "cancelled".
 import { esc } from './util.js';
 
+// T170: a yes/no question in the page — never the browser's own confirm(), which no script that drives the page can
+// answer (it hangs the tab) and which says nothing about what the click costs. `text`: plain text, a blank line makes
+// a paragraph. Resolves with true or false.
+export function confirmDialog({ title, text, ok = 'OK', cancel = 'Cancel' }) {
+  const body = String(text).split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join('');
+  return dialog({ title, body, ok, cancel }).then(answer => answer === true);
+}
+
 export function dialog({ title, body, ok = 'OK', cancel = 'Cancel', onOk = null, extra = '' }) {
   document.querySelector('.modal-back')?.remove();
   const back = document.createElement('div');

@@ -4,7 +4,24 @@ import { esc, revealButton } from '../util.js';
 import { api } from '../api.js';
 
 const KIND = { general: 'General', bank: 'Bullet bank', base: 'Base CV', tailored: 'Tailored' };
-let docs = null, error = '';
+let docs = null, error = '', hygiene = null;
+
+// T168: a read-only look at the bullet bank — numbers several bullets state, bullets that say nearly the same.
+// Nothing here changes master_cv.tex: what to merge, reword or keep is yours to decide (in Overleaf).
+function hygieneHtml() {
+  const h = hygiene;
+  if (!h || h.error) return h?.error ? `<div class="hyg" id="bank-hygiene"><h2>Bullet bank check</h2><p class="note">${esc(h.error)}</p></div>` : '';
+  const where = w => `${esc(w.entry)}: ${esc(w.text)}`;
+  const conflicts = h.similar.filter(p => p.conflict.length), twins = h.similar.filter(p => !p.conflict.length);
+  const pair = p => `<div class="pair ${p.conflict.length ? 'conflict' : ''}"><span><b>${esc(p.a.entry)}</b> — ${esc(p.a.text)}</span><span><b>${esc(p.b.entry)}</b> — ${esc(p.b.text)}</span>
+    <span class="note">${p.similarity}% of the words are the same${p.conflict.length ? ` · the numbers differ: ${esc(p.conflict.join(' / '))}` : ''}</span></div>`;
+  return `<div class="hyg" id="bank-hygiene"><h2>Bullet bank check <span class="count">${h.bullets} bullets in ${esc(h.file)} · read-only</span></h2>
+    <p class="note">A report, not a rule: the app never edits your bank. A number told by three bullets reads like one result counted three times — an interviewer will ask which is which. Decide in Overleaf what to merge, reword or keep.</p>
+    ${h.numbers.length ? `<p class="note"><b>Numbers that more than one bullet states</b></p>${h.numbers.map(n => `<details><summary><b>${esc(n.number)}</b> — in ${n.count} bullets</summary><ul>${n.where.map(w => `<li>${where(w)}</li>`).join('')}</ul></details>`).join('')}` : '<p class="note">No number is stated by more than one bullet.</p>'}
+    ${conflicts.length ? `<p class="note" style="margin-top:12px"><b>Nearly the same bullet with different numbers</b> — which one is right?</p>${conflicts.map(pair).join('')}` : ''}
+    ${twins.length ? `<p class="note" style="margin-top:12px"><b>Nearly identical bullets</b> — mark them as wordings of one point in the bank (<code>% variant</code>) or drop one</p>${twins.map(pair).join('')}` : ''}
+    ${!conflicts.length && !twins.length ? '<p class="note">No two bullets say nearly the same.</p>' : ''}</div>`;
+}
 const ats = {};                       // document name → its ATS report (T40), asked once the list is there
 
 function atsChip(a) {
@@ -45,12 +62,15 @@ function paint(main) {
   main.innerHTML = `${top}
     <p class="note">Read-only previews of your CV repo. Base documents are compiled here when you open this page (the first time takes a few seconds each) and again whenever their <code>.tex</code> changes. Edit them in Overleaf.</p>
     ${base.length ? `<div class="grid cvs">${base.map(card).join('')}</div>` : '<div class="empty">No CV found in your CV repo — check the path in Settings.</div>'}
+    ${hygieneHtml()}
     <h2>Tailored CVs <span class="count">${tailored.length} saved</span></h2>
     ${tailored.length ? `<div class="grid cvs">${tailored.map(card).join('')}</div>` : '<p class="note">None yet — make a CV for a job and press “Save to applications”.</p>'}`;
 }
 
 export function renderCvs(main) {
   paint(main);
+  api('GET', '/bank/hygiene').then(r => { hygiene = r; }, e => { hygiene = { error: e.message }; })
+    .then(() => { if (location.hash.startsWith('#/cvs') && docs) paint(main); });
   api('GET', '/cvs').then(r => { docs = r.cvs; error = ''; }, e => { error = e.message; })
     .then(() => { if (location.hash.startsWith('#/cvs')) { paint(main); checkAll(main); } });
 }

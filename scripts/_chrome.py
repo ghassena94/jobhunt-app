@@ -54,6 +54,7 @@ class Chrome:
         self._id = 0
         self.session: str | None = None
         self.console: list[str] = []
+        self.dialogs: list[str] = []            # native dialogs the page opened (each dismissed at once)
         target = self.call("Target.createTarget", url="about:blank")["targetId"]
         self.session = self.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
         self.call("Page.enable")
@@ -74,7 +75,8 @@ class Chrome:
 
     def call(self, method: str, **params) -> dict:
         self._id += 1
-        message = {"id": self._id, "method": method, "params": params}
+        mine = self._id
+        message = {"id": mine, "method": method, "params": params}
         if self.session:
             message["sessionId"] = self.session
         os.write(self._w, json.dumps(message).encode() + b"\0")
@@ -84,9 +86,18 @@ class Chrome:
             if answer.get("method") == "Runtime.exceptionThrown":
                 details = answer["params"]["exceptionDetails"]
                 self.console.append(details.get("exception", {}).get("description") or details.get("text", ""))
+            elif answer.get("method") == "Page.javascriptDialogOpening":
+                # T170: the app asks its questions in the page (`dialog.js`). A native alert / confirm / prompt would
+                # block every further call: it is dismissed at once and reported, so a driver fails instead of hanging.
+                self.dialogs.append(f"{answer['params'].get('type')}: {answer['params'].get('message', '')[:200]}")
+                self._id += 1
+                dismiss = {"id": self._id, "method": "Page.handleJavaScriptDialog", "params": {"accept": False}}
+                if self.session:
+                    dismiss["sessionId"] = self.session
+                os.write(self._w, json.dumps(dismiss).encode() + b"\0")
             elif answer.get("method") == "Runtime.consoleAPICalled" and answer["params"]["type"] == "error":
                 self.console.append(" ".join(str(a.get("value", a.get("description", ""))) for a in answer["params"]["args"]))
-            if answer.get("id") == self._id:
+            if answer.get("id") == mine:
                 if "error" in answer:
                     raise ChromeError(f"{method}: {answer['error'].get('message')}")
                 return answer.get("result", {})

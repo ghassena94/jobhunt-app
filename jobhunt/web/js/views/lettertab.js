@@ -4,6 +4,7 @@ import { commentChanged, languageNote } from '../language.js';
 import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
+import { confirmDialog } from '../dialog.js';
 import { state } from '../state.js';
 
 const lang = ctx => ctx.letterLanguage || 'auto';
@@ -178,8 +179,8 @@ export async function letterClick(e, ctx, rerender) {
   if (t.id === 'letter-write') {
     // a letter the user edited and kept is theirs too (review 3): the pack keeps it for that reason, so must this button
     const mine = !dirty && ctx.detail.docs?.cover_letter?.edited;
-    if (dirty && !window.confirm('Replace the letter? Your unsaved edits are lost.')) return true;
-    if (mine && !window.confirm('Replace the letter? It has your own edits — a new one is written from scratch.')) return true;
+    if (dirty && !(await confirmDialog({ title: 'Replace the letter?', text: 'Your unsaved edits are lost.', ok: 'Replace it', cancel: 'Keep my text' }))) return true;
+    if (mine && !(await confirmDialog({ title: 'Replace the letter?', text: 'It has your own edits — a new one is written from scratch.', ok: 'Replace it', cancel: 'Keep my letter' }))) return true;
     const leadId = ctx.leadId;
     const ticked = await sendable('letter-comment-ticks', ctx.letterTicks, ctx.letterComment || '');      // T151
     if (ticked === null || ctx.leadId !== leadId) return true;

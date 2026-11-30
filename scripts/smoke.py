@@ -1048,6 +1048,100 @@ def iteration_17() -> None:
         step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is not offered again — the one with the CV stands for it")
 
 
+DU_POSTING = """Werkstudent (m/w/d) Data & AI — 16 bis 20 Stunden pro Woche, Berlin oder remote.
+
+Wir suchen dich zum 1. Februar 2027 für unser Data-Team. Du baust mit uns KI-Agenten und Datenpipelines mit Python und SQL.
+Deine Aufgaben: du automatisierst Reports und bringst deine Ideen ein.
+
+Bitte sende uns deine vollständigen Bewerbungsunterlagen: Lebenslauf, Zeugnisse, einen aktuellen Notenspiegel
+und deine Immatrikulationsbescheinigung. Ein Anschreiben ist nicht nötig.
+
+Deine Ansprechpartnerin: Frau Jana Weber (Recruiting), jana.weber@northwind.example
+"""
+
+
+def iteration_18() -> None:
+    """Iteration 18 (T156–T171) against the real process, the clock standing at Friday 2026-12-04 (`JOBHUNT_NOW`): the
+    application facts are asked for until they are set; an interview has its date, is in Today and in the calendar
+    file and is not chased like silence; the e-mail is the stage's; a du posting is answered with du and a question
+    about the start from the facts; the documents and the people of the posting; the week's five stay; the bank's
+    report changes no byte of the bank; Friday's review."""
+    with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
+        leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+        lead = leads["Northwind AG"]
+        today = lambda: server.get("/api/today")
+        section = lambda key: next(s_ for s_ in today()["sections"] if s_["key"] == key)["items"]
+        line = lambda key: next((i for i in section(key) if i["lead_id"] == lead["id"]), None)
+
+        card = today()["setup_facts"]
+        check(card and [m["key"] for m in card["missing"]] == ["earliest_start", "hours_per_week", "remote"], f"the facts card: {card}")
+        server.call("PUT", "/api/settings", {"application_facts": {"earliest_start": "1. Februar 2027", "hours_per_week": "16–20", "remote": "hybrid in Berlin"}})
+        check(today()["setup_facts"] is None, "the facts card stays after the facts are set")
+        step("Today asks for start, hours and remote until they are set in Settings — then the card is gone")
+
+        server.call("POST", "/api/today/seen", {})                      # the first day's "Start here" is done
+        five = [i["lead_id"] for i in section("best5")]
+        added = server.call("POST", "/api/leads", {"company": "Better Ltd", "title": "Werkstudent KI-Agenten", "category": "technical", "fit": "high",
+                                                   "location": "Berlin"}, expect=201)["lead"]
+        server.call("POST", "/api/today/seen", {})                      # … and the new lead has been looked at
+        check(len(five) == 5 and [i["lead_id"] for i in section("best5")] == five and added["id"] in [i["lead_id"] for i in section("next5")],
+              f"the five moved when a better lead arrived: {five} → {[i['lead_id'] for i in section('best5')]}")
+        step("the week's five stay the same five when a better lead arrives — it is first under 'Next up'")
+
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DU_POSTING})
+        detail = server.get(f"/api/leads/{lead['id']}")
+        check([d["key"] for d in detail["checklist"]["documents"]] == ["cv", "cover_letter", "certificates", "transcript", "enrolment"]
+              and detail["checklist"]["documents"][1]["needed"] is False
+              and detail["people"]["contacts"] == [{"name": "Frau Jana Weber", "role": "recruiter", "email": "jana.weber@northwind.example", "linkedin": ""}]
+              and detail["people"]["search"]["team"].startswith("https://www.linkedin.com/search/results/people/?keywords=Northwind")
+              and detail["posting"]["facts"]["start_date"] == "2027-02-01",
+              f"documents / people / start of the posting: {detail['checklist']['documents']} {detail['people']} {detail['posting']['facts']}")
+        ticked = server.call("PUT", f"/api/leads/{lead['id']}/documents", {"key": "transcript", "done": True})["checklist"]["documents"]
+        check({d["key"]: d["done"] for d in ticked}["transcript"] is True, "the tick of the transcript is not kept")
+        step("the posting's documents in the checklist (no cover letter needed; the transcript ticked), its contact person, its start date")
+
+        answers = server.call("POST", f"/api/leads/{lead['id']}/form-answers",
+                              {"questions": ["Wann kannst du frühestens anfangen?", "Warum möchtest du bei Northwind arbeiten?"], "language": "de"})["form_answers"]
+        asked = {a["question"]: a["answer"] for a in answers["answers"]}
+        check(list(asked) == ["Warum passt du zu dieser Stelle?", "Beschreibe ein Projekt oder eine Erfahrung, die für diese Stelle relevant ist.",
+                              "Wann kannst du frühestens anfangen?", "Warum möchtest du bei Northwind arbeiten?"]
+              and "1. Februar 2027" in asked["Wann kannst du frühestens anfangen?"], f"the answers to a du posting: {asked}")
+        letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"language": "de"})["cover_letter"]
+        check(letter["text"].startswith("Liebes Team von Northwind,") and "Sehr geehrte" not in letter["text"], f"the greeting of a du letter: {letter['text'][:80]!r}")
+        step("a du posting: the standard questions in du, 'why us' asked once (the form's own), the start from the facts; the letter opens 'Liebes Team von Northwind,'")
+
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied", "applied_on": "2026-11-20", "confirm_duplicate": True})
+        check(line("follow_ups") is not None, "an application of two weeks ago is not followed up")
+        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
+        check(mail["kind"] == "status" and mail["to"] == "jana.weber@northwind.example", f"the follow-up: {mail['kind']} to {mail['to']!r}")
+        moved = server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-07T14:00", "place": "Video call", "interviewer": "Tom Berg"}})
+        check(moved["application"]["status"] == "interview" and line("follow_ups") is None
+              and line("interviews")["detail"].startswith("Interview in 3 days · Monday 7 December, 14:00 · Video call · with Tom Berg")
+              and line("interviews")["action"]["href"] == f"#/lead/{lead['id']}/prep", f"the interview in Today: {line('interviews')}")
+        ics = server.request("GET", "/api/calendar.ics")[2].decode()
+        check(f"UID:jobhunt-interview-{lead['id']}@" in ics and "DTSTART:20261207T140000" in ics and "LOCATION:Video call" in ics
+              and f"UID:jobhunt-followup-{lead['id']}@" not in ics, "the calendar file: the interview is missing or the follow-up is still there")
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
+        thanks = line("follow_ups")
+        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
+        check(thanks["action"]["label"] == "Draft thank-you" and mail["kind"] == "thank_you" and mail["text"].startswith("Dear Tom Berg,")
+              and "2026-12-03" in mail["text"] and mail["findings"] == [], f"the thank-you: {thanks} {mail['text'][:120]!r}")
+        server.call("POST", thanks["second"]["path"].replace("/leads", "/api/leads"), {})
+        check(line("follow_ups") is None, "the thank-you line stays after 'Sent'")
+        step("an interview: the date moves the application to 'interview', Today counts down and links Prep, the calendar file has it (and no follow-up); "
+             "the day after: a thank-you to the interviewer, 'Sent' ends the line")
+
+        bank = server.cv_repo / "master_cv.tex"
+        before = bank.read_bytes()
+        report = server.get("/api/bank/hygiene")
+        check(report["bullets"] > 0 and bank.read_bytes() == before and all(n["count"] >= 2 for n in report["numbers"]), f"the bank's report: {report['numbers'][:2]}")
+        review = today()["review"]
+        check(review and review["title"] == "Your week — 30 November to 6 December" and review["interviews_ahead"] == 0 and review["replies"]["interviews"] == 1
+              and len(review["next_five"]) == 5, f"Friday's review: {review}")
+        step(f"the bank's report ({report['bullets']} bullets, {len(report['numbers'])} repeated numbers) changes no byte of master_cv.tex; "
+             f"Friday's review: {review['text']}, {review['replies']['replied']} answer this week, next week's five")
+
+
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
 
 
@@ -1109,4 +1203,5 @@ def connect_overleaf() -> None:
 
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
-         else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv else run)
+         else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
+         else iteration_18 if "--i18" in sys.argv else run)
