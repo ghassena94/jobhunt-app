@@ -18,7 +18,7 @@ from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, d
 from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
 from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
-from ..prep import interview_prep, with_bullets
+from ..prep import CvLine, cv_prep, interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
 
@@ -369,3 +369,53 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
         raise ai_failed(exc) from None
     stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())
     return {"interview_prep": with_bullets(stored, profile)}
+
+
+# ---- interview prep for one CV version, line by line (T122) ---------------------------------------------------
+
+def _cv_prep_kind(version_id: int) -> str:
+    return f"cv_prep:{version_id}"
+
+
+def _version_of(deps, version_id: int) -> dict:
+    version = deps.store.get_version(version_id)
+    if version is None:
+        raise not_found("CV version")
+    return version
+
+
+@router.get("/cv-versions/{version_id}/interview-prep")
+def get_cv_prep(version_id: int, request: Request):
+    """The stored sheet of that CV version, or null. No AI request."""
+    deps = request.app.state.deps
+    version = _version_of(deps, version_id)
+    return {"prep": deps.store.latest_doc(version["lead_id"], _cv_prep_kind(version_id))}
+
+
+@router.post("/cv-versions/{version_id}/interview-prep")
+def make_cv_prep(version_id: int, request: Request, body: PrepBody | None = None):
+    """One AI request: for every bullet this CV version prints, the question it invites and the STAR story to have
+    ready. A bullet that is a fact of a comment (not in the Bank) is marked `from_comment` — "be ready to explain"."""
+    deps = request.app.state.deps
+    version = _version_of(deps, version_id)
+    lead = _lead(deps, version["lead_id"])
+    profile = _profile(deps, {"category": version["category"]})        # the Bank as this CV was made from it
+    stated = {p["bullet_id"]: p for p in version["outcome"]["proposed"]
+              if p["bullet_id"] not in profile.bullets and p.get("added_as") not in profile.bullets}
+    lines = []
+    for entry_draft in version["draft"]["entries"]:
+        entry = profile.entry(entry_draft["entry_id"])
+        name = " · ".join(p for p in (entry.title, entry.line2_left) if p) if entry else entry_draft["entry_id"]
+        lines += [CvLine(bullet_id=b["source_id"], entry=name, text=b["text"], from_comment=b["source_id"] in stated)
+                  for b in entry_draft["bullets"]]
+    posting = deps.store.get_posting(lead["id"])
+    try:
+        sheet, result = cv_prep(lead_info(lead), posting["text"] if posting else None, profile, lines, deps.provider_factory(),
+                                language=body.language if body and body.language in ("en", "de") else version["language"],
+                                today=deps.today())
+    except ValueError as exc:
+        raise ApiError(409, "nothing_to_prepare", str(exc)) from None
+    except AIError as exc:
+        raise ai_failed(exc) from None
+    data = {**sheet.model_dump(), "version_id": version["id"], "version_n": version["n"]}
+    return {"prep": deps.store.add_doc(lead["id"], _cv_prep_kind(version_id), data, result.model, deps.stamp())}

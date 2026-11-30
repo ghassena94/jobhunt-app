@@ -3,8 +3,46 @@
 import { languageNote } from '../language.js';
 import { esc, toast } from '../util.js';
 import { api } from '../api.js';
-import { state } from '../state.js';
+import { refreshMeta, state } from '../state.js';
 import { rich } from '../diff.js';
+
+// T122 — the CV you send, line by line: the question each bullet invites and the STAR story to have ready. The
+// sheet belongs to one CV version (the newest of the job); it is read once per version, without an AI request.
+function cvPrepPanel(body, ctx, connected) {
+  const versions = ctx.detail.versions || [], v = versions[versions.length - 1];
+  if (!v) return `<div class="panel" id="cvprep"><div class="tag">Your CV, line by line</div>
+      <p class="note">Make a CV for this job first — then you can prepare the story behind each of its bullets.</p></div>`;
+  if (ctx.cvPrepFor !== v.id) {
+    Object.assign(ctx, { cvPrepFor: v.id, cvPrep: undefined });
+    const leadId = ctx.leadId;
+    api('GET', `/cv-versions/${v.id}/interview-prep`).then(r => r.prep, () => null).then(prep => {
+      if (ctx.leadId !== leadId || ctx.cvPrepFor !== v.id) return;
+      ctx.cvPrep = prep;
+      if (ctx.tab === 'prep' && body.isConnected) renderPrepTab(body, ctx);
+    });
+  }
+  const p = ctx.cvPrep;
+  const button = `<button class="btn ${p ? '' : 'pri'}" id="cvprep-run" ${!connected || ctx.cvPrepping ? 'disabled' : ''}>${ctx.cvPrepping ? 'Preparing…' : p ? `Prepare CV v${v.n} again — 1 AI request` : `Prepare my CV v${v.n}, line by line — 1 AI request`}</button>`;
+  const error = ctx.cvPrepError ? `<div class="errbox">${esc(ctx.cvPrepError)}</div>` : '';
+  if (!p) return `<div class="panel" id="cvprep"><div class="tag">Your CV v${v.n}, line by line</div>
+      <p class="note">An interviewer reads your CV and asks about its lines. For every bullet of CV v${v.n}: the question it invites and the story (situation, task, action, result) you must be able to tell. Bullets you stated in a comment are marked — nothing but your own memory backs them.</p>
+      ${error}<div class="acts" style="margin-top:10px">${p === undefined ? '<span class="note">Loading…</span>' : button}</div></div>`;
+  const explain = p.stories.filter(s => s.from_comment).length;
+  const star = (label, text) => `<li><b>${label}</b> ${esc(text)}</li>`;
+  const story = (s, i) => `<li class="prepq ${s.from_comment ? 'explain' : ''}">
+      <div class="q"><span class="n">${i + 1}</span><div><div class="cvline">${rich(s.text)} <span class="note">— ${esc(s.entry)}</span></div>
+        ${s.from_comment ? '<span class="chip warn" title="You stated this in a comment. It is not in your bullet bank, so the app could check it against nothing but your own words.">⚠ be ready to explain — from your comment</span>' : ''}</div></div>
+      <p><b>${esc(s.question)}</b></p>
+      ${s.follow_up ? `<p class="note">Then: ${esc(s.follow_up)}</p>` : ''}
+      <ul class="plain star">${star('S', s.situation)}${star('T', s.task)}${star('A', s.action)}${star('R', s.result)}</ul>
+      ${s.unverified?.length ? `<p class="note amber">⚠ Not in your bullet bank: ${s.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')} — the AI wrote this; say it only if it is true.</p>` : ''}
+    </li>`;
+  return `<div class="panel" id="cvprep"><div class="tag">Your CV v${p.version_n}, line by line (${p.stories.length})</div>
+      ${explain ? `<p class="note amber">${explain} bullet${explain === 1 ? ' is' : 's are'} from a comment, not from your bullet bank — be ready to explain ${explain === 1 ? 'it' : 'them'} in detail.</p>` : ''}
+      <p class="note">“Have ready” means: the CV line does not say it — recall it yourself; the app does not invent it.</p>
+      <ol class="prep">${p.stories.map(story).join('')}</ol>
+      ${error}<div class="acts" style="align-items:center;margin-top:10px">${button}<span class="note">${esc(p.model || '')} · ${esc((p.created_at || '').slice(0, 10))} · ${p.language === 'de' ? 'German' : 'English'}</span></div></div>`;
+}
 
 export function renderPrepTab(body, ctx) {
   const p = ctx.detail.docs?.interview_prep, lead = ctx.detail.lead;
@@ -16,7 +54,7 @@ export function renderPrepTab(body, ctx) {
   if (!p) {
     body.innerHTML = `<div class="panel"><div class="tag">Interview prep</div>
       <p class="note">Likely questions for this job, each with the bullets of your bank you can answer from, questions you can ask, and the gaps to read up on before the interview.</p>
-      ${hint}${error}${languageNote(ctx, 'prepLanguageView')}<div class="acts" style="margin-top:10px">${button}</div></div>`;
+      ${hint}${error}${languageNote(ctx, 'prepLanguageView')}<div class="acts" style="margin-top:10px">${button}</div></div>${cvPrepPanel(body, ctx, connected)}`;
     return;
   }
   const question = (q, i) => `<li class="prepq">
@@ -28,6 +66,7 @@ export function renderPrepTab(body, ctx) {
         : '<p class="note amber">No bullet of your bank answers this one directly — think of an example before the interview.</p>'}
     </li>`;
   body.innerHTML = `<div class="fit">
+    ${cvPrepPanel(body, ctx, connected)}
     <div class="panel"><div class="tag">Likely questions (${p.questions.length})</div>
       ${p.questions.length ? `<ol class="prep">${p.questions.map(question).join('')}</ol>` : '<p class="note">None.</p>'}</div>
     <div class="cols2">
@@ -42,6 +81,19 @@ export function renderPrepTab(body, ctx) {
 }
 
 export async function prepClick(e, ctx, rerender) {
+  if (e.target.id === 'cvprep-run') {
+    const leadId = ctx.leadId, versionId = ctx.cvPrepFor;
+    Object.assign(ctx, { cvPrepping: true, cvPrepError: '' });
+    rerender();
+    let r = null, error = '';
+    try { r = await api('POST', `/cv-versions/${versionId}/interview-prep`, {}); } catch (err) { error = err.message; }
+    if (ctx.leadId !== leadId) return true;
+    Object.assign(ctx, { cvPrepping: false, cvPrepError: error });
+    if (r && ctx.cvPrepFor === versionId) { ctx.cvPrep = r.prep; toast('Your CV, line by line, is ready'); }
+    refreshMeta().catch(() => {});
+    rerender();
+    return true;
+  }
   if (e.target.id !== 'prep-run') return false;
   const leadId = ctx.leadId;
   Object.assign(ctx, { prepping: true, prepError: '' });

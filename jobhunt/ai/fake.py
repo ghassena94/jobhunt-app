@@ -107,6 +107,14 @@ class FakeProvider:
             return self._cover_letter(req)
         if req.task == "interview_prep":
             return self._interview_prep(req)
+        if req.task == "cv_prep":            # T122: one story per line of <cv>, from the line's own words
+            return {"stories": [{"bullet_id": line["bullet_id"],
+                                 "question": f"Tell us more about this: {re.sub(r'[*]+', '', line['text'])[:80]}",
+                                 "follow_up": "What was the hardest part of it?",
+                                 "situation": "Have ready: where this was and why it was needed.",
+                                 "task": "Have ready: what you were asked to do.",
+                                 "action": "Say what you did yourself, step by step.",
+                                 "result": "Have ready: what came of it."} for line in _json_between(req.user, "cv") or []]}
         if req.task == "follow_up":
             return self._follow_up(req)
         if req.task == "form_answers":

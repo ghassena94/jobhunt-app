@@ -308,6 +308,10 @@ ol.prep{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:co
 .prepq .q{display:flex;gap:10px;align-items:baseline;font-size:14px}
 .prepq .n{flex:none;width:22px;height:22px;border-radius:50%;background:#2e2e2e;color:var(--muted);font-size:11.5px;display:grid;place-items:center}
 .prepq p{margin:6px 0 0 32px}.prepq ul.plain{margin-left:32px}
+.prepq.explain{border-left:3px solid #ffd24a}
+.prepq .cvline{font-size:13px;font-weight:400;color:#ddd}
+.prepq ul.star{margin-top:6px;display:flex;flex-direction:column;gap:3px}
+.prepq ul.star b{display:inline-block;width:18px;color:var(--hyb)}
 
 /* ---- CVs + Research views ---- */
 .grid.cvs{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
