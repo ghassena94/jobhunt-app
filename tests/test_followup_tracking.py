@@ -1,5 +1,6 @@
 """T123 — follow-up tracking: how long ago an application was sent, a line in Today after one and after two weeks
 without a reply when no follow-up is planned, and the reply rate per CV category. Derived at read time."""
+from jobhunt.applications import NO_CV
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
@@ -57,16 +58,16 @@ def test_the_reply_rate_is_counted_per_cv_category(client, clock):
     start = rates()
     assert start["all"]["sent"] == sum(r["sent"] for c, r in start.items() if c != "all")
     mueller, northwind = lead_of(client, MUELLER), lead_of(client, "Northwind AG")
-    put(client, mueller, status="applied")
+    put(client, mueller, status="applied")                                  # T167: no CV from the app — a row of its own, not "hybrid"
     put(client, northwind, status="to-apply")                               # not sent: counts nowhere
     now = rates()
-    assert now["hybrid"]["sent"] == start.get("hybrid", {"sent": 0})["sent"] + 1 and now["all"]["sent"] == start["all"]["sent"] + 1
+    assert now[NO_CV]["sent"] == start.get(NO_CV, {"sent": 0})["sent"] + 1 and now["all"]["sent"] == start["all"]["sent"] + 1
     put(client, mueller, status="interview")                                # an answer
     after = rates()
-    assert after["hybrid"]["replied"] == now["hybrid"]["replied"] + 1 and after["hybrid"]["interviews"] == now["hybrid"]["interviews"] + 1
-    assert after["hybrid"]["rate"] == round(100 * after["hybrid"]["replied"] / after["hybrid"]["sent"])
+    assert after[NO_CV]["replied"] == now[NO_CV]["replied"] + 1 and after[NO_CV]["interviews"] == now[NO_CV]["interviews"] + 1
+    assert after[NO_CV]["rate"] == round(100 * after[NO_CV]["replied"] / after[NO_CV]["sent"])
     put(client, mueller, status="rejected")                                 # a reply too, no interview
-    assert rates()["hybrid"]["replied"] == after["hybrid"]["replied"] and rates()["hybrid"]["interviews"] == now["hybrid"]["interviews"]
+    assert rates()[NO_CV]["replied"] == after[NO_CV]["replied"] and rates()[NO_CV]["interviews"] == now[NO_CV]["interviews"]
     # the category is the one of the CV that was made for the job, when there is one
     make_cv(client, northwind["id"], category="business", language="en")
     put(client, northwind, status="applied")

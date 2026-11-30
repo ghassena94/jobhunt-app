@@ -455,6 +455,40 @@ def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
     return {"sent": sent, "goal": goal, "from": monday.isoformat(), "to": sunday.isoformat()}
 
 
+REVIEW_FROM_WEEKDAY = 4         # Friday (Monday is 0): from then until Sunday Today shows the week's review
+_REPLY = {"interview": "interviews", "offer": "interviews", "rejected": "rejections"}
+
+
+def weekly_review(store: Store, today: date, goal: int, sections: dict[str, list[dict]]) -> dict[str, Any] | None:
+    """T169: on Friday (and over the weekend) the week in one card — what was sent beside the goal, the answers that
+    came this week (a status that became interview, offer or rejected), the reply rates per CV category, how many
+    follow-ups are open and interviews ahead, and the five for next week (what is "next up", else what is still open
+    of this week's five). None from Monday to Thursday. Derived; nothing is stored."""
+    if today.weekday() < REVIEW_FROM_WEEKDAY:
+        return None
+    from .applications import _local_day, reply_rates
+    week = week_sent(store, today, goal)
+    monday, sunday = date.fromisoformat(week["from"]), date.fromisoformat(week["to"])
+    sent = sorted((a for a in store.list_applications() if a["status"] != "to-apply" and week["from"] <= (a["applied_on"] or "") <= week["to"]),
+                  key=lambda a: (a["applied_on"], a["lead_id"]))
+    answered: dict[str, set[int]] = {"replied": set(), "interviews": set(), "rejections": set()}
+    for event in store.events_of_kinds(("status",)):
+        became = (event["detail"] or "").rsplit("→ ", 1)[-1].strip()
+        if became in _REPLY and monday <= _local_day(event["at"]) <= sunday:
+            answered["replied"].add(event["lead_id"])
+            answered[_REPLY[became]].add(event["lead_id"])
+    n, to_go = week["sent"], max(goal - week["sent"], 0)
+    text = f"{n} sent this week" if not goal else f"{n} of {goal} sent — goal reached ✓" if not to_go else f"{n} of {goal} sent — {to_go} to go"
+    ahead = sections["next5"] or [i for i in sections["best5"] if i.get("state", "open") == "open"]
+    return {"title": f"Your week — {monday.day} {monday:%B} to {sunday.day} {sunday:%B}", "sent": n, "goal": goal, "text": text,
+            "applications": [{"lead_id": a["lead_id"], "company": a["company"], "title": a["title"], "status": a["status"],
+                              "applied_on": a["applied_on"]} for a in sent],
+            "replies": {key: len(leads) for key, leads in answered.items()},
+            "by_category": reply_rates(store),
+            "open_follow_ups": len(sections["follow_ups"]), "interviews_ahead": len(sections["interviews"]),
+            "next_five": [{"lead_id": i["lead_id"], "company": i["company"], "title": i["title"]} for i in ahead[:BEST]]}
+
+
 def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
     """One line when today's AI budget is used up (T59) — every AI button would answer with the same message."""
     if not budget or budget.get("left") != 0:
@@ -604,4 +638,5 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
             # a suggestion is not something that waits — a pack of the five that is ready to send is
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS)
                      + sum(1 for i in sections["best5"] if i.get("state") == "ready"),
-            "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts)}
+            "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts),
+            "review": weekly_review(store, today, weekly_goal, sections)}

@@ -400,6 +400,11 @@ def _priority(position: int, section: str) -> int:
     return 3 if section == "projects" else min(position + 1, 4)
 
 
+def read_bank(cv_repo: Path) -> ParsedCv:
+    """The bullet bank as it is written (`master_cv.tex`) — every entry with every bullet. Raises ProfileError."""
+    return _read(Path(cv_repo) / "master_cv.tex")
+
+
 def load_profile(cv_repo: Path, category: str) -> Profile:
     if category not in CATEGORIES:
         raise ProfileError(str(cv_repo), 0, f"unknown category '{category}'")

@@ -61,3 +61,14 @@ def add_bullet(body: BulletBody, request: Request):
     if body.version_id is not None and body.proposed_id:
         deps.store.mark_proposal_added(body.version_id, body.proposed_id, addition.bullet_id)
     return _view(addition)
+
+
+@router.get("/bank/hygiene")
+def bank_hygiene(request: Request):
+    """T168: numbers that several bullets of the bank state, and bullets that say nearly the same. Read-only — the
+    report never changes `master_cv.tex`; what to do about it is the owner's decision."""
+    from ..bankhygiene import bank_report
+    try:
+        return bank_report(request.app.state.deps.cv_repo())
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None

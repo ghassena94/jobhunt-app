@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
 from ..applications import THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
+from ..contacts import first_contact, people_view
+from ..language import form_of_address
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
 from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
@@ -363,21 +365,28 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
                                             "and draft it once the interview has taken place.")
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
+    to = mail_contact(deps, lead_id, application, kind)
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
                                        deps.language(lead, posting, body.language, follow_cv=True).language,
                                        deps.provider_factory(), strict_names=_strict(deps), today=deps.today(),
                                        kind=kind, interview_on=met if kind != "status" else None,
-                                       contact=mail_contact(deps, lead_id, application, kind))
+                                       contact=to["name"], address=form_of_address((posting or {}).get("text")) or "")
     except AIError as exc:
         raise ai_failed(exc) from None
-    return {"follow_up": deps.store.add_doc(lead_id, "follow_up", mail.model_dump(), result.model, deps.stamp())}
+    return {"follow_up": deps.store.add_doc(lead_id, "follow_up", {**mail.model_dump(), "to": to["email"], "to_name": to["name"]},
+                                            result.model, deps.stamp())}
 
 
-def mail_contact(deps, lead_id: int, application: dict, kind: str) -> str:
-    """Whom a follow-up or a thank-you is addressed to: after an interview the interviewer, when the user named one."""
+def mail_contact(deps, lead_id: int, application: dict, kind: str) -> dict[str, str]:
+    """Whom a follow-up or a thank-you is addressed to (T166) — {name, email}: after an interview the interviewer,
+    when the user named one; else the first person among the job's contacts (the posting's, or the user's own)."""
     meeting = application.get("interview") or {}
-    return (meeting.get("interviewer") or "") if kind != "status" else ""
+    if kind != "status" and meeting.get("interviewer"):
+        return {"name": meeting["interviewer"], "email": ""}
+    lead = deps.store.get_lead(lead_id)
+    person = first_contact(people_view(deps.store, lead, deps.store.get_posting(lead_id)))
+    return {"name": person["name"], "email": person["email"]} if person else {"name": "", "email": ""}
 
 
 def shown_prep(sheet: dict | None, deps, category: str) -> dict | None:

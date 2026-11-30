@@ -7,11 +7,12 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from ..ai import AIError
-from ..applications import UnknownLead, apply_checklist, record_portal_opened
+from ..applications import NotADocument, UnknownLead, apply_checklist, record_portal_opened, tick_document
+from ..contacts import clean_contacts, people_view
 from .docs import shown_prep, upload_view
 from .extras import with_bank_coverage
 from .settings import tool_checks
-from ..errors import not_found
+from ..errors import ApiError, not_found
 from ..language import choices, view
 from ..posting import fetch_outlook
 from ..setup import first_run
@@ -51,6 +52,7 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = apply_checklist(lead_id, request.app.state.deps.store)
+    detail["people"] = people_view(request.app.state.deps.store, detail["lead"], detail["posting"])      # T166
     # what each language button gives for this job — shown before a request is spent (T63)
     detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language(),
                                  detail["versions"][-1]["language"] if detail["versions"] else None)
@@ -129,3 +131,41 @@ def provider_status(deps) -> dict:
         return {"connected": False, "name": None, "model": None, "detail": exc.user_message}
     return {"connected": status.ok, "name": provider.name, "model": getattr(provider, "model", None),
             "detail": status.detail}
+
+
+class DocumentTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str
+    done: bool
+
+
+@router.put("/leads/{lead_id}/documents")
+def put_document(lead_id: int, body: DocumentTick, request: Request):
+    """A document the posting asks for is ready — or not (T165). Only what the app can not see itself."""
+    deps = request.app.state.deps
+    try:
+        return {"checklist": tick_document(lead_id, body.key, body.done, store=deps.store)}
+    except UnknownLead:
+        raise not_found("Lead") from None
+    except NotADocument:
+        raise ApiError(422, "invalid_request", "key: not a document this posting asks for that you can tick") from None
+
+
+class ContactsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    contacts: list[dict]
+
+
+@router.put("/leads/{lead_id}/contacts")
+def put_contacts(lead_id: int, body: ContactsBody, request: Request):
+    """The people of the job as the user wants them (T166): from now on the list is theirs, not the posting's."""
+    deps = request.app.state.deps
+    lead = deps.store.get_lead(lead_id)
+    if lead is None:
+        raise not_found("Lead")
+    try:
+        contacts = clean_contacts(body.contacts)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from None
+    deps.store.set_lead_people(lead_id, contacts=contacts)
+    return {"people": people_view(deps.store, lead, deps.store.get_posting(lead_id))}

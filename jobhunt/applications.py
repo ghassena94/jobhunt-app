@@ -17,6 +17,7 @@ from typing import Any, Callable, Mapping, Protocol
 from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker, one_at_a_time
 from .leads.markdown import strip_gender
 from .leads.view import applied_companies, company_key
+from .posting.documents import required_documents
 from .store import Store
 from .clock import local_day, stamp
 from .uploadnames import header_name, is_upload_name, replaces, upload_names
@@ -334,10 +335,15 @@ def _write_next_to_cv(lead_id: int, name: str, text: str, event: str, *, store: 
     clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
     path = _own_file(folder, name)
     extra = {_extra_file(folder, extra_name): data for extra_name, data in (files or {}).items()}
+    # T167: the same text saved again (the letter goes along with every "Save CV", then "Save" on its own tab) is
+    # not a second thing that happened — the files are written, the timeline keeps its one entry
+    same = path.is_file() and path.read_text(encoding="utf-8") == clean + "\n" \
+        and any(e["kind"] == event for e in store.list_events(lead_id))
     path.write_text(clean + "\n", encoding="utf-8")
     for target, data in extra.items():
         target.write_bytes(data)
-    store.add_event(lead_id, stamp(clock()), event, f"{application['folder']}/{name}")
+    if not same:
+        store.add_event(lead_id, stamp(clock()), event, f"{application['folder']}/{name}")
     return path
 
 
@@ -704,9 +710,13 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     return sorted(out, key=urgency)
 
 
+NO_CV = "no_cv"
+
+
 def reply_rates(store: Store) -> list[dict[str, Any]]:
     """Of the applications that were sent, how many got an answer — per CV category (the category of the CV that was saved
-    for the application — else of the newest CV made for the job, else the job's) and for all ("all", last). `replied`: interview, offer or rejection;
+    for the application — else of the newest CV made for the job; `no_cv` for an application the app made no CV for)
+    and for all ("all", last). `replied`: interview, offer or rejection;
     `interviews`: interview or offer; `rate`: replied in per cent of sent, None when nothing was sent. Counted
     from the statuses as they are now — a hint about which CV works, not a statistic."""
     counts: dict[str, dict[str, int]] = {}
@@ -715,14 +725,17 @@ def reply_rates(store: Store) -> list[dict[str, Any]]:
             continue
         versions = store.list_versions(app["lead_id"])
         saved = [v for v in versions if v.get("saved_folder")]          # T131: the CV that was saved for the application
-        category = (saved or versions)[-1]["category"] if versions else app["category"]
+        # T167: an application the app made no CV for (a row of tracker.md, "Mark applied" without a CV) says nothing
+        # about which of the app's CVs works — it has a row of its own, not the job's category
+        category = (saved or versions)[-1]["category"] if versions else NO_CV
         for key in (category, "all"):
             row = counts.setdefault(key, {"sent": 0, "replied": 0, "interviews": 0})
             row["sent"] += 1
             row["replied"] += app["status"] in REPLIED_STATUSES
             row["interviews"] += app["status"] in ("interview", "offer")
     counts.setdefault("all", {"sent": 0, "replied": 0, "interviews": 0})
-    order = [c for c in CATEGORIES if c in counts] + sorted(c for c in counts if c not in (*CATEGORIES, "all")) + ["all"]
+    order = ([c for c in CATEGORIES if c in counts] + sorted(c for c in counts if c not in (*CATEGORIES, "all", NO_CV))
+             + [c for c in (NO_CV,) if c in counts] + ["all"])
     return [{"category": c, **counts[c], "rate": round(100 * counts[c]["replied"] / counts[c]["sent"]) if counts[c]["sent"] else None}
             for c in order]
 
@@ -755,4 +768,28 @@ def apply_checklist(lead_id: int, store: Store) -> dict[str, Any]:
     }
     steps = [{"key": key, "label": label, "done": facts[key][0], "detail": facts[key][1] if facts[key][0] else ""}
              for key, label in CHECKLIST]
-    return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None)}
+    # T165: what the posting asks to be sent. The CV and the letter are the app's to see (saved next to each other);
+    # the rest — a transcript, a certificate of enrolment — only the user knows: their tick is stored.
+    ticked = set(store.get_lead_people(lead_id)["documents"])
+    seen = {"cv": bool(saved), "cover_letter": bool(letter and letter.get("saved_path"))}
+    posting = store.get_posting(lead_id)
+    documents = [{**doc, "auto": doc["key"] in seen, "done": seen[doc["key"]] if doc["key"] in seen else doc["key"] in ticked}
+                 for doc in required_documents((posting or {}).get("text"))]
+    return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None), "documents": documents}
+
+
+class NotADocument(ValueError):
+    """The posting asks for no such document, or it is one the app sees itself (the CV, the letter)."""
+
+
+def tick_document(lead_id: int, key: str, done: bool, *, store: Store) -> dict[str, Any]:
+    """The user has (or has not) a document the posting asks for ready (T165). Returns the checklist.
+    Raises UnknownLead, NotADocument."""
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    asked = {d["key"] for d in apply_checklist(lead_id, store)["documents"] if not d["auto"]}
+    if key not in asked:
+        raise NotADocument(key)
+    ticked = set(store.get_lead_people(lead_id)["documents"])
+    store.set_lead_people(lead_id, documents=sorted(ticked | {key} if done else ticked - {key}))
+    return apply_checklist(lead_id, store)
