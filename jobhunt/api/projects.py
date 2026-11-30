@@ -97,8 +97,8 @@ def _own(deps, lead_id: int, said: str, idea: dict | None, entry: str = "") -> t
     suggestions = [idea_text(Idea.model_validate({k: i[k] for k in Idea.model_fields})) for i in deps.store.list_project_ideas(lead_id)]
     own = own_text(said, [*suggestions, entry])
     pasted = own.strip() != (said or "").strip()
-    if not stated([own], own_text=not pasted) and (idea is not None or pasted or not own.strip()):
-        return "", "idea" if (idea is not None or pasted) else "said"      # beside a pasted idea only a statement of doing counts
+    if not stated([own], own_text=not pasted):              # beside a pasted idea only a statement of doing counts; a plan, an
+        return "", "idea" if (idea is not None or pasted) else "said"      # instruction and a denial state nothing anywhere (T125)
     return own, "said"
 
 
@@ -164,9 +164,13 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
     own, source = _own(deps, lead_id, said, idea)
     if not said and idea is None:
         raise ApiError(422, "invalid_request", "Write what you built first — or start from one of the ideas.")
-    if not own and idea is None:                             # an idea's text pasted, nothing of their own: no request is spent
+    if not own and source == "idea" and idea is None:        # an idea's text pasted, nothing of their own: no request is spent
         raise ApiError(422, "invalid_request", "That is the text of an idea, not something you wrote — an idea is not a fact. "
                                                "Write what you built, in your own words.")
+    if not own and source == "said" and idea is None:      # a plan, a wish, an instruction, "not built yet": no request is spent either
+        raise ApiError(422, "invalid_request", "Nothing in this text says what you did — a plan (“TODO”, “want to build”, “not built "
+                                               "yet”), an instruction, a question and somebody else's work are not a fact. Write what "
+                                               "you built, as something done: “I built …”, “Built … with …”.")
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
