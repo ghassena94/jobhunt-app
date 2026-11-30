@@ -47,3 +47,50 @@ def test_prepare_all_says_when_two_jobs_are_at_one_company(client):
         job(client, f"Single {n}")
     client.post("/api/today/seen", json={})
     assert next(s for s in today(client)["sections"] if s["key"] == "best5")["prepare"]["same_company"] == []
+
+
+# ---- T174: sentences of a posting — an abbreviation ends none ---------------------------------------------------
+
+def test_an_abbreviation_or_an_ordinal_ends_no_sentence():
+    from jobhunt.posting.sentences import sentences
+    assert sentences("Bitte sende uns deinen Lebenslauf, Zeugnisse (z.B. Abitur) und ggf. ein Anschreiben. Wir melden uns bzw. rufen an!") == [
+        "Bitte sende uns deinen Lebenslauf, Zeugnisse (z.B. Abitur) und ggf. ein Anschreiben.", "Wir melden uns bzw. rufen an!"]
+    assert sentences("Start zum 1. März 2027, ca. 20 Std. pro Woche, d.h. zwei Tage. Ref. Nr. 12 bitte angeben.") == [
+        "Start zum 1. März 2027, ca. 20 Std. pro Woche, d.h. zwei Tage.", "Ref. Nr. 12 bitte angeben."]
+    assert sentences("Send your CV, e.g. as a PDF, i.e. one file. We use Python, SQL etc. Dr. Weber answers questions.") == [
+        "Send your CV, e.g. as a PDF, i.e. one file.", "We use Python, SQL etc.", "Dr. Weber answers questions."]
+    assert sentences("Tools u. a. Python\numbrochen. Ende\n\nNeuer Absatz ohne Punkt") == ["Tools u. a. Python umbrochen.", "Ende", "Neuer Absatz ohne Punkt"]
+    assert sentences("Wir wurden 2019 gegründet. Heute sind wir 40.") == ["Wir wurden 2019 gegründet.", "Heute sind wir 40."]
+    assert sentences("") == []
+
+
+def documents(text):
+    from jobhunt.posting.documents import required_documents
+    return {d["key"]: d["status"] for d in required_documents(text)}
+
+
+@pytest.mark.parametrize("text, status", [
+    ("Bitte sende uns deinen Lebenslauf, Zeugnisse (z.B. Abitur, Bachelor) und ggf. ein Anschreiben.",
+     {"cv": "needed", "certificates": "needed", "cover_letter": "optional"}),
+    ("Unterlagen: Lebenslauf, Anschreiben (optional), Notenspiegel.", {"cv": "needed", "cover_letter": "optional", "transcript": "needed"}),
+    ("Please send your CV and, if available, references.", {"cv": "needed", "references": "optional"}),
+    ("Please apply with your CV and work samples if available.", {"cv": "needed", "portfolio": "optional"}),
+    ("Lebenslauf genügt. Anschreiben und Zeugnisse sind keine Pflicht.", {"cv": "needed", "cover_letter": "optional", "certificates": "optional"}),
+    ("Send us your CV. A cover letter is nice to have.", {"cv": "needed", "cover_letter": "optional"}),
+    ("Ein Motivationsschreiben ist freiwillig, der Lebenslauf nicht.", {"cover_letter": "optional", "cv": "needed"}),
+    ("Bewirb dich mit Lebenslauf. Die Immatrikulationsbescheinigung reicht später.", {"cv": "needed", "enrolment": "later"}),
+    ("Please send your CV; the certificate of enrolment can be handed in later.", {"cv": "needed", "enrolment": "later"}),
+    ("Deine Immatrikulationsbescheinigung kannst du gerne nachreichen, den Lebenslauf brauchen wir jetzt.", {"enrolment": "later", "cv": "needed"}),
+    ("Ein Anschreiben ist nicht nötig, dein CV reicht.", {"cover_letter": "not_needed", "cv": "needed"}),
+    ("Sende uns deinen Lebenslauf (gerne auch ohne Anschreiben).", {"cv": "needed", "cover_letter": "not_needed"}),
+])
+def test_a_document_is_needed_optional_for_later_or_not_needed(text, status):
+    assert documents(text) == status
+
+
+def test_only_a_needed_document_counts_as_needed_and_the_label_says_the_rest(client):
+    from jobhunt.posting.documents import required_documents
+    rows = {d["key"]: d for d in required_documents("Lebenslauf, Anschreiben (optional). Die Immatrikulationsbescheinigung reicht später. Kein Foto, keine Referenzen.")}
+    assert [(k, d["needed"]) for k, d in rows.items()] == [("cv", True), ("cover_letter", False), ("enrolment", False)]
+    assert rows["cover_letter"]["label"] == "Cover letter (Anschreiben) — optional"
+    assert rows["enrolment"]["label"] == "Certificate of enrolment (Immatrikulationsbescheinigung) — can be handed in later"

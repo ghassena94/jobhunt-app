@@ -116,8 +116,8 @@ function documentsList(docs) {
   if (!docs?.length) return '';
   const open = docs.filter(x => x.needed && !x.done).length;
   return `<ul class="docs-asked" id="docs-asked"><li style="display:block"><span class="tag">The posting asks for · ${open ? `${open} still open` : 'all there'}</span></li>
-    ${docs.map(x => `<li class="${x.needed ? '' : 'no'}"><input type="checkbox" data-doc="${esc(x.key)}" ${x.done ? 'checked' : ''} ${x.auto || !x.needed ? 'disabled' : ''} aria-label="${esc(x.label)}">
-      <span>${esc(x.label)}${x.auto && x.needed ? ` <span class="note">· ${x.done ? 'saved in the application folder' : 'not saved to applications yet'}</span>` : ''}
+    ${docs.map(x => `<li class="${x.status === 'not_needed' ? 'no' : x.needed ? '' : 'opt'}" data-status="${esc(x.status)}"><input type="checkbox" data-doc="${esc(x.key)}" ${x.done ? 'checked' : ''} ${x.auto || x.status === 'not_needed' ? 'disabled' : ''} aria-label="${esc(x.label)}">
+      <span>${esc(x.label)}${x.auto && x.status !== 'not_needed' ? ` <span class="note">· ${x.done ? 'saved in the application folder' : 'not saved to applications yet'}</span>` : ''}
         <span class="said" title="${esc(x.said)}">“${esc(x.said)}”</span></span></li>`).join('')}</ul>`;
 }
 
