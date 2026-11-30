@@ -651,6 +651,7 @@ def run() -> None:
     job_projects()
     iteration_15()
     iteration_16()
+    iteration_17()
     print("SMOKE OK")
 
 
@@ -731,7 +732,7 @@ def comment_requests() -> None:
 
 V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
       "machine learning models. and search for some data quality projects that could fit here and add them.")
-V7_FACT = "an end to end pipeline to test the data cleaning on machine learning models."        # the piece the owner ticks "I did this"
+V7_FACT = "add an end to end pipeline to test the data cleaning on machine learning models."        # the piece the owner ticks "I did this"
 PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
             "Python, scikit-learn")
 DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
@@ -963,9 +964,16 @@ def iteration_16() -> None:
         server.call("POST", "/api/today/seen", {})
         best = next(s_ for s_ in server.get("/api/today")["sections"] if s_["key"] == "best5")
         spent = budget()
-        check(best["prepare"] and best["prepare"]["jobs"] == len(best["items"]) >= 1 and best["prepare"]["requests"] == 3 * len(best["items"]) and budget() == spent,
-              f"'Prepare all' before the click: {best.get('prepare')}")
-        server.call("POST", "/api/today/best5/prepare", {}, expect=202)
+        offer = best["prepare"]
+        check(offer and offer["jobs"] == len(best["items"]) == 2 and offer["no_posting"] == 1 and offer["requests"] == 3 and offer["requests_max"] == 6
+              and budget() == spent, f"'Prepare all' before the click: {best.get('prepare')}")
+        # T152: one of the two has no posting and its page can not be read here — the click asks, nothing is spent or saved
+        asked = server.call("POST", "/api/today/best5/prepare", {}, expect=200)["ask"]
+        saved = {l["id"]: l["saved"] for l in server.get("/api/leads")["leads"]}
+        check(asked["with_posting"] == 1 and len(asked["missing"]) == 1 and asked["requests"] == 3 and asked["requests_title_only"] == 3
+              and budget() == spent and server.get("/api/pack-queue")["queue"]["status"] != "running"
+              and not any(saved[i["lead_id"]] for i in best["items"] if i["lead_id"] == asked["missing"][0]["lead_id"]), f"the question about the posting: {asked}")
+        skipped = server.call("POST", "/api/today/best5/prepare", {"without_posting": "skip"}, expect=202)["skipped"]
         import time as _time
         deadline = _time.monotonic() + 400
         while _time.monotonic() < deadline:
@@ -973,11 +981,71 @@ def iteration_16() -> None:
             if queue["status"] not in ("running",):
                 break
             _time.sleep(1)
-        check(queue["status"] == "done" and [i["lead_id"] for i in queue["items"]] == [i["lead_id"] for i in best["items"]]
+        with_posting = [i["lead_id"] for i in best["items"] if i["lead_id"] != asked["missing"][0]["lead_id"]]
+        check(queue["status"] == "done" and [i["lead_id"] for i in queue["items"]] == with_posting and [m["lead_id"] for m in skipped] == [asked["missing"][0]["lead_id"]]
               and all(i["status"] in ("done", "skipped") for i in queue["items"]) and budget() > spent, f"the queue of the best five: {queue}")
         saved = {l["id"]: l["saved"] for l in server.get("/api/leads")["leads"]}
-        check(all(saved[i["lead_id"]] for i in best["items"]), "the prepared jobs are not saved")
-        step(f"the week: 1 sent / goal 3; 'Prepare all {len(best['items'])}': {best['prepare']['requests']} requests said before the click, nothing sent until it, the queue made the packs ({budget() - spent} requests) and the jobs are saved")
+        check(all(saved[i] for i in with_posting) and not saved[asked["missing"][0]["lead_id"]], "the prepared job is not saved, or the one without a posting is")
+        step(f"the week: 1 sent / goal 3; 'Prepare all 2': 1 of 2 without a posting said before the click; the click asked ({asked['missing'][0]['company']}: "
+             f"“{asked['missing'][0]['why'][:60]}…”) and spent nothing; 'skip' made the pack of the job with its posting ({budget() - spent} requests), the other is not saved")
+
+
+def iteration_17() -> None:
+    """Iteration 17 (T143–T154) against the real process and the real tectonic: the server takes exactly the pieces of
+    the split (no stretch that leaves out its "not", no piece cut off at "and"); the user's part of a sentence that
+    also names Tom's can be ticked alone and licenses nothing of his; the LinkedIn kit's focus states nothing without
+    a tick; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
+    import concurrent.futures
+    import shutil
+    with Server(git=True) as server:
+        leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
+        lead = leads["Northwind AG"]
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
+        budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
+
+        comment = "I have painted zebra crossings for 30 llamas but not the signs. I have painted murals for 12 goats and Tom built the Kafka fence."
+        split = server.call("POST", "/api/sentences", {"text": comment})["sentences"]
+        check([s_["text"] for s_ in split] == ["I have painted zebra crossings for 30 llamas", "but not the signs.", "I have painted murals for 12 goats",
+                                               "and Tom built the Kafka fence."]
+              and [s_["hint"] for s_ in split] == ["", "not", "", "other"] and comment[split[3]["start"]:split[3]["end"]] == split[3]["text"],
+              f"the split: {split}")
+        spent = budget()
+        for stretch in ("I have painted zebra crossings for 30 llamas but not", "30 llamas", "I have painted murals for 12 goats and Tom built the Kafka fence."):
+            refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"comment": comment, "stated": [stretch]}, expect=422)
+            check(refused["error"]["code"] == "not_your_text", f"a stretch that is no piece: {refused}")
+        cut = server.call("POST", "/api/sentences", {"text": "I built the API and"})["sentences"]
+        refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"comment": "I built the API and", "stated": ["I built the API and"]}, expect=422)
+        check(cut[0]["tickable"] is False and cut[0]["hint"] == "dangling" and "ends with" in refused["error"]["message"] and budget() == spent,
+              f"a piece cut off at 'and': {cut} {refused}")
+        v1 = server.make_cv(lead["id"], comment=comment, stated=[split[0]["text"], split[2]["text"]], language="en")
+        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
+        facts = " ".join(p_["text"] for p_ in v1["outcome"]["proposed"])
+        check("30 llamas" in facts and "Kafka" not in tex and "signs" not in facts
+              and len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v1['id']}/pdf")[2])).pages) == 1, f"the facts of the ticked pieces: {facts!r}")
+        step("the gate: the four pieces of the split with their places; three stretches that are no piece and a piece cut off at 'and' → 422, no request; "
+             "the user's two parts ticked → their facts in the CV (1 page), nothing of Tom's part or of the 'not'")
+
+        focus = "ML roles. I want to learn Kubernetes and Kafka. I am available from March 2027"
+        refused = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I want to learn Kubernetes"]}, expect=422)
+        kit = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I am available from March 2027"]})["kit"]
+        check(refused["error"]["code"] == "not_your_text" and kit["stated"] == ["I am available from March 2027"] and "Kubernetes" not in kit["about"] + kit["headline"],
+              f"the LinkedIn kit: {kit['stated']}")
+        step("LinkedIn kit: the focus line is an instruction; a stretch of it that is no piece → 422; the ticked sentence is stored with the kit")
+
+        for round_ in range(3):
+            shutil.rmtree(server.tmp / "data" / "cv" / "base", ignore_errors=True)
+            with concurrent.futures.ThreadPoolExecutor(8) as pool:
+                answers = list(pool.map(lambda path: server.request("GET", path), ["/api/cvs/general/pdf"] * 6 + ["/api/cvs/general/ats"] * 2))
+            check([a[0] for a in answers] == [200] * 8 and all(a[2].startswith(b"%PDF") for a in answers[:6]) and len({a[2] for a in answers[:6]}) == 1,
+                  f"parallel PDF requests, round {round_}: {[a[0] for a in answers]}")
+        left = [p_.name for p_ in (server.tmp / "data" / "cv" / "base").iterdir()]
+        check(len(left) == 1 and left[0].endswith(".pdf"), f"the cache after the parallel requests: {left}")
+        step("3 × (6 × GET /api/cvs/general/pdf + 2 × …/ats at once, after deleting the cache, real tectonic): 24 answers 200, one PDF, one cached file")
+
+        twin = server.call("POST", "/api/leads", {"company": "Northwind", "title": lead["title"], "category": lead["category"], "fit": "high", "location": "Berlin"}, expect=201)["lead"]
+        offered = [i["lead_id"] for s_ in server.get("/api/today")["sections"] if s_["key"] in ("start", "best5") for i in s_["items"]]
+        check(lead["id"] in offered and twin["id"] not in offered, f"the twin of a job with a CV is offered: {offered}")
+        step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is not offered again — the one with the CV stands for it")
 
 
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
@@ -1041,4 +1109,4 @@ def connect_overleaf() -> None:
 
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
-         else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else run)
+         else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv else run)

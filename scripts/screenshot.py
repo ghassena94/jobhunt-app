@@ -1282,7 +1282,7 @@ def job_projects() -> None:
         try:
             lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
             server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
-            server.make_cv(lead["id"], comment=V7, stated=["an end to end pipeline to test the data cleaning on machine learning models."], language="en")
+            server.make_cv(lead["id"], comment=V7, stated=["add an end to end pipeline to test the data cleaning on machine learning models."], language="en")
             bank_file = server.cv_repo / "master_cv.tex"
             before = bank_file.read_bytes()
 
