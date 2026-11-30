@@ -2,6 +2,7 @@ import { esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
 import { confirmDialog, dialog } from '../dialog.js';
+import { candidateRows, chooseCompanyPosting } from './companyposting.js';
 import { AGE, CATEGORY, alertOnly, fitRank, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
@@ -138,6 +139,7 @@ function todayHtml() {
       <h3>${TODAY_ICON[s.key] || ''} ${esc(s.title)} <span>${s.total}</span>
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.key === 'best5' ? prepareButton(s.prepare) : ''}
+        ${s.key === 'best5' && s.company_postings ? `<button class="btn" id="today-best-company" data-today-company data-path="${esc(s.company_postings.path)}" data-jobs="${esc(s.company_postings.jobs)}" title="LinkedIn is never read. This looks for each of these jobs on the company's own job board — a few requests to public pages, no AI request. Nothing is stored until you say which job it is.">🔎 ${esc(s.company_postings.label)}</button>` : ''}
         ${s.bulk ? `<button class="btn" id="${s.key === 'best5' ? 'today-best-seen' : 'today-bulk'}" data-today-bulk data-path="${esc(s.bulk.path)}" title="${s.key === 'best5' ? 'Puts this list away until next Monday. Nothing else changes.' : 'These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.'}">${esc(s.bulk.label)}</button>` : ''}</h3>
       ${s.key === 'best5' ? '<p class="note tstart">Picked by the app from the leads you have not applied to: fit, how fresh the posting is, where the job is (Berlin, remote), what it is about (AI / ML, data, business / product engineering) and the skills of your bullet bank it names, in German or English — no internships, no full-time jobs, nothing above 20 h a week; one job per company (none where you already have a pack or an application), a second only when it is clearly ahead; a posting whose start date has passed comes last and says so. The five stay the same all week: one you prepared shows as “ready”, one you sent as “sent”. Nothing was sent to the AI; “Make CV” — or “Prepare” — is the first request. A new pick every Monday.</p>' : ''}
       ${s.key === 'next5' ? '<p class="note tstart">What ranks next, by the same rules — for when the five are done, or one of them is not for you. Nothing was sent to the AI.</p>' : ''}
@@ -207,6 +209,32 @@ document.addEventListener('click', async e => {
     document.dispatchEvent(new Event('jobhunt:queue'));
     const made = r.queue?.items?.length ?? d.jobs, skipped = r.skipped?.length || 0;
     toast(`Preparing ${made} job${made === 1 ? '' : 's'} in the background — see Saved${skipped ? ` · ${skipped} without a posting left out` : ''}`);
+    return;
+  }
+  if (e.target.matches?.('[data-today-company]')) {   // T183: the LinkedIn-only jobs of the five — look at the companies' own boards
+    const n = Number(e.target.dataset.jobs) || 0;
+    if (!(await confirmDialog({ title: `Look for ${n === 1 ? 'this job' : `these ${n} jobs`} at the compan${n === 1 ? 'y' : 'ies'}?`, ok: 'Search — no AI request', cancel: 'Not now',
+                                text: `LinkedIn is never read, so ${n === 1 ? 'this job has' : 'these jobs have'} no posting yet. The app asks the public job boards (Personio, join.com, Ashby, Greenhouse, SmartRecruiters, Lever, Recruitee) for each company by its name: at most one request per site and company (plus its robots.txt), up to about 20 for a company nobody knows, remembered for a day.\n\nNo AI request is sent and nothing is stored about a job until you press “This is the job”.` }))) return;
+    e.target.disabled = true;
+    toast('Asking the companies’ job boards…');
+    const r = await act(api('POST', e.target.dataset.path, {}));
+    e.target.disabled = false;
+    if (!r) return;
+    const found = r.results.filter(x => x.candidates.length).length;
+    const body = `<p class="note">${found} of ${r.results.length} found · ${r.requests} request${r.requests === 1 ? '' : 's'} to public job boards · no AI request. Nothing is stored until you press “This is the job”.</p>
+      ${r.results.map(x => `<div class="cp-lead" data-cp-lead="${esc(x.lead_id)}"><b>${esc(x.company)}</b> — ${esc(x.title)}
+        ${x.candidates.length ? `<ul class="cp-list">${candidateRows(x, x.lead_id)}</ul>` : `<p class="note amber">${esc(x.message)} <a data-m="cancel" href="#/lead/${esc(x.lead_id)}/posting">Open the job →</a></p>`}</div>`).join('')}`;
+    await dialog({ title: 'The companies’ own postings', body, ok: 'Done', cancel: '' });
+    await refreshToday();
+    paintToday();
+    return;
+  }
+  if (e.target.matches?.('[data-cp-choose]') && e.target.closest('.modal')) {   // "This is the job" inside that dialog
+    e.target.disabled = true;
+    const r = await chooseCompanyPosting(e.target.dataset.lead, e.target.dataset.url);
+    if (!r) { e.target.disabled = false; return; }
+    const row = e.target.closest('.cp-lead');
+    if (row) row.innerHTML = `<b>${esc(r.lead.company)}</b> — ${esc(r.lead.title)} <span class="cp-done">${r.posting ? `✓ posting stored (${r.posting.text.length} characters)` : '· link stored — paste the posting on its page'}</span>`;
     return;
   }
   if (e.target.matches?.('[data-today-bulk]')) {    // T45: saved jobs that have closed or left the lists; T133: this week's five

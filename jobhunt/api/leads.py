@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict
 
+from .. import careers
 from ..ai import AIError
 from ..applications import NotADocument, UnknownLead, apply_checklist, record_portal_opened, tick_document
 from ..contacts import clean_contacts, people_view
@@ -58,6 +59,8 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = _checklist(request.app.state.deps, lead_id)
+    # T183: where the company lists this job itself — what is remembered; a request is made on a click only
+    detail["company_posting"] = careers.search(detail["lead"], request.app.state.deps.store, None, request.app.state.deps.clock())
     detail["people"] = people_view(request.app.state.deps.store, detail["lead"], detail["posting"])      # T166
     # what each language button gives for this job — shown before a request is spent (T63)
     detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language(),

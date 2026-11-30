@@ -12,6 +12,7 @@ import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
 import { prepClick, renderPrepTab } from './views/preptab.js';
 import { answersClick, answersInput, renderAnswersTab } from './views/answerstab.js';
+import { companyPostingClick, companyPostingPanel } from './views/companyposting.js';
 
 const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['answers', 'Answers'], ['prep', 'Prep'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
@@ -64,7 +65,7 @@ function renderPosting(body) {
   const stored = !!p && typed === p.text;          // T83: the posting is in — the next step is the CV
   // T86 (UX W-11): the one request the app makes without a click on an AI button — said before it happens
   const autoFit = !stored && ctx.detail.lead.saved && state.meta?.auto_analyse && state.meta?.provider?.connected;
-  body.innerHTML = `<div class="panel">
+  body.innerHTML = `${companyPostingPanel(ctx.detail, ctx)}<div class="panel">
     <div class="tag">Job posting text</div>
     ${wsBanner(p)}
     ${p?.facts && (factChips(p.facts) || p.facts.deadline || p.facts.valid_through) ? `<div class="chips" id="posting-facts" style="margin:8px 0">${factChips(p.facts)}${p.facts.employment ? `<span class="chip fact" title="Employment type the site lists">${esc(p.facts.employment.join(' · ').toLowerCase().replaceAll('_', '-'))}</span>` : ''}${p.facts.deadline || p.facts.valid_through ? `<span class="chip fact" title="${p.facts.deadline ? 'Deadline named in the posting text' : 'Date the site gives for the listing'}">apply until ${esc(p.facts.deadline || p.facts.valid_through)}</span>` : ''}</div>` : ''}
@@ -296,7 +297,7 @@ export function openDrawer(id, tab, backHash) {
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
                        comment: '', feedback: '', category: lead.category, published: null, projects: null, proj: null, projectsOpen: false,
-                       postingDraft: null, fetching: false, fetchError: '', analysing: false, fitError: '',
+                       postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
                        answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
@@ -395,6 +396,7 @@ $('#drawer').addEventListener('click', async e => {
     } else if ($('#act-int-day') && time) { return toast('An interview needs its day — pick the date too'); }
     return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today and in the calendar file' : 'Application saved');
   }
+  if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // T183
   if (e.target.id === 'posting-paste') {
     let text = '';
     try { text = (await navigator.clipboard.readText()).trim(); }
