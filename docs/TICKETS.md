@@ -1042,3 +1042,57 @@ last word on what is true for them (SPEC D-40, the owner's instruction given dur
 - **A new section only when the bank has none.** The choice is the bank's project sections (shown under the title this job's CV prints) or bullets under an existing entry; a second project section is an edit by hand.
 - **"Use in this CV" never calls the AI** — it refuses (`cannot_fit`, `entry_refused`) instead of falling back to a run; Regenerate is that fallback and is one click away.
 - **Not built:** a clickable project link; turning an idea into a plan with a reminder; ideas across several jobs; a new job / degree entry; editing or removing a written project → IDEAS #129–#134.
+
+## Iteration 14 — the tester's findings of iterations 12–13, then prep and follow-ups
+
+An independent tester (Opus) used iterations 12 and 13 and reported six verified findings; the first is the
+severe one. Rule of the iteration: **"never invent CV facts" holds everywhere again** — a sentence taken in
+iteration 13 for the owner's instruction was never confirmed by the owner, so what was built on it is withdrawn
+(SPEC D-40) — and **a fact is only what the user says they did**. Then three improvements, best value first;
+two were built.
+
+### T116 — Finding 1: added words block saving in the Projects panel (no override)
+**Build:** `api/projects.py`: `accept_added` / `accepted` are gone from `TargetBody` (closed body → `422`), `confirmed_added` from the draft; `_planned` computes `check_project` again at preview and at write (`_added_now`) and refuses with `409 added_words` — one message for an entry of the user's text, one for an entry from a suggestion ("an idea is not a fact"). UI: no tick, "It can not be added to your bank while a word is marked", the idea button is **Start from this idea**.
+**AC (S2):** `test_no_request_can_write_words_the_user_did_not_write` — 5 edits (title, type line, link, an extra bullet, a replaced bullet) × 2 targets × 6 bodies (plain, `accept_added`, with `accepted`, `confirm`, `force`) × preview / write: never 200, the bank byte-identical; a draft stored with a stale empty `added` is refused at the write; a suggestion alone and a suggestion pasted back are never saved; an entry from an idea is saved once every word is in "You said"; run v7 (`tests/test_real_run_v7.py`) passes with a "yes" tried on the suggestion. Smoke and screenshots say the same.
+
+### T117 — Finding 2: a fact of a comment needs a statement of doing
+**Build:** `commentfacts.stated` reads each sentence in parts (`_states`): first person + past / perfect verb of doing (German too), a short list of present verbs, a past-tense line, "my part was …", what follows "add …" — nothing else. Used by `refusal` (the comment fact), `letters.write_cover_letter` and `pack.write_form_answers` (`own_text=True`: the comment as allowed text) and `projects.added_words` ("You said", `own_text=True`). Prompt rule 12 says what a statement is.
+**AC (S1):** `tests/test_comment_statements.py` — 19 comments that state nothing (emphasise SAP at Flavity ×4, questions ×3, wishes for Spark / Airflow at CarOnSale ×5 incl. German, a teammate's dashboard ×4 incl. German and passive, a denial, bare words, "the posting wants …") make no fact and the refusal says how to phrase one; 10 statements (EN / DE, "add that I …", perfect, a past-tense line, the statement inside an emphasis request) are accepted; of a mixed comment only the stating part counts; a letter does not take "SAP" from four such comments and still takes a start date and hours; "You said" about a teammate's work marks every word.
+
+### T118 — Finding 3: the sign after the last word
+**Build:** `commentfacts.told_tokens` (one function for `refusal` and `added_words`, replacing `projects._told`): tokens without ".", "-", "/" at their ends.
+**AC:** "add that I built a time tracking export in Odoo" with nothing, ".", ",", "!", " .", "…", ".)" after it — all accepted (red before for "." and ".)": "“Odoo” is in your bullet bank at another entry"); with "?" it is a question (T117) and refused.
+
+### T119 — Finding 6: a neutral verb is no added fact
+**Build:** `NEUTRAL_VERBS` (wrote, built, developed, implemented, designed, created, made, worked + 7 German participles), `neutral_verb(raw, said)` in `unknown_words` and `added_words` — only where the strict `stated(said)` is not empty.
+**AC:** "my part was the validation rules" → "Wrote / Designed and implemented / Developed the validation rules" has no added word; "Wrote 12 validation rules in Spark as lead developer" still marks Spark, lead, developer, 12; with "the validation rules" alone, or a teammate's sentence, "Wrote" stays marked; "Led", "Automated" stay marked.
+
+### T120 — Finding 4: language phrases
+**Build:** `language._MORE`, `unclear_request`, `asked_in_comment` (None when unclear); `runs._with_language` adds the `not_done` item (kind `language`).
+**AC:** `tests/test_language_phrases.py` — 35 requests in both languages and cases ("make it English", "in english please", "auf Deutsch bitte", "German version", "write it in German", "English please", "bitte Deutsch", "translate it into German", "use German", "language: German", the name alone, inside a longer comment); 19 mentions ask for nothing ("English (C1)", "German company", "use German keywords", "I prefer German companies" …); 6 requests naming both are unclear; over HTTP the unclear one is in the yellow box unless the EN / DE button decided. The 17 cases of review 3 still pass.
+
+### T121 — Finding 5: the same fact twice
+**Build:** `projects.same_fact`, `duplicates`; `RunService.drop_duplicate`; `POST /cv-versions/{id}/duplicates/drop`; `GET /cv-versions/{id}` → `duplicates`; the box "⚠ This CV says one thing twice" with **Keep only the project — no AI request**.
+**AC:** `tests/test_duplicate_fact.py` — run v7's comment, then the pipeline written as a project and used: one duplicate, named with both texts; the click → a new version, no request, the bank untouched, the degree keeps a bullet, the project stays word for word, the fact counts as in the bank and a regenerate does not bring it back; a bullet that is no duplicate → `409 not_a_duplicate`.
+
+### T122 — Improvement a: interview prep for one CV version
+**Build:** `prep.cv_prep` (task `cv_prep`), routes, the Prep tab's panel, fake provider, SPEC D-44.
+**AC:** `tests/test_cv_prep.py` — every line once and in order, lines the AI skipped get the app's question, a story's invented numbers are `unverified`, the comment's bullet is `from_comment`; one request counted, stored per version, `404` / CSRF / budget; the schema is valid for structured output. One real request (VERIFICATION §17).
+
+### T123 — Improvement b: follow-up tracking
+**Build:** `pipeline_view` (`days_since_applied`, `nudge`), `today_view`, `reply_rates`, the board's chips and line.
+**AC:** `tests/test_followup_tracking.py` — day 6 nothing, day 7 "one week", day 14 "two weeks"; a planned follow-up, an answer or news of the week end it; a due follow-up is one line; the rate per category of the CV made for the job.
+
+### T124 — Verification gate
+**Build:** an independent review of the diff, its verified findings fixed test-first; two real requests through the Claude CLI on a temp copy of the fixture bank (the CV prep; a CV draft with the tester's comment); smoke, screenshots; USER_GUIDE, SPEC D-35 / D-40 / D-43–D-46, DESIGN, IDEAS, VERIFICATION §17.
+
+### Built differently from the brief (iteration 14)
+- **`accept_added` is rejected by the schema, not silently ignored.** A client that still sends it gets `422`; either way nothing is written. Entries written with the tick in iteration 13 stay in `master_cv.tex` — the app does not edit what the user confirmed then.
+- **"Add …" counts as a statement.** The owner's own comment of run v7 is "add an end to end pipeline to test …" — no "I", no verb of doing. An instruction to add something to the CV is taken as the user's statement that it is theirs; "emphasize / highlight / focus on …" is not.
+- **"Mention …" is not an emphasis request.** "mention my scholarship" (review 3, letters) must keep working; in a CV comment "mention SAP" states nothing anyway (no statement of doing).
+- **A sentence with "?" is a question — also "add that I built …?".** Finding 3 asked for the same sentence with a final "?"; finding 2 says a question states nothing. The question wins; the refusal says how to phrase it.
+- **Neutral verbs need a statement of doing in the text, not in the same clause.** "My part was the validation rules" anywhere in "You said" allows "Wrote …" in every bullet of the entry.
+- **The duplicate check is offered, never applied**, and only against bullets of *project* entries (D-43).
+- **Prep per version is a second sheet**, not a change of the job's sheet: `interview_prep` and its schema are untouched; the lead detail's `docs` are as they were.
+- **The 7-day reminder mostly existed**: "Mark applied" sets a follow-up date a week later (T25). New is the reminder when no date is set, the second week, the days on the card, and the rates.
+- **Not built:** improvement c (an idea → a to-do in Today with a deadline) → IDEAS #130, next; weekly "best 5" → #136; the per-word confirmation log → #137 (the owner's decision).
