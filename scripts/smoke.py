@@ -237,10 +237,15 @@ def run() -> None:
         # T178: the application is in the interview stage — there is no follow-up date to set any more
         check(done == ["cv_saved", "cover_letter", "applied"] and checklist["next"] == "pushed"
               and "follow_up" not in [s["key"] for s in checklist["steps"]], f"apply checklist: done {done}, next {checklist['next']}")
-        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
-        check(COMPANY in mail["text"] and applied["applied_on"] in mail["text"] and mail["subject"] and not mail["findings"],
-              f"odd follow-up draft: {mail}")
-        step(f"apply checklist {len(done)}/6 (next: Commit & push); follow-up e-mail drafted from the day of the application")
+        # T177: in the interview stage there is nothing to chase — the server says so; the user's own choice still drafts
+        status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})
+        check(status == 409 and b"nothing_to_send" in raw, f"a status e-mail in the interview stage: {status}")
+        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en", "kind": "status"})["follow_up"]
+        sent_on = date.fromisoformat(applied["applied_on"])
+        check(COMPANY in mail["text"] and f"{sent_on.day} {sent_on:%B} {sent_on.year}" in mail["text"] and applied["applied_on"] not in mail["text"]
+              and mail["subject"] and not mail["findings"], f"odd follow-up draft: {mail}")
+        step(f"apply checklist {len(done)}/5 (next: Commit & push; no follow-up date in the interview stage); nothing to send before the interview — "
+             "the follow-up e-mail the user asks for names the day of the application, written out")
 
         token = server.get("/api/postings/inbox/bookmarklet")["token"]
         handed = server.call("POST", "/api/postings/inbox", {
