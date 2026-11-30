@@ -442,3 +442,11 @@ def test_the_import_seeds_the_sources(paths, clock):
     assert deps.store.get_company_source("kommaenergy") is None
     assert client.post("/api/import", json={}).status_code == 200
     assert deps.store.get_company_source("kommaenergy")["kind"] == "personio"
+
+
+def test_a_site_under_the_companys_initials_is_its_own(client, deps):
+    add_job(client, "Deutsche Bahn", title="Werkstudent Data", url="https://db.jobs/de-de/Suche/Werkstudent-Data-1")
+    add_job(client, "Kleine Datenbank GmbH", title="Werkstudent Data", url="https://www.workingstudentjobs.de/jobs/kd-1")
+    careers.seed_sources(deps.store, "2026-11-28T12:00:00+00:00")
+    assert deps.store.get_company_source("deutschebahn")["url"] == "https://db.jobs/de-de/Suche/Werkstudent-Data-1"
+    assert deps.store.get_company_source("kleinedatenbank") is None

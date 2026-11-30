@@ -367,8 +367,9 @@ def _own_site(url: str, lead: dict) -> bool:
     host = (urlsplit(url).hostname or "").lower()
     if any(board in host + "." for board in _BOARDS):
         return False
-    words = [w for w in _name_words(lead["company"])[0] if len(w) >= 3]
-    return any(w in host.replace("-", "") for w in words)
+    words = _name_words(lead["company"])[0]
+    initials = "".join(w[0] for w in words)                    # "db.jobs" is Deutsche Bahn's
+    return any(len(w) >= 3 and w in host.replace("-", "") for w in words) or (len(initials) >= 2 and initials in host.split("."))
 
 
 # ---- the search --------------------------------------------------------------------------------------------------------
