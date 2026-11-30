@@ -1,6 +1,7 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
 // what the bank does not state, the user edits. Plain text; every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
+import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
@@ -73,6 +74,7 @@ export function renderLetterTab(body, ctx) {
         <div class="tag">Write letter</div>
         ${hint}
         <textarea id="letter-comment" class="ta" placeholder='Optional — e.g. "mention I can start in January", "address it to Ms Weber"'>${esc(ctx.letterComment || '')}</textarea>
+        ${tickBox('letter-comment-ticks', ctx.letterTicks = ctx.letterTicks || newTicks(), 'letter')}
         <div class="ctlrow">
           <div class="fgroup" title="Language of the letter. Auto: the language of the CV this job has, else the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="letter-write" ${canWrite ? '' : 'disabled'}>${ctx.lettering ? 'Writing…' : letter ? 'Write again' : 'Write letter'}</button>
@@ -117,6 +119,8 @@ function download(href) {
 }
 
 export async function letterClick(e, ctx, rerender) {
+  if (tickEvent(e, 'letter-comment-ticks', ctx.letterTicks, () => ctx.letterComment || '',
+                text => { ctx.letterComment = text; const box = $('#letter-comment'); if (box) box.value = text; })) return true;
   const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
   if (!t) return false;
   if (t.dataset.letterLang) { ctx.letterLanguage = t.dataset.letterLang; rerender(); return true; }
@@ -180,7 +184,7 @@ export async function letterClick(e, ctx, rerender) {
     Object.assign(ctx, { lettering: true, letterError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', language: lang(ctx) }); }
+    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', stated: stated(ctx.letterTicks, ctx.letterComment || ''), language: lang(ctx) }); }
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: false, letterError: error });
@@ -203,6 +207,6 @@ export function letterInput(e, ctx) {
     const copy = $('#letter-copy');
     if (copy) copy.disabled = !e.target.value.trim();
   }
-  if (e.target.id === 'letter-comment') ctx.letterComment = e.target.value;
+  if (e.target.id === 'letter-comment') { ctx.letterComment = e.target.value; refreshTicks('letter-comment-ticks', ctx.letterTicks = ctx.letterTicks || newTicks(), ctx.letterComment); }
   if (e.target.id === 'letter-recipient') ctx.recipientDraft = e.target.value;
 }

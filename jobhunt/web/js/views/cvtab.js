@@ -1,5 +1,6 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
 import { commentChanged, languageNote } from '../language.js';
+import { newTicks, refreshTicks, stated, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, revealButton, toast } from '../util.js';
 import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
@@ -260,8 +261,10 @@ function reviewPane() {
     <div class="panel">
       <div class="tag">Not quite right?</div>
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
+      ${tickBox('cv-feedback-ticks', ticksOf('feedback'))}
+      ${earlierBox(v)}
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button></div>
-      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“add that I built …”) and it is used in this CV and offered for your bank.</p>
+      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”) and tick it “I did this”: then it is used in this CV and offered for your bank. Without the tick it is not a fact.</p>
     </div>
     ${projectsPanel()}
     ${layoutPanel(v)}
@@ -352,6 +355,25 @@ async function postingFirst(pack) {
 const aiLine = () => { const p = state.meta?.provider || {}; return connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''; };
 document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // T81: the counter is today's, not the last render's
 
+// T135: the tick lists of this job's CV — under the comment, under the feedback, and the sentences of earlier comments
+function ticksOf(key) {
+  ctx.ticks = ctx.ticks || {};
+  return (ctx.ticks[key] = ctx.ticks[key] || newTicks());
+}
+
+// "Tick afterwards": what the comments of this CV said and was not ticked — a tick and one more run make it a fact.
+function earlierBox(v) {
+  const open = (v.said || []).filter(s => !s.ticked);
+  if (!open.length) return '';
+  const on = ctx.earlier || [];
+  return `<details class="ticks earlier" id="cv-earlier-ticks" ${on.length ? 'open' : ''}>
+      <summary>Did you do something you wrote before? ${open.length} sentence${open.length === 1 ? ' is' : 's are'} not ticked “I did this”</summary>
+      <p class="note">Without a tick a sentence of your comment is an instruction, not a fact. Tick what you did and regenerate — one AI request.</p>
+      <ul class="plain">${open.map((s, i) => `<li class="tick"><label><input type="checkbox" data-earlier="${i}" ${on.includes(s.text) ? 'checked' : ''}>
+        <span class="tlabel">I did this</span> <span class="ttext">${esc(s.text)}</span></label>${s.hint ? ` <span class="chip warn" title="A hint only — it decides nothing.">${esc(s.hint_text)}</span>` : ''}</li>`).join('')}</ul>
+    </details>`;
+}
+
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
 function controls() {
@@ -365,6 +387,7 @@ function controls() {
     ${noPosting ? `<p class="note amber" id="cv-no-posting">${noPostingNote()}</p>` : ''}
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
+    ${tickBox('cv-comment-ticks', ticksOf('comment'))}
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
@@ -392,6 +415,7 @@ function render() {
 
 async function selectVersion(id) {
   ctx.versionId = id;
+  ctx.earlier = [];                                              // ticks on another version's sentences
   ctx.version = id ? await api('GET', `/cv-versions/${id}`) : null;
 }
 
@@ -405,6 +429,7 @@ async function poll() {
     await reloadDetail();
     if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
     ctx.feedback = '';
+    ctx.ticks = { comment: ctx.ticks?.comment };                // the feedback box is empty again; the comment stays as typed
     ctx.packResult = run.pack ? run.pack_result : null;
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home (T49); the AI counter (T59)
     toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
@@ -448,16 +473,27 @@ export async function renderCvTab(body, drawerCtx) {
 
 $('#drawer').addEventListener('input', e => {
   if (!ctx) return;
-  if (e.target.id === 'cv-comment') { ctx.comment = e.target.value; commentChanged(ctx, 'cvLanguageView', ctx.comment, lang, 'cv-lang-line'); }
-  if (e.target.id === 'cv-feedback') ctx.feedback = e.target.value;
+  if (e.target.id === 'cv-comment') { ctx.comment = e.target.value; commentChanged(ctx, 'cvLanguageView', ctx.comment, lang, 'cv-lang-line'); refreshTicks('cv-comment-ticks', ticksOf('comment'), ctx.comment); }
+  if (e.target.id === 'cv-feedback') { ctx.feedback = e.target.value; refreshTicks('cv-feedback-ticks', ticksOf('feedback'), ctx.feedback); }
 });
+
+// a reworded sentence changes the text box it came from
+const setComment = text => { ctx.comment = text; const box = $('#cv-comment'); if (box) box.value = text; };
+const setFeedback = text => { ctx.feedback = text; const box = $('#cv-feedback'); if (box) box.value = text; };
+const tickEvents = e => !!ctx && (tickEvent(e, 'cv-comment-ticks', ctx.ticks?.comment, () => ctx.comment, setComment)
+  || tickEvent(e, 'cv-feedback-ticks', ctx.ticks?.feedback, () => ctx.feedback, setFeedback));
 
 $('#drawer').addEventListener('change', e => {
   if (ctx && e.target.id === 'cv-category') ctx.category = e.target.value;
+  if (ctx && e.target.dataset.earlier !== undefined) {
+    const piece = (ctx.version.said || []).filter(s => !s.ticked)[Number(e.target.dataset.earlier)].text;
+    ctx.earlier = e.target.checked ? [...new Set([...(ctx.earlier || []), piece])] : (ctx.earlier || []).filter(p => p !== piece);
+  }
 });
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
+  if (tickEvents(e)) return;
   const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
@@ -544,13 +580,15 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
-  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
-  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
+  const ticked = stated(ctx.ticks?.comment, ctx.comment);         // T135: only what is ticked "I did this" is sent as a fact
+  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category });
+  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
   if (t.id === 'cv-regenerate') {
-    if (!ctx.feedback.trim()) return toast('Write what should change first');
+    const earlier = ctx.earlier || [];                             // sentences of earlier comments, ticked now
+    if (!ctx.feedback.trim() && !earlier.length) return toast('Write what should change first — or tick something you did');
     // Auto: the server keeps the language of the version unless the feedback asks for another (T63)
-    return startRun({ comment: ctx.feedback, language: lang(), category: ctx.version.category,
-                      parent_version_id: ctx.versionId });
+    return startRun({ comment: ctx.feedback, stated: [...stated(ctx.ticks?.feedback, ctx.feedback), ...earlier], language: lang(),
+                      category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });

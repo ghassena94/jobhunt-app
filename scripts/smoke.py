@@ -660,9 +660,9 @@ GERMAN_POSTING = ("Werkstudent (m/w/d) Softwareentwicklung\n\nIhre Aufgaben: Sie
 THESIS = "Emphasize my bachelor's thesis work on data quality assessment tools."
 ASK_LINKS = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "
              "hovers over them he still can click the link. feel free to search and put the best suitable project for the position.")
-ASK_RENAME = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
-              "the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and manegement tool "
-              "to test the data cleaning on machine learning algorithms downstream")
+REIN_FACT = ("i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and "
+             "manegement tool to test the data cleaning on machine learning algorithms downstream")
+ASK_RENAME = "in this case, you could remove ai projects and leave them only as projects and you can add that " + REIN_FACT
 
 
 def comment_requests() -> None:
@@ -685,7 +685,9 @@ def comment_requests() -> None:
               "the PDF does not print the new link text (or lost the mail address)")
         step("comment → layout: “LinkedIn” / “GitHub” printed, the addresses kept, the search said as not done, ATS-readable")
 
-        v3 = server.make_cv(lead["id"], comment=ASK_RENAME, language="en", parent_version_id=v2["id"])
+        unticked = server.call("POST", "/api/sentences", {"text": ASK_RENAME})["sentences"]
+        check([s_["text"] for s_ in unticked][-1] == REIN_FACT, f"the split of the owner's comment: {unticked}")
+        v3 = server.make_cv(lead["id"], comment=ASK_RENAME, stated=[REIN_FACT], language="en", parent_version_id=v2["id"])     # T135: ticked "I did this"
         tex = server.request("GET", f"/api/cv-versions/{v3['id']}/tex")[2].decode()
         projects = [e["entry_id"] for e in v3["draft"]["entries"] if e["entry_id"].startswith("projects-")]
         check("\\begin{rSection}{Projects}" in tex and "{AI Projects}" not in tex and len(projects) == 2, f"rename with entries kept: {projects}")
@@ -728,6 +730,7 @@ def comment_requests() -> None:
 
 V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
       "machine learning models. and search for some data quality projects that could fit here and add them.")
+V7_FACT = "an end to end pipeline to test the data cleaning on machine learning models."        # the piece the owner ticks "I did this"
 PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
             "Python, scikit-learn")
 DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
@@ -744,7 +747,7 @@ def job_projects() -> None:
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
         bank_file = server.cv_repo / "master_cv.tex"
         before = bank_file.read_bytes()
-        v1 = server.make_cv(lead["id"], comment=V7, language="en")
+        v1 = server.make_cv(lead["id"], comment=V7, stated=[V7_FACT], language="en")
         undone = v1["outcome"]["not_done"]
         check(len(undone) == 1 and undone[0]["projects"] is True and "Projects for this job" in undone[0]["how_to_fix"], f"run v7, not done: {undone}")
         check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"run v7, the pipeline: {v1['outcome']['proposed']}")
@@ -755,7 +758,7 @@ def job_projects() -> None:
         check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
         step(f"run v7: the search is 'not done' and points to the panel; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
 
-        embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
+        embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]", "stated": [PIPELINE + " [fake:embellish]"]})["draft"]
         words = [w for f in embellished["added"] for w in f["words"]]
         check(words == ["Kubernetes", "datasets", "senior", "researcher", "40"], f"the added words: {words}")
         target = {"target": "entry", "section": "AI Projects"}
@@ -764,10 +767,10 @@ def job_projects() -> None:
         for yes in ({"accept_added": True}, {"accept_added": True, "accepted": words}):          # T116: no yes writes them
             status, _, _ = server.request("POST", f"/api/projects/drafts/{embellished['id']}/write", {**target, **yes})
             check(status in (409, 422) and bank_file.read_bytes() == before, f"a confirmation wrote added words ({status})")
-        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "idea_id": ideas[0]["id"]})["draft"]
+        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "stated": [PIPELINE], "idea_id": ideas[0]["id"]})["draft"]
         check(draft["added"] == [] and draft["source"] == "said", f"the user's own text: {draft['added']}")
         edited = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {
-            "said": PIPELINE, "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
+            "said": PIPELINE, "stated": [PIPELINE], "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
             "bullets": ["Built an **end-to-end pipeline** that tests the impact of data cleaning on ML models downstream.",
                         "Extended REIN with Python and scikit-learn."]})["draft"]
         check(edited["added"] == [], f"the edited entry: {edited['added']}")
@@ -833,10 +836,10 @@ def iteration_15() -> None:
         for said in ("TODO: dbt pipeline with Great Expectations checks", "Want to build a dbt pipeline with Great Expectations checks",
                      "dbt pipeline with Great Expectations checks. Not built yet.", "the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt"):
             refused = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said}, expect=422)
-            check("what you did" in refused["error"]["message"], f"{said!r}: {refused}")
+            check(refused["error"]["code"] == "nothing_ticked", f"{said!r}: {refused}")
         check(budget() == spent and bank_file.read_bytes() == before and server.get(f"/api/leads/{lead['id']}/projects")["drafts"] == [],
               "a plan cost a request, made a draft or changed the bank")
-        step("a plan in 'You said' (TODO, want to, not built yet, add <the posting's keywords>): refused before a request, 4 of 4")
+        step("a text in 'You said' with no tick (TODO, want to, not built yet, add <the posting's keywords>): refused before a request, 4 of 4")
 
         keywords = server.make_cv(lead["id"], comment="the posting asks for Great Expectations, dbt and Airflow - add Great Expectations, dbt and Airflow. dont write it in german", language="auto")
         tex = server.request("GET", f"/api/cv-versions/{keywords['id']}/tex")[2].decode()
@@ -844,8 +847,9 @@ def iteration_15() -> None:
               f"'add <keywords>' made a fact or German was chosen: {keywords['outcome']['proposed']} / {keywords['language']}")
         step("a CV comment 'add <the posting's keywords>. dont write it in german': no fact, English, the guard ok")
 
-        first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", language="en")
-        second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", language="en", parent_version_id=first["id"])
+        first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", stated=["I have painted zebra crossings for 30 llamas"], language="en")
+        second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", stated=["I painted zebra crossings for 30 llamas in Python"],
+                                language="en", parent_version_id=first["id"])
         twice = second["duplicates"]
         check(len(twice) == 1 and twice[0]["kind"] == "comment" and twice[0]["either"], f"the duplicate of two comments: {twice}")
         spent = budget()
@@ -877,7 +881,8 @@ def iteration_15() -> None:
         refused = server.call("POST", f"/api/projects/drafts/{from_idea['id']}/write", {"target": "entry", "section": "AI Projects"}, expect=409)
         check(refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, "a planned idea was written as a fact")
         check(next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"], "the to-do ended without the user's text")
-        own = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": "I built a small dbt project on public data and published the repository.", "idea_id": ideas[0]["id"]})["draft"]
+        own = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": "I built a small dbt project on public data and published the repository.",
+                                                                                  "stated": ["I built a small dbt project on public data and published the repository."], "idea_id": ideas[0]["id"]})["draft"]
         check(own["source"] == "said" and next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"] == [],
               "what the user built did not end the to-do")
         step("an idea as a to-do: Today asks on the day; the idea alone is never written; the user's own text ends it")
