@@ -222,3 +222,68 @@ def test_after_an_interview_the_checklist_has_no_follow_up_date(client, clock):
     assert "follow_up" not in steps() and client.get(f"/api/leads/{lead['id']}").json()["checklist"]["next"] is None or "follow_up" not in steps()
     put(client, lead, status="applied")
     assert "follow_up" in steps()
+
+
+# ---- T179: the calendar file — the interview's time is Berlin's, with a reminder a calendar shows -----------------
+
+def calendar(client):
+    """The file as a calendar application reads it (the `icalendar` parser)."""
+    import icalendar
+    from tests.test_calendar import ics
+    return icalendar.Calendar.from_ical(ics(client))
+
+
+def test_a_timed_interview_is_in_berlin_time_with_its_timezone_and_two_reminders(client, clock):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from tests.test_api_leads import lead_of
+    from tests.test_applications import MUELLER
+    from tests.test_calendar import events, ics
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    put(client, lead, interview={"at": "2026-12-03T14:00", "place": "Zoom"})
+    raw = [e for e in events(ics(client)) if e[0].startswith("UID:jobhunt-interview-")][0]
+    assert raw[2:4] == ["DTSTART;TZID=Europe/Berlin:20261203T140000", "DTEND;TZID=Europe/Berlin:20261203T150000"]
+    cal = calendar(client)
+    event = next(e for e in cal.walk("VEVENT") if str(e["UID"]).startswith("jobhunt-interview-"))
+    start = event.decoded("DTSTART")
+    assert start.utcoffset() == timedelta(hours=1) and start.astimezone(ZoneInfo("UTC")) == datetime(2026, 12, 3, 13, 0, tzinfo=ZoneInfo("UTC"))
+    assert sorted(a.decoded("TRIGGER") for a in event.walk("VALARM")) == [timedelta(days=-1), timedelta(minutes=-30)]
+    assert [str(a["DESCRIPTION"]) for a in event.walk("VALARM")] == [f"Interview tomorrow: {MUELLER}", f"Interview in 30 minutes: {MUELLER}"]
+    zones = cal.walk("VTIMEZONE")
+    assert [str(z["TZID"]) for z in zones] == ["Europe/Berlin"]
+    # the rules of the file say what the tz database says: summer and winter, this year and in ten
+    tz = zones[0].to_tz()
+    for moment in (datetime(2026, 12, 3, 14), datetime(2027, 3, 28, 1, 59), datetime(2027, 3, 28, 3, 0), datetime(2027, 7, 1, 9),
+                   datetime(2027, 10, 31, 3, 0), datetime(2036, 8, 15, 12), datetime(2036, 1, 15, 12)):
+        assert moment.replace(tzinfo=tz).utcoffset() == moment.replace(tzinfo=ZoneInfo("Europe/Berlin")).utcoffset(), moment
+    put(client, lead, interview={"at": "2027-07-01T09:30"})                    # summer: two hours ahead of UTC
+    summer = next(e for e in calendar(client).walk("VEVENT") if str(e["UID"]).startswith("jobhunt-interview-")).decoded("DTSTART")
+    assert summer.utcoffset() == timedelta(hours=2)
+
+
+def test_an_interview_without_a_time_is_an_all_day_event_with_a_reminder_the_morning_before(client, clock):
+    from datetime import date, timedelta
+    from tests.test_api_leads import lead_of
+    from tests.test_applications import MUELLER
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    put(client, lead, interview={"at": "2026-12-04"})
+    cal = calendar(client)
+    event = next(e for e in cal.walk("VEVENT") if str(e["UID"]).startswith("jobhunt-interview-"))
+    assert event.decoded("DTSTART") == date(2026, 12, 4) and event.decoded("DTEND") == date(2026, 12, 5)
+    assert [a.decoded("TRIGGER") for a in event.walk("VALARM")] == [timedelta(hours=-15)]       # 09:00 the day before, as for a deadline
+    assert cal.walk("VTIMEZONE") == []                                           # no time, no time zone
+
+
+def test_the_whole_file_is_one_a_parser_accepts(client, clock):
+    from tests.test_api_leads import lead_of
+    from tests.test_applications import MUELLER
+    from tests.test_calendar import deadline
+    deadline(client, "Northwind AG", "Bewerbungsfrist: 04.12.2026")
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    put(client, lead, interview={"at": "2026-12-03T14:00", "place": "Raum 2; 5. Stock, Müllerstraße 1", "interviewer": "Frau Özlem Yılmaz"})
+    cal = calendar(client)
+    assert cal.errors == [] and len(cal.walk("VEVENT")) >= 1
+    assert all(not e.errors and e.get("UID") and e.get("DTSTAMP") and e.get("DTSTART") for e in cal.walk("VEVENT"))

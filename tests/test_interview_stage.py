@@ -149,11 +149,12 @@ def test_the_calendar_file_has_the_interview_with_its_time_and_place(client, clo
     interview(client, lead)
     assert ics_events(ics(client)) == [
         [f"UID:jobhunt-interview-{lead['id']}@jobhunt.local", "DTSTAMP:20261128T120000Z",
-         "DTSTART:20261203T140000", "DTEND:20261203T150000",
+         "DTSTART;TZID=Europe/Berlin:20261203T140000", "DTEND;TZID=Europe/Berlin:20261203T150000",
          f"SUMMARY:Interview: {MUELLER} — {lead['title']}",
          f"DESCRIPTION:With Frau Weber. Prepare: http://127.0.0.1:8765/#/lead/{lead['id']}/prep",
          "LOCATION:Zoom — https://zoom.example/j/1",
-         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:Interview tomorrow: {MUELLER}", "TRIGGER:-P1D", "END:VALARM"]]
+         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:Interview tomorrow: {MUELLER}", "TRIGGER:-P1D", "END:VALARM",
+         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:Interview in 30 minutes: {MUELLER}", "TRIGGER:-PT30M", "END:VALARM"]]
     put(client, lead, interview={"at": "2026-12-04", "place": "", "interviewer": ""})
     assert ics_events(ics(client))[0][2:6] == ["DTSTART;VALUE=DATE:20261204", "DTEND;VALUE=DATE:20261205",
                                               f"SUMMARY:Interview: {MUELLER} — {lead['title']}",
