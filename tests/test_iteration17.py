@@ -374,9 +374,12 @@ def test_another_job_of_the_same_company_is_no_twin(client):
     fresh(client)
     for n in range(6):                                           # six jobs: the five best in the best five, the sixth in "Start here"
         add_job(client, f"Company {n}", title="Werkstudent AI Agents", fit="high", location="Berlin")
-    add_job(client, "Siemens AG", title=DQM, fit="med", location="Berlin")
+    first = add_job(client, "Siemens AG", title=DQM, fit="med", location="Berlin")
     add_job(client, "Siemens", title="Werkstudent (w/m/d) Softwareentwicklung", fit="med", location="Berlin")
-    assert {"Siemens AG | " + DQM, "Siemens | Werkstudent (w/m/d) Softwareentwicklung"} <= set(start(client))
+    assert "Siemens AG | " + DQM in start(client)                # T180: a company once in "Start here" — its best lead
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" not in start(client)
+    client.patch(f"/api/leads/{first['id']}", json={"hidden": True})       # … but it is another job: hiding one does not put the other away
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" in start(client)
 
 
 def test_start_here_offers_only_what_a_working_student_in_berlin_or_remote_can_take(client):

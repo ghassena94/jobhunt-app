@@ -350,6 +350,39 @@ def is_ready(lead: dict, kinds: dict[int, set[str]]) -> bool:
             and READY_DOCS <= kinds.get(lead["id"], set()))
 
 
+def companies_busy(leads: list[dict], kinds: dict[int, set[str]]) -> dict[str, set[int]]:
+    """Where the user is already (T163): company → the leads with an application (any status) or a pack that waits."""
+    busy: dict[str, set[int]] = {}
+    for lead in leads:
+        if lead["application_status"] is not None or is_ready(lead, kinds):
+            busy.setdefault(company_key(lead["company"]), set()).add(lead["id"])
+    return busy
+
+
+def short_five(store: Store, shown: list[dict], by_id: dict[int, dict], today: date, where: dict[int, str]) -> str | None:
+    """T180: why "this week's best 5" has fewer than five rows — said under the list. A job of the week's five that
+    is shown further up (it closes this week, a follow-up) keeps its place and is named; else there is simply no
+    other lead that qualifies. None when five rows are shown, or none at all. `where`: lead → the section it is in."""
+    import json
+    if not shown or len(shown) >= BEST:
+        return None
+    try:
+        stored = json.loads(store.get_state(BEST_PICK_KEY) or "{}")
+        pinned = [i for i in stored.get("leads", []) if isinstance(i, int)] if stored.get("week") == week_of(today) else []
+    except (ValueError, AttributeError):
+        pinned = []
+    have = {i["lead_id"] for i in shown}
+    above = [i for i in pinned if i not in have and i in where and i in by_id]
+    n = len(shown)
+    if above:
+        names = ", ".join(by_id[i]["company"] for i in above)
+        sections = ", ".join(dict.fromkeys(where[i] for i in above))
+        verb = "is one of this week's five and is" if len(above) == 1 else "are among this week's five and are"
+        return f"{n} row{'' if n == 1 else 's'}, not {BEST}: {names} {verb} shown further up ({sections})."
+    return (f"{n} job{'' if n == 1 else 's'}, not {BEST}: no other lead qualifies right now (a working-student job in Berlin or "
+            "remote you have not applied to).")
+
+
 def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
                 skills: Callable[[str], list[str]] | None = None, twins: "Twins | None" = None,
                 kinds: dict[int, set[str]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -368,10 +401,7 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
     import json
     twins, kinds = twins or Twins(leads), kinds if kinds is not None else store.doc_kinds()
     by_id = {lead["id"]: lead for lead in leads}
-    busy: dict[str, set[int]] = {}
-    for lead in leads:                                       # where the user is already: an application, or a pack that waits
-        if lead["application_status"] is not None or is_ready(lead, kinds):
-            busy.setdefault(company_key(lead["company"]), set()).add(lead["id"])
+    busy = companies_busy(leads, kinds)
     try:
         stored = json.loads(store.get_state(BEST_PICK_KEY) or "{}")
     except ValueError:
@@ -638,18 +668,31 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                  and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]
                  and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l) and _place_points(l) > 0]
         start.sort(key=newest_best)
+        # T180: as for the five — no company the user is at already (an application, a pack that waits), and a
+        # company once: its best lead
+        busy, once = companies_busy(leads, kinds), {company_key(by_id[i]["company"]) for i in best}
+        kept = []
+        for l in start:
+            company = company_key(l["company"])
+            if company not in once and not busy.get(company, set()) - {l["id"]}:
+                once.add(company)
+                kept.append(l)
+        start = kept
         sections["start"] = [_item(l["id"], l["company"], l["title"], l["category"], _new_detail(l), "Review", "posting")
                              for l in start[:MAX_START]]
         if sections["start"]:
             sections["next5"] = []                           # the first day's list is the "more" of that day
 
+    titles = dict(TITLES)
+    where = {i["lead_id"]: titles[key] for key in ("interviews", "follow_ups", "deadlines", "closed", "new") for i in sections[key]}
+    short = short_five(store, sections["best5"], by_id, today, where)
     out = [{"key": key, "title": title, "items": sections[key], "total": total_new if key == "new" else len(sections[key]),
-            "bulk": BULK.get(key),
+            "bulk": BULK.get(key), **({"short": short} if key == "best5" and short else {}),
             **({"prepare": prepare_offer(sections[key], budget, sum(1 for i in sections[key] if not store.get_posting(i["lead_id"])))}
                if key == "best5" else {})}
            for key, title in TITLES]
     # a queue that waits for an answer (T51), and what the shortlist queue made since "Seen" (T41)
-    notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since)) if note]
+    notes = [note for note in (budget_note(budget), paused_note(store), finished_note(store, since, today)) if note]
     return {"date": today.isoformat(), "since": since, "sections": out,
             # a suggestion is not something that waits — a pack of the five that is ready to send is
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS)

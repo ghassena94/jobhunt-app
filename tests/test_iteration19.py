@@ -287,3 +287,60 @@ def test_the_whole_file_is_one_a_parser_accepts(client, clock):
     cal = calendar(client)
     assert cal.errors == [] and len(cal.walk("VEVENT")) >= 1
     assert all(not e.errors and e.get("UID") and e.get("DTSTAMP") and e.get("DTSTART") for e in cal.walk("VEVENT"))
+
+
+# ---- T180: small things of Today ---------------------------------------------------------------------------------
+
+def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):
+    from tests.test_iteration17 import fresh, start
+    fresh(client)
+    for n in range(5):                                           # the best five take these; the rest is "Start here"
+        add_job(client, f"Company {n}", title="Werkstudent AI Agents", fit="high", location="Berlin")
+    applied = add_job(client, "Busy GmbH", title="Werkstudent BI", location="Berlin")
+    put(client, applied, status="applied")
+    add_job(client, "Busy", title="Werkstudent Data Engineering", location="Berlin")             # the user is at this company already
+    add_job(client, "Twice AG", title="Werkstudent Data", fit="high", location="Berlin")
+    add_job(client, "Twice", title="Werkstudent Softwareentwicklung", fit="med", location="Berlin")
+    add_job(client, "Once Ltd", location="Berlin")
+    assert sorted(start(client)) == ["Once Ltd | Werkstudent Data", "Twice AG | Werkstudent Data"]
+
+
+def test_the_note_of_a_finished_shortlist_goes_after_two_days(paths, clock):
+    from datetime import datetime, timezone
+    from tests.test_shortlist_restart import notes, started
+    client, provider, ids, run_next = started(paths, clock, n=1)
+    clock.now = datetime(2026, 11, 28, 12, 5, tzinfo=timezone.utc)
+    run_next()
+    assert notes(client) == ["Your shortlist finished: 1 pack is ready to review."]
+    clock.now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)          # two days later it is still said …
+    assert len(notes(client)) == 1
+    clock.now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)            # … on the third it is old news
+    assert notes(client) == []
+
+
+def best_note(client):
+    return next(s for s in today(client)["sections"] if s["key"] == "best5").get("short")
+
+
+def test_fewer_than_five_rows_say_why(client, clock):
+    clear(client)
+    for n in range(3):
+        job(client, f"Company {n}")
+    client.post("/api/today/seen", json={})
+    assert len(best(client)) == 3
+    assert best_note(client) == "3 jobs, not 5: no other lead qualifies right now (a working-student job in Berlin or remote you have not applied to)."
+    for n in range(3, 6):
+        job(client, f"Company {n}")
+    client.post("/api/today/seen", json={})
+    assert len(best(client)) == 5 and best_note(client) is None
+
+
+def test_a_job_of_the_five_that_is_shown_further_up_is_named(client, clock):
+    clear(client)
+    leads = [job(client, f"Company {n}") for n in range(6)]
+    client.post("/api/today/seen", json={})
+    assert len(best(client)) == 5
+    client.patch(f"/api/leads/{leads[0]['id']}", json={"saved": True})
+    posting(client, leads[0], "Bewerbungsfrist: 02.12.2026")                # it closes this week: listed under "Closing this week"
+    assert [i["company"] for i in section(client, "deadlines")] == ["Company 0"] and len(best(client)) == 4
+    assert best_note(client) == "4 rows, not 5: Company 0 is one of this week's five and is shown further up (Closing this week)."

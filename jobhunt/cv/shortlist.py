@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Sequence
 
 from ..leads.view import CLOSING_SOON_DAYS, FIT_RANK, closing
@@ -46,11 +46,20 @@ def stored_view(store: Store) -> dict[str, Any]:
     return {**_IDLE, **{k: saved.get(k) for k in _IDLE if k in saved}}
 
 
-def finished_note(store: Store, since: str | None) -> dict[str, str] | None:
-    """One line for Today about a queue that has finished since `since` (the "Seen" mark)."""
+FINISHED_NOTE_DAYS = 2          # T180: how long Today goes on saying that a queue finished
+
+
+def finished_note(store: Store, since: str | None, today: date | None = None) -> dict[str, str] | None:
+    """One line for Today about a queue that has finished since `since` (the "Seen" mark) — on the day it finished
+    and the two after it (`today`): "Seen" is only there when leads are new, so the line would stay for ever."""
     view = stored_view(store)
     if view["status"] != "done" or not since or (view["finished_at"] or "") <= since:
         return None
+    try:
+        if today is not None and (today - local_day(datetime.fromisoformat(view["finished_at"]))).days > FINISHED_NOTE_DAYS:
+            return None
+    except (TypeError, ValueError):
+        pass
     ready = sum(i["status"] == "done" for i in view["items"])
     failed = len(view["items"]) - ready
     parts = [f"{ready} pack{'s are' if ready != 1 else ' is'} ready to review" if ready else "no pack could be made"]
