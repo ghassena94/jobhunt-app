@@ -421,6 +421,11 @@ def test_the_weeks_five_are_searched_with_one_click(app):
     assert results[a["id"]]["title"] == CONTENTBIRD and r.json()["requests"] == len(web.asked) > 2
     assert all("linkedin" not in u and "ownpage" not in u for u in web.asked)
     assert all(client.get(f"/api/leads/{i}").json()["posting"] is None for i in (a["id"], b["id"]))        # nothing is stored without "this is the job"
+    add_job(client, "No Link GmbH", location="Berlin", fit="high")                                           # a job without any link is searched for too — and is not called "LinkedIn-only"
+    client.post("/api/today/seen", json={})
+    client.app.state.deps.store.set_state("best5_pick", "{}")
+    assert next(s for s in today(client)["sections"] if s["key"] == "best5")["company_postings"]["label"] == \
+        "Find the company's posting for 3 jobs without a link the app can read"
 
 
 def test_tests_never_reach_the_boards_by_default(client):

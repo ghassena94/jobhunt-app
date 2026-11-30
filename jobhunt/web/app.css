@@ -662,3 +662,4 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .cp-lead .cp-done{color:#b9f293}
 .docs-asked li.opt{color:var(--dim)}
 .tshort{margin:8px 0 0}
+#checklist .conflict{margin-top:8px}

@@ -16,8 +16,10 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -237,6 +239,23 @@ class Server:
             if time.monotonic() > deadline:
                 raise Failure(f"the apply-pack run was still '{run['stage']}' after {timeout:.0f} s")
             time.sleep(0.2)
+
+    def remember_board(self, kind: str, slug: str, fixture: str) -> str:
+        """T183: put a job board's recorded listing (tests/fixtures/ats) into the temp database's day cache, as if the
+        board had been asked a moment ago — the scripted process never uses the network (JOBHUNT_NO_FETCH), so this is
+        how a search finds something. Returns the listing's address."""
+        import sqlite3
+        sys.path.insert(0, str(ROOT))
+        from jobhunt import careers
+        provider = careers._BY_KIND[kind]
+        url = provider.listing(slug)
+        offers = careers.parse_offers(kind, slug, (ROOT / "tests" / "fixtures" / "ats" / fixture).read_text(encoding="utf-8"))
+        at = self.now or datetime.now(timezone.utc).isoformat(timespec="seconds")
+        robots = "{0.scheme}://{0.netloc}/robots.txt".format(urllib.parse.urlsplit(url))
+        with sqlite3.connect(self.tmp / "data" / "jobhunt.db", timeout=10) as db:
+            for key, value in ((robots, {"status": 404, "text": ""}), (url, {"status": "board", "offers": offers})):
+                db.execute("INSERT OR REPLACE INTO web_cache(url, at, value) VALUES (?, ?, ?)", (key, at, json.dumps(value, ensure_ascii=False)))
+        return url
 
     def wait_for(self, what: str, ready, timeout: float = 30):
         """Poll `ready()` until it returns something true."""

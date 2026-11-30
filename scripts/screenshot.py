@@ -1934,6 +1934,117 @@ def iteration_18() -> None:
          "posting's documents, its people and the interview; 'Upcoming interviews'; the pipeline on a phone (one column, Interview first); the thank-you; the bank's report")
 
 
+def iteration_19() -> None:
+    """Iteration 19 (T173–T183), the clock standing at Friday 2026-12-04: Today's five with two jobs of one company and
+    the search for the LinkedIn-only ones; the question before "Prepare" that says so; the companies' own postings found
+    (a recorded listing in the day cache — the scripted process never uses the network); the Posting tab's panel with
+    its candidates and "This is the job"; the Apply checklist with optional / later documents and the line where the
+    posting and the facts disagree. Pictures: `i19-*.png`, each also 390 px wide."""
+    from smoke import I19_POSTING, LINKEDIN_JOB
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    with Server(git=True, now="2026-12-04T10:00:00+00:00") as server, Chrome(WIDTH, HEIGHT) as chrome:
+        try:
+            narrow_ok = lambda what: check(not chrome.js("document.documentElement.scrollWidth > window.innerWidth + 1"), f"{what} scrolls sideways at 390 px")
+
+            def narrow(name: str, what: str, into: str = "", overlay: bool = False) -> None:
+                chrome.resize(390, 844)
+                time.sleep(0.6)
+                if into:
+                    chrome.js(f"document.querySelector({json.dumps(into)})?.scrollIntoView({{block: 'start'}})")
+                    time.sleep(0.3)
+                narrow_ok(what)
+                png = chrome.screenshot(SCREENS / f"{name}.png")
+                step(f"{name}.png  ({len(png) // 1024} kB, 390 px wide, no sideways scroll)")
+                chrome.resize(WIDTH, HEIGHT)
+                time.sleep(0.3)
+
+            add = lambda company, title, **more: server.call("POST", "/api/leads", {"company": company, "title": title, "category": "technical", "fit": "high",
+                                                                                 "location": "Berlin", **more}, expect=201)["lead"]
+            server.call("PUT", "/api/settings", {"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "10", "remote": "hybrid in Berlin"}})
+            add("Twice Energy GmbH", "Werkstudent KI-Agenten und Automatisierung")
+            add("Twice Energy", "Werkstudent Machine Learning und Daten")
+            bird = add("contentbird GmbH", "Werkstudent*in Forward Deployment Content Agents (m/w/d)", url=LINKEDIN_JOB)
+            server.call("POST", "/api/today/seen", {})
+            five = [i["company"] for s_ in server.get("/api/today")["sections"] if s_["key"] == "best5" for i in s_["items"]]
+            check({"Twice Energy GmbH", "Twice Energy", "contentbird GmbH"} <= set(five), f"the five: {five}")
+            add("Nowhere Labs GmbH", "Werkstudent KI und Data Science (m/w/d)", url=LINKEDIN_JOB.replace("4493005303", "4493005304"))     # after the pick: "Next up"
+            server.call("POST", "/api/today/seen", {})
+            server.remember_board("personio", "contentbird", "personio_contentbird.xml")
+
+            # Today: the five with two jobs of one company, and the search for the LinkedIn-only ones
+            chrome.goto(server.base + "/?fresh=1#/home")
+            chrome.wait_for_selector("#today-best-company")
+            chrome.js("document.querySelector('[data-today=\"best5\"]').scrollIntoView({block: 'start'})")
+            time.sleep(0.5)
+            label = chrome.js("document.querySelector('#today-best-company').innerText")
+            check("LinkedIn-only" in label, f"the search button: {label!r}")
+            shoot(chrome, "i19-today-five")
+            narrow("i19-today-five-narrow", "Today's five", '[data-today="best5"]')
+
+            chrome.js("document.querySelector('#today-best-prepare').scrollIntoView({block: 'center'})")
+            chrome.click("#today-best-prepare")
+            chrome.wait_for("document.querySelector('.modal h3')?.textContent.startsWith('Prepare')", "the question in the page")
+            said = chrome.js("document.querySelector('.modal .mbody').innerText")
+            check("2 of them are at Twice Energy GmbH" in said, f"the question does not say that two jobs are at one company: {said!r}")
+            shoot(chrome, "i19-prepare-same-company", overlay=True)
+            chrome.click('.modal [data-m="cancel"]')
+
+            # one click for the five: one confirmation, then the candidates
+            chrome.click("#today-best-company")
+            chrome.wait_for("document.querySelector('.modal h3')?.textContent.startsWith('Look for')", "the confirmation")
+            shoot(chrome, "i19-company-confirm", overlay=True)
+            chrome.click('.modal [data-m="ok"]')
+            chrome.wait_for("document.querySelector('.modal h3')?.textContent.includes('own postings')", "the results", timeout=60)
+            chrome.wait_for_selector(".modal [data-cp-choose]")
+            results = chrome.js("document.querySelector('.modal .mbody').innerText")
+            check("contentbird GmbH" in results and "This is the job" in results and "no AI request" in results, f"the results: {results[:200]!r}")
+            shoot(chrome, "i19-company-results", overlay=True)
+            narrow("i19-company-results-narrow", "the results of the search", overlay=True)
+            check(server.get(f"/api/leads/{bird['id']}")["posting"] is None, "the search stored a posting")
+            chrome.click('.modal [data-m="ok"]')
+
+            # the Posting tab of a LinkedIn-only job: the candidates, then "This is the job"
+            chrome.goto(server.base + f"/?fresh=2#/lead/{bird['id']}/posting")
+            chrome.wait_for_selector("#company-posting #cp-candidates [data-cp-choose]")
+            panel = chrome.js("document.querySelector('#company-posting').innerText")
+            check("LinkedIn, which the app never reads" in panel and "no AI request" in panel and "Personio" in panel, f"the panel: {panel[:200]!r}")
+            shoot(chrome, "i19-posting-candidates")
+            narrow("i19-posting-candidates-narrow", "the Posting tab", "#company-posting")
+            chrome.click("#company-posting [data-cp-choose]")
+            chrome.wait_for("!document.querySelector('#company-posting') && document.querySelector('#posting-text')?.value.length > 300", "the posting stored", timeout=30)
+            detail = server.get(f"/api/leads/{bird['id']}")
+            check(detail["posting"]["url"].startswith("https://contentbird.jobs.personio.de/job/") and detail["lead"]["platforms"][0]["name"] == "Company site",
+                  f"'This is the job': {detail['posting']['url']} {detail['lead']['platforms'][:1]}")
+            time.sleep(0.4)
+            shoot(chrome, "i19-posting-stored")
+
+            # a company nobody lists: the message and the box for its careers page
+            nowhere = {l["company"]: l for l in server.get("/api/leads")["leads"]}["Nowhere Labs GmbH"]
+            chrome.goto(server.base + f"/?fresh=3#/lead/{nowhere['id']}/posting")
+            chrome.wait_for_selector("#company-posting #cp-url")
+            chrome.fill("#cp-url", "https://nowhere-labs.example/karriere")
+            chrome.click("#cp-remember")
+            chrome.wait_for_selector("#cp-source-line")
+            line = chrome.js("document.querySelector('#cp-source-line').innerText")
+            check("nowhere-labs.example" in line and "you pasted it" in line, f"the remembered careers page: {line!r}")
+            shoot(chrome, "i19-posting-careers-page")
+
+            # the Apply checklist: optional and later documents, the conflict with the facts
+            lead = {l["company"]: l for l in server.get("/api/leads")["leads"]}["Northwind AG"]
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
+            chrome.goto(server.base + f"/?fresh=4#/lead/{lead['id']}/activity")
+            chrome.wait_for_selector("#checklist .conflict")
+            box = chrome.js("document.querySelector('#checklist').innerText")
+            check("The posting starts on 1 January 2027" in box and "— optional" in box and "can be handed in later" in box, f"the checklist: {box!r}")
+            shoot(chrome, "i19-checklist-conflict")
+            narrow("i19-checklist-conflict-narrow", "the Apply checklist", "#checklist")
+            check(chrome.dialogs == [], f"a native dialog opened: {chrome.dialogs}")
+        except ChromeError as exc:
+            raise Failure(str(exc)) from None
+    step("iteration 19: the five with two jobs of one company; 'Prepare' says so; the LinkedIn-only jobs searched at the companies' own boards with one "
+         "confirmation; the Posting tab's candidates and 'This is the job'; a pasted careers page; the checklist's conflict line and optional / later documents")
+
+
 def run_all() -> None:
     run()
     connect_wizard()
@@ -1943,10 +2054,11 @@ def run_all() -> None:
     iteration_16()
     iteration_17()
     iteration_18()
+    iteration_19()
 
 
 if __name__ == "__main__":
     main(connect_wizard if "--connect" in sys.argv else comment_requests if "--requests" in sys.argv
          else job_projects if "--projects" in sys.argv else iteration_15 if "--i15" in sys.argv
          else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
-         else iteration_18 if "--i18" in sys.argv else run_all)
+         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else run_all)

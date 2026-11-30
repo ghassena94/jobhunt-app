@@ -495,12 +495,13 @@ def company_postings_offer(store: Store, items: list[dict], by_id: dict[int, dic
     """T183: the open jobs of the five the app can read no posting for (no link but LinkedIn's) — one click looks for
     each at the company's own job board (`careers.search`; no AI). None when there is none."""
     from .careers import eligible
-    n = sum(1 for i in items if i.get("state", "open") == "open" and i["lead_id"] in by_id and eligible(by_id[i["lead_id"]])
-            and not store.get_posting(i["lead_id"]))
-    if not n:
+    found = [by_id[i["lead_id"]] for i in items if i.get("state", "open") == "open" and i["lead_id"] in by_id
+             and eligible(by_id[i["lead_id"]]) and not store.get_posting(i["lead_id"])]
+    if not found:
         return None
-    return {"jobs": n, "path": "/today/best5/company-postings",
-            "label": f"Find the company's posting for {n} LinkedIn-only job{'' if n == 1 else 's'}"}
+    n, linked = len(found), all(lead.get("url") or lead.get("platforms") for lead in found)
+    what = f"LinkedIn-only job{'' if n == 1 else 's'}" if linked else f"job{'' if n == 1 else 's'} without a link the app can read"
+    return {"jobs": n, "path": "/today/best5/company-postings", "label": f"Find the company's posting for {n} {what}"}
 
 
 def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:

@@ -1125,13 +1125,13 @@ def iteration_18() -> None:
               and line("interviews")["detail"].startswith("Interview in 3 days · Monday 7 December, 14:00 · Video call · with Tom Berg")
               and line("interviews")["action"]["href"] == f"#/lead/{lead['id']}/prep", f"the interview in Today: {line('interviews')}")
         ics = server.request("GET", "/api/calendar.ics")[2].decode()
-        check(f"UID:jobhunt-interview-{lead['id']}@" in ics and "DTSTART:20261207T140000" in ics and "LOCATION:Video call" in ics
+        check(f"UID:jobhunt-interview-{lead['id']}@" in ics and "DTSTART;TZID=Europe/Berlin:20261207T140000" in ics and "BEGIN:VTIMEZONE" in ics and "LOCATION:Video call" in ics
               and f"UID:jobhunt-followup-{lead['id']}@" not in ics, "the calendar file: the interview is missing or the follow-up is still there")
         server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
         thanks = line("follow_ups")
         mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
         check(thanks["action"]["label"] == "Draft thank-you" and mail["kind"] == "thank_you" and mail["text"].startswith("Dear Tom Berg,")
-              and "2026-12-03" in mail["text"] and mail["findings"] == [], f"the thank-you: {thanks} {mail['text'][:120]!r}")
+              and "3 December 2026" in mail["text"] and "2026-12-03" not in mail["text"] and mail["findings"] == [], f"the thank-you: {thanks} {mail['text'][:120]!r}")
         server.call("POST", thanks["second"]["path"].replace("/leads", "/api/leads"), {})
         check(line("follow_ups") is None, "the thank-you line stays after 'Sent'")
         step("an interview: the date moves the application to 'interview', Today counts down and links Prep, the calendar file has it (and no follow-up); "
@@ -1146,6 +1146,103 @@ def iteration_18() -> None:
               and len(review["next_five"]) == 5, f"Friday's review: {review}")
         step(f"the bank's report ({report['bullets']} bullets, {len(report['numbers'])} repeated numbers) changes no byte of master_cv.tex; "
              f"Friday's review: {review['text']}, {review['replies']['replied']} answer this week, next week's five")
+
+
+I19_POSTING = """Werkstudent (m/w/d) Data & AI — 20 Stunden pro Woche, Berlin.
+
+Start: as of 1 January 2027. Du baust mit uns KI-Agenten und Datenpipelines mit Python und SQL, automatisierst Reports
+und bringst deine Ideen ein. Wir arbeiten hybrid in Berlin-Mitte und nehmen uns Zeit für dein Onboarding.
+
+Bitte sende uns deinen Lebenslauf, Zeugnisse (z.B. Abitur, Bachelor) und ggf. ein Anschreiben. Die
+Immatrikulationsbescheinigung reicht später.
+
+Ansprechpartnerin: Frau Özlem Yılmaz | Recruiting, oezlem.yilmaz@northwind.example
+"""
+LINKEDIN_JOB = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deployment-content-agents-m-w-d-at-contentbird-gmbh-4493005303"
+
+
+def iteration_19() -> None:
+    """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two prepared jobs of
+    one company stay in the week's five; a posting's documents are needed / optional / for later, its start is read
+    as postings write it and compared with the facts; a name in its own letters, the thank-you with the interviewer's
+    address, nothing to send before an interview, the calendar in Berlin's time; and the company's own posting for a
+    LinkedIn-only job — searched on a click (the board's listing is a recorded one put into the day cache: the
+    scripted process never uses the network), stored only with "this is the job"."""
+    with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
+        today = lambda: server.get("/api/today")
+        sec = lambda key: next(s_ for s_ in today()["sections"] if s_["key"] == key)
+        add = lambda company, title, **more: server.call("POST", "/api/leads", {"company": company, "title": title, "category": "technical", "fit": "high",
+                                                                             "location": "Berlin", **more}, expect=201)["lead"]
+        server.call("PUT", "/api/settings", {"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "10", "remote": "hybrid in Berlin"}})
+        one = add("Twice Energy GmbH", "Werkstudent KI-Agenten und Automatisierung")
+        two = add("Twice Energy", "Werkstudent Machine Learning und Daten")
+        bird = add("contentbird GmbH", "Werkstudent*in Forward Deployment Content Agents (m/w/d)", url=LINKEDIN_JOB)
+        server.call("POST", "/api/today/seen", {})
+        five = [i["lead_id"] for i in sec("best5")["items"]]
+        check(one["id"] in five and two["id"] in five and len(five) == 5, f"the five do not hold both jobs of Twice Energy: {sec('best5')['items']}")
+        check(sec("best5")["prepare"]["same_company"] == [{"company": "Twice Energy GmbH", "jobs": 2}], f"'Prepare all' does not say that two jobs are at one company: {sec('best5')['prepare']}")
+        for lead in (one, two):
+            server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
+            run = server.apply_pack(lead["id"])
+            check(run["status"] == "done", f"the pack of {lead['company']} failed: {run.get('error')}")
+        after = {i["lead_id"]: i["state"] for i in sec("best5")["items"]}
+        check(list(after) == five and after[one["id"]] == after[two["id"]] == "ready", f"preparing both changed the five: {five} → {after}")
+        step("the week's five hold two jobs of one company ('Prepare all' says so); both prepared: the same five, both 'ready'")
+
+        lead = {l["company"]: l for l in server.get("/api/leads")["leads"]}["Northwind AG"]
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
+        detail = server.get(f"/api/leads/{lead['id']}")
+        docs = {d["key"]: d["status"] for d in detail["checklist"]["documents"]}
+        check(docs == {"cv": "needed", "cover_letter": "optional", "certificates": "needed", "enrolment": "later"}, f"the documents: {docs}")
+        check(detail["posting"]["facts"]["start_date"] == "2027-01-01", f"the start date: {detail['posting']['facts']}")
+        check([c["key"] for c in detail["checklist"]["conflicts"]] == ["start", "hours"]
+              and detail["checklist"]["conflicts"][0]["text"] == "The posting starts on 1 January 2027 — your facts say you can start “1 February 2027”.",
+              f"the conflicts: {detail['checklist']['conflicts']}")
+        check(detail["people"]["contacts"][0] == {"name": "Frau Özlem Yılmaz", "role": "recruiter", "email": "oezlem.yilmaz@northwind.example", "linkedin": ""},
+              f"the contact: {detail['people']['contacts']}")
+        step("a posting: CV and certificates needed, the letter optional ('ggf.'), the enrolment for later; 'Start: as of 1 January 2027' read; "
+             "the checklist says where it and the facts disagree (start, hours); 'Frau Özlem Yılmaz' is the contact")
+
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied", "applied_on": "2026-11-20", "confirm_duplicate": True})
+        steps = lambda: [s_["key"] for s_ in server.get(f"/api/leads/{lead['id']}")["checklist"]["steps"]]
+        check("follow_up" in steps(), "an applied job has no follow-up step")
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-07T14:00", "place": "Video call", "interviewer": "Frau Yılmaz"}})
+        status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "de"})
+        check(status == 409 and json.loads(raw)["error"]["code"] == "nothing_to_send", f"a status e-mail before the interview: {status} {raw[:200]!r}")
+        check("follow_up" not in steps(), "the checklist still asks for a follow-up date during the interview stage")
+        ics = server.request("GET", "/api/calendar.ics")[2].decode()
+        check("DTSTART;TZID=Europe/Berlin:20261207T140000" in ics and "BEGIN:VTIMEZONE" in ics and "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU" in ics
+              and "TRIGGER:-PT30M" in ics and ics.index("END:VTIMEZONE") < ics.index("BEGIN:VEVENT"), "the calendar file: no Berlin time, time zone or 30-minute reminder")
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
+        mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
+        check(mail["kind"] == "thank_you" and mail["to"] == "oezlem.yilmaz@northwind.example" and mail["to_name"] == "Frau Yılmaz"
+              and "2026-12-03" not in mail["text"], f"the thank-you: to {mail['to']!r} — {mail['text'][:160]!r}")
+        step("before the interview the server has nothing to send (409) and the checklist no follow-up date; the calendar has it at 14:00 Berlin time with "
+             "its time zone and a reminder 30 minutes before; the thank-you goes to the interviewer's address from the contacts, its date written out")
+
+        shown = server.get(f"/api/leads/{bird['id']}")["company_posting"]
+        check(shown["eligible"] and shown["state"] == "unknown" and shown["candidates"] == [], f"before the click: {shown}")
+        offer = sec("best5").get("company_postings")
+        asked = server.call("POST", f"/api/leads/{bird['id']}/company-posting/search", {})
+        check(asked["candidates"] == [] and asked["message"] == "The job boards did not answer — try again later.", f"a search without the network: {asked}")
+        server.remember_board("personio", "contentbird", "personio_contentbird.xml")
+        found = server.call("POST", f"/api/leads/{bird['id']}/company-posting/search", {})
+        check(found["state"] == "found" and found["requests"] == 0 and found["candidates"][0]["url"] == "https://contentbird.jobs.personio.de/job/2902984"
+              and found["candidates"][0]["board"] == "Personio" and len(found["candidates"]) <= 3, f"the search: {found}")
+        check(server.get(f"/api/leads/{bird['id']}")["posting"] is None, "a search stored a posting")
+        done = server.call("POST", f"/api/leads/{bird['id']}/company-posting/choose", {"url": found["candidates"][0]["url"]})
+        check(done["posting"] and done["posting"]["url"] == found["candidates"][0]["url"] and done["lead"]["platforms"][0]["name"] == "Company site"
+              and done["company_posting"]["source"]["origin"] == "confirmed", f"'this is the job': {str(done)[:400]}")
+        status, _, raw = server.request("POST", f"/api/leads/{bird['id']}/company-posting/choose", {"url": LINKEDIN_JOB})
+        check(status == 422, f"a LinkedIn link was taken as the job's page: {status}")
+        remembered = server.call("PUT", f"/api/leads/{one['id']}/company-posting/source", {"url": "https://twice-energy.example/karriere"})
+        check(remembered["source"]["kind"] == "site" and server.get(f"/api/leads/{two['id']}")["company_posting"]["source"]["host"] == "twice-energy.example",
+              f"the pasted careers page is not the company's: {remembered['source']}")
+        log = server.log.read_text()
+        check("linkedin.com" not in log.replace(LINKEDIN_JOB, ""), "the server log shows a request to LinkedIn")
+        step(f"a LinkedIn-only job: nothing asked before the click{' (Today offers the search for the five)' if offer else ''}; the company's board lists it "
+             f"({len(found['candidates'])} candidates, the student job first); 'This is the job' stores the link as the job's first and the posting "
+             f"({len(done['posting']['text'])} characters, from the listing — the page itself is not fetched here); a pasted careers page is remembered per company")
 
 
 TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
@@ -1210,4 +1307,4 @@ def connect_overleaf() -> None:
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
          else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
-         else iteration_18 if "--i18" in sys.argv else run)
+         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else run)
