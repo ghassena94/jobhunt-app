@@ -1215,8 +1215,10 @@ Sunday, the list again on Monday; not on the first day; not counted.
 
 ### T134 — Verification gate
 **Build:** smoke `iteration_15` (real process, real tectonic: 6 steps), screenshots `--i15` (8 pictures, read);
-one real request through the Claude CLI on a temp copy of the fixture bank; an independent review of the diff, its
-verified findings fixed test-first (`tests/test_review15.py`); USER_GUIDE, SPEC D-35 / D-43 / D-45 / D-46 amended,
+one real request through the Claude CLI on a temp copy of the fixture bank (two more were prepared and refused by the
+session's permission system); an independent review of the diff — six verified findings, two of them critical (plans
+in other words and somebody else's work still reached the bank; a CV comment accepted the posting's sentences and
+hypotheticals), fixed test-first in `tests/test_review15.py` (118 cases, VERIFICATION §18.2); USER_GUIDE, SPEC D-35 / D-43 / D-45 / D-46 amended,
 D-47–D-49, DESIGN (routes, Today), IDEAS (#130, #136 done; #141–#146), VERIFICATION §18.
 
 ### Built differently from the brief (iteration 15)

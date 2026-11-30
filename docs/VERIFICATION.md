@@ -893,3 +893,121 @@ application; no leftover of the tick.
 - A wish with a number in a *letter* comment makes its whole clause allowed text, tools included.
 
 **Numbers.** 2 209 tests (1 995 before; +214: statements 46, language 61, review 92, duplicate 3, CV prep 6, follow-ups 4, projects routes +2), about 92 s. Smoke green (the projects steps now also try a confirmation, the duplicate, the CV prep). Screenshots green; new: `prep-cv-lines`, `projects-duplicate-dropped`; changed and read: `projects-in-cv`, `projects-from-idea`, `projects-added-words`, `pipeline`, `session-today-start`.
+
+## 18. Iteration 15: the tester's second round, an idea as a to-do, the week's best five (T125–T134)
+
+2026-11-30. Rules of the iteration: the owner's Anthropic API key is not spent; at most three real requests through
+the Claude CLI, on a temp copy (**one** was made — see 18.3); `../jobHunt` (which has an uncommitted change of the
+owner's to `master_cv.tex`) and `~/.jobhunt` are not touched; `data/jobhunt.db` is not written — a copy of it in the
+scratch folder was opened once, read-only, to see which fields a lead has (475 leads, 2 postings); nothing is pushed.
+"Never invent CV facts" holds everywhere; D-40 stays withdrawn.
+
+### 18.1 The eight findings
+
+| Finding | Verified by | Red before |
+|---|---|---|
+| 1 · a plan, a denial, an instruction in "You said" (T125) | `tests/test_tester15.py`: 22 texts state nothing and every word of the entry stays marked; "Built" removed changes nothing; 5 plans over HTTP → `422`, budget and bank unchanged, no draft; a draft edited into a plan → `409` at preview and write (two shapes of the entry); smoke; screenshot `i15-built-empty` | 21 of 22; all HTTP cases |
+| 2 · "add <keywords>" (T126) | 15 comments × (`stated` in both modes, `refusal` of "Worked with Spark, Airflow and dbt.", `added_words`); 6 "add" that state work, the owner's two real comments among them; the neutral-verb cases; smoke (a CV run with the tester's comment: no proposal, no "Airflow" in the tex); the real request of 18.3 | 15 of 15 |
+| 3 · true statements refused (T127) | 20 statements accepted by `stated` and `refusal`; 12 that must stay refused | 20 of 20 |
+| 4 · a refused language (T128) | 24 + 6 refusals (also against the posting's language), 6 denials about a skill; smoke ("dont write it in german" → English) | 28 of 36 |
+| 5 · one fact twice; one text twice (T129) | the chain of two comments over HTTP (either one kept, no request, the bank untouched, not back after a regenerate), a comment fact against a bank bullet of its entry, the same sentence adopted once, an old version listed once; smoke; screenshot `i15-twice-two-comments` | all |
+| 6 · follow-ups (T130) | applied on the 18th and marked on the 28th → the 25th; date edits do not end the quiet week, a note does; an old application marked today → "two weeks"; "Done · +7" (route, event, refusals); smoke; screenshot `i15-today` | all |
+| 7 · prep for the saved CV (T131) | screenshot script: with v1 saved and v3 the newest the panel starts on "v1 · saved", the button names v1, a click on v3 changes both and says "not the one you saved (v1)" (`i15-prep-version`). The route's comment now says which bank is read | — (UI) |
+| 8 · minor (T131) | the reply rate of a job with a saved business CV and a later unsaved hybrid one; a question with an invented number and tool → `unverified`; number words for a list of that length | all |
+
+### 18.2 The independent review of the diff
+
+A fresh agent reviewed `6c2feea..HEAD` read-only (no edits, no AI, no network), with about 330 inputs of its own and a
+reproduction for every finding. It found the first version of T125–T128 **not good enough**: the new rules covered the
+tester's phrasings and little else. Six findings, fixed test-first in `tests/test_review15.py` (118 cases, the
+reviewer's inputs; 118 failed before the fixes):
+
+1. **Critical — plans in other words and somebody else's work still reached `master_cv.tex` through "You said"**
+   (55 of the reviewer's 66 texts were accepted; eleven were written to the bank in its reproduction): "The plan is
+   to build …", "I have to / was going to build …", "Let's build …", "The pipeline will use …", "… (idea)", "…
+   Haven't gotten to it.", a sentence after "Idea: …", a list under "TODO:", "e.g." read as the end of a sentence,
+   "Ich sollte / könnte / müsste …", "Our vendor built the …", "Tom hat … gebaut" — and such a text ended the
+   to-do of an idea. Now: what must, should, could or will be done, or was going to be, is nobody's work
+   (`_MODAL_ONLY`, also in a first-person part); a description in a sentence that speaks of a plan is the plan's;
+   after a plan's label every later description of the text is the plan's (`planning`); "(idea)", "just an idea",
+   "on my list", "0% done", "pending", "tbd" take the sentence back; a subject that is not the candidate with a
+   verb of making and its object, and German "… hat … gebaut" without "ich", are somebody else's.
+2. **Critical — a CV comment accepted wishes, the posting's own sentences, hypotheticals and third persons** (57 of
+   80): "I have to gain experience with Kafka", "I have insufficient experience …", "… except Kafka", "The posting
+   asks for someone who … built Kafka pipelines …", "Requirements: built …", "Preferred: / Listed: / Demanded: …",
+   "Embed …" and "Unimplemented …" (read as participles), "Make it sound like I built …", "Suppose I had built …",
+   "I offered to build …", "I built nothing with Spark", "(not really, just Docker)", "add Kafka for testing", "add
+   Spark as listed …". Now: in a sentence that speaks of the posting only a first-person statement counts; a
+   hypothetical sentence states nothing; the listed "-ed" words and "un…ed" are no doing; "nothing" denies;
+   "not really" takes the sentence back; "add <thing> to / for <verb>" needs a described thing ("an end to end
+   pipeline to test …"), a participle after "add" needs its preposition ("built with …") and not "as".
+3. **High — after "Add to bank" with the same words the CV said the fact was printed twice, and "keep one" removed
+   the only copy.** A fact is no duplicate of itself (`projects.duplicates`).
+4. **High — the new "a refused language chooses the other" flipped real requests**: "ohne Foto auf Deutsch",
+   "without summary in German", "don't forget to write it in German", "no reason not to …" gave English; "I am not
+   German" chose English. The refusal must now govern the language phrase (only words of the request between them),
+   never after "why / reason / forget / hesitate / problem", and "am / is / was not German" refuses nothing.
+5. **Medium — statements iteration 15 had started to refuse**: "I built a to-do app", "… in one day", "Set up CI/CD
+   …", "I planned and built …", "… geplant und umgesetzt", "wurde von mir gebaut", "My idea: I built …", a denial
+   with its own subject taking back the sentence before, "Write-ahead log …", "Use case: …", and descriptions the
+   name rule took for a person ("Pipeline built with Airflow"). Fixed: a first-person statement wins over a word of
+   a plan in it; the plan words are narrower.
+6. **Low** — a corrected applied day did not move the follow-up the app had set; "Not yet · +7" could move a far
+   plan to an earlier day; the best five let "Senior …", "Ausbildung …", "Master Thesis …", "… Teilzeit 30 Stunden"
+   through and counted "German" and "go-to-market" as skills; of two proposals with one text the kept one could
+   lose "in your bank". All fixed.
+
+Reported and **not fixed** (known limits, 18.5): statements in a CV comment that were refused before this iteration
+and still are ("I quickly built …", "I often used …", "I hold an AWS certificate", "Wir nutzen Spark täglich", "I
+built a dashboard that my manager used", "I'd built …").
+
+Checked by the reviewer and found right: the new routes' header / origin checks and their 404 / 409 / 422; the
+follow-up arithmetic and the reminder on day 7; the to-do's states, that `todo` never enters a prompt; the best
+five (no AI before the click, one company once, the ISO week across a year's end, no crash without a bank); keep
+one of two comment facts in both directions; escaping and selectors of the new front-end code (read, not run).
+
+### 18.3 One real request (Claude CLI, `claude-fable-5-2`, the owner's subscription; the fixture bank in a temp folder)
+
+| # | Task | What came back | What the app made of it |
+|---|---|---|---|
+| 1 | `cv_draft`, a posting that asks for Spark, Airflow and dbt, the tester's comment: "the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt. dont write it in german" | No proposed bullet. `not_done`: "Add Spark, Airflow and dbt — your bank shows no work with Spark, Airflow or dbt, and the comment asks to add them without saying you used them, so listing them would be an invented fact." None of the three in the summary or a bullet. | `stated` = nothing; language "en" (chosen by the app before the request). Prompt and gate agree. |
+
+Two more were prepared (a comment of true statements — German verb-final list, "used by 50 people", a question
+after a statement; and a project text with a plan beside what was built) and **not run**: the permission system of
+this session refused further CLI calls after the first. They are the owner's to run if wanted (18.4).
+
+### 18.4 Not verified — the owner's to do
+- **The two real requests that were not run** (18.3). In the app, on any job: a CV comment "In meiner Bachelorarbeit
+  habe ich Great Expectations, HoloClean und Raha verglichen. I built a ticket export tool used by 50 people at
+  <company>, could you add it?" → expect two bullets under "New from your comment"; and in Projects, "I built a dbt
+  pipeline with Great Expectations checks on public taxi data. Next step: Airflow scheduling, planned for January,
+  not built yet." → expect "Airflow" and "scheduling" marked if the entry names them.
+- **Today on the real data**: "This week's best 5" is computed from 475 leads of which two have a stored posting,
+  so it ranks by the lists' fit, the date and the title — look at the five once and say whether the order is useful.
+  Applications marked applied with an earlier day now have their follow-up a week after that day only when marked
+  from now on; existing dates are not changed.
+- **The real database**: no migration. `todo` lives in an idea's stored data; `best5_seen_week` is one state key.
+- **The Anthropic API adapter**: nothing new is sent through it (no new task, no new schema).
+
+### 18.5 Known limits
+- `commentfacts.stated` is still a set of patterns, now a larger one, and each round of testing found both holes and
+  over-strictness at its edges — two rounds in this iteration alone. It errs towards refusing; a refused text says
+  how to phrase a fact. In "You said" a plain description still counts ("a Kafka pipeline with Spark"): a plan
+  written as a bare noun phrase with no word of a plan in it cannot be told from a description. The gate that
+  remains is the user. A parser in place of the patterns → IDEAS #145; showing which stretches counted → #146.
+- In a CV comment, statements with an adverb between subject and verb the list does not know ("I quickly built"),
+  present-tense verbs outside the short list ("I hold …", "wir nutzen …"), relative clauses about somebody using
+  the work, and "I'd built" are refused.
+- In a sentence that mentions the posting ("skills", "requirements", "wants" …) only a first-person statement
+  counts; a description there is dropped ("Skills matrix dashboard" in "You said" needs "I built …").
+- A language refusal is read only where the refusing word stands right before the request; "German is not needed"
+  and "prefer English over German" decide nothing (the CV follows the other rules).
+- The best five's filter reads titles; a full-time job whose title does not say so passes until its posting is stored.
+- The duplicate hint compares words; it offers, never removes by itself.
+
+**Numbers.** 2 479 tests (2 209 before; +270: the tester's findings 145, the review 118, the to-do 4, the best five
+5, minus 2 parametrised cases of review 3 that changed sides), about 99 s. Smoke green — `iteration_15` adds 6 steps
+(plans refused, "add <keywords>" with a refused language, keep one of two, follow-up dates, the to-do, the best
+five). Screenshots green (123 steps); new and read: `i15-twice-two-comments`, `i15-prep-version`,
+`i15-idea-planned`, `i15-today`, `i15-today-narrow` (430 px), `i15-built-empty`, `i15-built-done`; changed and read:
+`home-after` (the best five under "New").
