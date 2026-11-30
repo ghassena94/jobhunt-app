@@ -36,6 +36,7 @@ CACHE_HOURS = 24
 MAX_CANDIDATES = 3
 MAX_OFFERS = 300                # of one board that are kept
 MAX_TEXT = 12_000               # of one offer's description
+MAX_SLUG = 63                   # a name is a host label on Personio and Recruitee: DNS carries no longer one
 ROBOTS_AGENT = "JobHunt"
 _GENERIC_LAST = {"group", "gruppe", "deutschland", "germany", "international", "europe", "holding"}
 _STUDENT = re.compile(r"werkstud|working[\s_-]*student|student(?:ische|en)?[\s_-]*(?:job|aushilfe|assistant|mitarbeiter)|studentische", re.IGNORECASE)
@@ -70,13 +71,13 @@ def slug_variants(company: str) -> list[str]:
         out.append("-".join([hyphen, *legal]))
     if len(words) > 1 and words[-1] in _GENERIC_LAST:
         out.append("".join(words[:-1]))
-    return list(dict.fromkeys(out))
+    return [slug for slug in dict.fromkeys(out) if len(slug) <= MAX_SLUG]
 
 
 def _camel(company: str) -> list[str]:
     """SmartRecruiters' habit: the words of the name as written, legal form and all, in one ("ScalableGmbH")."""
     words = re.findall(r"[A-Za-z0-9]+", unicodedata.normalize("NFKD", re.sub(r"\(.*?\)", " ", company or "")).encode("ascii", "ignore").decode())
-    return ["".join(words)] if words else []
+    return ["".join(words)] if words and len("".join(words)) <= MAX_SLUG else []
 
 
 # ---- what each board lists ----------------------------------------------------------------------------------------

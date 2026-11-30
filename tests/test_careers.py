@@ -461,3 +461,10 @@ def test_with_fetching_switched_off_no_request_is_counted_and_the_search_says_so
     found = client.post(f"/api/leads/{job['id']}/company-posting/search", json={}).json()
     assert found["requests"] == 0 and found["candidates"] == [] and found["state"] == "unknown"
     assert found["message"] == "The app is set not to request other sites (JOBHUNT_NO_FETCH) — paste the company's careers page or the posting."
+
+
+def test_a_name_too_long_for_a_host_is_not_tried_and_never_an_error():
+    long = "Gesellschaft für angewandte Informationsverarbeitung und Systementwicklung im Gesundheitswesen Berlin Brandenburg mbH"
+    assert all(len(s) <= 63 for s in careers.slug_variants(long))
+    with pytest.raises(PostingBlocked):                         # a host no DNS can carry is refused like any name that does not resolve
+        fetch_page(f"https://{'a' * 70}.jobs.personio.de/xml")

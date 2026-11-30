@@ -103,8 +103,8 @@ def _public_addresses(host: str, resolve: Callable[[str], Iterable[str]]) -> lis
     except ValueError:
         try:
             addresses = list(resolve(host))
-        except OSError:
-            raise PostingBlocked(f"{host} could not be found") from None
+        except (OSError, UnicodeError):                         # UnicodeError: a label no DNS can carry (empty, or longer than 63)
+            raise PostingBlocked(f"{host[:80]} could not be found") from None
     if not addresses or not all(_is_public(a) for a in addresses):
         raise PostingBlocked("local and private addresses are not fetched")
     return addresses
