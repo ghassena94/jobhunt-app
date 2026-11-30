@@ -217,15 +217,20 @@ class RunService:
         if version is None:
             raise UnknownVersion(version_id)
         twice = next((d for d in duplicates(version["draft"], version["outcome"]["proposed"], self._profile_of(version))
-                      if d["bullet_id"] == bullet_id), None)
+                      if bullet_id == d["bullet_id"] or (d["either"] and bullet_id == d["project_bullet_id"])), None)
         if twice is None:
-            raise EntryRefused("This bullet is not a fact of a comment that a project of this CV repeats.")
+            raise EntryRefused("This bullet is not a fact of a comment that this CV says twice.")
+        if twice["kind"] == "comment":                          # T129: two comments, one fact — the user chose which one stays
+            kept = twice["project_bullet_id"] if bullet_id == twice["bullet_id"] else twice["bullet_id"]
+            return self.add_bullets(version_id, [], replaces=[bullet_id], forget={bullet_id: kept},
+                                    note="Kept one of two bullets from your comments that said the same thing — no AI request.")
+        kept = f"the project “{twice['project']}”" if twice["kind"] == "project" else "the bullet of your bank"
         return self.add_bullets(version_id, [], replaces=[bullet_id], same_as={bullet_id: twice["project_bullet_id"]},
-                                note=f"Kept only the project “{twice['project']}”: the bullet from your comment under "
+                                note=f"Kept only {kept}: the bullet from your comment under "
                                      f"{twice['entry']} said the same and was taken out — no AI request.")
 
     def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
-                    same_as: dict[str, str] | None = None, note: str = "") -> int:
+                    same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "") -> int:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
         out (a fact of a comment that was moved into the project). The fact-guard checks the result; when the
@@ -307,6 +312,7 @@ class RunService:
         changes = diff_against_base(profile, draft, [*version["dropped"], *dropped], reverted,
                                     from_comment={b["source_id"] for e in before["entries"] for b in e["bullets"] if b.get("from_comment")})
         titles = list(dict.fromkeys(profile.entry(profile.bullets[i].entry_id).title for i in new))
+        forgotten = {old: kept for old, kept in (forget or {}).items() if old in gone}
         from ..projects import about_projects
         outcome = {**version["outcome"],
                    "applied": [f"Added “{title}” from your bullet bank ({sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new)} "
@@ -317,7 +323,9 @@ class RunService:
                    # `same_as`: a fact taken out because a Bank bullet says it is in the Bank, in those words
                    "proposed": [{**p, "used": p["bullet_id"] in present,
                                  **({"added_as": same_as[p["bullet_id"]]} if p["bullet_id"] in (same_as or {}) else {})}
-                                for p in version["outcome"]["proposed"]],
+                                for p in version["outcome"]["proposed"] if p["bullet_id"] not in forgotten],
+                   # … and one of two facts of comments that said the same is the other one from now on (T129)
+                   "added": {**version["outcome"].get("added", {}), **forgotten},
                    # a request to find or add projects is settled by the project the user added themselves
                    "not_done": [n_ for n_ in version["outcome"]["not_done"]
                                 if not (n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}

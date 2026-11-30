@@ -174,3 +174,123 @@ def test_an_entry_whose_text_became_a_plan_is_never_written(client, deps, cv_rep
         for step in ("preview", "write"):
             assert client.post(f"/api/projects/drafts/{draft['id']}/{step}", json=T).status_code == 409
     assert bank_bytes(cv_repo) == before
+
+
+# ---- 4: a language that is refused is not asked for ----------------------------------------------------------------
+
+from jobhunt.language import asked_in_comment, resolve, unclear_request      # noqa: E402
+
+
+@pytest.mark.parametrize("comment", [
+    "dont write it in german", "I dont want it in German", "skip the German version", "German? no, English",
+    "don't write it in German", "do not write it in german", "not in German please", "no German version", "bitte nicht auf Deutsch",
+    "kein deutscher Lebenslauf", "never in German", "I do not want a German CV", "please avoid a German CV", "not German",
+    "make it English, not German", "instead of German, use English", "English please, but keep German job titles", "in English pls",
+    "in english plz", "English, not German", "use English instead of German", "rather than German, make it English",
+    "auf Englisch, nicht auf Deutsch", "English version, not the German version",
+])
+def test_a_refused_german_is_english(comment):
+    assert asked_in_comment(comment) == "en", comment
+    assert unclear_request(comment) is None, comment
+    assert resolve("auto", comment=comment, posting_language="de").language == "en"
+
+
+@pytest.mark.parametrize("comment", ["dont write it in english", "not in English, please", "Deutsch, nicht Englisch", "skip the English version",
+                                     "make it German, not English", "English? nein, Deutsch"])
+def test_a_refused_english_is_german(comment):
+    assert asked_in_comment(comment) == "de", comment
+    assert resolve("auto", comment=comment, posting_language="en").language == "de"
+
+
+@pytest.mark.parametrize("comment", ["I speak no German", "not fluent in German", "my German is not good", "I have no English certificate",
+                                     "the posting is not in German", "do not mention my German level"])
+def test_a_denial_about_a_language_skill_asks_for_nothing(comment):
+    assert asked_in_comment(comment) is None, comment
+
+
+# ---- 5: one fact twice in one entry, and the same text twice in "New from your comment" -------------------------------
+
+from jobhunt.cv.commentfacts import adopt      # noqa: E402
+from jobhunt.cv.draft import ProposedBullet      # noqa: E402
+from tests.test_api_cv import make_cv      # noqa: E402
+from tests.test_api_leads import lead_of      # noqa: E402
+from tests.test_profile import BSC      # noqa: E402
+
+LLAMAS = "I have painted zebra crossings for 30 llamas"
+
+
+def test_a_fact_said_again_in_other_words_is_the_fact_already_there(profile):
+    first = "Painted zebra crossings for 30 llamas."
+    known = profile.with_bullets([(ACME, first)])
+    [old] = [b for b in known.bullets.values() if b.origin == "comment"]
+    said = [LLAMAS, "I painted 30 zebra crossings for llamas"]
+    for entry_id, text in ((ACME, "Painted 30 zebra crossings for llamas."), (BSC, first), (ACME, "Painted zebra crossings for 30 llamas")):
+        ids, accepted, refused = adopt([ProposedBullet(id="new-1", entry_id=entry_id, text=text)], known, said)
+        assert (ids, accepted, refused) == ({"new-1": old.id}, [], []), text
+    # … but a fact that says more is another one
+    ids, accepted, _ = adopt([ProposedBullet(id="new-1", entry_id=ACME, text="Painted zebra crossings for 30 llamas in Python.")], known,
+                             [LLAMAS + " in Python"])
+    assert len(accepted) == 1 and ids["new-1"] != old.id
+
+
+def chain(client, deps):
+    counted(deps)
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    v1 = make_cv(client, lead_id, comment=LLAMAS, language="en")
+    v2 = make_cv(client, lead_id, comment="I painted zebra crossings for 30 llamas in Python", language="en", parent_version_id=v1["id"])
+    return lead_id, v1, v2
+
+
+def test_one_fact_twice_from_two_comments_is_said_and_one_click_keeps_one(client, deps, cv_repo):
+    lead_id, v1, v2 = chain(client, deps)
+    old, new = v1["outcome"]["proposed"][0], [p for p in v2["outcome"]["proposed"] if "Python" in p["text"]][0]
+    assert len(v2["outcome"]["proposed"]) == 2
+    [twice] = v2["duplicates"]
+    assert twice["kind"] == "comment" and twice["either"] is True
+    assert {twice["bullet_id"], twice["project_bullet_id"]} == {old["bullet_id"], new["bullet_id"]}
+    before, spent = bank_bytes(cv_repo), deps.budget.usage()["used"]
+    r = client.post(f"/api/cv-versions/{v2['id']}/duplicates/drop", json={"bullet_id": old["bullet_id"]})      # keep the newer one
+    assert r.status_code == 200, r.text
+    v3 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+    printed = [b["text"] for e in v3["draft"]["entries"] for b in e["bullets"]]
+    assert new["text"] in printed and old["text"] not in printed
+    assert [p["bullet_id"] for p in v3["outcome"]["proposed"]] == [new["bullet_id"]]          # one "Add to bank"
+    assert v3["duplicates"] == [] and v3["guard"]["ok"]
+    assert deps.budget.usage()["used"] == spent and bank_bytes(cv_repo) == before
+    v4 = make_cv(client, lead_id, comment="shorter summary", language="en", parent_version_id=v3["id"])
+    assert [p["bullet_id"] for p in v4["outcome"]["proposed"]] == [new["bullet_id"]]          # it does not come back
+
+
+def test_the_other_one_of_the_two_can_be_kept_as_well(client, deps):
+    _, v1, v2 = chain(client, deps)
+    old, new = v1["outcome"]["proposed"][0], [p for p in v2["outcome"]["proposed"] if "Python" in p["text"]][0]
+    r = client.post(f"/api/cv-versions/{v2['id']}/duplicates/drop", json={"bullet_id": new["bullet_id"]})
+    v3 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+    assert [p["bullet_id"] for p in v3["outcome"]["proposed"]] == [old["bullet_id"]] and v3["duplicates"] == []
+
+
+def test_a_comment_fact_that_repeats_a_bank_bullet_of_its_entry(profile):
+    from jobhunt.projects import duplicates
+    entry = profile.entry(ACME)
+    bank_bullet = entry.bullets[0]
+    again = bank_bullet.text.rstrip(".") + "."
+    known = profile.with_bullets([(ACME, "Again: " + again)])
+    [fact] = [b for b in known.bullets.values() if b.origin == "comment"]
+    draft = {"entries": [{"entry_id": ACME, "bullets": [{"source_id": bank_bullet.id, "text": bank_bullet.text},
+                                                         {"source_id": fact.id, "text": fact.text}]}]}
+    [twice] = duplicates(draft, [{"bullet_id": fact.id, "entry_id": ACME, "text": fact.text}], known)
+    assert twice["kind"] == "entry" and twice["either"] is False
+    assert (twice["bullet_id"], twice["project_bullet_id"]) == (fact.id, bank_bullet.id)
+
+
+def test_new_from_your_comment_lists_a_text_once(client, deps):
+    """A stored version of before: the same sentence proposed under two entries of the chain."""
+    import json
+    lead_id, v1, _ = chain(client, deps)
+    fact = v1["outcome"]["proposed"][0]
+    with deps.store._tx() as db:
+        outcome = json.loads(db.execute("SELECT outcome FROM cv_versions WHERE id=?", (v1["id"],)).fetchone()["outcome"])
+        outcome["proposed"].append({**outcome["proposed"][0], "bullet_id": "other-entry-" + fact["bullet_id"], "entry_id": BSC, "used": False})
+        db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome), v1["id"]))
+    shown = client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"]
+    assert [p["text"] for p in shown] == [fact["text"]] and shown[0]["bullet_id"] == fact["bullet_id"] and shown[0]["used"] is True

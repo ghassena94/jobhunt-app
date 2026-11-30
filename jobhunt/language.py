@@ -51,21 +51,30 @@ _ASKS = {code: re.compile(rf"\b{name}e?[rsnm]?\s+{_THING}\b|\b{_THING}\s+(?:auf|
 # "in German", "auf Deutsch" alone — a request only where nothing follows that it describes ("in German
 # universities", "in English-speaking teams") and the clause does not speak about what the candidate can do
 # ("fluent in German", "my thesis was written in English") — independent review 3
-_BARE = {code: re.compile(rf"\b(?:auf|in)\s+{name}\b(?![-/])(?!\s+(?!please\b|bitte\b|and\b|und\b|but\b|aber\b|with\b|mit\b|"
+_BARE = {code: re.compile(rf"\b(?:auf|in)\s+{name}\b(?![-/])(?!\s+(?!please\b|pls\b|plz\b|thanks\b|thx\b|danke\b|bitte\b|and\b|und\b|but\b|aber\b|with\b|mit\b|"
                           rf"schreiben\b|verfassen\b|formulieren\b|halten\b|not\b|nicht\b|instead\b|for\b|für\b|only\b|nur\b|too\b|"
                           rf"auch\b|as\b|wie\b|because\b|weil\b|da\b|so\b|,)[^\W\d_])", re.IGNORECASE)
          for code, name in _NAME_OF.items()}
 _ABOUT_ME = re.compile(r"\b(?:fluen\w+|fließend\w*|flüssig\w*|speak\w*|spoke\w*|sprech\w*|spreche|spricht|studied|stud(?:y|ies)|"
                        r"studier\w*|thesis|abschlussarbeit|kommunizier\w*|communicat\w+|level|niveau|\w*kenntnisse|skills|taught|"
                        r"worked|gearbeitet|[abc][12]|native|muttersprach\w*|proficien\w+|certificate|zertifikat\w*)\b", re.IGNORECASE)
-_NOT = re.compile(r"\b(?:not|nicht|kein\w*|no|never|don't|do\s+not|nie)\b[^,]{0,25}$", re.IGNORECASE)
+# A language that is refused (T128): "dont write it in german", "skip the German version", "not German", "instead of
+# German". With two languages, refusing one asks for the other — unless the clause speaks about a skill or the posting.
+_NO = (r"(?:not|nicht|no|kein\w*|never|nie|don'?t|doesn'?t|won'?t|do\s+not|skip|avoid|without|ohne|except|instead\s+of|rather\s+than|"
+       r"anything\s+but|statt|anstatt|anstelle\s+von)")
+_NOT = re.compile(rf"\b{_NO}\b[^,]{{0,25}}$", re.IGNORECASE)
+_REFUSED = {code: re.compile(rf"\b{_NO}\s+(?:(?:in|auf|a|an|the|den|die|das|eine?n?)\s+){{0,2}}{name}e?[rsnm]?\b(?:\s+{_THING}\b)?(?![-/])"
+                             rf"(?!\s+(?!please\b|pls\b|bitte\b|but\b|aber\b|and\b|und\b|instead\b|use\b|make\b|write\b)[^\W\d_])", re.IGNORECASE)
+            for code, name in _NAME_OF.items()}
+_ABOUT_IT = re.compile(r"\b(?:posting|job\s+ad|ad|company|team|role|they|website|interview|anzeige|firma|stelle)\s+(?:is|are|was|were|ist|sind|war)\b",
+                       re.IGNORECASE)
 
 
 # More ways to say it (T120, the independent tester's list): "make it English", "English please", "bitte Deutsch",
 # "translate it into German", "use German", "language: German", and the name alone. Never after a possessive ("my
 # German, please") and never where a noun follows that the language describes ("use German keywords").
 _ITEM = rf"(?:it|this|that|everything|all|es|alles|das|(?:the|this|my|den|das|die|der)\s+{_THING})"
-_PLEASE = r"(?![-/])(?!\s+(?!please\b|pls\b|bitte\b|instead\b|now\b)[^\W\d_])"          # nothing follows that the language describes
+_PLEASE = r"(?![-/])(?!\s+(?!please\b|pls\b|plz\b|bitte\b|instead\b|now\b)[^\W\d_])"          # nothing follows that the language describes
 _MORE = {code: re.compile(
     rf"\b(?:make|turn|keep|want|need|mach\w*|halte)\s+{_ITEM}\s+(?:(?:in|to|into|auf)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
     rf"^\W*{name}e?[rsnm]?\s*,?\s*(?:please|pls|plz|bitte)\W*$|"                   # the whole clause: "English, please"
@@ -83,18 +92,44 @@ _EITHER = re.compile(rf"\b(?:in|auf|to|into)\s+{_PAIR}\b|\b(?:make|write|mach\w*
                      rf"^\W*{_PAIR}\W*$", re.IGNORECASE)
 
 
-def _asks_for(code: str, clause: str) -> bool:
-    found = [m for m in _ASKS[code].finditer(clause)]
-    if not _ABOUT_ME.search(clause):
-        found += [m for m in _BARE[code].finditer(clause)]
+def _matches(code: str, piece: str) -> tuple[bool, bool]:
+    """(the piece asks for the language, it names it as a request but refuses it: "dont write it in german")."""
+    found = [m for m in _ASKS[code].finditer(piece)]
+    if not _ABOUT_ME.search(piece):
+        found += [m for m in _BARE[code].finditer(piece)]
         other = _NAME_OF["en" if code == "de" else "de"]
-        if not _OF_SOMETHING.search(clause) and not re.search(rf"\b{other}", clause, re.IGNORECASE):
-            found += [m for m in _MORE[code].finditer(clause.strip())]
-    return any(not _NOT.search(clause[:m.start()]) for m in found)
+        if not _OF_SOMETHING.search(piece) and not re.search(rf"\b{other}", piece, re.IGNORECASE):
+            found += [m for m in _MORE[code].finditer(piece.strip())]
+    refused = [bool(_NOT.search(piece[:m.start()])) for m in found]
+    return any(not no for no in refused), any(refused)
+
+
+def _reads(clause: str) -> tuple[set[str], set[str]]:
+    """(the languages a clause asks for, the ones it refuses). "make it English, not German": English, German."""
+    about = _ABOUT_ME.search(clause) or _ABOUT_IT.search(clause)
+    asked, refused, clean = set(), set(), clause
+    for code in LANGUAGES:
+        if _REFUSED[code].search(clause):
+            clean = _REFUSED[code].sub(" ", clean)
+            if not about:
+                refused.add(code)
+    for piece in re.split(r",\s*(?:but|aber)\b", clean):          # "English please, but keep German job titles"
+        for code in LANGUAGES:
+            yes, no = _matches(code, piece)
+            if yes:
+                asked.add(code)
+            elif no and not about:
+                refused.add(code)
+    return asked, refused
+
+
+def _asks_for(code: str, clause: str) -> bool:
+    return code in _reads(clause)[0]
 
 
 def _clauses(comment: str | None) -> list[str]:
-    return [c for c in re.split(r"[.;!?\n]+", comment or "") if c.strip()]
+    said = re.sub(rf"\b({_ANY})\s*\?\s*(?:no|nope|nein|nah|nö)\b", r"not \1", comment or "", flags=re.IGNORECASE)    # "German? no, English"
+    return [c for c in re.split(r"[.;!?\n]+", said) if c.strip()]
 
 
 def _code(name: str) -> str:
@@ -109,10 +144,11 @@ def unclear_request(comment: str | None) -> str | None:
     for clause in clauses:
         both = _EITHER.search(clause.strip())
         names = [g for g in (both.groups() if both else ()) if g]
-        if len(names) == 2 and _code(names[0]) != _code(names[1]) and not _ABOUT_ME.search(clause) and not _OF_SOMETHING.search(clause):
+        if len(names) == 2 and _code(names[0]) != _code(names[1]) and not _ABOUT_ME.search(clause) and not _OF_SOMETHING.search(clause) \
+                and not any(_REFUSED[code].search(clause) for code in LANGUAGES):
             return clause.strip()
-    asking = [clause.strip() for clause in clauses if any(_asks_for(code, clause) for code in LANGUAGES)]
-    if len({code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)}) == 2:
+    asking = [clause.strip() for clause in clauses if _reads(clause)[0]]
+    if len({code for clause in clauses for code in _reads(clause)[0]}) == 2:
         return ". ".join(asking)
     return None
 
@@ -139,12 +175,20 @@ def title_language(title: str | None) -> str | None:
 
 
 def asked_in_comment(comment: str | None) -> str | None:
-    """The language a comment or feedback asks for; None when it asks for none or for both (`unclear_request`)."""
+    """The language a comment or feedback asks for; None when it asks for none or for both (`unclear_request`).
+    A language that is only refused ("dont write it in german") asks for the other one."""
     if unclear_request(comment):
         return None
-    clauses = _clauses(comment)
-    found = [code for code in LANGUAGES if any(_asks_for(code, clause) for clause in clauses)]
-    return found[0] if len(found) == 1 else None
+    asked, refused = set(), set()
+    for clause in _clauses(comment):
+        yes, no = _reads(clause)
+        asked |= yes
+        refused |= no
+    if len(asked) == 1:
+        return None if asked == refused else next(iter(asked))
+    if not asked and len(refused) == 1:
+        return "en" if refused == {"de"} else "de"
+    return None
 
 
 @dataclass(frozen=True)

@@ -14,8 +14,9 @@ from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
 from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
-from ..profile import ProfileError, load_profile
+from ..profile import ProfileError, load_profile, normalise_text
 from ..projects import about_projects, duplicates
+
 from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
@@ -168,6 +169,11 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     except ValueError:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    once: dict[str, dict] = {}                                  # T129: one text, one line — whatever entry an older run put it under
+    for proposed in version["outcome"]["proposed"]:
+        first = once.setdefault(normalise_text(proposed["text"]).rstrip("."), proposed)
+        first["used"] = bool(first.get("used") or proposed.get("used"))
+    version["outcome"]["proposed"] = list(once.values())
     for proposed in version["outcome"]["proposed"]:
         entry = profile.entry(proposed["entry_id"])
         proposed["in_bank"] = proposed["bullet_id"] in profile.bullets or proposed.get("added_as") in profile.bullets

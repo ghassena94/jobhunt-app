@@ -389,22 +389,43 @@ def same_fact(one: str, other: str) -> bool:
 
 
 def duplicates(draft: dict, proposed: Sequence[dict], profile: Profile) -> list[dict]:
-    """The facts of a comment that a CV draft prints twice: as the comment's own bullet and as a bullet of a project
-    entry of the Bank (the project the user wrote afterwards). `[{bullet_id, text, entry, project_entry_id,
-    project, project_bullet_id, project_text}]` — the first project bullet that says it, per fact."""
+    """The facts of a comment that a CV draft prints twice. `kind`:
+    "project" — also a bullet of a project entry of the Bank (the project the user wrote afterwards);
+    "entry"   — also a Bank bullet of the same entry;
+    "comment" — also the fact of another comment of the chain, in other words or under another entry (`either`: the
+                user chooses which of the two stays).
+    `[{kind, either, bullet_id, text, entry, project_entry_id, project, project_bullet_id, project_text}]` — `bullet_id`
+    is the one "keep one" takes out, `project_*` the one that stays; the first twin per fact."""
     printed = {b["source_id"]: (e["entry_id"], b["text"]) for e in draft.get("entries", []) for b in e["bullets"]}
-    found = []
-    for fact in proposed:
-        if fact["bullet_id"] not in printed:
+    facts = [f for f in proposed if f["bullet_id"] in printed]
+    found, paired = [], set()
+
+    def name(entry) -> str:
+        return " · ".join(p for p in (entry.title, entry.line2_left) if p)
+
+    def twin(fact: dict, kind: str, other_id: str, either: bool = False) -> dict:
+        home, (entry_id, text) = profile.entry(fact["entry_id"]), printed[other_id]
+        entry = profile.entry(entry_id)
+        return {"kind": kind, "either": either, "bullet_id": fact["bullet_id"], "text": printed[fact["bullet_id"]][1],
+                "entry": name(home) if home else fact["entry_id"], "project_entry_id": entry_id,
+                "project": (entry.title if kind == "project" else name(entry)) if entry else entry_id,
+                "project_bullet_id": other_id, "project_text": text}
+
+    for n, fact in enumerate(facts):
+        if fact["bullet_id"] in paired:
             continue
-        home = profile.entry(fact["entry_id"])
-        for source_id, (entry_id, text) in printed.items():
+        for source_id, (entry_id, _) in printed.items():           # a Bank bullet: of a project, or of the fact's own entry
             entry, bullet = profile.entry(entry_id), profile.bullets.get(source_id)
-            if entry is None or entry.section != "projects" or entry_id == fact["entry_id"] or bullet is None or bullet.origin != "bank":
+            if entry is None or bullet is None or bullet.origin != "bank" or not same_fact(fact["text"], bullet.text):
                 continue
-            if same_fact(fact["text"], bullet.text):
-                found.append({"bullet_id": fact["bullet_id"], "text": printed[fact["bullet_id"]][1],
-                              "entry": " · ".join(p for p in (home.title, home.line2_left) if p) if home else fact["entry_id"],
-                              "project_entry_id": entry_id, "project": entry.title, "project_bullet_id": source_id, "project_text": text})
+            if entry_id == fact["entry_id"] or entry.section == "projects":
+                found.append(twin(fact, "entry" if entry_id == fact["entry_id"] else "project", source_id))
+                paired.add(fact["bullet_id"])
                 break
+        else:
+            for earlier in facts[:n]:                              # the fact of another comment
+                if earlier["bullet_id"] not in paired and (same_fact(fact["text"], earlier["text"]) or same_fact(earlier["text"], fact["text"])):
+                    found.append(twin(fact, "comment", earlier["bullet_id"], either=True))
+                    paired.add(fact["bullet_id"])
+                    break
     return found

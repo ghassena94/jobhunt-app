@@ -18,7 +18,7 @@ from typing import Sequence
 
 from pydantic import BaseModel
 
-from ..profile import Profile, bullet_id
+from ..profile import Profile, bullet_id, normalise_text
 from ..words import _STOP as _WORD_STOP
 from .draft import MAX_BULLET, ProposedBullet
 from .guard import _STOP as _GUARD_STOP, check_text, content_words, misattributed, visible
@@ -474,6 +474,19 @@ def refusal(text: str, entry_id: str, profile: Profile, said: Sequence[str]) -> 
     return None
 
 
+def _said_before(text: str, entry_id: str, profile: Profile, accepted: Sequence[CommentBullet]) -> str | None:
+    """The id of a fact of a comment that already says `text`: the same sentence, or the same thing in other words
+    with nothing the known one does not have (`projects.same_fact`: its numbers, tools and names are all there) —
+    under whatever entry. A proposal that says more is a new fact; the CV then says "twice" and the user keeps one."""
+    from ..projects import same_fact
+    facts = [(b.id, b.entry_id, b.text) for b in profile.bullets.values() if b.origin == "comment"] + \
+            [(b.bullet_id, b.entry_id, b.text) for b in accepted]
+    for known_id, _, known in facts:
+        if normalise_text(known).rstrip(".") == normalise_text(text).rstrip(".") or same_fact(text, known):
+            return known_id
+    return None
+
+
 def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[str], added: dict[str, str] | None = None
           ) -> tuple[dict[str, str], list[CommentBullet], list[tuple[ProposedBullet, str]]]:
     """(the AI's handle → the bullet's id, the accepted bullets that are new to `profile`, the refused ones each
@@ -493,6 +506,10 @@ def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[
             continue
         if real_id in profile.bullets or any(b.bullet_id == real_id for b in accepted):
             ids[proposal.id] = real_id
+            continue
+        again = _said_before(text, proposal.entry_id, profile, accepted)
+        if again:                             # T129: the fact of an earlier comment, said again — one fact, one "Add to bank"
+            ids[proposal.id] = again
             continue
         reason = refusal(text, proposal.entry_id, profile, said)
         if reason is not None:

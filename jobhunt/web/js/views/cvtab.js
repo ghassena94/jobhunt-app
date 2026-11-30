@@ -199,12 +199,17 @@ function outcomeBox(v) {
         <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
         ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button> <button class="btn sm" data-project-move="${i}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this bullet becomes a project entry of its own (title, type line, bullets) for you to read, edit and add to your bank.">Move into a new project…</button>`}</li>`).join('')}</ul>
       <p class="note">You stated this in a comment, so this CV may say it. Without “Add to bank” the next CV does not know it.</p></div>` : '';
-  // T121: a fact of a comment that this CV also prints as a project of the bank — said, with one click to keep the project
+  // T121 / T129: a fact of a comment that this CV prints twice (a project of the bank, a bank bullet of its entry, another comment's fact) — said, with one click to keep one
   const twice = (v.duplicates || []).length ? `<div class="notdone" id="cv-duplicates" role="status">
       <b>⚠ This CV says ${v.duplicates.length === 1 ? 'one thing' : `${v.duplicates.length} things`} twice</b>
-      <ul>${v.duplicates.map((d, i) => `<li><div><b>From your comment</b> <span class="note">(${esc(d.entry)})</span>: ${rich(d.text)}</div>
-        <div><b>Project “${esc(d.project)}”</b>: ${rich(d.project_text)}</div>
-        <button class="btn sm pri" data-drop-duplicate="${i}" ${busy() ? 'disabled' : ''} title="A new version of this CV without the bullet from your comment. The project stays, word for word. No AI request.">Keep only the project — no AI request</button></li>`).join('')}</ul>
+      <ul>${v.duplicates.map((d, i) => d.kind === 'comment'
+        ? `<li><div><b>From a comment</b> <span class="note">(${esc(d.project)})</span>: ${rich(d.project_text)}</div>
+        <button class="btn sm pri" data-drop-duplicate="${i}" ${busy() ? 'disabled' : ''} title="A new version of this CV with this bullet and without the other one. No AI request.">Keep only this one — no AI request</button>
+        <div><b>From another comment</b> <span class="note">(${esc(d.entry)})</span>: ${rich(d.text)}</div>
+        <button class="btn sm pri" data-drop-duplicate="${i}" data-keep-second="1" ${busy() ? 'disabled' : ''} title="A new version of this CV with this bullet and without the other one. No AI request.">Keep only this one — no AI request</button></li>`
+        : `<li><div><b>From your comment</b> <span class="note">(${esc(d.entry)})</span>: ${rich(d.text)}</div>
+        <div><b>${d.kind === 'entry' ? 'In your bank, same entry' : `Project “${esc(d.project)}”`}</b>: ${rich(d.project_text)}</div>
+        <button class="btn sm pri" data-drop-duplicate="${i}" ${busy() ? 'disabled' : ''} title="A new version of this CV without the bullet from your comment. The ${d.kind === 'entry' ? "bank's bullet" : 'project'} stays, word for word. No AI request.">${d.kind === 'entry' ? "Keep only the bank's bullet" : 'Keep only the project'} — no AI request</button></li>`).join('')}</ul>
       <p class="note">Found by comparing the words of the two bullets — no AI. If they are two different things, leave both.</p></div>` : '';
   const l = o.language;
   const [name, ...why] = l ? l.text.split(' — ') : [];
@@ -464,12 +469,14 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.dropDuplicate !== undefined) {            // T121: the app takes the comment's bullet out — no AI request
     const twice = ctx.version.duplicates[Number(t.dataset.dropDuplicate)], leadId = ctx.leadId;
     t.disabled = true;
-    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/duplicates/drop`, { bullet_id: twice.bullet_id }));
+    // T129: of two bullets from comments the user chooses; "keep the second" takes the first one out
+    const drop = twice.kind === 'comment' && !t.dataset.keepSecond ? twice.bullet_id : twice.kind === 'comment' ? twice.project_bullet_id : twice.bullet_id;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/duplicates/drop`, { bullet_id: drop }));
     if (ctx.leadId !== leadId) return;
     if (!r) { t.disabled = false; return; }
     await reloadDetail();
     await selectVersion(r.version_id);
-    toast(`CV v${ctx.version.n} keeps only the project “${twice.project}”`);
+    toast(twice.kind === 'project' ? `CV v${ctx.version.n} keeps only the project “${twice.project}”` : `CV v${ctx.version.n} says it once`);
     return render();
   }
   if (t.dataset.projectMove !== undefined) return moveBullet(ctx.versionId, ctx.version.outcome.proposed[Number(t.dataset.projectMove)].bullet_id);
