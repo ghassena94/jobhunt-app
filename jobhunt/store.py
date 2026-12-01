@@ -120,6 +120,13 @@ MIGRATIONS: list[str] = [
     CREATE TABLE lead_links(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), url TEXT NOT NULL, at TEXT NOT NULL);
     CREATE TABLE web_cache(url TEXT PRIMARY KEY, at TEXT NOT NULL, value TEXT NOT NULL);
     """,
+    # T186: a job the user archived (the old "hidden") says why — no longer available, not for them, or something
+    # else in their words — and since when. A job hidden before has no reason.
+    """
+    ALTER TABLE leads ADD COLUMN archive_reason TEXT;
+    ALTER TABLE leads ADD COLUMN archive_note TEXT;
+    ALTER TABLE leads ADD COLUMN archived_on TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -286,12 +293,17 @@ class Store:
                 "docs": {kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}}
 
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
-                       notes: str | None = None, category: str | None = None) -> dict[str, Any] | None:
+                       notes: str | None = None, category: str | None = None, archive_reason: str | None = None,
+                       archive_note: str | None = None, archived_on: str | None = None) -> dict[str, Any] | None:
+        """`hidden` is "archived" (T186): archiving stores the reason, the user's note and the day; restoring clears them."""
         changes: dict[str, Any] = {}
         if saved is not None:
             changes["saved"] = int(saved)
         if hidden is not None:
             changes["hidden"] = int(hidden)
+            changes["archive_reason"] = archive_reason if hidden else None
+            changes["archive_note"] = (archive_note or "").strip() or None if hidden else None
+            changes["archived_on"] = archived_on if hidden else None
         if notes is not None:
             changes["notes"] = notes
         if category is not None:

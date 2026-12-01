@@ -15,7 +15,7 @@ export const state = {
   today: null,          // GET /today — what to do today (T36)
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
-       plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, max20: false, hasPay: false },
+       plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, archived: false, max20: false, hasPay: false },
 };
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));

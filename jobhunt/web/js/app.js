@@ -1,4 +1,5 @@
 // Entry point: hash router, sidebar, delegated events.
+import { toggleArchive } from './archive.js';
 import { $, $$, ago, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
@@ -144,7 +145,7 @@ document.addEventListener('click', async e => {
     const F = state.F, k = t.dataset.f, v = t.dataset.val;
     if (k === 'age') { F.age.has(v) ? F.age.delete(v) : F.age.add(v); }
     else if (k === 'hideDone') F.hideDone = !F.hideDone;
-    else if (k === 'max20' || k === 'hasPay') F[k] = !F[k];
+    else if (k === 'max20' || k === 'hasPay' || k === 'archived') F[k] = !F[k];
     else if (k === 'scope' && !pageHash.startsWith('#/saved')) { location.hash = '#/jobs/' + v; return; }
     else F[k] = v;
     return rerender();
@@ -152,11 +153,11 @@ document.addEventListener('click', async e => {
   const id = t.dataset.save || t.dataset.hide;
   const lead = state.leads.find(l => l.id === Number(id));
   if (!lead) return;
-  const patch = t.dataset.save ? { saved: !lead.saved } : { hidden: !lead.hidden };
-  if (await act(patchLead(lead.id, patch))) {
-    if (t.dataset.hide) toast(patch.hidden ? 'Hidden — turn off “Hide hidden / applied” to see it' : 'Shown again');
-    rerender();
+  if (t.dataset.hide) {                                           // T186: archive with a reason, or restore
+    if (await toggleArchive(lead)) { rerender(); if (location.hash.startsWith('#/lead/')) window.dispatchEvent(new HashChangeEvent('hashchange')); }
+    return;
   }
+  if (await act(patchLead(lead.id, { saved: !lead.saved }))) rerender();
 });
 
 document.addEventListener('submit', e => {

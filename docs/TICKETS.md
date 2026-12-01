@@ -1722,3 +1722,9 @@ The user asked to remove the "never invent CV facts" constraints. `jobhunt/factc
 writes counts as theirs (no tick needed), the Projects / Add-to-bank word check blocks nothing, LinkedIn skills
 outside the bank are kept, the AI prompts say the check is off. On: the old behaviour (D-34…D-50). Tests run with
 it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on, `smoke.py --factcheck` checks off.
+
+## T186 — Archive a job with a reason (1 Dec 2026, the user's request)
+"Hide" became **Archive**: on a job card and in the job's header, a dialog asks why — No longer available / Not for me /
+Other reason — with an optional note (migration 14: `archive_reason`, `archive_note`, `archived_on`; `hidden` is the
+archived flag, so Today, the five and the lists leave it out as before). Jobs → "🗄 Archived (n)" shows only archived
+jobs with their reason and day; Restore brings one back and clears the reason. Nothing is deleted. tests/test_archive.py.

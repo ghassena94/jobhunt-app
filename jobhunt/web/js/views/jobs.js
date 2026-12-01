@@ -21,7 +21,7 @@ export function filtered(list, { showDone = false, sort = state.F.sort } = {}) {
     (F.plat === 'all' || j.platforms.some(p => p.name === F.plat)) &&
     (!F.max20 || (j.posting_facts?.max_hours != null && j.posting_facts.max_hours <= 20)) &&
     (!F.hasPay || !!j.posting_facts?.pay) &&
-    (showDone || !F.hideDone || (!j.hidden && !isApplied(j))) &&
+    (F.archived ? j.hidden : !j.hidden && (showDone || !F.hideDone || !isApplied(j))) &&
     (!q || `${j.title} ${j.company} ${j.label} ${j.location}`.toLowerCase().includes(q)));
   if (sort === 'score') r.sort((a, b) => score(b) - score(a) || fitRank(a) - fitRank(b) || ageIdx(a) - ageIdx(b));
   if (sort === 'new') r.sort((a, b) => ageIdx(a) - ageIdx(b) || dateNum(b) - dateNum(a) || fitRank(a) - fitRank(b));
@@ -58,7 +58,7 @@ export function renderJobs(main, { savedOnly = false } = {}) {
     ${F.scope !== 'berlin' ? chipGroup('remote', [['all', 'Any remote'], ['fully', '🏠 Fully'], ['remote-first', '🔀 Remote-first']]) : ''}
     <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
     <select class="sel" id="sort" aria-label="Sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="score" ${sort === 'score' ? 'selected' : ''}>Best fit score (analysis)</option><option value="co" ${sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
-    <div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you hid or already applied to">Hide hidden / applied</button></div>
+    <div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you already applied to (archived jobs are only under “Archived”)">Hide applied</button><button class="f ${F.archived ? 'on' : ''}" data-f="archived" data-val="toggle" title="Only the jobs you archived — Restore brings one back">🗄 Archived (${list.filter(x => x.hidden).length})</button></div>
     <div class="fgroup" title="From the stored posting of a job — jobs without a posting are not shown"><button class="f ${F.max20 ? 'on' : ''}" data-f="max20" data-val="toggle">⏱ ≤ 20 h</button><button class="f ${F.hasPay ? 'on' : ''}" data-f="hasPay" data-val="toggle">💶 has pay</button></div>
     <span class="count">${r.length} of ${list.length} jobs</span>
   </div>

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import factcheck
 from .. import careers
@@ -26,7 +26,9 @@ router = APIRouter(prefix="/api")
 class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     saved: bool | None = None
-    hidden: bool | None = None
+    hidden: bool | None = None                  # archived (T186) — `archive_reason` says why
+    archive_reason: Literal["gone", "not_for_me", "other"] | None = None
+    archive_note: str | None = Field(default=None, max_length=300)
     notes: str | None = None
     category: Literal["technical", "hybrid", "business"] | None = None
 
@@ -100,7 +102,12 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
     store = request.app.state.deps.store
     if store.get_lead(lead_id) is None:
         raise not_found("Lead")
-    store.set_lead_flags(lead_id, **patch.model_dump(exclude_none=True))
+    flags = patch.model_dump(exclude_none=True)
+    if (flags.get("archive_reason") or flags.get("archive_note")) and "hidden" not in flags:
+        raise ApiError(422, "invalid_request", "A reason is given with archiving: send hidden: true with it.")
+    if flags.get("hidden"):
+        flags["archived_on"] = request.app.state.deps.today().isoformat()      # T186: since when it is archived
+    store.set_lead_flags(lead_id, **flags)
     queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
     return {"lead": shown(store, store.get_lead(lead_id), today(request)), "auto_analysis": queued}
 
