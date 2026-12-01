@@ -40,3 +40,12 @@ def test_an_unknown_reason_is_refused(client, deps):
 def test_the_page_scripts_are_checked_again_on_every_load(client):
     """T187: a browser that cached old modules showed no Archive button after the restart."""
     assert client.get("/js/drawer.js").headers.get("cache-control") == "no-cache"
+
+
+def test_the_page_loads_its_scripts_under_an_address_of_this_build(client):
+    """T187: a new address per build — the browser can not run the modules of an older one."""
+    html = client.get("/").text
+    import re
+    src = re.search(r'src="(/v/[0-9a-f]{12}/js/app\.js)"', html).group(1)
+    assert client.get(src).status_code == 200
+    assert client.get(src.replace("app.js", "drawer.js")).text.count("data-hide") >= 1

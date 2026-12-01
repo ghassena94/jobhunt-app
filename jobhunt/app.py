@@ -246,5 +246,20 @@ def create_app(deps: Deps) -> FastAPI:
             else:
                 threading.Thread(target=pull_then_import, name="pull-on-start", daemon=True).start()
 
+    # T187: the page asks for its stylesheet and scripts under /v/<build>/ — a new address whenever the files change,
+    # so no browser cache can keep running old modules after an update (a hard reload did not always help).
+    import hashlib
+    from fastapi.responses import HTMLResponse
+    build = hashlib.sha256("".join(f"{f.relative_to(WEB_DIR)}:{f.stat().st_mtime_ns}" for f in sorted(WEB_DIR.rglob("*"))
+                                   if f.is_file()).encode()).hexdigest()[:12]
+    page = ((WEB_DIR / "index.html").read_text(encoding="utf-8")
+            .replace('href="/app.css"', f'href="/v/{build}/app.css"').replace('src="/js/app.js"', f'src="/v/{build}/js/app.js"'))
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
+    def index():
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+    app.mount(f"/v/{build}", StaticFiles(directory=WEB_DIR), name="web-build")
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app
