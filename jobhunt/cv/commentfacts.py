@@ -427,6 +427,8 @@ def refusal(text: str, entry_id: str, profile: Profile, said: Sequence[str]) -> 
         return "It names an entry your bullet bank does not have — a new job, degree or project is added in master_cv.tex itself."
     if not text or len(text) > MAX_BULLET or "\n" in text:
         return f"A bullet is one line of at most {MAX_BULLET} characters."
+    if not factcheck.strict():                          # T190: no fact rule — their bullet is accepted
+        return None
     said = [text for text in said if text and text.strip()]
     if not said:
         return ("You ticked no sentence of your comment as “I did this”, so nothing can be added from it — the app does not "
