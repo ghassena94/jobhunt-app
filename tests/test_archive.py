@@ -48,4 +48,4 @@ def test_the_page_loads_its_scripts_under_an_address_of_this_build(client):
     import re
     src = re.search(r'src="(/v/[0-9a-f]{12}/js/app\.js)"', html).group(1)
     assert client.get(src).status_code == 200
-    assert client.get(src.replace("app.js", "drawer.js")).text.count("data-hide") >= 1
+    assert "archiveButton" in client.get(src.replace("app.js", "drawer.js")).text
