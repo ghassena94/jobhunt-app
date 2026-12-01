@@ -3,6 +3,8 @@
 Local web app for a working-student job hunt: leads from the CV repo's markdown lists, one-click
 tailored and fact-checked CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
 test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
+Branches (`master` stable, `develop` for new work) and a map of the history by iteration:
+`docs/BRANCHES.md`.
 
 ## Getting started
 
