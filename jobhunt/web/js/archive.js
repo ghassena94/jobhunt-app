@@ -11,7 +11,7 @@ export function archiveButton(j, { short = false } = {}) {
   if (!j.hidden) return `<button class="btn arch" data-hide="${j.id}" title="No longer available, or not for you">Archive</button>`;
   const why = REASON[j.archive_reason];
   const tip = [why ? `Archived: ${why}` : 'Archived', j.archived_on ? `since ${j.archived_on}` : '', j.archive_note ? `— ${j.archive_note}` : '', '· click to restore'].filter(Boolean).join(' ');
-  return `<button class="btn arch on" data-hide="${j.id}" aria-pressed="true" title="${esc(tip)}"><span class="arch-state">🗄 Archived${why && !short ? ` · ${esc(why)}` : ''}</span><span class="arch-undo">↩ Restore</span></button>`;
+  return `<button class="btn arch on" data-hide="${j.id}" aria-pressed="true" title="${esc(tip)}"><span class="arch-state">Archived${why && !short ? ` · ${esc(why)}` : ''}</span><span class="arch-undo">↩ Restore</span></button>`;
 }
 
 // Every button and card of this job on the page shows the new state at once — no re-render, the card stays where it is.

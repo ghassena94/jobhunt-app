@@ -663,13 +663,18 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .docs-asked li.opt{color:var(--dim)}
 .tshort{margin:8px 0 0}
 #checklist .conflict{margin-top:8px}
-/* T188: the archive button shows its state — amber when archived, "Restore" on hover, a quick fade when it flips */
+/* T188/T189: the archive button shows its state in the app's own colours — the warm "set aside" tint the
+   listed/warning chips use (same recipe as .btn.done: soft fill + faint border), "Restore" on hover looks like any other button */
 .btn.arch{transition:background .18s,border-color .18s,color .18s}
-.btn.arch.on{background:#f0b44222;border-color:#f0b442;color:#f0b442;font-weight:600}
+.btn.arch.on{background:#ffb86b18;border-color:#ffb86b40;color:#ffcf9a}
 .btn.arch.on .arch-undo{display:none}
 .btn.arch.on:hover .arch-state,.btn.arch.on:focus-visible .arch-state{display:none}
 .btn.arch.on:hover .arch-undo,.btn.arch.on:focus-visible .arch-undo{display:inline}
-.btn.arch.on:hover{background:#f0b44233}
+.btn.arch.on:hover,.btn.arch.on:focus-visible{background:none;border-color:#666;color:#ddd}
+.drawer .dh .btn.arch{height:32px;padding:0 12px;border:0;background:var(--panel);white-space:nowrap}
+.drawer .dh .btn.arch:hover{background:var(--panel2)}
+.drawer .dh .btn.arch.on{background:#ffb86b18;color:#ffcf9a}
+.drawer .dh .btn.arch.on:hover{background:var(--panel2);color:#ddd}
 .card{transition:opacity .2s}
 .card.is-hidden{opacity:.55}
 .card.is-hidden:hover{opacity:.85}
