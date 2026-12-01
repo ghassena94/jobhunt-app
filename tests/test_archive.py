@@ -35,3 +35,8 @@ def test_a_reason_alone_does_not_archive(client, deps):
 def test_an_unknown_reason_is_refused(client, deps):
     assert _patch(client, deps, _lead(client)["id"], {"hidden": True, "archive_reason": "bored"}).status_code == 422
 
+
+
+def test_the_page_scripts_are_checked_again_on_every_load(client):
+    """T187: a browser that cached old modules showed no Archive button after the restart."""
+    assert client.get("/js/drawer.js").headers.get("cache-control") == "no-cache"

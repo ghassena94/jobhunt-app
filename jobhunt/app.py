@@ -169,6 +169,10 @@ def create_app(deps: Deps) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if not request.url.path.startswith("/api/"):
+            # T187: the page and its scripts are checked again on every load (a 304 when unchanged) — after a restart
+            # with new code the browser never keeps running the old modules
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     @app.exception_handler(ApiError)
