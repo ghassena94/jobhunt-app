@@ -1728,3 +1728,8 @@ it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on
 Other reason — with an optional note (migration 14: `archive_reason`, `archive_note`, `archived_on`; `hidden` is the
 archived flag, so Today, the five and the lists leave it out as before). Jobs → "🗄 Archived (n)" shows only archived
 jobs with their reason and day; Restore brings one back and clears the reason. Nothing is deleted. tests/test_archive.py.
+
+## T188 — The archive button shows its state (1 Dec 2026, the user's idea)
+One button per job: "Archive", or amber "🗄 Archived · <reason>" (on a card "🗄 Archived", reason in the tooltip) that
+reads "↩ Restore" on hover and restores on click. The change shows in place — button, faded card, the "Archived (n)"
+count — without re-rendering; the card leaves the list the next time it is opened, so a misclick is undone where it happened.

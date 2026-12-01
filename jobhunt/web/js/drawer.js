@@ -1,5 +1,5 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
-import { archivedLine } from './archive.js';
+import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
 import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
@@ -23,7 +23,7 @@ function header(lead, active, backHash) {
   return `<div class="dh">
       <div><h3>${esc(lead.title)}</h3>
         <div class="meta" style="margin-top:6px"><span>${esc(lead.company)}</span><span>· ${esc(lead.location)}</span><span>· ${esc(CATEGORY[lead.category] || lead.category)}</span>${url ? `<span>· <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open posting ↗</a></span>` : ''}</div></div>
-      <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-start">${archivedLine(lead)}<button class="btn" data-hide="${lead.id}" title="${lead.hidden ? 'Bring this job back to your lists' : 'No longer available, or not for you'}">${lead.hidden ? 'Restore' : 'Archive'}</button>
+      <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-start">${archiveButton(lead)}
       <a class="btn x" href="${esc(backHash)}" aria-label="Close">✕</a></div>
     </div>
     <div class="tabs">${TABS.map(([t, label]) => `<a class="tab ${t === active ? 'on' : ''}" href="#/lead/${lead.id}/${t}">${label}</a>`).join('')}</div>

@@ -663,3 +663,13 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .docs-asked li.opt{color:var(--dim)}
 .tshort{margin:8px 0 0}
 #checklist .conflict{margin-top:8px}
+/* T188: the archive button shows its state — amber when archived, "Restore" on hover, a quick fade when it flips */
+.btn.arch{transition:background .18s,border-color .18s,color .18s}
+.btn.arch.on{background:#f0b44222;border-color:#f0b442;color:#f0b442;font-weight:600}
+.btn.arch.on .arch-undo{display:none}
+.btn.arch.on:hover .arch-state,.btn.arch.on:focus-visible .arch-state{display:none}
+.btn.arch.on:hover .arch-undo,.btn.arch.on:focus-visible .arch-undo{display:inline}
+.btn.arch.on:hover{background:#f0b44233}
+.card{transition:opacity .2s}
+.card.is-hidden{opacity:.55}
+.card.is-hidden:hover{opacity:.85}

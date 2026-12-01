@@ -1,5 +1,5 @@
 // One job card — the old dashboard's markup, fed by the API.
-import { archivedLine } from './archive.js';
+import { archiveButton } from './archive.js';
 import { esc, initials, safeUrl } from './util.js';
 import { AGE_ICON, CATEGORY, isApplied } from './state.js';
 
@@ -58,7 +58,7 @@ export function card(j) {
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
-        ${j.gone ? '<span class="chip">no longer listed</span>' : ''}${archivedLine(j)}
+        ${j.gone ? '<span class="chip">no longer listed</span>' : ''}
       </div>
       <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
       <div class="plats">${plats}</div>
@@ -66,7 +66,7 @@ export function card(j) {
         <a class="btn pri" href="#/lead/${j.id}/make" title="Opens the job: its posting first, then the CV">Make CV</a>
         ${applied ? `<a class="btn done" href="#/lead/${j.id}/activity" title="Open the application">✓ ${esc(j.application_status)}</a>`
                   : `<button class="btn" data-applied="${j.id}" title="Sets status applied with today's date">Mark applied</button>`}
-        <button class="btn icon" data-hide="${j.id}" title="${j.hidden ? 'Bring this job back to your lists' : 'No longer available, or not for you'}">${j.hidden ? 'Restore' : 'Archive'}</button>
+        ${archiveButton(j, { short: true })}
       </div>
     </div></div>`;
 }
