@@ -118,20 +118,6 @@ function languageCard() {
     <p class="note">One rule for the CV, the cover letter, the form answers, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then — for the letter, the answers, the prep sheet and the follow-up — the language of the CV the job already has, then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
 }
 
-// T60: what a name the bank does not have costs — the owner's switch (review 2, R2-5).
-function guardCard() {
-  return `<div class="panel" id="factcheck"><div class="tag">Fact check</div>
-    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-factcheck" ${S.fact_check ? 'checked' : ''}> <span>Fact check: block words and facts that are not in my bank or my own text</span></label>
-    <p class="note">${S.fact_check
-      ? 'On: anything the AI adds beyond your bullet bank or your ticked text is removed or blocks the save.'
-      : 'Off: nothing is blocked or reverted, and everything you write in a comment counts as true. Read every CV and letter before you send it.'}</p>
-    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-strict" ${S.strict_names ? 'checked' : ''}> <span>Strict: treat new company names as errors</span></label>
-    <p class="note">${S.strict_names
-      ? '<b>On.</b> A company, product or person name that is not in your bullet bank is rejected: in a CV the bullet goes back to your own wording, in a letter or a form answer the sentence is removed and shown to you.'
-      : '<b>Off (default).</b> A company, product or person name that is not in your bullet bank is flagged for you to read — a warning in the fact check — and stays in the text. Numbers, technologies, titles and degrees the bank does not state are errors while the fact check is on.'}</p>
-    <p class="note">English: every new capitalised word counts. German capitalises every noun, so there only words where a name stands are looked at (after bei / für / von, before GmbH / AG, after Frau / Herr) — it can miss a name, and take a rare noun for one.</p></div>`;
-}
-
 // T59: the daily limit of AI requests, and how many of them today has used.
 function budgetCard() {
   const u = S.ai_usage || { used: 0, limit: S.ai_daily_budget, left: null };
@@ -190,7 +176,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${guardCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
   if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
 }
 let scrolled = false;
@@ -271,7 +257,5 @@ document.addEventListener('change', async e => {
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
   else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
-  else if (e.target.id === 'set-factcheck') await save({ fact_check: e.target.checked }, e.target.checked ? 'Fact check is on' : 'Fact check is off: nothing is blocked');
-  else if (e.target.id === 'set-strict') await save({ strict_names: e.target.checked }, e.target.checked ? 'Strict: a new name is an error from the next CV or letter on' : 'A new name is a warning again');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });

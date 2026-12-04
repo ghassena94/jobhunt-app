@@ -241,7 +241,7 @@ function layoutPanel(v) {
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
-  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
+  const tabs = [['changes', 'What changed'], ['guard', `Checks${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
                 ['ats', !v.ats ? 'ATS' : v.ats.ok ? 'ATS ✓' : `ATS (${v.ats.findings.filter(f => f.severity === 'error').length})`]];
   const body = ctx.sub === 'guard' ? guardView(v)
     : ctx.sub === 'keywords' ? keywordsView(v)
@@ -265,7 +265,7 @@ function reviewPane() {
       ${earlierBox(v)}
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button>
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
-      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”) and tick it “I did this”: then it is used in this CV and offered for your bank. Without the tick it is not a fact.</p>
+      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”): it is used in this CV and offered for your bank.</p>
     </div>
     ${projectsPanel()}
     ${layoutPanel(v)}
@@ -366,7 +366,7 @@ function ticksOf(key) {
 const canTickLater = s => !s.ticked && s.tickable !== false;      // not what is ticked already, not a piece cut off at “not” / “and”
 function earlierBox(v) {
   const open = (v.said || []).filter(canTickLater);
-  if (!open.length) return '';
+  if (!open.length || state.meta?.fact_check === false) return '';   // T190: nothing to tick
   const on = ctx.earlier || [];
   return `<details class="ticks earlier" id="cv-earlier-ticks" ${on.length ? 'open' : ''}>
       <summary>Did you do something you wrote before? ${open.length} sentence${open.length === 1 ? ' is' : 's are'} not ticked “I did this”</summary>

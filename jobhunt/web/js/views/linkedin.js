@@ -32,7 +32,7 @@ function kitHtml(kit, limits) {
     <div class="panel li-block"><div class="li-head"><div class="tag">Skills — from your bank’s skills list, most relevant first</div>${copyButton('skills')}</div>
       <div class="li-text chips" id="li-skills">${kit.skills.map(s => `<span class="chip">${esc(s)}</span>`).join(' ')}</div>
       <p class="note">LinkedIn shows the first three as “Top skills”. Add them one by one under Skills.</p></div>
-    <div class="panel"><div class="tag">Fact check</div>
+    <div class="panel"><div class="tag">Checks</div>
       ${factCheckBox(kit.findings, 'Every number, tool, title and language in these texts is in your bullet bank.', 'you paste it')}</div>`;
 }
 
