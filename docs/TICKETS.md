@@ -1728,3 +1728,11 @@ it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on
 Other reason — with an optional note (migration 14: `archive_reason`, `archive_note`, `archived_on`; `hidden` is the
 archived flag, so Today, the five and the lists leave it out as before). Jobs → "🗄 Archived (n)" shows only archived
 jobs with their reason and day; Restore brings one back and clears the reason. Nothing is deleted. tests/test_archive.py.
+
+## T188 — The archive button shows its state (1 Dec 2026, the user's idea)
+One button per job: "Archive", or amber "🗄 Archived · <reason>" (on a card "🗄 Archived", reason in the tooltip) that
+reads "↩ Restore" on hover and restores on click. The change shows in place — button, faded card, the "Archived (n)"
+count — without re-rendering; the card leaves the list the next time it is opened, so a misclick is undone where it happened.
+
+## T189 — The archive button in the app's own colours (done)
+User: "the button does not align with the theme and colors of the design". The amber #f0b442 outline + bold + emoji was a colour the app uses nowhere. Archived now uses the warm tint of the "listed"/warning chips (#ffb86b18 fill, #ffcf9a text, faint border — the .btn.done recipe), normal weight, no emoji; hover "↩ Restore" looks like any plain button. In the job header it has the ✕ button's shape (32 px, panel fill, no border).
