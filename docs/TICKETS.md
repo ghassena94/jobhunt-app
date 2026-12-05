@@ -1728,3 +1728,19 @@ it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on
 Other reason — with an optional note (migration 14: `archive_reason`, `archive_note`, `archived_on`; `hidden` is the
 archived flag, so Today, the five and the lists leave it out as before). Jobs → "🗄 Archived (n)" shows only archived
 jobs with their reason and day; Restore brings one back and clears the reason. Nothing is deleted. tests/test_archive.py.
+
+## T188 — The archive button shows its state (1 Dec 2026, the user's idea)
+One button per job: "Archive", or amber "🗄 Archived · <reason>" (on a card "🗄 Archived", reason in the tooltip) that
+reads "↩ Restore" on hover and restores on click. The change shows in place — button, faded card, the "Archived (n)"
+count — without re-rendering; the card leaves the list the next time it is opened, so a misclick is undone where it happened.
+
+## T189 — The archive button in the app's own colours (done)
+User: "the button does not align with the theme and colors of the design". The amber #f0b442 outline + bold + emoji was a colour the app uses nowhere. Archived now uses the warm tint of the "listed"/warning chips (#ffb86b18 fill, #ffcf9a text, faint border — the .btn.done recipe), normal weight, no emoji; hover "↩ Restore" looks like any plain button. In the job header it has the ✕ button's shape (32 px, panel fill, no border).
+
+## T190 — No fact rules at all: the AI writes the best CV (done)
+User (1 Dec 2026): "please delete all these rule that are strict or these fact check, the main idea is to help the job seeker to create the best cv". Supersedes the setting of T185 (SPEC D-73):
+- `factcheck.strict()` is always False in the app (no setting; the Settings "Fact check" panel and the strict-names switch are gone). Only tests (`force`) and the smoke harness (`JOBHUNT_TEST_STRICT_FACTS=1`) turn it on.
+- The CV prompt uses `OPEN_RULES`: rules 1–3 ("only the bank", "never add facts", "keep the meaning") and 12–13 (ticks, not_done for missing facts) replaced by "the strongest possible CV": reword and strengthen freely, everything the candidate writes is true, carry out every request; `not_done` only for what is truly impossible. Every other AI prompt starts with the OPEN goal paragraph.
+- The guards no longer report fact rules (`factcheck.FACT_RULES`: number, term, seniority, new-capitalised, attribution, experience, comment-fact, drift, contact) — no reverts, no notes. Format, length and layout checks stay.
+- A bullet from the comment is accepted with only the structural checks (entry exists, one line); no tick needed.
+- The "I did this" tick boxes are hidden; "Fact check" tabs are now "Checks".

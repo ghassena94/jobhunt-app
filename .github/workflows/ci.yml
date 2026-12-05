@@ -1,0 +1,66 @@
+name: CI
+
+# Every push to master or develop and every pull request: the offline test suite (with real tectonic) and the
+# end-to-end smoke script. Nothing here reaches an AI, LinkedIn or the real CV repo: the tests use the
+# fake provider and the fixture repo, the smoke script sets JOBHUNT_NO_FETCH itself.
+on:
+  push:
+    branches: [master, develop]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:            # reused by release.yml so a release is only cut from a green commit
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tests
+            run: uv run pytest -q
+          - name: Smoke
+            run: uv run python scripts/smoke.py
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Cache tectonic bundle
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Tectonic
+          key: tectonic-bundle-${{ runner.os }}-${{ hashFiles('tests/fixtures/cv_repo/**/*.tex', 'tests/fixtures/cv_repo/**/*.cls') }}
+          restore-keys: tectonic-bundle-${{ runner.os }}-
+
+      - name: Install tectonic
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          cd "$HOME/.local/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ./tectonic --version
+
+      - name: Git identity for test commits
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}

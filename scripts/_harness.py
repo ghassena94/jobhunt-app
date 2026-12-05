@@ -114,8 +114,8 @@ class Server:
         if self.now:
             env.update(JOBHUNT_NOW=self.now)
         saved = {} if self.budget is None else {"ai_daily_budget": self.budget}
-        if self.fact_check is not None:
-            saved["fact_check"] = self.fact_check
+        if self.fact_check:               # T190: the app never checks facts — only the strict-mode smoke sections turn it on
+            env.update(JOBHUNT_TEST_STRICT_FACTS="1")
         if self.fresh:                    # the default folder (../jobHunt beside the app) must not be what a fresh start finds
             saved["cv_repo"] = str(self.tmp / "no-cv-yet")
         if saved:

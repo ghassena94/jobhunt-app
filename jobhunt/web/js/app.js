@@ -1,5 +1,5 @@
 // Entry point: hash router, sidebar, delegated events.
-import { toggleArchive } from './archive.js';
+import { showArchiveState, toggleArchive } from './archive.js';
 import { $, $$, ago, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
@@ -154,7 +154,8 @@ document.addEventListener('click', async e => {
   const lead = state.leads.find(l => l.id === Number(id));
   if (!lead) return;
   if (t.dataset.hide) {                                           // T186: archive with a reason, or restore
-    if (await toggleArchive(lead)) { rerender(); if (location.hash.startsWith('#/lead/')) window.dispatchEvent(new HashChangeEvent('hashchange')); }
+    const changed = await toggleArchive(lead);
+    if (changed) showArchiveState(changed);                       // T188: in place — the card stays until the list is opened again
     return;
   }
   if (await act(patchLead(lead.id, { saved: !lead.saved }))) rerender();
