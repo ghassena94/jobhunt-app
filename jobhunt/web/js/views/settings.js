@@ -2,6 +2,7 @@
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, loadAll, refreshMeta, state } from '../state.js';
+import { alertsCard } from '../alerts.js';
 
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
@@ -176,7 +177,8 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
+  alertsCard().then(html => { const host = root.querySelector('#alerts-card'); if (host) host.outerHTML = html; });
   if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
 }
 let scrolled = false;

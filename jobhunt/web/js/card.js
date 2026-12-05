@@ -1,7 +1,7 @@
 // One job card — the old dashboard's markup, fed by the API.
 import { archiveButton } from './archive.js';
 import { esc, initials, safeUrl } from './util.js';
-import { AGE_ICON, CATEGORY, isApplied } from './state.js';
+import { AGE_ICON, CATEGORY, isApplied, state } from './state.js';
 
 const LIST_NAME = { berlin: 'Berlin', remote: 'Remote', alerts: 'Alerts', app: 'Added', tracker: 'Tracker' };
 const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
@@ -53,6 +53,7 @@ export function card(j) {
         ${factChips(j.posting_facts)}
         ${deadlineChip(j)}
         ${j.reposts ? `<span class="chip repost" title="Posted again ${j.reposts === 1 ? 'once' : j.reposts + ' times'} since ${esc(j.first_posted)} — a job that is posted again is usually still open">🔁 reposted${j.reposts > 1 ? ' ×' + j.reposts : ''}</span>` : ''}
+        ${state.justFetched?.has(j.id) ? '<span class="chip new" title="Added by your last “Fetch new jobs”">✦ new</span>' : ''}
         ${j.relisted ? '<span class="chip repost" title="This job had left your lists and is back">↩ listed again</span>' : ''}
         ${j.also_applied ? `<a class="chip warn" href="#/lead/${j.also_applied.lead_id}/activity" title="You already have an application at this company: ${esc(j.also_applied.title)}${j.also_applied.applied_on ? ' · ' + esc(j.also_applied.applied_on) : ''}">✉ applied here: ${esc(j.also_applied.status)}</a>` : ''}
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}

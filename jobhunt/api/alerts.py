@@ -1,0 +1,80 @@
+"""Job alerts routes (T191): the mailbox the alerts go to (address + Google app password, kept in the Keychain)
+and "Fetch new jobs". The password is write-only: it is never sent back, logged or put in an error."""
+from __future__ import annotations
+
+import re
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..errors import ApiError
+from ..mailalerts.imap import MailError, check_login
+from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state
+from ..sync import import_leads
+
+router = APIRouter(prefix="/api")
+ADDRESS = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
+APP_PASSWORD = re.compile(r"^[A-Za-z]{16}$")
+
+
+class Account(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    address: str = Field(max_length=254)
+    app_password: str = Field(max_length=64)
+
+
+def _view(deps) -> dict:
+    state = load_state(deps.paths.home)
+    return {"address": deps.config.load().gmail_address, "connected": bool(deps.config.load().gmail_address and deps.gmail.get()),
+            "last": state.get("last")}
+
+
+@router.get("/alerts")
+def alerts(request: Request):
+    return _view(request.app.state.deps)
+
+
+@router.put("/alerts/account")
+def connect(body: Account, request: Request):
+    deps = request.app.state.deps
+    address = body.address.strip()
+    password = re.sub(r"\s+", "", body.app_password)            # Google shows it as four groups of four
+    if not ADDRESS.match(address):
+        raise ApiError(422, "invalid_request", "That is not an e-mail address.")
+    if not APP_PASSWORD.match(password):
+        raise ApiError(422, "invalid_request", "A Google app password is 16 letters (Google shows it as four groups of four). "
+                                               "Your normal Google password does not work here.")
+    try:
+        check_login(address, password, connect=deps.mail_connect)
+    except MailError as exc:
+        raise ApiError(422, "login_failed", str(exc)) from None
+    deps.gmail.set(password)
+    deps.config.update(gmail_address=address)
+    return _view(deps)
+
+
+@router.delete("/alerts/account")
+def disconnect(request: Request):
+    deps = request.app.state.deps
+    deps.gmail.delete()
+    deps.config.update(gmail_address=None)
+    return _view(deps)
+
+
+@router.post("/alerts/fetch")
+def fetch(request: Request):
+    deps, state = request.app.state.deps, request.app.state
+
+    def run_import():
+        state.import_error = import_leads(deps)
+        return state.import_error
+
+    try:
+        result = fetch_new_jobs(home=deps.paths.home, repo=deps.cv_repo(), address=deps.config.load().gmail_address,
+                                password=deps.gmail.get(), today=deps.today(), now=deps.stamp(), import_leads=run_import,
+                                connect=deps.mail_connect)
+    except NotConnected as exc:
+        raise ApiError(409, "not_connected", str(exc)) from None
+    except MailError as exc:
+        raise ApiError(502, "mail_failed", str(exc)) from None
+    return {**result, "import": deps.store.last_import()}

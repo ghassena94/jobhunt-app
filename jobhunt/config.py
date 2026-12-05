@@ -95,6 +95,8 @@ class Config(BaseModel):
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
     git_token: str | None = None                # the Overleaf Git token — only when the Keychain is not used (T90)
+    gmail_address: str | None = None            # the mailbox the job alerts go to (T191)
+    gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used (T191)
     workspace: WorkspaceConfig | None = None    # None: a local folder — `cv_repo` or the default (T89)
     pull_on_start: bool = True
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
@@ -324,5 +326,5 @@ class ConfigStore:
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "fact_check": effective.fact_check, "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
-                "cv_layout": effective.cv_layout,
+                "cv_layout": effective.cv_layout, "gmail_address": effective.gmail_address,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

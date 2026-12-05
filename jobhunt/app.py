@@ -49,6 +49,8 @@ class Deps:
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
     workspaces: Any = None               # workspace.Workspaces — where the CV repo comes from (T89)
     reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
+    gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox (T191)
+    mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake, T191)
     import_on_start: bool = True
 
     def stamp(self) -> str:
@@ -116,6 +118,8 @@ class Deps:
         deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
+        from .secrets import gmail_passwords
+        deps.gmail = gmail_passwords(paths, config)
         return deps
 
 
@@ -220,9 +224,9 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import bank as bank_api, careers as careers_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
+    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api, workspace_api, bank_api, projects_api, careers_api):
+                linkedin_api, workspace_api, bank_api, projects_api, careers_api, alerts_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

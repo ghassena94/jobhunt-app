@@ -1,0 +1,152 @@
+"""Reading the job-alert e-mails from Gmail over IMAP (T191) — read-only.
+
+The mailbox is opened with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
+fetched with BODY.PEEK. Only mails from the alert senders of LinkedIn, Indeed and Glassdoor are asked for, from a
+day on. The login is the Gmail address and a Google *app password* (Google account → Security → App passwords);
+it is never logged — errors are reported without it.
+"""
+from __future__ import annotations
+
+import email
+import imaplib
+import re
+import socket
+from dataclasses import dataclass
+from datetime import date, datetime
+from email import policy
+from email.utils import parsedate_to_datetime
+from typing import Callable
+
+HOST = "imap.gmail.com"
+SENDERS = ("jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "indeed.com", "glassdoor.com")
+MAX_MAILS = 300
+TIMEOUT = 30
+
+
+class MailError(Exception):
+    """A message for the user (never the password)."""
+
+
+@dataclass(frozen=True)
+class Mail:
+    message_id: str
+    day: date
+    sender: str
+    subject: str
+    text: str
+    html: str
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def imap_day(day: date) -> str:
+    """01-Dec-2026 — IMAP wants English month names whatever the locale."""
+    return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
+
+
+def _all_mail(conn) -> str:
+    """The folder that holds every mail (Gmail's "All Mail", whatever the language), else the inbox."""
+    typ, folders = conn.list()
+    for raw in folders or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        if "\\All" in line:
+            m = re.search(r'"([^"]+)"\s*$', line) or re.search(r"(\S+)\s*$", line)
+            if m:
+                return f'"{m.group(1)}"'
+    return "INBOX"
+
+
+def _parts(msg) -> tuple[str, str]:
+    text = html = ""
+    for part in msg.walk():
+        if part.is_multipart() or part.get_content_disposition() == "attachment":
+            continue
+        kind = part.get_content_type()
+        try:
+            body = part.get_content()
+        except (LookupError, ValueError):
+            body = (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+        if kind == "text/plain" and not text:
+            text = body
+        elif kind == "text/html" and not html:
+            html = body
+    return text, html
+
+
+def _mail(raw: bytes) -> Mail | None:
+    msg = email.message_from_bytes(raw, policy=policy.default)
+    try:
+        day = parsedate_to_datetime(str(msg["Date"])).date()
+    except (TypeError, ValueError):
+        day = datetime.now().date()
+    text, html = _parts(msg)
+    ident = str(msg["Message-ID"] or "").strip() or f"{msg['From']}|{msg['Date']}|{msg['Subject']}"
+    return Mail(ident, day, str(msg["From"] or ""), str(msg["Subject"] or ""), text, html)
+
+
+def fetch_alert_mails(address: str, password: str, since: date, *, skip: set[str] = frozenset(),
+                      connect: Callable = None) -> list[Mail]:
+    """The alert mails from `since` on, oldest first, without those whose Message-ID is in `skip`.
+    Raises MailError with a sentence for the user."""
+    connect = connect or (lambda: imaplib.IMAP4_SSL(HOST, timeout=TIMEOUT))
+    try:
+        conn = connect()
+    except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
+        raise MailError(f"Gmail could not be reached ({type(exc).__name__}) — check the internet connection.") from None
+    try:
+        try:
+            conn.login(address, password)
+        except imaplib.IMAP4.error:
+            raise MailError("Gmail refused the login. Check the address and the app password (Settings → Job alerts); "
+                            "a normal Google password does not work here.") from None
+        typ, _ = conn.select(_all_mail(conn), readonly=True)          # EXAMINE: read-only
+        if typ != "OK":
+            raise MailError("Gmail did not open the mailbox.")
+        ids: list[bytes] = []
+        for sender in SENDERS:
+            typ, data = conn.search(None, "SINCE", imap_day(since), "FROM", f'"{sender}"')
+            if typ == "OK" and data and data[0]:
+                ids += data[0].split()
+        mails: list[Mail] = []
+        for num in sorted(set(ids), key=int)[-MAX_MAILS:]:
+            typ, data = conn.fetch(num, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+            head = b"".join(p[1] for p in data or [] if isinstance(p, tuple))
+            m = re.search(rb"Message-ID:\s*(\S+)", head, re.IGNORECASE)
+            if m and m.group(1).decode("utf-8", "replace").strip() in skip:
+                continue
+            typ, data = conn.fetch(num, "(BODY.PEEK[])")
+            raw = next((p[1] for p in data or [] if isinstance(p, tuple)), None)
+            if typ == "OK" and raw:
+                mail = _mail(raw)
+                if mail and mail.message_id not in skip:
+                    mails.append(mail)
+        return sorted(mails, key=lambda m: m.day)
+    except (OSError, socket.timeout) as exc:
+        raise MailError(f"The connection to Gmail broke off ({type(exc).__name__}). Try again.") from None
+    except imaplib.IMAP4.error:
+        raise MailError("Gmail answered with an error. Try again in a minute.") from None
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+
+def check_login(address: str, password: str, *, connect: Callable = None) -> None:
+    """Raises MailError when the address and app password do not open the mailbox."""
+    connect = connect or (lambda: imaplib.IMAP4_SSL(HOST, timeout=TIMEOUT))
+    try:
+        conn = connect()
+    except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
+        raise MailError(f"Gmail could not be reached ({type(exc).__name__}) — check the internet connection.") from None
+    try:
+        conn.login(address, password)
+    except imaplib.IMAP4.error:
+        raise MailError("Gmail refused the login. Check the address and the app password; a normal Google password "
+                        "does not work here.") from None
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass

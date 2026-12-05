@@ -40,27 +40,27 @@ def clean_token(token: str | None) -> str:
 
 
 class FileTokens:
-    """`git_token` of ~/.jobhunt/config.json (0600, written atomically by ConfigStore)."""
+    """`git_token` (or another `field`) of ~/.jobhunt/config.json (0600, written atomically by ConfigStore)."""
 
-    def __init__(self, config: ConfigStore):
-        self.config = config
+    def __init__(self, config: ConfigStore, field: str = "git_token"):
+        self.config, self.field = config, field
 
     def get(self) -> str | None:
-        token = self.config.load().git_token
+        token = getattr(self.config.load(), self.field)
         remember_secret(token)
         return token
 
     def set(self, token: str) -> str:
         remember_secret(token)
-        self.config.update(git_token=token)
+        self.config.update(**{self.field: token})
         return "config"
 
     def delete(self) -> None:
-        if self.config.load().git_token:
-            self.config.update(git_token=None)
+        if getattr(self.config.load(), self.field):
+            self.config.update(**{self.field: None})
 
     def where(self) -> str | None:
-        return "config" if self.config.load().git_token else None
+        return "config" if getattr(self.config.load(), self.field) else None
 
 
 class KeychainError(Exception):
@@ -126,7 +126,7 @@ class PreferKeychain:
         try:
             where = self.keychain.set(token)
         except KeychainError as exc:
-            log.warning("Keychain not used for the Git token (%s) — kept in config.json (0600) instead", exc)
+            log.warning("Keychain not used for a secret (%s) — kept in config.json (0600) instead", exc)
             self.keychain.delete()
             return self.file.set(token)
         self.file.delete()
@@ -143,4 +143,14 @@ class PreferKeychain:
 def default_tokens(paths: Paths, config: ConfigStore) -> TokenStore:
     file = FileTokens(config)
     keychain = KeychainTokens(paths.security_bin)
+    return PreferKeychain(keychain, file) if paths.keychain and keychain.available() else file
+
+
+GMAIL_ACCOUNT = "gmail-app-password"
+
+
+def gmail_passwords(paths: Paths, config: ConfigStore) -> TokenStore:
+    """The Google app password of the job-alert mailbox (T191): the Keychain, else config.json (0600)."""
+    file = FileTokens(config, "gmail_app_password")
+    keychain = KeychainTokens(paths.security_bin, account=GMAIL_ACCOUNT)
     return PreferKeychain(keychain, file) if paths.keychain and keychain.available() else file

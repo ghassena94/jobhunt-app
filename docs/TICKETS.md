@@ -1744,3 +1744,10 @@ User (1 Dec 2026): "please delete all these rule that are strict or these fact c
 - The guards no longer report fact rules (`factcheck.FACT_RULES`: number, term, seniority, new-capitalised, attribution, experience, comment-fact, drift, contact) — no reverts, no notes. Format, length and layout checks stay.
 - A bullet from the comment is accepted with only the structural checks (entry exists, one line); no tick needed.
 - The "I did this" tick boxes are hidden; "Fact check" tabs are now "Checks".
+
+## T191 — "📬 Fetch new jobs": job alerts of LinkedIn, Indeed and Glassdoor on a click (done)
+User (5 Dec 2026): a button in the app that fetches the new jobs from the alerts and adds them to the dashboard, newest first; no cloud task. No AI (the cards are parsed deterministically).
+- `jobhunt/mailalerts/`: `imap.py` reads Gmail over IMAP — EXAMINE (read-only) of "All Mail", BODY.PEEK, only the alert senders, SINCE the last fetch − 2 days (first: 30 days); `parse.py` LinkedIn (plain text) and Indeed / Glassdoor (HTML cards, job id from `jk=` / `jl=` / `jobListingId=`), only clean job links kept (no login tokens); `leadlist.py` writes `alerts/seen.json` + `application_cvs/job_leads_alerts.md` in the format of the repo's `alerts/ingest.py` (Berlin / remote, student roles; one job of two sites = one row with both links); `service.py` remembers the Message-IDs read (~/.jobhunt/alerts_state.json, 0600), then runs the lead import.
+- Login: Gmail address (config) + Google app password (Keychain, else config 0600 — `secrets.gmail_passwords`), checked on connect; never sent back or logged.
+- API: GET /api/alerts, PUT/DELETE /api/alerts/account, POST /api/alerts/fetch. UI: "📬 Fetch new jobs" in the top bar (connect dialog when not connected), "✦ new" on the jobs it added, list switched to "Newest first"; Settings → Job alerts card.
+- To check against the first real Indeed and Glassdoor alert e-mails (their HTML is parsed by card heuristics; an alert that yields no job is reported as "could not be read").

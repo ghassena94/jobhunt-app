@@ -678,3 +678,6 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .card{transition:opacity .2s}
 .card.is-hidden{opacity:.55}
 .card.is-hidden:hover{opacity:.85}
+
+/* T191: a job added by the last “Fetch new jobs” — the accent tint of the app */
+.chip.new{background:#9cee6922;color:var(--accent)}
