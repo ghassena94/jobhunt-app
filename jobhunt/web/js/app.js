@@ -16,7 +16,7 @@ import { addJobDialog } from './sync.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
-let pageHash = '#/home';          // the page under the drawer
+let pageHash = '#/home';          // the page under the job page (kept as it was, for “← Back”)
 
 function parse(hash) {
   const [view = 'home', a, b] = hash.replace(/^#\/?/, '').split('/');
@@ -124,7 +124,13 @@ function go(target) {
 
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],[data-reveal],#burger,#drawer-back');
-  if (!t) return;
+  if (!t) {
+    // a click on the empty part of a job card opens the job — not on its buttons and links, nor after selecting text
+    const c = e.target.closest('.card[data-lead]');
+    if (c && !e.target.closest('a,button,input,select,textarea,label') && !String(getSelection()).trim())
+      location.hash = `#/lead/${c.dataset.lead}/posting`;
+    return;
+  }
   if (t.dataset.reveal) {                                         // T78: a saved application in Finder
     const r = await act(api('POST', '/applications/reveal', { path: t.dataset.reveal }));
     if (r) toast(r.dry_run ? `Would show ${r.revealed}` : `Shown in Finder: ${r.revealed.split('/').pop()}`);

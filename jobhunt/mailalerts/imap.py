@@ -1,6 +1,6 @@
 """Reading the job-alert e-mails from Gmail over IMAP (T191) — read-only.
 
-The mailbox is opened with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
+Only the Gmail label "Job Alerts" is opened (T192) — never the inbox or "All Mail" — with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
 fetched with BODY.PEEK. Only mails from the alert senders of LinkedIn, Indeed and Glassdoor are asked for, from a
 day on. The login is the Gmail address and a Google *app password* (Google account → Security → App passwords);
 it is never logged — errors are reported without it.
@@ -18,6 +18,7 @@ from email.utils import parsedate_to_datetime
 from typing import Callable
 
 HOST = "imap.gmail.com"
+LABEL = "Job Alerts"            # the one Gmail label the app opens (T192)
 SENDERS = ("jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "indeed.com", "glassdoor.com")
 MAX_MAILS = 300
 TIMEOUT = 30
@@ -45,16 +46,17 @@ def imap_day(day: date) -> str:
     return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
 
 
-def _all_mail(conn) -> str:
-    """The folder that holds every mail (Gmail's "All Mail", whatever the language), else the inbox."""
+def _alerts_folder(conn) -> str:
+    """The Gmail label LABEL as an IMAP folder — the only place the app looks (T192: the user's safety rule).
+    Never "All Mail" or the inbox: without the label there is nothing to read."""
     typ, folders = conn.list()
     for raw in folders or []:
         line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
-        if "\\All" in line:
-            m = re.search(r'"([^"]+)"\s*$', line) or re.search(r"(\S+)\s*$", line)
-            if m:
-                return f'"{m.group(1)}"'
-    return "INBOX"
+        m = re.search(r'"([^"]+)"\s*$', line) or re.search(r"(\S+)\s*$", line)
+        if m and m.group(1).casefold() == LABEL.casefold():
+            return f'"{m.group(1)}"'
+    raise MailError(f"There is no Gmail label “{LABEL}”. JobHunt reads only that label: create a Gmail filter that puts "
+                    "your LinkedIn, Indeed and Glassdoor alerts there (Settings → Job alerts says how).")
 
 
 def _parts(msg) -> tuple[str, str]:
@@ -100,7 +102,7 @@ def fetch_alert_mails(address: str, password: str, since: date, *, skip: set[str
         except imaplib.IMAP4.error:
             raise MailError("Gmail refused the login. Check the address and the app password (Settings → Job alerts); "
                             "a normal Google password does not work here.") from None
-        typ, _ = conn.select(_all_mail(conn), readonly=True)          # EXAMINE: read-only
+        typ, _ = conn.select(_alerts_folder(conn), readonly=True)     # EXAMINE: read-only, the label only
         if typ != "OK":
             raise MailError("Gmail did not open the mailbox.")
         ids: list[bytes] = []

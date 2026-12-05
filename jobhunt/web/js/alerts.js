@@ -14,8 +14,9 @@ export async function connectDialog(current = {}) {
   let saved = null;
   const ok = await dialog({
     title: 'Connect your job-alert mailbox', ok: 'Connect',
-    body: `<p class="note">JobHunt reads only the job-alert e-mails of LinkedIn, Indeed and Glassdoor — read-only: nothing is marked read, moved or deleted, and no e-mail is stored.</p>
+    body: `<p class="note">JobHunt opens only your Gmail label <b>Job Alerts</b> — never your inbox or other mail — and reads the alert e-mails of LinkedIn, Indeed and Glassdoor there, read-only: nothing is marked read, moved or deleted, and no e-mail is stored.</p>
       <ol class="note" style="margin:6px 0 10px 18px;padding:0">
+        <li>A Gmail filter puts your alerts under the label “Job Alerts” (Skip the Inbox + Apply the label).</li>
         <li>Google needs 2-step verification on for this.</li>
         <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Google → App passwords</a>, create one named “JobHunt”.</li>
         <li>Paste the 16 letters below. It is kept in your Mac's Keychain — your normal Google password does not work here.</li>
@@ -75,7 +76,7 @@ export async function alertsCard() {
   try { a = await api('GET', '/alerts'); } catch { /* shown as not connected */ }
   const last = a.last ? `Last fetch ${esc((a.last.at || '').slice(0, 16).replace('T', ' '))}: ${esc(summary(a.last))}.` : 'Not fetched yet.';
   return `<div class="panel" id="alerts-card"><div class="tag">Job alerts</div>
-    <p class="note">${a.connected ? `Connected: <b>${esc(a.address)}</b>. ${last}` : 'Not connected. “📬 Fetch new jobs” reads your LinkedIn, Indeed and Glassdoor alert e-mails — read-only, no AI.'}</p>
+    <p class="note">${a.connected ? `Connected: <b>${esc(a.address)}</b>. ${last}` : 'Not connected. “📬 Fetch new jobs” reads your LinkedIn, Indeed and Glassdoor alert e-mails — read-only, no AI.'} Only the Gmail label <b>Job Alerts</b> is opened — never your inbox.</p>
     <div class="acts">${a.connected ? '<button class="btn" data-alerts="connect">Change…</button><button class="btn" data-alerts="disconnect">Disconnect</button>'
       : '<button class="btn pri" data-alerts="connect">Connect mailbox…</button>'}</div></div>`;
 }

@@ -130,8 +130,8 @@ def _raw(sender: str, subject: str, day: str, *, text: str = "", html: str = "",
 class FakeImap:
     """Gmail as the app uses it. Records what is asked so the tests can see it stays read-only."""
 
-    def __init__(self, mails: list[bytes], password: str = "abcdabcdabcdabcd"):
-        self.mails, self.password, self.calls, self.readonly = mails, password, [], None
+    def __init__(self, mails: list[bytes], password: str = "abcdabcdabcdabcd", label: bool = True):
+        self.mails, self.password, self.calls, self.readonly, self.label = mails, password, [], None, label
 
     def __call__(self):
         return self
@@ -143,7 +143,8 @@ class FakeImap:
         return "OK", [b""]
 
     def list(self):
-        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\All \\HasNoChildren) "/" "[Gmail]/Alle Nachrichten"']
+        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\All \\HasNoChildren) "/" "[Gmail]/Alle Nachrichten"',
+                      *([b'(\\HasNoChildren) "/" "Job Alerts"'] if self.label else [])]
 
     def select(self, box, readonly=False):
         self.box, self.readonly = box, readonly
@@ -184,12 +185,21 @@ def _mailbox() -> FakeImap:
 def test_the_mailbox_is_opened_read_only_and_only_alert_senders_are_asked_for():
     box = _mailbox()
     mails = fetch_alert_mails("me@gmail.com", "abcdabcdabcdabcd", date(2026, 11, 1), connect=box)
-    assert box.readonly is True and box.box == '"[Gmail]/Alle Nachrichten"'
+    assert box.readonly is True and box.box == '"Job Alerts"'          # T192: only the label, never the inbox or All Mail
     assert {c[1][-1] for c in box.calls if c[0] == "search"} == {'"jobalerts-noreply@linkedin.com"', '"jobs-noreply@linkedin.com"',
                                                                   '"indeed.com"', '"glassdoor.com"'}
     assert all(c[1][:2] == ("SINCE", "01-Nov-2026") for c in box.calls if c[0] == "search")
     assert [m.day for m in mails] == sorted(m.day for m in mails) and len(mails) == 4
     assert box.calls[-1] == "logout"
+
+
+def test_without_the_job_alerts_label_nothing_is_read():
+    box = _mailbox()
+    box.label = False
+    with pytest.raises(MailError) as err:
+        fetch_alert_mails("me@gmail.com", "abcdabcdabcdabcd", date(2026, 11, 1), connect=box)
+    assert "Job Alerts" in str(err.value)
+    assert not any(c[0] in ("search", "fetch") for c in box.calls if isinstance(c, tuple)) and box.readonly is None
 
 
 def test_a_wrong_password_is_a_sentence_without_the_password():

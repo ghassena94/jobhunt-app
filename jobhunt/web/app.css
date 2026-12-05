@@ -139,6 +139,14 @@ a.nav{text-decoration:none}
 .tab.on{color:#fff;border-bottom-color:var(--accent)}
 .drawer .dbody{padding:18px 22px 40px;flex:1}
 @media (max-width:820px){.drawer{width:100vw}}
+/* the job page: fills everything right of the sidebar, which stays usable; the list underneath keeps its scroll */
+.drawer{left:232px;width:auto;border-left:0;background:var(--bg)}
+.drawer .back{display:inline-block;margin:16px 22px 0;color:var(--muted);text-decoration:none;font-size:13px}
+.drawer .back:hover{color:#fff}
+.drawer .dh{padding-top:8px}
+body.lead-open{overflow:hidden}
+@media (max-width:820px){.drawer{left:0}}
+.card[data-lead]{cursor:pointer}
 a.btn,a.more{text-decoration:none}
 a.btn{display:inline-block}
 h2 a.more{margin-left:auto;font-size:13px;color:var(--muted);font-weight:500}

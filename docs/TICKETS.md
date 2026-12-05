@@ -1751,3 +1751,6 @@ User (5 Dec 2026): a button in the app that fetches the new jobs from the alerts
 - Login: Gmail address (config) + Google app password (Keychain, else config 0600 — `secrets.gmail_passwords`), checked on connect; never sent back or logged.
 - API: GET /api/alerts, PUT/DELETE /api/alerts/account, POST /api/alerts/fetch. UI: "📬 Fetch new jobs" in the top bar (connect dialog when not connected), "✦ new" on the jobs it added, list switched to "Newest first"; Settings → Job alerts card.
 - To check against the first real Indeed and Glassdoor alert e-mails (their HTML is parsed by card heuristics; an alert that yields no job is reported as "could not be read").
+
+## T192 — Fetch new jobs opens only the Gmail label "Job Alerts" (done)
+User (5 Dec 2026): "for safety reasons, make it only search the Job Alerts". `imap._alerts_folder` selects the label "Job Alerts" (EXAMINE, read-only) and nothing else — never the inbox or "All Mail"; without that label nothing is read and the user is told to create the Gmail filter. The sender search stays inside the label as a second guard.

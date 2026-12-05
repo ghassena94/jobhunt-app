@@ -25,10 +25,8 @@ export function deadlineChip(j) {
 }
 
 export function card(j) {
-  const url = safeUrl(j.url);
-  const title = url
-    ? `<a class="title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(j.title)}</a>`
-    : `<span class="title">${esc(j.title)}</span>`;
+  // the title opens the job in the app (its panel); the external ad stays one click away there, under "Open posting ↗"
+  const title = `<a class="title" href="#/lead/${j.id}/posting" title="Open this job">${esc(j.title)}</a>`;
   const where = j.remote
     ? `<span class="chip">${j.remote === 'fully' ? '🏠 fully remote' : '🔀 remote'}</span>`
     : '<span class="chip">📍 Berlin</span>';
