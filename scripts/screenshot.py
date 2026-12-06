@@ -144,7 +144,7 @@ def run() -> None:
             check(read.startswith("ALEX EXAMPLE") and "workflows" in read and "ﬂ" not in read, "the text an ATS reads is not shown or has ligature signs")
             shoot(chrome, "cv-ats")
 
-            chrome.click('[data-sub="guard"]')
+            chrome.js("document.querySelector('#cv-review').open = true"); chrome.click('[data-sub="guard"]')
             chrome.wait_for_selector(".findings li")
             check("reverted" in chrome.js("document.querySelector('.findings').innerText").lower(), "no reverted finding shown")
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
@@ -195,7 +195,7 @@ def run() -> None:
 
             chrome.js(f"location.hash = '{lead_hash}/cv'")
             chrome.wait_for_selector('[data-sub="keywords"]')
-            chrome.click('[data-sub="keywords"]')
+            chrome.js("document.querySelector('#cv-review').open = true"); chrome.click('[data-sub="keywords"]')
             chrome.wait_for_selector(".review .chip.kw")
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
             shoot(chrome, "cv-keywords")
@@ -589,7 +589,7 @@ def run() -> None:
             chrome.js(f"location.hash = '#/lead/{free[1]['id']}/cv'")
             chrome.js("location.reload()")
             chrome.wait_for_selector('[data-sub="keywords"]', timeout=60)
-            chrome.click('[data-sub="keywords"]')
+            chrome.js("document.querySelector('#cv-review').open = true"); chrome.click('[data-sub="keywords"]')
             chrome.wait_for_selector(".review .chip.kw.wform")
             forms = chrome.js("[...document.querySelectorAll('.review .chip.kw.wform')].map(c => c.textContent)")
             check(forms == ["Agenten ≈", "Supportworkflows ≈", "Automatisierung ≈ automation"], f"keywords matched by word form or translation: {forms}")   # T58

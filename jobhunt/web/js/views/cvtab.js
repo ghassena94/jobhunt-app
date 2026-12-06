@@ -254,10 +254,7 @@ function reviewPane() {
       <p class="rationale">${esc(v.draft.rationale)}</p>
       ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
     </div>
-    <div class="panel">
-      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
-      <div class="review">${body}</div>
-    </div>
+    ${projectsPanel()}
     <div class="panel">
       <div class="tag">Not quite right?</div>
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
@@ -267,9 +264,13 @@ function reviewPane() {
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
       <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”): it is used in this CV and offered for your bank.</p>
     </div>
-    ${projectsPanel()}
     ${layoutPanel(v)}
-    ${saveBox(v)}`;
+    ${saveBox(v)}
+    <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
+      <summary><span class="tag">What changed</span> <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
+      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
+      <div class="review">${body}</div>
+    </details>`;
 }
 
 function saveBox(v) {
@@ -579,7 +580,11 @@ $('#drawer').addEventListener('click', async e => {
     return toast(`“${t.dataset.useKeyword}” is in the feedback box — press Regenerate when you are ready`);
   }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
-  if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
+  if (t.dataset.sub) {
+    ctx.sub = t.dataset.sub; ctx.reviewOpen = true; render();
+    if (!t.closest('#cv-review')) document.querySelector('#cv-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
   if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
@@ -599,3 +604,6 @@ $('#drawer').addEventListener('click', async e => {
                       category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });
+
+// the review (What changed / Checks / Keywords / ATS) stays open or closed across re-renders
+$('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-review') ctx.reviewOpen = e.target.open; }, true);

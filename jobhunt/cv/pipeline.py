@@ -456,11 +456,14 @@ def _settle_variants(wanted: Sequence[Finding], before: CvDraft, repaired: CvDra
 
 MAX_NOT_DONE = 8
 MAX_PROPOSED = 6
-_LINE = 300
+_LINE = 700
 
 
 def _line(text: str, limit: int = _LINE) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()[:limit]
+    text = re.sub(r"\s+", " ", text or "").strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"          # never cut in the middle of a word
 
 
 def _with_handles(raw: CvDraft, ids: dict[str, str]) -> CvDraft:
