@@ -160,6 +160,41 @@ def about_projects(text: str) -> bool:
     return bool(_ABOUT_PROJECTS.search(_ROLE.sub(" ", text or "")))
 
 
+# ---- a project the chat turns down (T196) -----------------------------------------------------------------
+
+_TURNED_DOWN = re.compile(
+    r"\b(?:instead|rather|another|other|replace\w*|swap\w*|remove|drop|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable|fit)"
+    r"|(?:do|does|did|is|was)(?:n'?t|\s+not)|brings?\s+(?:nothing|no)|worthless|useless|pointless"
+    r"|statt|anstatt|anstelle|ersetz\w*|lieber|besser\w*|bringt\s+nichts|kein\w*\s+(?:mehrwert|wert)|nicht\s+(?:gut|passend|relevant))\b",
+    re.IGNORECASE)
+_TITLE_WORD = re.compile(r"[^\W\d_]{4,}")
+_PLAIN_TITLE_WORDS = frozenset("project projekt system tool with from that this plugin".split())
+NAMED_BY = 2                    # a project is meant when the sentence has this many words of its title (or all of them)
+
+
+def _title_words(text: str) -> set[str]:
+    return {w.casefold() for w in _TITLE_WORD.findall(text or "")} - _PLAIN_TITLE_WORDS
+
+
+def rejected_projects(said: str, known: Sequence[tuple[str, str]], own: str = "") -> list[str]:
+    """Which of the `known` projects — (entry id, title) — does this text of the project chat turn down? ("does the
+    german public documents bring value, i dont think so … a better idea") — a sentence names the project by words
+    of its title, and that sentence or the one beside it says no / instead / another. Words of the new project's
+    `own` title name nothing. A hint for "Use in this CV, replacing …": deterministic, and the user clicks."""
+    sentences = [s for s in re.split(r"[.!?\n]+", said or "") if s.strip()]
+    mine = _title_words(own)
+    out = []
+    for entry_id, title in known:
+        words = _title_words(title) - mine
+        need = min(NAMED_BY, len(words))
+        for i, sentence in enumerate(sentences):
+            if need and len(words & _title_words(sentence)) >= need \
+                    and any(_TURNED_DOWN.search(s) for s in sentences[max(i - 1, 0):i + 2]):
+                out.append(entry_id)
+                break
+    return out
+
+
 # ---- ideas ------------------------------------------------------------------------------------------
 
 def suggest_ideas(lead: LeadInfo, posting_text: str | None, profile: Profile, provider: AIProvider, *,

@@ -15,7 +15,7 @@ from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
 from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
-from ..profile import ProfileError, load_profile, normalise_text
+from ..profile import ProfileError, load_profile, normalise_text, planned
 from ..projects import about_projects, duplicates
 
 from ..analysis import HAND_OVER_GAP
@@ -192,7 +192,8 @@ def _with_layout_and_bank(version: dict, deps) -> None:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
     # T195: the project entries this version prints — each can be taken out with one click, no AI request
-    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title} for e in version["draft"]["entries"]
+    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
+                                  for e in version["draft"]["entries"]
                                   if (entry := profile.entry(e["entry_id"])) is not None and entry.section == "projects"]
     once: dict[str, dict] = {}                                  # T129: one text, one line — whatever entry an older run put it under
     for proposed in version["outcome"]["proposed"]:

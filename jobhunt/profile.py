@@ -66,6 +66,19 @@ class Entry:
     distinct: set[str] = field(default_factory=set)                  # bullets marked "% not-a-variant" (of anything)
 
 
+_PLANNED_HEADER = re.compile(r"\b(?:planned|in\s+planning|geplant\w*|not\s+yet\s+built|not\s+built\s+yet)\b", re.IGNORECASE)
+_NOT_BUILT = re.compile(r"\b(?:not\s+yet\s+built|not\s+built\s+yet|yet\s+to\s+be\s+built|noch\s+nicht\s+(?:gebaut|umgesetzt|fertig\w*))\b",
+                        re.IGNORECASE)
+
+
+def planned(entry: "Entry | None") -> bool:
+    """A project the candidate has not built yet — its header says "(Planned)" or a bullet says "not yet built".
+    Such an entry is the first to go when the page is full, and it never costs a line of real work (T197)."""
+    return entry is not None and entry.section == "projects" and bool(
+        any(_PLANNED_HEADER.search(t or "") for t in (entry.title, entry.right, entry.line2_left))
+        or any(_NOT_BUILT.search(b.text) for b in entry.bullets))
+
+
 @dataclass
 class SkillGroup:
     id: str

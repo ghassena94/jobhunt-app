@@ -462,6 +462,12 @@ the entry into that CV word for word, runs the fact check and keeps the page at 
 bullets with the lowest priority are dropped and *What changed* lists them. No request is spent. Every CV you
 generate afterwards can choose the project like any entry of your bank.
 
+**…replacing another project.** When the CV already prints projects, the same place offers **…or in the place of:**
+with one small button per project: the new version has your project *instead of* that one (it stays in your bullet
+bank). If you wrote in "You said" that an earlier project should make way ("the German documents idea brings no
+value — a better one instead"), the main button already reads **Use in this CV (vN), replacing "…"** and **Add next
+to it instead** is the other choice. No AI request either way.
+
 **The same thing twice.** If you stated a fact in a comment (it is a bullet under a degree or a job) and then
 wrote the same thing as a project, the CV has both after *Use in this CV*. The result says **⚠ This CV says one
 thing twice**, shows the two bullets and offers **Keep only the project — no AI request**: a new version without

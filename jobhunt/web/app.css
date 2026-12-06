@@ -695,3 +695,6 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .chip.projchip .x{background:none;border:none;color:#9a9a9a;cursor:pointer;font-size:12px;line-height:1;padding:2px 4px;border-radius:999px}
 .chip.projchip .x:hover:not(:disabled){color:#fff;background:#ffffff1a}
 .chip.projchip .x:disabled{opacity:.4;cursor:default}
+/* T196: “Use in this CV … in the place of” — the other projects of the CV as small choices */
+.acts.swapline{align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts.swapline .btn{font-size:12.5px;padding:3px 9px}

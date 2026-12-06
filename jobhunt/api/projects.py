@@ -30,7 +30,7 @@ from ..cv.runs import EntryRefused, RunConflict, UnknownVersion, _stored_layout
 from ..errors import ApiError, not_found
 from ..profile import ProfileError
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable, ticked
-from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, from_suggestion, idea_text, reformulate, suggest_ideas
+from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, from_suggestion, idea_text, reformulate, rejected_projects, suggest_ideas
 from .docs import _lead, _profile, lead_info
 from .extras import ai_failed
 
@@ -77,6 +77,9 @@ class TodoBody(BaseModel):
 class UseBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version_id: int
+    # T196: the project entries of that CV this one takes the place of. [] = next to them; left out = the ones the
+    # draft's chat turns down (`rejects` of the draft)
+    replaces: list[Annotated[str, Field(max_length=400)]] | None = Field(default=None, max_length=20)
 
 
 def _idea(deps, lead_id: int, idea_id: int | None) -> dict | None:
@@ -117,12 +120,23 @@ def _stored_ticks(draft: dict) -> list[str]:
     return ticked(draft.get("stated") or [], [draft.get("said") or ""], stored=True)
 
 
+def _rejects(deps, draft: dict) -> list[str]:
+    """T196: the project entries of the Bank that this draft's "You said" turns down ("the German documents idea has
+    no value — another one instead"): what "Use in this CV" offers to replace first. Deterministic, no AI request."""
+    try:
+        known = [(e["id"], e["title"]) for e in bank.entries(deps.cv_repo())
+                 if e["section"] == "projects" and e["id"] != (draft.get("written") or {}).get("entry_id")]
+    except (ProfileError, OSError):
+        return []
+    return rejected_projects(draft.get("said") or "", known, own=(draft.get("project") or {}).get("title", ""))
+
+
 def _view(deps, draft: dict) -> dict:
     idea = deps.store.get_project_idea(draft["idea_id"]) if draft.get("idea_id") else None
     keep = ("id", "lead_id", "said", "source", "project", "added", "from_bullet", "written", "used_in", "model", "created_at", "updated_at")
     said, stated = (draft.get("said") or "").strip(), _stored_ticks(draft)
     return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None,
-            "stated": stated, "sentences": _sentences(deps, draft["lead_id"], said, stated, draft.get("from_idea", "")),
+            "rejects": _rejects(deps, draft), "stated": stated, "sentences": _sentences(deps, draft["lead_id"], said, stated, draft.get("from_idea", "")),
             # there is a text, and nothing of it is ticked "I did this": it states nothing
             "nothing_stated": bool(said) and not stated}
 
@@ -381,7 +395,7 @@ def write_project(draft_id: int, body: TargetBody, request: Request):
 @router.post("/projects/drafts/{draft_id}/use")
 def use_in_cv(draft_id: int, body: UseBody, request: Request):
     """"Use in this CV": a new version of that CV with the project the user added to the Bank — put in by the app,
-    fitted to one page, no AI request."""
+    fitted to one page, no AI request. `replaces` (T196): it takes the place of those project entries of the CV."""
     deps = request.app.state.deps
     draft = _draft(deps, draft_id)
     written = draft.get("written")
@@ -391,9 +405,12 @@ def use_in_cv(draft_id: int, body: UseBody, request: Request):
     if version is None or version["lead_id"] != draft["lead_id"]:
         raise not_found("CV version")
     moved = draft.get("from_bullet") or {}
+    in_cv = {e["entry_id"] for e in version["draft"]["entries"]}
+    swap = body.replaces if body.replaces is not None else [e for e in _rejects(deps, draft) if e in in_cv]
     try:
         new_id = request.app.state.runs.add_bullets(body.version_id, written["bullet_ids"],
-                                                    replaces=[moved["bullet_id"]] if moved.get("bullet_id") else [])
+                                                    replaces=[moved["bullet_id"]] if moved.get("bullet_id") else [],
+                                                    replace_entries=swap)
     except UnknownVersion:
         raise not_found("CV version") from None
     except EntryRefused as exc:

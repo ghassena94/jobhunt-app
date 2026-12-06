@@ -252,12 +252,14 @@ class RunService:
                                 note=f"Removed “{entry.title}” from this CV — it stays in your bullet bank; no AI request.")
 
     def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
-                    same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "") -> int:
+                    same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "",
+                    replace_entries: Sequence[str] = ()) -> int:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
         out (a fact of a comment that was moved into the project). The fact-guard checks the result; when the
         page overflows, other bullets are dropped as in a run (highest priority number first) — never the new
-        ones. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
+        ones. `replace_entries` (T196): project entries of that CV the new project takes the place of — they leave
+        the CV (not the Bank) in the same step. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
         ProfileError, CompileError, CannotFitOnePage."""
         version = self.store.get_version(version_id)
         if version is None:
@@ -266,6 +268,18 @@ class RunService:
         if any(i not in profile.bullets or profile.bullets[i].origin != "bank" for i in bullet_ids):
             raise EntryRefused("Your bullet bank does not have this project (any more) — add it to the bank first.")
         draft = CvDraft.model_validate(version["draft"])
+        swapped: list[str] = []                                 # titles of the projects the new one replaces
+        for entry_id in dict.fromkeys(replace_entries):
+            entry = profile.entry(entry_id)
+            printed = next((e for e in draft.entries if e.entry_id == entry_id), None)
+            if entry is None or printed is None:
+                raise EntryRefused("This CV version does not have the project to replace.")
+            if entry.section != "projects":
+                raise EntryRefused("Only a project can be replaced here — education and work stay in the CV.")
+            if any(profile.bullets[i].entry_id == entry_id for i in bullet_ids):
+                raise EntryRefused("This CV version already has this project — it can not replace itself.")
+            replaces = [*replaces, *(b.source_id for b in printed.bullets)]
+            swapped.append(entry.title)
         used = {b.source_id for e in draft.entries for b in e.bullets}
         new = [i for i in dict.fromkeys(bullet_ids) if i not in used]
         gone = set(replaces) & used
@@ -337,9 +351,8 @@ class RunService:
         forgotten = {old: kept for old, kept in (forget or {}).items() if old in gone}
         from ..projects import about_projects
         outcome = {**version["outcome"],
-                   "applied": [f"Added “{title}” from your bullet bank ({sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new)} "
-                               f"bullet{'s' if sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new) != 1 else ''}, word for word) — no AI request."
-                               for title in titles]
+                   "applied": [_added_line(title, sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new),
+                                           swapped if title == titles[0] else []) for title in titles]
                               + ([note] if note else [])
                               + ([f"{len(dropped)} other bullet{'s were' if len(dropped) != 1 else ' was'} dropped to keep the CV on one page."] if dropped else []),
                    # `same_as`: a fact taken out because a Bank bullet says it is in the Bank, in those words
@@ -512,6 +525,16 @@ class RunService:
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,
                               finished_at=self._now())
+
+
+def _added_line(title: str, count: int, replaced: Sequence[str]) -> str:
+    """What "Use in this CV" did, in a sentence of `outcome.applied` — a swap names what left the CV (T196)."""
+    bullets = f"{count} bullet{'s' if count != 1 else ''}, word for word"
+    if not replaced:
+        return f"Added “{title}” from your bullet bank ({bullets}) — no AI request."
+    old = " and ".join(f"“{t}”" for t in replaced)
+    return (f"Replaced {old} with “{title}” from your bullet bank ({bullets}) — {old} "
+            f"{'stay' if len(replaced) > 1 else 'stays'} in your bullet bank; no AI request.")
 
 
 def _with_language(outcome: dict[str, Any], resolved, run: dict[str, Any]) -> dict[str, Any]:
