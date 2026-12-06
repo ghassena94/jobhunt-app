@@ -116,8 +116,8 @@ def test_health_names_the_file_and_line_of_a_bank_error(client, cv_repo):
 def test_cv_repo_setting_moves_the_app_to_another_repo(client, cv_repo, tmp_path):
     other = tmp_path / "other_repo"
     shutil.copytree(cv_repo, other)
-    leads = (other / "application_cvs" / "job_leads.md")
-    leads.write_text(leads.read_text().replace("Northwind AG", "Southwind AG"))
+    leads = (other / "application_cvs" / "job_leads_alerts.md")
+    leads.write_text(leads.read_text().replace("Coho Winery", "Southwind AG"))
     r = client.put("/api/settings", json={"cv_repo": str(tmp_path / "missing")})
     assert r.status_code == 422 and "not a CV repo" in r.json()["error"]["message"]
     assert client.put("/api/settings", json={"cv_repo": str(other)}).json()["cv_repo"] == str(other)

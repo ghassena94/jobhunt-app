@@ -10,12 +10,13 @@ from jobhunt.leads.importer import add_manual_lead, export_app_leads, import_all
 from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
-from tests.test_importer import BERLIN_ROW, add_berlin_rows, by_company, drop_row
+from tests.legacy import import_every_list
+from tests.test_importer import ALERT_ROW, BERLIN_ROW, add_alert_rows, add_berlin_rows, by_company, drop_row
 
 TODAY = date(2026, 11, 28)
 APP_LIST = """# Job leads added in JobHunt
 
-Jobs added by hand in the app, in the format of `job_leads.md`. JobHunt rewrites this file — add jobs in the app.
+Jobs added by hand in the app. JobHunt rewrites this file — add jobs in the app.
 
 ## Technical (1)
 
@@ -40,7 +41,7 @@ ALPINE = dict(company="Alpine Ski House", title="Working Student Data Platform",
 @pytest.fixture
 def store(tmp_path, cv_repo) -> Store:
     store = Store(tmp_path / "data" / "jobhunt.db")
-    import_all(cv_repo, store, TODAY)
+    import_every_list(cv_repo, store, TODAY)            # T202: the leads of the retired lists are in the store
     return store
 
 
@@ -164,18 +165,22 @@ def app_with(paths, clock, git):
 
 
 def test_sync_reports_new_merged_and_gone_per_list(client, cv_repo):
-    add_berlin_rows(cv_repo, BERLIN_ROW.format(num=8, company="Alpine Ski House", title="Data Student", url="https://indeed.example/viewjob?jk=1"))
+    add_alert_rows(cv_repo, ALERT_ROW.format(num=7, company="Alpine Ski House", title="Data Student", url="https://www.linkedin.com/jobs/view/4000000099/"))
+    drop_row(cv_repo, "job_leads_alerts.md", "Woodgrove Bank")
+    # T202: the retired lists are not read — a new row there is no lead, a row taken out closes nothing
+    add_berlin_rows(cv_repo, BERLIN_ROW.format(num=8, company="Bellows College", title="BI Student", url="https://indeed.example/viewjob?jk=1"))
     drop_row(cv_repo, "job_leads_remote.md", "Trey Research")
     r = client.post("/api/import", json={"pull": False})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["pull"] is None and body["error"] is None
     lists = body["import"]["stats"]["lists"]
-    assert lists["berlin"] == {"rows": 8, "new": 1, "merged": 0, "gone": 0}
-    assert (lists["remote"]["new"], lists["remote"]["gone"]) == (0, 1)
-    assert lists["alerts"]["new"] == 0 and lists["alerts"]["merged"] >= 2
+    assert lists == {"alerts": {"rows": 6, "new": 1, "merged": 0, "gone": 1}}
     assert body["import"]["pulled"] is False and body["import"]["stats"]["new"] == 1
     assert lead_of(client, "Alpine Ski House")["title"] == "Data Student"
+    companies = {l["company"] for l in client.get("/api/leads").json()["leads"]}
+    assert "Bellows College" not in companies and "Woodgrove Bank" not in companies
+    assert lead_of(client, "Trey Research")["gone"] is False
 
 
 def test_sync_with_pull_pulls_first_and_says_so(paths, clock):
@@ -190,7 +195,7 @@ def test_sync_with_pull_pulls_first_and_says_so(paths, clock):
 def test_failed_pull_is_shown_and_the_import_still_runs(paths, clock, cv_repo):
     git = FakeGitRepo(pull_error=GitError("pull", "fatal: unable to access 'https://github.example/cv.git/'"))
     deps, client = app_with(paths, clock, git)
-    add_berlin_rows(cv_repo, BERLIN_ROW.format(num=8, company="Alpine Ski House", title="Data Student", url="https://indeed.example/viewjob?jk=1"))
+    add_alert_rows(cv_repo, ALERT_ROW.format(num=7, company="Alpine Ski House", title="Data Student", url="https://www.linkedin.com/jobs/view/4000000099/"))
     r = client.post("/api/import", json={"pull": True})
     assert r.status_code == 200
     body = r.json()
@@ -201,7 +206,7 @@ def test_failed_pull_is_shown_and_the_import_still_runs(paths, clock, cv_repo):
 
 def test_import_status_has_the_lists_the_alerts_date_and_the_seen_count(client, cv_repo):
     status = client.get("/api/import/status").json()
-    assert status["last_import"]["stats"]["lists"]["berlin"] == {"rows": 7, "new": 7, "merged": 0, "gone": 0}
+    assert status["last_import"]["stats"]["lists"] == {"alerts": {"rows": 6, "new": 0, "merged": 0, "gone": 0}}   # T202
     assert status["alerts"] == {"updated": "2026-11-28", "seen": 3}
     assert status["git"] == {"repo": False, "remote": None, "pull_on_start": True, "last_pull": None}
     (cv_repo / "alerts" / "seen.json").write_text("not json")

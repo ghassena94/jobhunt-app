@@ -766,8 +766,10 @@ Overleaf PDF is the one you send, look at it once before sending.
   box in other words — and tell `docs/UX_WALKTHROUGH.md`.
 - **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (Overleaf, or any
   editor); the app only ever adds.
-- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the lists from
-  the CV repo.
+- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the jobs you added
+  (`job_leads_app.md`), the job alerts (`job_leads_alerts.md`) and `tracker.md` from the CV repo. The two old
+  hand-kept lists `job_leads.md` and `job_leads_remote.md` are no longer read: the jobs they brought stay in the
+  app, but a row you add to them now does not appear — use **＋ Add job** or **📬 Fetch new jobs**.
 - **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read

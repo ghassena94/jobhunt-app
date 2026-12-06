@@ -19,7 +19,7 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **Entry** | One `rSubsection` (a degree, a job, a project): fixed header facts (title, dates, organisation, place) + bullets. Header facts never pass through the AI. |
 | **Rich text** | The app's only inline text format: plain Unicode plus `**bold**`. Parsed from TeX, sent to/received from the AI, rendered back to TeX. |
 | **Lead** | One job the candidate could apply to (company, title, links, labels). Imported from the lead lists or added by hand. |
-| **Lead list** | A markdown table file of leads: `job_leads.md` (Berlin), `job_leads_remote.md` (remote), `job_leads_alerts.md` (email alerts), `job_leads_app.md` (added in the app). |
+| **Lead list** | A markdown table file of leads: `job_leads_alerts.md` (email alerts), `job_leads_app.md` (added in the app). Retired (T202, no longer read; their leads stay): `job_leads.md` (Berlin), `job_leads_remote.md` (remote). |
 | **Origin** | Where a lead was seen: `{list, num}` — e.g. `berlin #12`. A lead can have several. |
 | **Posting** | Full text of the job ad for a lead (fetched or pasted). Untrusted input. |
 | **Freshness** | Age bucket computed at read time from the newest posting date the lead is known to have (`newest_posted`: its own date or a later one from a repost, T42): `this week` / `1–2 weeks` / `2–4 weeks` / `older` / `unknown`. |
@@ -806,6 +806,8 @@ Error codes shown to the user with an action: `no_provider`/`provider_auth` (→
 - **Commit & push** (explicit button, confirmation dialog listing files from `GET /api/git/status`): `git pull --ff-only` → `git add -- <changed files under the app's own paths>` → `git commit -m "Add CV: <Company> – <Role>" -- <the same files>` (so files the user staged himself are not swept in) → `git push`. Any step failing stops and shows git's output (`409 git_failed`). Nothing changed → "Nothing to publish" without running a changing command; nothing changed but a commit is waiting (an earlier push failed) → pull + push. The message names the given lead, else the only Application whose folder changed, else `Add CVs: <n> applications` / `Update application tracker`. Event `pushed` on every lead whose folder was in the commit. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
 
 ### 4.3 Import leads (idempotent)
+**T202:** only `job_leads_app.md`, `job_leads_alerts.md` and `tracker.md` are read (`importer.LIST_FILES`). `job_leads.md` and `job_leads_remote.md` (`RETIRED_FILES`) were filled once by a manual search and are retired: a lead that has an origin in a list the import does not read keeps that origin, and the fields and links that list gave it wherever it precedes the lists read now (`_keep_unread`), and is never marked gone (`Store.mark_gone(keep=…)`). `import_all(lists=…)` can still read them — the tests and the smoke harness use it to start from a store that holds those leads, as the user's does.
+
 Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `## Technical|Hybrid|Business`):
 - `job_leads.md`: `# | Posted | Date | Fit | Company | Role | Label | Location | Status | Platforms`
 - `job_leads_remote.md`: `# | Posted | Date | Fit | Remote | Company | Role | Label | Based in | Status | Platforms` (`Remote`: 🏠 fully / 🔀 remote-first, may contain `also Berlin #N`)

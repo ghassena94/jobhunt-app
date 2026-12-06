@@ -269,7 +269,7 @@ mode 0600) or choose **Use my Claude subscription**, which runs your local Claud
 - **Commit & push…** (on the Activity checklist, above the Make CV box and in a saved CV's box) shows the files
   and the repository (`origin`, host and path — a token in the URL is never shown) first and publishes only after you confirm:
   `git pull --ff-only`, `add` of exactly those files, `commit`, `push`. Nothing else in the CV repo is touched.
-- **Sync** (bottom of the sidebar) re-imports the lead lists, optionally after a pull. With "pull on start"
+- **Sync** (bottom of the sidebar) re-imports the lead lists (`job_leads_app.md`, `job_leads_alerts.md`) and `tracker.md`, optionally after a pull. The hand-kept `job_leads.md` and `job_leads_remote.md` are no longer read (T202); the jobs they brought stay. With "pull on start"
   (Settings) the CV repo is pulled in the background each time JobHunt starts.
 - **Fetch from job link** reads a posting from the company's site when it allows it; LinkedIn is never
   requested — paste the text. `JOBHUNT_NO_FETCH=1` switches fetching off.

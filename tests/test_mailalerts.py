@@ -95,20 +95,20 @@ def test_a_confirmation_mail_is_no_unreadable_alert():
 def test_the_list_keeps_berlin_and_remote_student_jobs_and_merges_one_job_of_two_sites(cv_repo):
     day = date(2026, 12, 4)
     jobs = [(j, day) for j in parse_linkedin(LINKEDIN_TEXT) + parse_glassdoor(GLASSDOOR_HTML)]
-    seen, new = leadlist.merge({}, jobs, set())
+    seen, new = leadlist.merge({}, jobs)
     titles = sorted(seen[k]["title"] for k in new)
     assert titles == ["Werkstudent KI-Agenten (m/w/d)", "Werkstudent Product Management (m/w/d)",
                       "Working Student Data Engineering (f/m/d)"]          # no senior job, no Munich job, the twin once
     twin = next(r for r in seen.values() if r["company"] == "Contoso GmbH")
     assert twin["links"] == [["Glassdoor alert", "https://www.glassdoor.de/job-listing/j?jl=1009876543211"]]
-    again, more = leadlist.merge(seen, jobs, set())
+    again, more = leadlist.merge(seen, jobs)
     assert more == [] and again == seen
 
 
 def test_the_list_file_is_read_by_the_lead_import(cv_repo):
     from jobhunt.leads.markdown import parse_lead_list
     day = date(2026, 12, 4)
-    seen, new = leadlist.merge({}, [(j, day) for j in parse_indeed(INDEED_HTML)], set())
+    seen, new = leadlist.merge({}, [(j, day) for j in parse_indeed(INDEED_HTML)])
     leadlist.write(cv_repo, seen, day, len(new))
     rows = parse_lead_list((cv_repo / "application_cvs" / "job_leads_alerts.md").read_text(encoding="utf-8"), "alerts")
     assert {(r.company, r.title, r.posted_date) for r in rows} == {

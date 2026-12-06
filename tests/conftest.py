@@ -58,7 +58,7 @@ def clock() -> FixedClock:
 
 @pytest.fixture
 def paths(tmp_path: Path, cv_repo: Path) -> Paths:
-    return Paths(
+    paths = Paths(
         app_root=tmp_path,
         home=tmp_path / "home",
         data_dir=tmp_path / "data",
@@ -66,6 +66,13 @@ def paths(tmp_path: Path, cv_repo: Path) -> Paths:
         reports_dir=tmp_path / "reports",
         port=8765,
     )
+    # T202: the store already holds the leads of the retired lists (job_leads.md, job_leads_remote.md) — the app
+    # itself no longer reads those files
+    from jobhunt.clock import stamp
+    from jobhunt.store import Store
+    from tests.legacy import import_every_list
+    import_every_list(cv_repo, Store(paths.db_path), NOW.date(), now=stamp(NOW))
+    return paths
 
 
 def no_network(url: str):

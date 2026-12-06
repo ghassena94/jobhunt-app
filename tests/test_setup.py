@@ -63,7 +63,7 @@ def test_after_the_first_cv_the_card_is_gone(client):
 
 def test_a_cv_repo_that_is_not_there_names_the_path(paths, clock, tmp_path):
     missing = tmp_path / "nowhere"
-    client = fresh(dataclasses.replace(paths, cv_repo=missing), clock)
+    client = fresh(dataclasses.replace(paths, cv_repo=missing, data_dir=tmp_path / "new-data"), clock)   # an empty store
     repo = steps(client)["cv_repo"]
     assert repo["done"] is False
     assert repo["title"] == "Connect your CV" and "Overleaf project" in repo["detail"]            # iteration 11: the wizard

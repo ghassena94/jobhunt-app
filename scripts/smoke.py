@@ -372,16 +372,16 @@ def run() -> None:
 
         adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
         check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
-        leads_file = server.cv_repo / "application_cvs" / "job_leads.md"
-        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-27 | high | Northwind AG |", "| 2026-12-09 | high | Northwind AG |"),
+        leads_file = server.cv_repo / "application_cvs" / "job_leads_alerts.md"     # T202: the retired lists are not read
+        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-24 | med | 📍 Berlin | Coho Winery |", "| 2026-12-09 | med | 📍 Berlin | Coho Winery |"),
                               encoding="utf-8")
         server.call("POST", "/api/import", {})
         server.call("POST", "/api/import", {})
-        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
+        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Coho Winery")
         history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{moved['id']}")["history"]]
-        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-27 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
+        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-24 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
         check(adatum["newest_posted"] == "2026-11-22" and adatum["posted_date"] == "2026-11-05", f"newest posting date: {adatum['newest_posted']}")
-        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-27", f"newest posting date: {moved['newest_posted']}")
+        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-24", f"newest posting date: {moved['newest_posted']}")
         step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once) "
              "and fresh from their newest date; a second application at one company is asked about first")
 

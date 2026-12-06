@@ -98,7 +98,8 @@ def test_meta_reports_counts_and_the_last_import(client):
     meta = client.get("/api/meta").json()
     assert meta["counts"] == {"all": 16, "berlin": 10, "remote": 7, "alerts": 6, "saved": 1, "applied": 2}
     assert meta["last_import"]["at"] == "2026-11-28T12:00:00+00:00"
-    assert meta["last_import"]["stats"]["new"] == 15
+    assert meta["last_import"]["stats"]["new"] == 0           # T202: all 15 were in the store; the start read app + alerts only
+    assert set(meta["last_import"]["stats"]["lists"]) == {"alerts"}
     assert meta["cv_repo"]["ok"] is True
 
 

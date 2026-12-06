@@ -1,4 +1,4 @@
-"""Sync — bringing the CV repo's lead lists into the store: the import, the optional `git pull
+"""Sync — bringing the CV repo's lead lists (jobs added in the app, job alerts — T202) into the store: the import, the optional `git pull
 --ff-only` before it, and what the Sync panel says about the alerts routine. Used at start
 (`create_app`) and by the Sync routes; nothing here is a route.
 """

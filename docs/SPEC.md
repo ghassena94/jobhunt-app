@@ -21,7 +21,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 
 **Start and browse**
 1. As the candidate, I start the app with one command and it opens on my leads, so that I do not rebuild a static page.
-2. As the candidate, I see all leads from `job_leads.md`, `job_leads_remote.md` and `job_leads_alerts.md` as cards with the dashboard's look, so that nothing I already collected is lost.
+2. As the candidate, I see all leads from `job_leads_app.md` and `job_leads_alerts.md` — and those the retired `job_leads.md` / `job_leads_remote.md` brought before T202 — as cards with the dashboard's look, so that nothing I already collected is lost.
 3. As the candidate, I search and filter by scope, category, freshness, fit, listing status, remote type and platform, and sort by newest/fit/company, so that I find the right jobs fast.
 4. As the candidate, a job that appears in several lists is shown once with all its platform links, so that I do not apply twice.
 5. As the candidate, I save (bookmark) and hide jobs and this survives restarts and browsers, so that my triage is not tied to localStorage.
@@ -226,7 +226,7 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Automatic applying, filling a portal's form (the app writes answers to copy, T33), sending emails, LinkedIn automation or crawling job boards (D-71 reads one public listing of the company's own board on a click — no crawl, no portal, never LinkedIn).
 - Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
 - Editing `master_cv.tex` beyond **adding one bullet or one project entry on a click** (D-36, D-39), base CVs or `resume.cls` from the app; a new job or degree entry; editing or removing what the bank has; a bilingual bullet bank; translating entry titles; searching the web for projects or facts (the app suggests projects to build from the posting and the bank — it looks nothing up).
-- Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
+- Reading or rewriting `job_leads.md`, `job_leads_remote.md` (retired, T202: filled once by hand, never updated; their leads stay in the store).
 - Automatic commit/push; force-push; Overleaf API.
 - Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
 - In-browser LaTeX editing of the generated CV (edit in Overleaf after pushing).

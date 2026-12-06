@@ -1792,3 +1792,11 @@ Lead 584: “separate these into two independent projects” was answered with �
 - “Save to bank”: a bullet of a Bank entry through the existing Add-to-bank dialog; a CV-local project through `POST /cv-versions/{id}/entries/bank` (`bank.add_entry`).
 - UI: `views/editcv.js`, the panel “Edit this CV”. Checked in headless Chrome against a throwaway server (add / edit / rename / move / delete entry / new section / delete section / 2 pages → Make it fit). tests/test_edit_cv.py.
 - Not done: editing skill items by hand; saving a CV-local degree or job to the bank; after “Save to bank” the CV keeps its own ids (the editor shows it as saved by text / title).
+
+## T202 — The static lead lists are retired (done)
+User (6 Dec 2026): `job_leads.md` and `job_leads_remote.md` were filled once by a manual search (28 Nov 2026) and are never updated — stop importing them.
+- `importer.LIST_FILES` = `job_leads_app.md` + `job_leads_alerts.md` (and `tracker.md`, as before); the two retired files are `RETIRED_FILES` — never read, never written, not deleted.
+- Their leads stay: a lead with an origin in a list the import does not read keeps that origin and what that list gave it — curated fit, label, links, dates — where it precedes the lists read now (`_keep_unread`; `Store.imported_lead`), and is never marked gone, also when it leaves the alerts (`Store.mark_gone(keep=…)`). A row added to a retired file is no lead; a row removed there closes nothing.
+- "Fetch new jobs" no longer opens the two files to mark an alert `in lists` (`leadlist.known_keys` is gone; rows that have the mark keep it).
+- Sync reports `alerts` only. The Berlin / Remote filters are places, not lists — unchanged.
+- Tests start where the user is: `tests/legacy.py` (`import_every_list`, through `import_all(lists=…)`) puts the leads of all four fixture lists in the store before the app starts (conftest `paths`; `scripts/_harness.py` does the same for smoke / screenshots). tests/test_importer.py (the five T202 tests), test_sync.py.

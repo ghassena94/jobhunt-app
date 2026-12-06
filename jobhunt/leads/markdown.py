@@ -221,7 +221,7 @@ def tracker_key(company: str, role: str) -> str:
 
 APP_LIST_HEAD = """# Job leads added in JobHunt
 
-Jobs added by hand in the app, in the format of `job_leads.md`. JobHunt rewrites this file — add jobs in the app.
+Jobs added by hand in the app. JobHunt rewrites this file — add jobs in the app.
 """
 APP_TABLE_HEAD = ("| # | Posted | Date | Fit | Company | Role | Label | Location | Status | Platforms |\n"
                   "|---|---|---|---|---|---|---|---|---|---|\n")

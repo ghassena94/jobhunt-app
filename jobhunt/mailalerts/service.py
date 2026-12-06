@@ -79,7 +79,7 @@ def fetch_new_jobs(*, home: Path, repo: Path, address: str | None, password: str
         per_mail[source] += 1
         jobs += [(job, mail.day) for job in found]
 
-    seen, new = leadlist.merge(leadlist.load_seen(repo), jobs, leadlist.known_keys(repo))
+    seen, new = leadlist.merge(leadlist.load_seen(repo), jobs)
     if new or mails:
         leadlist.write(repo, seen, today, len(new))
     by_source = Counter(seen[key]["platform"].split()[0] for key in new)

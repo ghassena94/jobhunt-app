@@ -72,23 +72,11 @@ def load_seen(repo: Path) -> dict:
         return {}
 
 
-def known_keys(repo: Path) -> set[str]:
-    """LinkedIn jobs already in the hand-kept lists (job_leads.md, job_leads_remote.md): shown as "in lists"."""
-    keys: set[str] = set()
-    for name in ("job_leads.md", "job_leads_remote.md"):
-        try:
-            text = (repo / "application_cvs" / name).read_text(encoding="utf-8")
-        except OSError:
-            continue
-        keys |= {"li:" + i for i in re.findall(r"linkedin\.com/jobs/view/[^)\s]*?(\d{8,})", text)}
-    return keys
-
-
 def _same_job(seen: dict) -> dict[str, str]:
     return {f"{norm(r.get('company', ''))}|{norm(r.get('title', ''))}": key for key, r in seen.items()}
 
 
-def merge(seen: dict, jobs: list[tuple[AlertJob, date]], known: set[str]) -> tuple[dict, list[str]]:
+def merge(seen: dict, jobs: list[tuple[AlertJob, date]]) -> tuple[dict, list[str]]:
     """`seen` with the jobs of the e-mails added (`jobs`: each with the day of its e-mail) → (the new seen, the keys
     of the jobs that are new). A job already there by key is left as it is; one with the same company and title
     from another site gets that site's link added to the row it already has."""
@@ -112,7 +100,7 @@ def merge(seen: dict, jobs: list[tuple[AlertJob, date]], known: set[str]) -> tup
             continue
         seen[job.key] = {"title": job.title, "company": job.company, "location": job.location, "url": job.url, "key": job.key,
                          "date": day.isoformat(), "scope": scope, "category": classify(job.title), "fit": fit(job.title),
-                         "also": job.key in known, "platform": LABEL[job.source]}
+                         "platform": LABEL[job.source]}
         same[f"{norm(job.company)}|{norm(job.title)}"] = job.key
         new.append(job.key)
     return seen, new
@@ -144,7 +132,7 @@ def render(seen: dict, today: date, new: int) -> str:
     md = ["# Job leads from email alerts", "",
           f"Imported from job-alert emails (LinkedIn, Indeed, Glassdoor). Last update **{today.isoformat()}** · {len(rows)} jobs · {new} new in this run.", "",
           "- Same labels as the other lists. **Fit here is keyword-based** (from the title only) — open the posting before applying.",
-          "- `in lists` = the job is already in `job_leads.md` / `job_leads_remote.md`.",
+          "- `in lists` = the job was also in the hand-kept lists `job_leads.md` / `job_leads_remote.md` (no longer read by JobHunt).",
           "- Only Berlin-area and remote (Germany) roles are kept; other cities are skipped.", ""]
     n = 0
     for cat, heading in (("technical", "Technical"), ("hybrid", "Hybrid"), ("business", "Business / Information Systems")):
