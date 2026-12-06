@@ -184,12 +184,16 @@ def _with_layout_and_bank(version: dict, deps) -> None:
         for proposed in version["outcome"]["proposed"]:
             proposed.update(in_bank=False, entry=proposed["entry_id"])
         version["duplicates"] = []
+        version["project_entries"] = []
         return
     try:
         own = Layout.parse(version["layout"])
     except ValueError:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    # T195: the project entries this version prints — each can be taken out with one click, no AI request
+    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title} for e in version["draft"]["entries"]
+                                  if (entry := profile.entry(e["entry_id"])) is not None and entry.section == "projects"]
     once: dict[str, dict] = {}                                  # T129: one text, one line — whatever entry an older run put it under
     for proposed in version["outcome"]["proposed"]:
         first = once.setdefault(normalise_text(proposed["text"]).rstrip("."), proposed)
@@ -251,6 +255,31 @@ def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
         raise not_found("CV version") from None
     except EntryRefused as exc:
         raise ApiError(409, "not_a_duplicate", str(exc)) from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    except CompileError as exc:
+        raise ApiError(409, "compile_failed", str(exc)) from None
+    except CannotFitOnePage as exc:
+        raise ApiError(409, "cannot_fit", str(exc)) from None
+
+
+class RemoveEntryBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_id: str = Field(max_length=400)
+
+
+@router.post("/cv-versions/{version_id}/entries/remove")
+def remove_entry(version_id: int, body: RemoveEntryBody, request: Request):
+    """"Remove from this CV" (T195): a new version without that project entry — made by the app, no AI request;
+    the bullet bank keeps the project."""
+    try:
+        return {"version_id": request.app.state.runs.remove_entry(version_id, body.entry_id)}
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except EntryRefused as exc:
+        raise ApiError(409, "entry_refused", str(exc)) from None
     except RunConflict:
         raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
     except ProfileError as exc:

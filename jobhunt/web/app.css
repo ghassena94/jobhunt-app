@@ -689,3 +689,9 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 
 /* T191: a job added by the last “Fetch new jobs” — the accent tint of the app */
 .chip.new{background:#9cee6922;color:var(--accent)}
+/* T195: projects in this CV, each with a ✕ to take it out (no AI) */
+.projline{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+.chip.projchip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:4px 6px 4px 10px}
+.chip.projchip .x{background:none;border:none;color:#9a9a9a;cursor:pointer;font-size:12px;line-height:1;padding:2px 4px;border-radius:999px}
+.chip.projchip .x:hover:not(:disabled){color:#fff;background:#ffffff1a}
+.chip.projchip .x:disabled{opacity:.4;cursor:default}

@@ -186,6 +186,14 @@ function undoneAction(n, i, v) {
   return '';
 }
 
+// T195: the projects this version prints — each one can be taken out again, by the app, no AI request
+function projectsInCv(v) {
+  const list = v.project_entries || [];
+  if (!list.length) return '';
+  return `<div class="projline" id="cv-projects-in"><span class="note">Projects in this CV:</span>
+    ${list.map(p => `<span class="chip projchip">${esc(p.title)}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
+}
+
 function outcomeBox(v) {
   const o = v.outcome || {};
   const undone = o.not_done || [], proposed = o.proposed || [], applied = o.applied || [];
@@ -249,8 +257,9 @@ function reviewPane() {
     : changesView(v);
   return `<div class="panel" id="cv-result">
       <div class="tag">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : (v.outcome?.applied || []).some(a => a.startsWith('Removed “')) ? 'A project was taken out by the app — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
       ${outcomeBox(v)}
+      ${projectsInCv(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
       ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
     </div>
@@ -497,7 +506,7 @@ $('#drawer').addEventListener('change', e => {
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
   if (tickEvents(e)) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -510,6 +519,17 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.dataset.projectsOpen !== undefined) return openProjects();
+  if (t.dataset.removeEntry !== undefined) {            // T195: the app takes the project out — no AI request
+    const leadId = ctx.leadId, title = t.dataset.title;
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/entries/remove`, { entry_id: t.dataset.removeEntry }));
+    if (ctx.leadId !== leadId) return;
+    if (!r) { t.disabled = false; return; }
+    await reloadDetail();
+    await selectVersion(r.version_id);
+    toast(`CV v${ctx.version.n} without “${title}” — still in your bullet bank`);
+    return render();
+  }
   if (t.dataset.dropDuplicate !== undefined) {            // T121: the app takes the comment's bullet out — no AI request
     const twice = ctx.version.duplicates[Number(t.dataset.dropDuplicate)], leadId = ctx.leadId;
     t.disabled = true;

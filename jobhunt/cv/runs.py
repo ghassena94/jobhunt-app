@@ -234,6 +234,23 @@ class RunService:
                                 note=f"Kept only {kept}: the bullet from your comment under "
                                      f"{twice['entry']} said the same and was taken out — no AI request.")
 
+    def remove_entry(self, version_id: int, entry_id: str) -> int:
+        """"Remove from this CV" (T195): a new version of that CV without this project entry — the bank keeps it.
+        Only project entries; education and work stay. No AI request. Raises UnknownVersion, EntryRefused and what
+        `add_bullets` raises."""
+        version = self.store.get_version(version_id)
+        if version is None:
+            raise UnknownVersion(version_id)
+        profile = self._profile_of(version)
+        entry = profile.entry(entry_id)
+        printed = next((e for e in version["draft"]["entries"] if e["entry_id"] == entry_id), None)
+        if entry is None or printed is None:
+            raise EntryRefused("This CV version does not have this entry.")
+        if entry.section != "projects":
+            raise EntryRefused("Only a project can be taken out here — education and work stay in the CV.")
+        return self.add_bullets(version_id, [], replaces=[b["source_id"] for b in printed["bullets"]],
+                                note=f"Removed “{entry.title}” from this CV — it stays in your bullet bank; no AI request.")
+
     def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
                     same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "") -> int:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
@@ -333,7 +350,7 @@ class RunService:
                    "added": {**version["outcome"].get("added", {}), **forgotten},
                    # a request to find or add projects is settled by the project the user added themselves
                    "not_done": [n_ for n_ in version["outcome"]["not_done"]
-                                if not (n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}
+                                if not (new and n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}
         return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
                             draft=draft.content(), guard=GuardReport(findings=[Finding.model_validate(f) for f in findings]).model_dump(),
                             changes=changes.model_dump(), dropped=[*version["dropped"], *dropped],
