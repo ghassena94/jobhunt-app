@@ -1,4 +1,4 @@
-// T191 — "Fetch new jobs": read the new job-alert e-mails (LinkedIn, Indeed, Glassdoor) and add their jobs. No AI.
+// T191 — "Fetch new jobs": read the new job-alert e-mails (LinkedIn, Indeed, Glassdoor, StepStone) and add their jobs. No AI.
 // The mailbox is connected once (Gmail address + Google app password, kept in the Keychain); the password never
 // comes back from the server.
 import { esc, toast } from './util.js';
@@ -6,21 +6,22 @@ import { api } from './api.js';
 import { dialog } from './dialog.js';
 import { loadAll, state } from './state.js';
 
-export const fetchJobsButton = '<button class="btn add" data-fetch-jobs title="Read your new job-alert e-mails (LinkedIn, Indeed, Glassdoor) and add the jobs — no AI request" aria-label="Fetch new jobs">📬<span> Fetch new jobs</span></button>';
+export const fetchJobsButton = '<button class="btn add" data-fetch-jobs title="Read your new job-alert e-mails (LinkedIn, Indeed, Glassdoor, StepStone) and add the jobs — no AI request" aria-label="Fetch new jobs">📬<span> Fetch new jobs</span></button>';
 
-const SITES = ['LinkedIn', 'Indeed', 'Glassdoor'];
+const SITES = ['LinkedIn', 'Indeed', 'Glassdoor', 'StepStone'];
 
 export async function connectDialog(current = {}) {
   let saved = null;
   const ok = await dialog({
     title: 'Connect your job-alert mailbox', ok: 'Connect',
-    body: `<p class="note">JobHunt opens only your Gmail label <b>Job Alerts</b> — never your inbox or other mail — and reads the alert e-mails of LinkedIn, Indeed and Glassdoor there, read-only: nothing is marked read, moved or deleted, and no e-mail is stored.</p>
+    body: `<p class="note">JobHunt opens only your Gmail label <b>Job Alerts</b> — never your inbox or other mail — and reads the alert e-mails of LinkedIn, Indeed, Glassdoor and StepStone there, read-only: nothing is marked read, moved or deleted, and no e-mail is stored.</p>
       <ol class="note" style="margin:6px 0 10px 18px;padding:0">
-        <li>A Gmail filter puts your alerts under the label “Job Alerts” (Skip the Inbox + Apply the label).</li>
+        <li>A Gmail filter puts your alerts under the label “Job Alerts” (Skip the Inbox + Apply the label). For StepStone, add its sender <code>info@jobagent.stepstone.de</code> to that filter — without it the app never sees those e-mails.</li>
         <li>Google needs 2-step verification on for this.</li>
         <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Google → App passwords</a>, create one named “JobHunt”.</li>
         <li>Paste the 16 letters below. It is kept in your Mac's Keychain — your normal Google password does not work here.</li>
       </ol>
+      <p class="note">StepStone only: its e-mails link to a job through a personal tracking link. For each new job that fits, JobHunt asks that link once which job it is (StepStone sees it as a click) and keeps only the job's public address — never the link or the login it carries. “Unsubscribe” and the other links of the e-mail are never opened.</p>
       <div class="form" style="grid-template-columns:1fr">
         <label>Gmail address<input class="inp" id="al-address" type="email" maxlength="254" value="${esc(current.address || '')}" autocomplete="off"></label>
         <label>App password<input class="inp" id="al-password" type="password" maxlength="64" placeholder="xxxx xxxx xxxx xxxx" autocomplete="new-password"></label>
@@ -41,7 +42,10 @@ function summary(r) {
   const head = r.new ? `${r.new} new job${r.new === 1 ? '' : 's'}${parts.length ? ` (${parts.join(' · ')})` : ''}`
     : r.mails ? `No new jobs in ${r.mails} new alert e-mail${r.mails === 1 ? '' : 's'}` : 'No new alert e-mails since the last fetch';
   const bad = Object.entries(r.unreadable || {}).filter(([, n]) => n);
-  return head + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '');
+  const ss = r.stepstone || {};
+  return head + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '')
+    + (ss.unresolved ? ` — ${ss.unresolved} StepStone job${ss.unresolved === 1 ? '' : 's'} skipped (StepStone did not say which job the link means)` : '')
+    + (ss.waiting ? ` — ${ss.waiting} more StepStone job${ss.waiting === 1 ? '' : 's'} wait: fetch again` : '');
 }
 
 let running = false;
@@ -76,7 +80,7 @@ export async function alertsCard() {
   try { a = await api('GET', '/alerts'); } catch { /* shown as not connected */ }
   const last = a.last ? `Last fetch ${esc((a.last.at || '').slice(0, 16).replace('T', ' '))}: ${esc(summary(a.last))}.` : 'Not fetched yet.';
   return `<div class="panel" id="alerts-card"><div class="tag">Job alerts</div>
-    <p class="note">${a.connected ? `Connected: <b>${esc(a.address)}</b>. ${last}` : 'Not connected. “📬 Fetch new jobs” reads your LinkedIn, Indeed and Glassdoor alert e-mails — read-only, no AI.'} Only the Gmail label <b>Job Alerts</b> is opened — never your inbox.</p>
+    <p class="note">${a.connected ? `Connected: <b>${esc(a.address)}</b>. ${last}` : 'Not connected. “📬 Fetch new jobs” reads your LinkedIn, Indeed, Glassdoor and StepStone alert e-mails — read-only, no AI.'} Only the Gmail label <b>Job Alerts</b> is opened — never your inbox. StepStone alerts need their sender <code>info@jobagent.stepstone.de</code> in the Gmail filter of that label.</p>
     <div class="acts">${a.connected ? '<button class="btn" data-alerts="connect">Change…</button><button class="btn" data-alerts="disconnect">Disconnect</button>'
       : '<button class="btn pri" data-alerts="connect">Connect mailbox…</button>'}</div></div>`;
 }

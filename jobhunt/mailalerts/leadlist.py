@@ -72,8 +72,23 @@ def load_seen(repo: Path) -> dict:
         return {}
 
 
+def same_job(company: str, title: str) -> str:
+    """What makes two alerts one job when their sites differ: company and title."""
+    return f"{norm(company)}|{norm(title)}"
+
+
 def _same_job(seen: dict) -> dict[str, str]:
-    return {f"{norm(r.get('company', ''))}|{norm(r.get('title', ''))}": key for key, r in seen.items()}
+    return {same_job(r.get("company", ""), r.get("title", "")): key for key, r in seen.items()}
+
+
+def wanted(job: AlertJob) -> str | None:
+    """The scope ("berlin" / "remote") of a job the list keeps — None for another city, or a senior / full-time /
+    internship title that is no working-student job."""
+    low = job.title.casefold()
+    if re.search(NOT_STUDENT, low) and not re.search(STUDENT, low):
+        return None
+    scope = where(job.location)
+    return None if scope == "other" else scope
 
 
 def merge(seen: dict, jobs: list[tuple[AlertJob, date]]) -> tuple[dict, list[str]]:
@@ -84,15 +99,12 @@ def merge(seen: dict, jobs: list[tuple[AlertJob, date]]) -> tuple[dict, list[str
     same = _same_job(seen)
     new: list[str] = []
     for job, day in sorted(jobs, key=lambda j: j[1], reverse=True):
-        if job.key in seen:
+        if not job.key or not job.url or job.key in seen:      # no key: a card whose link was never resolved
             continue
-        low = job.title.casefold()
-        if re.search(NOT_STUDENT, low) and not re.search(STUDENT, low):
+        scope = wanted(job)
+        if scope is None:
             continue
-        scope = where(job.location)
-        if scope == "other":
-            continue
-        twin = same.get(f"{norm(job.company)}|{norm(job.title)}")
+        twin = same.get(same_job(job.company, job.title))
         if twin and twin in seen:
             links = seen[twin].setdefault("links", [])
             if not any(l[1] == job.url for l in links):
@@ -101,7 +113,7 @@ def merge(seen: dict, jobs: list[tuple[AlertJob, date]]) -> tuple[dict, list[str
         seen[job.key] = {"title": job.title, "company": job.company, "location": job.location, "url": job.url, "key": job.key,
                          "date": day.isoformat(), "scope": scope, "category": classify(job.title), "fit": fit(job.title),
                          "platform": LABEL[job.source]}
-        same[f"{norm(job.company)}|{norm(job.title)}"] = job.key
+        same[same_job(job.company, job.title)] = job.key
         new.append(job.key)
     return seen, new
 
@@ -130,7 +142,7 @@ def render(seen: dict, today: date, new: int) -> str:
     rows = [_complete(r) for r in seen.values() if r.get("title") and r.get("url")]
     rows.sort(key=lambda r: (not r["date"] or r["date"] < old, -int(r["date"].replace("-", "") or 0), rank.get(r["fit"], 2)))
     md = ["# Job leads from email alerts", "",
-          f"Imported from job-alert emails (LinkedIn, Indeed, Glassdoor). Last update **{today.isoformat()}** · {len(rows)} jobs · {new} new in this run.", "",
+          f"Imported from job-alert emails (LinkedIn, Indeed, Glassdoor, StepStone). Last update **{today.isoformat()}** · {len(rows)} jobs · {new} new in this run.", "",
           "- Same labels as the other lists. **Fit here is keyword-based** (from the title only) — open the posting before applying.",
           "- `in lists` = the job was also in the hand-kept lists `job_leads.md` / `job_leads_remote.md` (no longer read by JobHunt).",
           "- Only Berlin-area and remote (Germany) roles are kept; other cities are skipped.", ""]

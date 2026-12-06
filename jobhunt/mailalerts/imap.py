@@ -1,7 +1,7 @@
 """Reading the job-alert e-mails from Gmail over IMAP (T191) — read-only.
 
 Only the Gmail label "Job Alerts" is opened (T192) — never the inbox or "All Mail" — with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
-fetched with BODY.PEEK. Only mails from the alert senders of LinkedIn, Indeed and Glassdoor are asked for, from a
+fetched with BODY.PEEK. Only mails from the alert senders of LinkedIn, Indeed, Glassdoor and StepStone are asked for, from a
 day on. The login is the Gmail address and a Google *app password* (Google account → Security → App passwords);
 it is never logged — errors are reported without it.
 """
@@ -19,7 +19,8 @@ from typing import Callable
 
 HOST = "imap.gmail.com"
 LABEL = "Job Alerts"            # the one Gmail label the app opens (T192)
-SENDERS = ("jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "indeed.com", "glassdoor.com")
+SENDERS = ("jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "indeed.com", "glassdoor.com",
+           "jobagent.stepstone.de")          # StepStone's "Jobagent": info@jobagent.stepstone.de (T203)
 MAX_MAILS = 300
 TIMEOUT = 30
 
@@ -56,7 +57,7 @@ def _alerts_folder(conn) -> str:
         if m and m.group(1).casefold() == LABEL.casefold():
             return f'"{m.group(1)}"'
     raise MailError(f"There is no Gmail label “{LABEL}”. JobHunt reads only that label: create a Gmail filter that puts "
-                    "your LinkedIn, Indeed and Glassdoor alerts there (Settings → Job alerts says how).")
+                    "your LinkedIn, Indeed, Glassdoor and StepStone alerts there (Settings → Job alerts says how).")
 
 
 def _parts(msg) -> tuple[str, str]:

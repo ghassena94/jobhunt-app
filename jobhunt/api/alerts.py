@@ -72,7 +72,7 @@ def fetch(request: Request):
     try:
         result = fetch_new_jobs(home=deps.paths.home, repo=deps.cv_repo(), address=deps.config.load().gmail_address,
                                 password=deps.gmail.get(), today=deps.today(), now=deps.stamp(), import_leads=run_import,
-                                connect=deps.mail_connect)
+                                connect=deps.mail_connect, resolve=deps.resolve_alert_link)
     except NotConnected as exc:
         raise ApiError(409, "not_connected", str(exc)) from None
     except MailError as exc:

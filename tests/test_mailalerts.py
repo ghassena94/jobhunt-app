@@ -187,7 +187,7 @@ def test_the_mailbox_is_opened_read_only_and_only_alert_senders_are_asked_for():
     mails = fetch_alert_mails("me@gmail.com", "abcdabcdabcdabcd", date(2026, 11, 1), connect=box)
     assert box.readonly is True and box.box == '"Job Alerts"'          # T192: only the label, never the inbox or All Mail
     assert {c[1][-1] for c in box.calls if c[0] == "search"} == {'"jobalerts-noreply@linkedin.com"', '"jobs-noreply@linkedin.com"',
-                                                                  '"indeed.com"', '"glassdoor.com"'}
+                                                                  '"indeed.com"', '"glassdoor.com"', '"jobagent.stepstone.de"'}
     assert all(c[1][:2] == ("SINCE", "01-Nov-2026") for c in box.calls if c[0] == "search")
     assert [m.day for m in mails] == sorted(m.day for m in mails) and len(mails) == 4
     assert box.calls[-1] == "logout"
@@ -256,3 +256,278 @@ def test_connect_fetch_and_the_jobs_appear(deps, client):
     assert client.get("/api/alerts").json()["last"]["new"] == 5
 
     assert client.delete("/api/alerts/account").json()["connected"] is False
+
+
+# ---- T203: StepStone ("Jobagent") alerts — cards carry a personal click link; the job id comes from one request ---------
+# Synthetic mail: the structure of a real one (30 Nov 2026), invented tokens and names.
+
+SS = "https://click.stepstone.de/f/a/"
+STEPSTONE_TEXT = f"""Schau dir deine neusten Treffer an!
+-------------------------------------------------
+
+Hallo Alex,
+
+wir haben neue Jobs gefunden, die zu deiner Suche passen: Werkstudent IT, Berlin. Kleiner Tipp: Warte nicht zu lange.
+
+Werkstudent KI-Automatisierung & Prozessdig...
+{SS}FAKEcard1~~/AAAfake~/t1~
+Litware GmbH
+Mitte Berlin
+
+Studentenjobs, Werkstudent
+Homeoffice möglich, Teilzeit
+
+Neu
+
+Werkstudent:in Data Engineering (m/w/d)
+{SS}FAKEcard2~~/AAAfake~/t2~
+Proseware AG
+Berlin-Mitte
+
+Studentenjobs, Werkstudent
+
+Werkstudent Vertrieb
+{SS}FAKEcard3~~/AAAfake~/t3~
+Woodgrove
+München
+
+Andere Bewerber interessierten sich auch für diese Jobs
+
+Werkstudent Softwareentwicklung (m/w/d)
+{SS}FAKEreco1
+meinestadt.de
+Berlin
+251-1000 Mitarbeiter
+Feste Anstellung
+
+Weitere passende Jobs anzeigen
+{SS}FAKEmore
+
+-------------------------------------------------
+
+E-Mail-Einstellungen verwalten
+{SS}FAKEsettings
+
+Diese E-Mail abbestellen
+{SS}FAKEunsubscribe
+
+Nutzungsbedingungen
+{SS}FAKEterms
+Datenschutzerklärung
+{SS}FAKEprivacy
+"""
+
+
+def _ss_card(n: str, title: str, company: str, place: str) -> str:
+    return (f'<table><tr><td><a href="{SS}FAKElogo{n}" tabindex="-1"><img src="https://www.stepstone.de/upload_de/logo/x.png" alt="{company}"/></a></td></tr></table>'
+            f'<div><a href="{SS}FAKEcard{n}~~/AAAfake~/t{n}~" target="_blank"><strong>{title}</strong></a></div>'
+            f'<table><tr><td><span><img alt="company"/></span><span><span>&nbsp;&nbsp;</span>{company}<span>&nbsp;</span></span></td></tr></table>'
+            f'<table><tr><td><span><img alt="location"/></span><span><span>&nbsp;&nbsp;</span>{place}</span></td></tr></table>'
+            '<table><tr><td><span><img alt="contract type"/></span><span>Studentenjobs, Werkstudent</span></td></tr></table><div>Neu</div>')
+
+
+STEPSTONE_HTML = ('<html><head><style>.x{color:red}</style></head><body>'
+                  f'<a href="{SS}FAKEheader"><img alt="Stepstone logo"/></a><h1>Schau dir deine neusten Treffer an!</h1> Hallo Alex,<br/>wir haben neue Jobs gefunden'
+                  + _ss_card("1", "Werkstudent KI-Automatisierung & Proz...", "Litware GmbH", "Mitte Berlin")
+                  + _ss_card("2", "Werkstudent:in Data Engineering (m/w/d)", "Proseware AG", "Berlin-Mitte")
+                  + _ss_card("3", "Werkstudent Vertrieb", "Woodgrove", "München")
+                  + '<h2>Andere Bewerber interessierten sich auch für diese&nbsp;Jobs</h2>'
+                  + _ss_card("9", "Werkstudent Softwareentwicklung (m/w/d)", "meinestadt.de", "Berlin")
+                  + f'<a href="{SS}FAKEmore">Weitere passende Jobs anzeigen</a><a href="{SS}FAKEsettings">E-Mail-Einstellungen verwalten</a>'
+                    f'<a href="{SS}FAKEunsubscribe">Diese E-Mail abbestellen</a><p>© 2026 The Stepstone Group</p>'
+                    f'<a href="{SS}FAKEterms">Nutzungsbedingungen</a> - <a href="{SS}FAKEprivacy">Datenschutzerklärung</a><a href="{SS}FAKEfacebook"></a></body></html>')
+SS_SENDER = "Lisa Stein von Stepstone <info@jobagent.stepstone.de>"
+SS_IDS = {"FAKEcard1": "14812436", "FAKEcard2": "14812437", "FAKEcard3": "14812438", "FAKEreco1": "666", "FAKElogo1": "14812436"}
+
+
+class FakeStepstone:
+    """click.stepstone.de as the app may use it: one GET, the Location header, nothing followed. Records every link asked."""
+
+    def __init__(self, ids: dict = SS_IDS, broken: tuple = ()):
+        self.ids, self.broken, self.asked = ids, broken, []
+
+    def __call__(self, link: str) -> str | None:
+        self.asked.append(link)
+        token = next((t for t in self.ids if t in link), None)
+        if token is None or token in self.broken:
+            return None
+        return ("https://www.stepstone.de/v2/magiclink/exchange?magicLink=eyFAKE.LOGIN.JWT&returnUrl=%2Fstellenangebote----"
+                f"{self.ids[token]}-inline.html%3FCID%3Dx%26noti_subscription_id%3DJA-1&offer_position=5")
+
+    @property
+    def tokens(self) -> list[str]:
+        return [link.removeprefix(SS).split("~")[0] for link in self.asked]
+
+
+def _resolver(site: FakeStepstone):
+    from functools import partial
+    from jobhunt.mailalerts.stepstone import resolve_click
+    return partial(resolve_click, get=site)
+
+
+def test_stepstone_cards_are_the_matches_only_with_the_longer_title_and_no_job_address_yet():
+    from jobhunt.mailalerts.parse import parse_stepstone
+    cards = parse_stepstone(STEPSTONE_TEXT, STEPSTONE_HTML)
+    assert [(c.title, c.company, c.location) for c in cards] == [
+        ("Werkstudent KI-Automatisierung & Prozessdig…", "Litware GmbH", "Mitte Berlin"),      # the text part cuts later than the HTML
+        ("Werkstudent:in Data Engineering (m/w/d)", "Proseware AG", "Berlin-Mitte"),
+        ("Werkstudent Vertrieb", "Woodgrove", "München")]
+    assert [c.link for c in cards] == [f"{SS}FAKEcard{n}~~/AAAfake~/t{n}~" for n in "123"]     # only links of cards
+    assert all(c.source == "stepstone" and c.url == "" and c.key == "" for c in cards)
+    assert source_of(SS_SENDER) == "stepstone"
+    assert parse_mail(SS_SENDER, "Litware GmbH und 2 andere Firmen suchen Kandidaten wie Dich", STEPSTONE_TEXT, STEPSTONE_HTML)[1] == cards
+
+
+def test_stepstone_html_alone_gives_the_same_cards_and_no_other_link_is_ever_a_card():
+    from jobhunt.mailalerts.parse import parse_stepstone
+    cards = parse_stepstone("-", STEPSTONE_HTML)
+    assert [(c.title, c.company, c.location, c.link.removeprefix(SS)[:9]) for c in cards] == [
+        ("Werkstudent KI-Automatisierung & Proz…", "Litware GmbH", "Mitte Berlin", "FAKEcard1"),
+        ("Werkstudent:in Data Engineering (m/w/d)", "Proseware AG", "Berlin-Mitte", "FAKEcard2"),
+        ("Werkstudent Vertrieb", "Woodgrove", "München", "FAKEcard3")]
+    # a mail without the "other applicants" block: the links after the cards (more jobs, settings, unsubscribe, footer) are no cards
+    cut = lambda body, start, end: body[:body.index(start)] + body[body.index(end):]
+    text = cut(STEPSTONE_TEXT, "Andere Bewerber", "Weitere passende")
+    html = cut(STEPSTONE_HTML, "<h2>Andere Bewerber", f'<a href="{SS}FAKEmore"')
+    for found in (parse_stepstone(text, ""), parse_stepstone("", html), parse_stepstone(text, html)):
+        assert [c.link.removeprefix(SS)[:9] for c in found] == ["FAKEcard1", "FAKEcard2", "FAKEcard3"]
+
+
+def test_a_job_about_data_protection_is_a_card_and_a_link_that_changes_the_subscription_never_is():
+    from jobhunt.mailalerts.parse import parse_stepstone
+    title = "Werkstudent Datenschutz & Kontakt-Management (m/w/d)"
+    for cards in (parse_stepstone(STEPSTONE_TEXT.replace("Werkstudent Vertrieb", title), ""), parse_stepstone("", STEPSTONE_HTML.replace("Werkstudent Vertrieb", title))):
+        assert [c.title for c in cards][2:] == [title]
+    # a layout where the links below the cards look like cards (a title, a link, two more lines) and no known heading ends the matches
+    text = f"Werkstudent Data\n{SS}FAKEcard1\nLitware GmbH\nBerlin\n\nNewsletter abmelden\n{SS}FAKEunsubscribe\nStepstone\nBerlin\n\nJobagent pausieren\n{SS}FAKEpause\nStepstone\nBerlin\n"
+    html = (f'<a href="{SS}FAKEcard1">Werkstudent Data</a><p>Litware GmbH</p><p>Berlin</p><a href="{SS}FAKEunsubscribe">Newsletter abmelden</a><p>Stepstone</p><p>Berlin</p>'
+            f'<a href="{SS}FAKEsettings">Meine Einstellungen</a><p>Stepstone</p><p>Berlin</p>')
+    for cards in (parse_stepstone(text, ""), parse_stepstone("", html)):
+        assert [c.link for c in cards] == [f"{SS}FAKEcard1"]
+
+
+def test_the_http_library_does_not_log_a_click_link_or_the_login_token(caplog):
+    import logging
+    import jobhunt.mailalerts.stepstone  # noqa: F401 — installs the filter
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger("httpx").info('HTTP Request: %s %s "%s"', "GET", f"{SS}FAKEcard1~~/x", "HTTP/1.1 302 Found")
+    logging.getLogger("httpcore.http11").debug("receive_response_headers.complete return_value=%r", [(b"Location", b"https://www.stepstone.de/x?magicLink=eyFAKE")])
+    logging.getLogger("httpx").info('HTTP Request: %s %s "%s"', "GET", "https://jobs.example/1", "HTTP/1.1 200 OK")
+    assert "FAKE" not in caplog.text and "jobs.example" in caplog.text
+
+
+def test_the_job_id_is_read_from_the_return_address_and_the_login_token_is_dropped():
+    from jobhunt.mailalerts.stepstone import job_id_of, job_url
+    location = ("https://www.stepstone.de/v2/magiclink/exchange?magicLink=eyFAKE.LOGIN.JWT&returnUrl=%2Fstellenangebote----14812436-inline.html"
+                "%3FCID%3Dx%26noti_subscription_id%3DJA-1&offer_position=5")
+    assert job_id_of(location) == "14812436"
+    assert job_url("14812436") == "https://www.stepstone.de/stellenangebote----14812436-inline.html"
+    assert job_id_of("https://www.stepstone.de/stellenangebote--Werkstudent-IT-Berlin-Litware-GmbH--14812436-inline.html?x=1") == "14812436"
+    assert job_id_of("https://www.stepstone.de/x?returnUrl=https%3A%2F%2Fwww.stepstone.de%2Fstellenangebote----14812436-inline.html") == "14812436"
+    assert job_id_of("https://www.stepstone.de/x?returnUrl=https%3A%2F%2Fevil.example%2Fstellenangebote----14812436-inline.html") is None
+    for other in (None, "", "https://www.stepstone.de/v2/magiclink/exchange?magicLink=eyFAKE", "https://www.stepstone.de/jobs/werkstudent",
+                  "https://evil.example/x?returnUrl=%2Fstellenangebote----14812436-inline.html",
+                  "https://www.stepstone.de.evil.example/stellenangebote----14812436-inline.html"):
+        assert job_id_of(other) is None
+
+
+def test_only_a_click_link_of_stepstone_is_ever_requested():
+    site = FakeStepstone()
+    resolve = _resolver(site)
+    assert resolve(f"{SS}FAKEcard1~~/x") == "14812436" and site.asked == [f"{SS}FAKEcard1~~/x"]
+    for link in ("http://click.stepstone.de/f/a/FAKEcard1", "https://click.stepstone.de.evil.example/f/a/FAKEcard1", "https://www.stepstone.de/f/a/FAKEcard1",
+                 "https://user@click.stepstone.de/f/a/FAKEcard1", "https://click.stepstone.de:8443/f/a/FAKEcard1", "https://evil.example/?u=click.stepstone.de",
+                 "file:///etc/passwd", "", None):
+        assert resolve(link) is None
+    assert len(site.asked) == 1                                     # nothing but the one card link went out
+
+    def down(link):
+        raise OSError(f"could not reach {link}")
+    from jobhunt.mailalerts.stepstone import resolve_click
+    assert resolve_click(f"{SS}FAKEcard1", get=down) is None      # not fatal
+
+
+def _ss_mail(ident: str, day: str = "Mon, 30 Nov 2026 07:00:00 +0100", text: str = STEPSTONE_TEXT, html: str = STEPSTONE_HTML) -> bytes:
+    return _raw(SS_SENDER, "Litware GmbH und 2 andere Firmen suchen Kandidaten wie Dich", day, text=text, html=html, ident=ident)
+
+
+def _ss_fetch(tmp_path, cv_repo, box, site, **kw):
+    return fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd", today=date(2026, 12, 5),
+                          now="2026-12-05T08:00:00Z", import_leads=lambda: None, connect=box, resolve=_resolver(site), **kw)
+
+
+def test_stepstone_jobs_are_added_with_their_clean_address_and_nothing_personal_is_kept(tmp_path, cv_repo, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    site = FakeStepstone()
+    # the same alert twice (a later mail repeats the jobs under new personal links)
+    again = _ss_mail("<ss-2@stepstone.de>", "Tue, 01 Dec 2026 07:00:00 +0100", STEPSTONE_TEXT.replace("~/t", "~/later"), STEPSTONE_HTML.replace("~/t", "~/later"))
+    result = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-1@stepstone.de>"), again]), site)
+    assert result["mails"] == 2 and result["new"] == 2 and result["by_source"] == {"StepStone": 2} and result["unreadable"] == {}
+    assert result["stepstone"] == {"resolved": 2, "unresolved": 0, "waiting": 0}
+    # one request per job: the Munich job, the "other applicants" job, more-jobs, settings, unsubscribe and the footer are never asked
+    assert sorted(site.tokens) == ["FAKEcard1", "FAKEcard2"]
+    seen = json.loads((cv_repo / "alerts" / "seen.json").read_text())
+    assert seen["ss:14812436"] == {"title": "Werkstudent KI-Automatisierung & Prozessdig…", "company": "Litware GmbH", "location": "Mitte Berlin",
+                                   "url": "https://www.stepstone.de/stellenangebote----14812436-inline.html", "key": "ss:14812436", "date": "2026-12-01",
+                                   "scope": "berlin", "category": "business", "fit": "high", "platform": "StepStone alert"}
+    assert "ss:14812437" in seen and "ss:14812438" not in seen
+    table = (cv_repo / "application_cvs" / "job_leads_alerts.md").read_text()
+    assert "[StepStone alert](https://www.stepstone.de/stellenangebote----14812437-inline.html)" in table and "StepStone" in table.splitlines()[2]
+    kept = json.dumps(seen) + table + json.dumps(load_state(tmp_path / "home")) + caplog.text
+    assert "click.stepstone" not in kept and "magic" not in kept.casefold() and "eyFAKE" not in kept and "FAKE" not in kept
+
+    # a later mail with the same jobs: known by company and title — no request at all
+    site.asked.clear()
+    later = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-3@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100", STEPSTONE_TEXT.replace("~/t", "~/third"), "")]), site)
+    assert later["new"] == 0 and site.asked == [] and later["stepstone"] == {"resolved": 0, "unresolved": 0, "waiting": 0}
+
+
+def test_a_stepstone_card_that_does_not_resolve_is_skipped_and_counted(tmp_path, cv_repo):
+    site = FakeStepstone(broken=("FAKEcard1",))
+    result = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-1@stepstone.de>")]), site)
+    assert result["new"] == 1 and result["stepstone"] == {"resolved": 1, "unresolved": 1, "waiting": 0}
+    seen = json.loads((cv_repo / "alerts" / "seen.json").read_text())
+    assert "ss:14812437" in seen and "ss:14812436" not in seen
+    state = load_state(tmp_path / "home")
+    assert state["read"] == ["<ss-1@stepstone.de>"] and len(state["stepstone_unresolved"]) == 1 and "FAKE" not in json.dumps(state)
+    # the job comes again in a later mail: it did not resolve, so it is not asked a second time
+    site.asked.clear()
+    later = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-2@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100")]), site)
+    assert site.asked == [] and later["stepstone"] == {"resolved": 0, "unresolved": 0, "waiting": 0}
+
+
+def test_without_a_resolver_no_stepstone_link_is_requested_and_the_other_sites_still_work(tmp_path, cv_repo):
+    box = _mailbox()
+    box.mails.append(_ss_mail("<ss-1@stepstone.de>"))
+    result = fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd", today=date(2026, 12, 5),
+                            now="x", import_leads=lambda: None, connect=box)
+    assert result["new"] == 5 and result["stepstone"] == {"resolved": 0, "unresolved": 2, "waiting": 0}
+
+
+def test_requests_to_stepstone_are_capped_and_the_rest_waits_for_the_next_fetch(tmp_path, cv_repo, monkeypatch):
+    from jobhunt.mailalerts import service
+    monkeypatch.setattr(service, "MAX_RESOLVE", 1)
+    site = FakeStepstone()
+    box = FakeImap([_ss_mail("<ss-1@stepstone.de>")])
+    first = _ss_fetch(tmp_path, cv_repo, box, site)
+    assert first["new"] == 1 and first["stepstone"] == {"resolved": 1, "unresolved": 0, "waiting": 1} and len(site.asked) == 1
+    state = load_state(tmp_path / "home")
+    assert state["read"] == [] and "last_day" not in state          # the mail is read again next time
+    second = _ss_fetch(tmp_path, cv_repo, box, site)
+    assert second["new"] == 1 and second["stepstone"] == {"resolved": 1, "unresolved": 0, "waiting": 0}
+    assert sorted(site.tokens) == ["FAKEcard1", "FAKEcard2"]         # each job asked once
+    assert load_state(tmp_path / "home")["read"] == ["<ss-1@stepstone.de>"]
+
+
+def test_stepstone_alerts_arrive_through_the_api_and_tests_never_reach_the_site(deps, client):
+    assert deps.resolve_alert_link(f"{SS}FAKEcard1") is None          # the test wiring: no network
+    site = FakeStepstone()
+    deps.mail_connect, deps.resolve_alert_link = FakeImap([_ss_mail("<ss-1@stepstone.de>")]), _resolver(site)
+    client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
+    done = client.post("/api/alerts/fetch").json()
+    assert done["new"] == 2 and done["by_source"] == {"StepStone": 2} and "click.stepstone" not in json.dumps(done)
+    lead = next(l for l in client.get("/api/leads").json()["leads"] if l["company"] == "Proseware AG")
+    assert lead["url"] == "https://www.stepstone.de/stellenangebote----14812437-inline.html"
+    assert [p["name"] for p in lead["platforms"]] == ["StepStone alert"] and "alerts" in lead["scopes"]
+    assert '"jobagent.stepstone.de"' in {c[1][-1] for c in deps.mail_connect.calls if c[0] == "search"}

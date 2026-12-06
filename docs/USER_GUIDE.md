@@ -173,6 +173,35 @@ through, press **Seen — clear the list**; from then on this place lists the le
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
 
+## New jobs from your alert e-mails: 📬 Fetch new jobs (1 minute, no AI)
+
+**📬 Fetch new jobs** (top bar) reads the job-alert e-mails of **LinkedIn, Indeed, Glassdoor and StepStone** and adds
+their jobs, newest first, marked **✦ new**. Only Berlin-area and remote (Germany) jobs are kept, and no senior /
+full-time / internship titles. Nothing in your mailbox is changed: the app opens only the Gmail label
+**Job Alerts**, read-only — never the inbox.
+
+Set up once:
+
+1. **Gmail filter** (Gmail → Settings → Filters → Create a new filter). *From:*
+   `jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR indeed.com OR glassdoor.com OR info@jobagent.stepstone.de`
+   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **StepStone was added later (T203): if
+   your filter is older, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
+   not under the label. To bring in StepStone mails you already have, tick "Also apply filter to matching
+   conversations" when you save the filter.
+2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
+   "JobHunt", paste the 16 letters into the dialog the button opens. It is kept in the Keychain.
+
+**StepStone is the one site the app has to ask.** A StepStone e-mail does not name the job: each card links
+through a personal tracking link. For every new card that fits (place and title), the app requests that link
+**once**, does not follow it, and reads from the answer only the job's number — the job is stored as
+`https://www.stepstone.de/stellenangebote----<number>-inline.html`. StepStone counts this as a click on the job.
+The tracking link and the login token in its answer are never followed, stored or logged; "Diese E-Mail
+abbestellen", "E-Mail-Einstellungen verwalten", "Weitere passende Jobs anzeigen" and the footer links are never
+opened; the block "Andere Bewerber interessierten sich auch für diese Jobs" is left out (those are not your
+search). A job StepStone does not resolve is skipped and the message says how many; at most 25 are asked per
+click — the message says when more wait ("fetch again"). StepStone cuts long titles in its e-mails
+("Werkstudentin Supply Chain & Logistics Ope…"): the card shows it that way until you open the posting.
+
 ## A job from LinkedIn: find the company's own posting (1 minute, no AI)
 
 LinkedIn is never read by the app, so a job that came from a LinkedIn alert has no posting — and a CV made from
