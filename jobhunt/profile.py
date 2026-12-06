@@ -171,6 +171,43 @@ class Profile:
             return self
         return dataclasses.replace(self, entries=entries, vocabulary=self.vocabulary | vocabulary(texts))
 
+    def with_cv(self, draft) -> "Profile":
+        """A copy of this Profile as one CV version sees it (T200): with the entries that CV has of its own
+        (`cv_entries`, ids "cv-…"), the headings it prints for Bank entries, and its own bullets (ids "…#cv-…",
+        their text is the draft's) — origin "cv". `draft` is a CvDraft or its stored dict. The Bank is not changed,
+        and the Profile itself neither; a draft with nothing of its own gives this Profile back."""
+        data = draft if isinstance(draft, dict) else draft.model_dump()
+        own = data.get("cv_entries") or []
+        mine = [(e["entry_id"], b) for e in data.get("entries", []) for b in e["bullets"]
+                if b["source_id"] not in self.bullets and "#cv-" in b["source_id"]]
+        if not own and not mine:
+            return self
+        entries = copy.deepcopy(self.entries)
+        by_id = {e.id: e for e in entries}
+        for item in own:
+            entry = by_id.get(item["entry_id"])
+            if entry is not None:                                    # the heading this CV prints for an entry of the Bank
+                entry.title, entry.right = item["title"], item["right"]
+                entry.line2_left, entry.line2_right = item["line2_left"], item["line2_right"]
+                continue
+            section = item["section"]
+            peers = [i for i, e in enumerate(entries) if e.section == section
+                     and (section != "projects" or not item["section_title"] or e.section_title == item["section_title"])]
+            title = item["section_title"] or (entries[peers[-1]].section_title if peers else
+                                              {"education": "Education", "work": "Work Experience"}.get(section, "Projects"))
+            entry = Entry(item["entry_id"], section, title, item["title"], item["right"], item["line2_left"],
+                          item["line2_right"], [], origin="cv")
+            entries.insert(peers[-1] + 1 if peers else len(entries), entry)
+            by_id[entry.id] = entry
+        texts = []
+        for entry_id, bullet in mine:
+            entry = by_id.get(entry_id)
+            if entry is not None and all(b.id != bullet["source_id"] for b in entry.bullets):
+                entry.bullets.append(Bullet(bullet["source_id"], entry_id, bullet["text"], False, origin="cv"))
+                texts.append(bullet["text"])
+        return dataclasses.replace(self, entries=entries, vocabulary=self.vocabulary | vocabulary(
+            texts + [t for item in own for t in (item["title"], item["right"], item["line2_left"], item["line2_right"])]))
+
     def same_point(self, a: str, b: str) -> bool:
         """Do two Bank bullets of one entry make the same point? A marker in master_cv.tex decides;
         without one, their words do (`words.same_point`)."""

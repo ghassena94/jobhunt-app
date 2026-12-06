@@ -23,7 +23,8 @@ from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
 from .compile import CompileError, Compiler
-from .draft import CvDraft, Finding, NotDone, normalise, source_text
+from .draft import CvDraft, Finding, NotDone, normalise, normalise_free, source_text
+from .local import localise
 from .guard import GuardReport, check
 from .layout import Layout, describe, links, resolve, section_titles
 from .overflow import body_overfull, loosen, margin_findings
@@ -213,10 +214,11 @@ def system_prompt(profile: Profile) -> str:
 # T190: the rules the app uses — the strict rules 1–3 and 12–13 replaced by "make the best CV" (the user, 1 Dec 2026)
 _OPEN_1_3 = """\
 Your goal is the strongest possible CV for this job. Rules:
-1. Build on the bank. Every bullet you return belongs to one bank entry (`entry_id`) and carries the id of the \
-bank bullet it is based on as `source_id`; use each bank bullet at most once. Bullets marked `alternative` / \
-`variant_of` say the same thing — use the one that fits the posting best. No two bullets of an entry may say the \
-same thing.
+1. Build on the bank and on the CV as it stands. A bullet that is a bank bullet, or a rewording of one, stands in \
+its bank entry (`entry_id`) and carries that bullet's id as `source_id`; use each id at most once. Bullets marked \
+`alternative` / `variant_of` say the same thing — use the one that fits the posting best. A bullet that is new, or \
+that you put into another entry than its own, gets a `source_id` of your own ("new-1", "new-2", …); a bullet of \
+<previous_draft> keeps the `source_id` it has there. No two bullets of an entry may say the same thing.
 2. You may reword, combine, sharpen and strengthen freely: lead with impact, use strong verbs and the posting's \
 vocabulary, name the tools and results that matter for this job. Everything the candidate writes in the comment \
 or the feedback is true and may be used anywhere in the CV.
@@ -226,8 +228,9 @@ or the feedback is true and may be used anywhere in the CV.
 _OPEN_12_13 = """\
 12. `proposed_bank_bullets` — when the comment or the feedback tells something about the candidate's work that \
 the bank does not have yet (a task, a tool, a result, a project), write it as a CV bullet: {"id": "new-1", \
-"entry_id": <the bank entry it belongs to, the closest one for a project of its own>, "text": <the bullet>}, and \
-use it in the CV as a bullet of that entry whose `source_id` is that id. The app shows it as "from your comment" \
+"entry_id": <the bank entry it belongs to>, "text": <the bullet>}, and \
+use it in the CV as a bullet of that entry whose `source_id` is that id. A project or a job of its own that the \
+candidate describes is a new entry (rule 4), not a bullet of the closest bank entry; its bullets need no proposal. The app shows it as "from your comment" \
 and offers it for the bank. <comment_bullets> lists the bullets proposed in earlier revisions: usable by their id \
 like bank bullets. [] when there is nothing new.
 13. `not_done` — carry out every request of the comment and the feedback. List here only what is truly \
@@ -293,6 +296,9 @@ def user_prompt(req: CvRequest, profile: Profile) -> str:
     parts.append(budget_block(profile, req.language))
     task = ("Revise the previous draft according to the feedback (the last item is the newest; the earlier ones "
             "still hold)."
+            + ("" if factcheck.strict() else " <previous_draft> is the CV exactly as the candidate has it now, with "
+               "everything they changed in it by hand: start from it, change what the feedback asks, and keep the rest "
+               "as it is — entries, order, headings and wording.")
             if req.previous is not None else "Tailor the base draft to this job.")
     parts.append(f"{task} Follow the comment. Return the CV draft.")
     return "\n\n".join(parts)
@@ -567,8 +573,13 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     # T101: facts of the comments are bullets of THIS CV's Profile — the earlier ones of the chain, then the new ones
     profile = profile.with_bullets([(b.entry_id, b.text) for b in req.comment_bullets])
     in_bank = {old: new for old, new in req.added.items() if new in profile.bullets}
-    ids, accepted, refused = adopt(raw.proposed_bank_bullets[:MAX_PROPOSED], profile, said, in_bank)
+    free = not factcheck.strict()             # T200: the app (no fact rules, T190) takes the CV as the AI built it
+    before = req.previous.draft if req.previous else None
+    # a fact for an entry the AI makes itself is a bullet of that entry — of this CV, not a proposal for the Bank
+    proposals = [p for p in raw.proposed_bank_bullets if not free or profile.entry(p.entry_id) is not None]
+    ids, accepted, refused = adopt(proposals[:MAX_PROPOSED], profile, said, in_bank)
     profile = profile.with_bullets([(b.entry_id, b.text) for b in accepted])
+    bank_profile = profile                    # the Bank and the facts of the comments; `profile` is this CV's from here on
     # T99: what the comment asked of the page — validated here, applied by render
     asked_layout, rejected_layout = resolve(raw.layout_requests, profile)
     own_layout = req.own_layout.merged(asked_layout)
@@ -580,7 +591,14 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
         for r in rejected_layout]
 
     def checked(answer: CvDraft) -> tuple[CvDraft, list[Finding], GuardReport]:
-        made, notes = normalise(_with_language(_with_handles(answer, ids), req.language), profile, posting)
+        nonlocal profile
+        answer = _with_language(_with_handles(answer, ids), req.language)
+        if free:                              # entries and bullets the AI made get ids; the Profile of this CV has them
+            answer = localise(answer, bank_profile.with_cv(before) if before else bank_profile, before)
+            profile = bank_profile.with_cv(answer)
+            made, notes = normalise_free(answer, profile)
+            return made, notes, check(made, profile, keywords, strict_names=req.strict_names, comment=told)
+        made, notes = normalise(answer, profile, posting)
         made, kept = _keep_renamed(made, asked_layout, req.previous.draft if req.previous else profile.base_draft, profile)
         if kept:
             made, more_notes = normalise(made, profile, posting)
@@ -677,5 +695,29 @@ def _swap(text: str, start: str, end: str, new: str) -> str:
     return text[:a] + new + text[b:]
 
 
-OPEN_RULES = _swap(_swap(SYSTEM_RULES, "Hard rules — a deterministic checker", "4. Entry headers", _OPEN_1_3),
+# T200: the CV is the candidate's — the AI makes any change of structure they ask for, in this CV only
+_OPEN_4 = """\
+4. Structure: the candidate decides what their CV contains — do what the comment and the feedback ask. Delete a \
+bullet, an entry or a whole section (leave its entries out; an empty `summary` or an empty `skills` list removes \
+that section), reorder entries, split one entry into two, merge entries, add an entry or a new section, change a \
+heading. `cv_entries` is how an entry is made or re-titled: {"entry_id": a handle of your own for a new entry \
+("new-entry-1" — use the same handle as `entry_id` in `entries`) or the id of an existing entry whose heading \
+changes, "section": "education" | "work" | "projects", "section_title": for a project the title of the section it \
+stands in (one of <layout>, or a new title for a new section), else "", "title": the heading, "right": what stands \
+right of it (the dates of a degree or a job, the type line of a project), "line2_left" and "line2_right": the \
+second line (employer or degree, place), "" when there is none}. Such entries belong to this CV only; the bank is \
+not changed. An entry that <previous_draft> lists in `cv_entries` exists: use its id like a bank entry's, and \
+repeat it in `cv_entries` only to change its heading. Return [] when you add no entry and change no heading. \
+Change the structure only as far as you are asked: without a request every education and work entry of the draft \
+you start from stays, and the contact header and the section titles are changed by rule 11.
+"""
+
+_OPEN_8 = """\
+8. `skills`: keep the groups of the draft you start from; reorder the items of a group, drop those that do not \
+matter for this job, and add a keyword of the posting that is true for the candidate (the bank or their comment \
+shows it). Keep the languages group unless you are asked to change it.
+"""
+
+OPEN_RULES = _swap(_swap(_swap(_swap(SYSTEM_RULES, "Hard rules — a deterministic checker", "4. Entry headers", _OPEN_1_3),
+                               "4. Entry headers", "5. Text format", _OPEN_4), "8. `skills`", "9. `summary`", _OPEN_8),
                    "12. `proposed_bank_bullets`", "14. Feedback adds up", _OPEN_12_13)

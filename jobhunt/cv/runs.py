@@ -370,7 +370,8 @@ class RunService:
         profile = load_profile(self.cv_repo(), version["category"])
         return profile.with_bullets([(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"]
                                      if p.get("added_as") not in profile.bullets or p["bullet_id"] in
-                                     {b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]}])
+                                     {b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]}]
+                                    ).with_cv(version["draft"])          # T200: … and what this CV has of its own
 
     # ---- the job -------------------------------------------------------------------------
     def _chain(self, version: dict[str, Any] | None) -> list[tuple[str, list[str]]]:
@@ -468,7 +469,10 @@ class RunService:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(result.pdf)
                 outcome = result.outcome.model_dump()
-                title_of = lambda entry_id: getattr(profile.entry(entry_id), "title", entry_id)
+                seen = profile.with_cv(result.draft)
+                seen = seen.with_cv({**parent["draft"], "cv_entries": [c for c in parent["draft"].get("cv_entries", [])
+                                                                       if seen.entry(c["entry_id"]) is None]}) if parent else seen
+                title_of = lambda entry_id: getattr(seen.entry(entry_id), "title", entry_id)
                 store.add_version(
                     lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
                     draft=result.draft.content(), tex=result.tex, pdf_path=str(relative),

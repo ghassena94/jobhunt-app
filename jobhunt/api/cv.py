@@ -190,7 +190,7 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
         undone["projects"] = project_note(undone)
     try:
-        profile = load_profile(deps.cv_repo(), version["category"])
+        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
     except (ProfileError, OSError):
         version["layout_view"] = None
         for proposed in version["outcome"]["proposed"]:

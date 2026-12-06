@@ -162,7 +162,8 @@ def _drafted(profile: Profile, draft: CvDraft) -> list:
     out = []
     for entry_draft in draft.entries:
         entry = profile.entry(entry_draft.entry_id)
-        if entry is not None and entry_draft.bullets:
+        # T200: a degree or a job the draft lists without a bullet is a heading; a project without one is not printed
+        if entry is not None and (entry_draft.bullets or entry.section != "projects"):
             out.append((entry, entry_draft.bullets))
     order = {e.id: i for i, e in enumerate(profile.entries)}
     for base_entry in profile.base_draft.entries:
@@ -212,7 +213,9 @@ def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) ->
             out.append(f"\\begin{{rSubsection}}{header}\n{items}\\end{{rSubsection}}\n")
         return "\n" + "\n".join(out) + "\n"
 
-    parts = [preamble, "\n", _section(printed.section("summary"), rich_to_tex(printed.text(draft.summary)) + "\n")]
+    parts = [preamble, "\n"]
+    if draft.summary.strip():                                  # T200: a CV may be without its summary
+        parts.append(_section(printed.section("summary"), rich_to_tex(printed.text(draft.summary)) + "\n"))
     for title, chosen in _sections(_drafted(profile, draft), printed):
         parts.append(_section(title, entries_block(chosen)))
     lines = [f"\\textbf{{{tex_escape(label)}:}} {', '.join(tex_escape(i) for i in items)}"
@@ -228,7 +231,7 @@ def printed_text(profile: Profile, draft: CvDraft, layout: Layout | None = None)
     language (rich text, `**bold**` kept): section titles, entry headers, bullets, skill labels and items.
     What reads the CV without the PDF — keyword coverage (T72) — reads this."""
     printed = _Printed(draft.language, layout)
-    out = [printed.section("summary"), printed.text(draft.summary)]
+    out = [printed.section("summary"), printed.text(draft.summary)] if draft.summary.strip() else []
     for title, chosen in _sections(_drafted(profile, draft), printed):
         out.append(title)
         for entry, bullets in chosen:

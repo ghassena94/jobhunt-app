@@ -35,7 +35,7 @@ def version_coverage(version: dict, deps) -> dict | None:
     if analysis is None:
         return None
     try:
-        profile = load_profile(deps.cv_repo(), version["category"])
+        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
     except (ProfileError, OSError):
         return None
     return keyword_coverage(analysis.get("keywords", []), cv_plain_text(CvDraft.model_validate(version["draft"]), profile),
