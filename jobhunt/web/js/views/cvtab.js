@@ -2,7 +2,6 @@
 import { commentChanged, languageNote } from '../language.js';
 import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, revealButton, toast } from '../util.js';
-import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
@@ -40,7 +39,7 @@ function pdfPane() {
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
       <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <span class="vacts">${ctx.version ? (ctx.version.saved_folder
-        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>`
+        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>${revealButton(ctx.version.saved_folder)}`
         : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf (also under its upload name), job.md — and the cover letter if the job has one — into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
       <a class="btn" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
@@ -274,31 +273,11 @@ function reviewPane() {
       <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”): it is used in this CV and offered for your bank.</p>
     </div>
     ${layoutPanel(v)}
-    ${saveBox(v)}
     <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
       <summary><span class="tag">What changed</span> <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
       <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
       <div class="review">${body}</div>
     </details>`;
-}
-
-function saveBox(v) {
-  const app = ctx.detail.application;
-  if (!v.saved_folder) {
-    return `<div class="panel"><div class="tag">Happy with it?</div>
-      <p class="note">Writes <code>cv.tex</code>, <code>cv.pdf</code> and <code>job.md</code> into your CV repo and adds the job to <code>tracker.md</code>. The PDF is also saved as <code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code> — the name a recruiter files it by${ctx.detail.docs?.cover_letter ? '; your cover letter goes along as text and PDF' : ''}. Nothing is committed.</p>
-      <div class="acts"><button class="btn pri" id="cv-save">Save to applications</button></div></div>`;
-  }
-  const applied = app && app.status !== 'to-apply';
-  return `<div class="panel"><div class="tag">Saved</div>
-    <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code> ${revealButton(v.saved_folder)}</div>
-    <p class="note">For the upload: <a href="/api/leads/${ctx.leadId}/upload/cv.pdf?version_id=${v.id}" download><code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code></a>${ctx.detail.docs?.cover_letter ? ` · the letter’s PDF is on the <a href="#/lead/${ctx.leadId}/letter">Cover letter</a> tab` : ` · a <a href="#/lead/${ctx.leadId}/letter">cover letter</a> gets a PDF in the same design`}</p>
-    <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
-    <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}
-      <button class="btn" id="cv-save">Save again</button>
-      <button class="btn" id="cv-publish" title="Commits the saved files and pushes them to GitHub — after you confirm">Commit &amp; push…</button></div>
-    ${ctx.published ? `<div class="okbox" style="margin-top:10px">✓ Pushed “${esc(ctx.published.message || 'earlier commit')}”. ${esc(ctx.published.reminder)}</div>${ctx.published.output ? `<pre class="gitout">${esc(ctx.published.output)}</pre>` : ''}`
-      : '<p class="note">Nothing leaves this Mac until you press Commit &amp; push. Afterwards in Overleaf: Menu → GitHub → Pull GitHub changes.</p>'}</div>`;
 }
 
 // T83: the shown version is saved — say what comes next where the eye is, not at the end of the column
@@ -506,7 +485,7 @@ $('#drawer').addEventListener('change', e => {
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
   if (tickEvents(e)) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -569,7 +548,7 @@ $('#drawer').addEventListener('click', async e => {
     const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';
     return startRun({ comment: `Write this CV in ${name}.`, language: code, category: ctx.version.category, parent_version_id: ctx.versionId });
   }
-  if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
+  if (t.dataset.save !== undefined) {      // the button above the PDF (T61); the box at the end of the column is gone (T196)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
     if (!r) return;
     await reloadDetail();
@@ -578,18 +557,12 @@ $('#drawer').addEventListener('click', async e => {
       : r.letter?.saved_pdf ? `CV and cover letter saved to application_cvs/${r.folder}` : `Saved to application_cvs/${r.folder}`);
     return render();
   }
-  if (t.id === 'cv-publish' || t.dataset.publish !== undefined) {
+  if (t.dataset.publish !== undefined) {
     const done = await publishDialog(ctx.leadId);
     if (!done) return;
     ctx.published = done;
     await reloadDetail();
-    return render();
-  }
-  if (t.id === 'cv-applied') {
-    const r = await putApplication(ctx.leadId, { status: 'applied' });
-    if (!r) return;
-    await reloadDetail();
-    toast(`Marked applied — follow up on ${r.application.follow_up_on}`);
+    toast(`✓ Pushed “${done.message || 'earlier commit'}”. ${done.reminder || ''}`);
     return render();
   }
   if (t.dataset.useKeyword) {                   // T67: no request — the feedback box gets the line, the user regenerates

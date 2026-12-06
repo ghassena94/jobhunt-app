@@ -150,27 +150,25 @@ def run() -> None:
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
             shoot(chrome, "cv-factcheck")
 
-            chrome.click("#cv-save")
-            chrome.wait_for_selector("#cv-applied")
-            chrome.js("document.querySelector('#cv-applied').scrollIntoView({block: 'center'})")
+            chrome.click(".vacts [data-save]")
+            chrome.wait_for_selector("#cv-next")
             # T78: "Show in Finder" beside the saved folder — the server runs with JOBHUNT_NO_REVEAL: it answers, opens nothing
-            chrome.click(".okbox [data-reveal]")
+            chrome.click(".vacts [data-reveal]")
             chrome.wait_for("document.querySelector('#toast').textContent.startsWith('Would show application_cvs/')", "the reveal answer")
             check("_CV_Northwind.pdf" in chrome.js("document.querySelector('#toast').textContent"), "Show in Finder did not select the upload CV")
             shoot(chrome, "cv-saved")
 
             # Commit & push — against the local bare remote of the temp repo, never a real one
-            chrome.click("#cv-publish")
+            chrome.click("#cv-next [data-publish]")
             chrome.wait_for_selector(".modal .files li")
             listed = chrome.js("[...document.querySelectorAll('.modal .files li')].map(li => li.textContent)")
             check(len(listed) == 5 and all(f.startswith("application_cvs/") for f in listed)                  # T69: + the CV under its upload name
                   and any(f.endswith("/Example_Alex_CV_Northwind.pdf") for f in listed), f"unexpected files to publish: {listed}")
             shoot(chrome, "publish-dialog", overlay=True)
             chrome.click('.modal [data-m="ok"]')
-            chrome.wait_for("!document.querySelector('.modal-back') && !!document.querySelector('.gitout')", "the publish result")
+            chrome.wait_for("!document.querySelector('.modal-back') && document.querySelector('#toast').textContent.includes('Pushed')", "the publish result")
             subject = server.run_git(server.remote, "log", "-1", "--format=%s").strip()
             check(subject.startswith("Add CV: "), f"the remote's last commit is {subject!r}")
-            chrome.js("document.querySelector('#cv-publish').scrollIntoView({block: 'center'})")
             shoot(chrome, "cv-published")
 
             lead_hash = chrome.js("location.hash").rsplit("/", 1)[0]
@@ -200,8 +198,7 @@ def run() -> None:
             chrome.js("document.querySelector('.subtabs').scrollIntoView()")
             shoot(chrome, "cv-keywords")
 
-            chrome.click("#cv-applied")
-            chrome.wait_for("!document.querySelector('#cv-applied')", "the applied state")
+            server.call("PUT", f"/api/leads/{chrome.js('location.hash').split('/')[2]}/application", {"status": "applied"})
             chrome.js(f"location.hash = '{lead_hash}/activity'")
             chrome.wait_for_selector(".timeline li")
             ticked = chrome.js("[...document.querySelectorAll('#checklist li.done .what')].map(e => e.firstChild.textContent.trim())")
@@ -956,7 +953,7 @@ def first_session() -> None:
             chrome.wait_for(f"document.querySelector('#cv-ai-line').innerText.includes('{used['used']} of {used['limit']} AI requests')",
                             "the AI counter of the Make CV box after a run (it lagged behind the sidebar)")
             chrome.click(".vacts [data-save]")
-            chrome.wait_for_selector("#cv-applied")
+            chrome.wait_for_selector("#cv-next")
             # W-09 (T83): saved — what comes next is said above the Make CV box, not only at the end of the column
             strip = chrome.js("document.querySelector('#cv-next').innerText")
             check("is saved" in strip and "Next: cover letter →" in strip and "Commit & push…" in strip, f"the strip after Save to applications: {strip!r}")
