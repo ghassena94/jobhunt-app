@@ -199,6 +199,12 @@ def _skills(profile: Profile, draft: CvDraft, printed: _Printed) -> list[tuple[s
     return out
 
 
+def printed_sections(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> list[tuple[str, list]]:
+    """(printed section title, [(Entry, its bullets of the draft)]) as `render_cv` prints them, in the page's order —
+    what "Edit this CV" shows (T201)."""
+    return _sections(_drafted(profile, draft), _Printed(draft.language, layout))
+
+
 def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str:
     """`layout` (T99): the link texts of the header and the section titles the user changed."""
     printed = _Printed(draft.language, layout)

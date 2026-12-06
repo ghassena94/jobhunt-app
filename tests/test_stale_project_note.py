@@ -41,6 +41,6 @@ def test_taking_a_project_out_does_not_end_the_note(client, deps):
     scripted(deps, not_done=[NONE_ADDED])
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, language="en")
-    r = client.post(f"/api/cv-versions/{v1['id']}/entries/remove", json={"entry_id": v1["project_entries"][0]["entry_id"]})
+    r = client.post(f"/api/cv-versions/{v1['id']}/edit", json={"op": "delete_entry", "entry_id": v1["project_entries"][0]["entry_id"]})
     v2 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
     assert [n["request"] for n in v2["outcome"]["not_done"]] == ["Projects for this job"]

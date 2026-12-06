@@ -21,6 +21,7 @@ from .commentfacts import CommentBullet, tickable, ticked
 from .compile import CompileError, Compiler
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
+from .edit import apply_edit
 from .guard import GuardReport, check, plain
 from .layout import Layout, LayoutRequest, describe, resolve
 from .render import render_cv
@@ -240,22 +241,34 @@ class RunService:
                                 note=f"Kept only {kept}: the bullet from your comment under "
                                      f"{twice['entry']} said the same and was taken out — no AI request.")
 
-    def remove_entry(self, version_id: int, entry_id: str) -> int:
-        """"Remove from this CV" (T195): a new version of that CV without this project entry — the bank keeps it.
-        Only project entries; education and work stay. No AI request. Raises UnknownVersion, EntryRefused and what
-        `add_bullets` raises."""
+    def edit(self, version_id: int, op: dict) -> int:
+        """The user's own edit of a CV version (T201; `cv.edit.apply_edit` says which): a new version of that CV with
+        the edit — rendered and compiled again, no AI request, the Bank not written. What the user adds is of that CV
+        only. Returns the new version's id. Raises UnknownVersion, EditRefused, RunConflict, ProfileError,
+        CompileError."""
         version = self.store.get_version(version_id)
         if version is None:
             raise UnknownVersion(version_id)
-        profile = self._profile_of(version)
-        entry = profile.entry(entry_id)
-        printed = next((e for e in version["draft"]["entries"] if e["entry_id"] == entry_id), None)
-        if entry is None or printed is None:
-            raise EntryRefused("This CV version does not have this entry.")
-        if entry.section != "projects":
-            raise EntryRefused("Only a project can be taken out here — education and work stay in the CV.")
-        return self.add_bullets(version_id, [], replaces=[b["source_id"] for b in printed["bullets"]],
-                                note=f"Removed “{entry.title}” from this CV — it stays in your bullet bank; no AI request.")
+        draft, note = apply_edit(CvDraft.model_validate(version["draft"]), self._profile_of(version), op)
+        profile = self._profile_of({**version, "draft": draft.content()})
+        layout = _stored_layout(version)
+        tex = render_cv(profile, draft, self.default_layout().merged(layout))
+        compiled = self.compiler.compile(tex, profile.cv_repo)
+        if not compiled.ok:
+            raise CompileError("The CV did not compile.", compiled.log[-2000:])
+        present = {b.source_id for e in draft.entries for b in e.bullets} | {"summary"}
+        before = version["changes"]
+        findings = [f for f in version["guard"]["findings"]
+                    if f.get("action") != "flagged" or f.get("where") in present or f.get("rule") == "structure"]
+        reverted = {b["source_id"]: b["before"] for e in before["entries"] for b in e["bullets"]
+                    if b["status"] == "reverted" and b["source_id"] in present}
+        changes = diff_against_base(profile, draft, version["dropped"], reverted,
+                                    from_comment={b["source_id"] for e in before["entries"] for b in e["bullets"] if b.get("from_comment")})
+        outcome = {**version["outcome"], "applied": [note, *_page_note(compiled.pages)], "pages": compiled.pages,
+                   "proposed": [{**p, "used": p["bullet_id"] in present} for p in version["outcome"]["proposed"]]}
+        return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
+                            draft=draft.content(), guard={"findings": findings}, changes=changes.model_dump(),
+                            failure="The edit could not be made — see the server log.")
 
     def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
                     same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "",
@@ -291,16 +304,17 @@ class RunService:
         if not new and not (gone and note):
             raise EntryRefused("This CV version already has it.")
         base = {e.entry_id: e for e in profile.base_draft.entries}
+        headings = {e.entry_id for e in draft.entries if not e.bullets}        # T201: an entry that is a heading only stays one
         for entry_draft in draft.entries:
             kept = [b for b in entry_draft.bullets if b.source_id not in gone]
             entry = profile.entry(entry_draft.entry_id)
-            if not kept and entry is not None and entry.section in ("education", "work"):     # such an entry keeps a bullet
+            if not kept and entry_draft.bullets and entry is not None and entry.section in ("education", "work"):     # such an entry keeps a bullet
                 kept = [b.model_copy() for b in (base[entry.id].bullets if entry.id in base else [])
                         if b.source_id not in used][:1] or entry_draft.bullets[:0]
                 if not kept:
                     kept, gone = list(entry_draft.bullets), gone - {b.source_id for b in entry_draft.bullets}
             entry_draft.bullets = kept
-        draft.entries = [e for e in draft.entries if e.bullets]
+        draft.entries = [e for e in draft.entries if e.bullets or e.entry_id in headings]
         if not new and not gone:                                # it was the only bullet its entry can have: it stays
             raise EntryRefused("This bullet is the only one its entry has in your bullet bank, so it can not be taken out here — "
                                "regenerate the CV and say which one to keep.")

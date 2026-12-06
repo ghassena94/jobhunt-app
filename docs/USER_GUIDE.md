@@ -458,12 +458,30 @@ change…**. You see the lines that will be added to `master_cv.tex`, as a diff.
 them; **Commit & push** offers the file the next time.
 
 **Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
-the entry into that CV word for word, runs the fact check and keeps the page at one page — if it is full, the
-bullets with the lowest priority are dropped; the result names each one and *What changed* lists them. A project
-that is only **planned** (its type line says "(Planned)" or a bullet says "not yet built") is the first to go, and
-it never costs real content: when the page is full of real work it is shortened to what fits — or refused with the
-hint to use it *in the place of* another project. No request is spent. Every CV you
+the entry into that CV word for word. Nothing is dropped to make room: if the CV gets longer than a page, the
+version says so (**2 pages**) and you decide what goes — see *Length* below. No request is spent. Every CV you
 generate afterwards can choose the project like any entry of your bank.
+
+**Length: nothing is cut for you.** One page is what the AI aims for, but the app never removes a bullet by itself.
+When a version is longer, **2 pages** stands beside the version buttons with **Make it fit on one page**: one AI
+request that shortens bullets and takes out the least important ones. The new version lists every bullet it took
+out or shortened ("Taken out in this version: …"). Or take out what you do not need yourself under *Edit this CV*.
+
+**Edit this CV.** Below the result, *Edit this CV* shows the CV piece by piece. Every click makes a new version at
+once — no AI request, and your bullet bank is not changed:
+- **✕ / Delete / Delete section** — a bullet, an entry (also a degree or a job), or a whole section (summary and
+  skills too);
+- **Edit** — rewrite a bullet or the summary by hand (`**two asterisks**` make bold);
+- **Rename** — the heading this CV prints for an entry (title, the text beside it, the second line);
+- **+ Bullet**, **+ Entry**, **+ Entry in a new section** — your own text; a project needs at least one bullet;
+- **↑ ↓** — move a bullet inside its entry, or an entry inside its section.
+What you add is marked *this CV only*. **Save to bank…** writes a bullet (into its entry) or a whole project you
+added into `master_cv.tex` — only then can other CVs use it. *Regenerate* starts from the version you see, with
+your edits.
+
+**Ask for any change.** In the feedback box you can ask for more than wording: "delete everything in projects and
+add these two as separate projects", "merge the two agent projects", "put projects before work", "drop the summary".
+The AI builds that CV; entries it creates are in this CV only, like your own edits.
 
 **…replacing another project.** When the CV already prints projects, the same place offers **…or in the place of:**
 with one small button per project: the new version has your project *instead of* that one (it stays in your bullet

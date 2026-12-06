@@ -36,7 +36,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 **Make CV**
 11. As the candidate, I click "Make CV" on a job card, optionally write a comment, and get a tailored PDF, so that tailoring costs one click.
 12. As the candidate, I see progress stages while it runs and a clear, actionable message if it fails.
-13. As the candidate, the CV is always exactly 1 page; if the draft is too long the app drops the least important bullets itself and tells me which.
+13. As the candidate, one page is the goal, but the app never cuts my CV by itself (D-74): a CV that is longer says how many pages it has, and “Make it fit on one page” shortens it when I ask — telling me every bullet it took out or shortened.
 14. As the candidate, Education and every employer are always in the CV, with titles, dates and places exactly as in my bank.
 15. As the candidate, the CV never contains a number, tool, employer or date that is not in my bullet bank; anything the AI tried to add is removed and reported to me.
 16. As the candidate, I see what changed against the base CV (reworded bullets with a word diff, swapped-in, removed, dropped-to-fit) and the AI's short rationale, so that I can review in a minute.
@@ -233,3 +233,15 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 
 **D-73 (T185, 30 Nov 2026).** The never-invent rule is a setting, `fact_check`, off by default at the user's explicit
 request in chat. It supersedes the "always" of D-40 / D-50 for the off state; with it on, those decisions stand.
+
+**D-74 (T199, 6 Dec 2026).** No automatic cutting — at the user's request after lead 584, where the bullet they had asked
+for by name was dropped to fit the page. A CV may be longer than one page; one page stays the goal of the prompt, the
+version shows its page count, and shortening is an explicit AI request whose result names what went. This withdraws
+the "always exactly one page" promise of story 13 / D-8 and the drop order of T197.
+
+**D-75 (T200).** The CV is the candidate's: the AI makes any change of structure the comment asks for — new entries and
+headings, a project split or merged, sections deleted, another order. What it makes belongs to that CV version only
+(`cv-…` ids) and is never written to the Bank. The outcome still says what was not done and what left the CV.
+
+**D-76 (T201).** The user can edit a CV version by hand; every edit is a new version made by the app without an AI
+request. Edits stay in that CV; "Save to bank" is a separate click. An AI revision starts from the edited version.

@@ -1762,7 +1762,7 @@ Found in the user's data (6 Dec 2026, lead 584): a planned project was added to 
 - `rejects` of a draft (`projects.rejected_projects`, deterministic): the bank's projects that “You said” turns down — a sentence names the project by two words of its title, and that sentence or its neighbour says no / instead / another / better / replace. A default for the button, never a silent guess: the UI always sends `replaces`.
 - UI (Projects for this job, a written project): “Use in this CV (vN), replacing “A”” is the main button when the chat turned A down, with “Add next to it instead”; “…or in the place of:” offers every other project of the CV. A project that is in the CV says so instead of offering the button again. tests/test_replace_project.py.
 
-## T197 — A full page: planned projects go first, real content is never cut for a plan (done)
+## T197 — A full page: planned projects go first, real content is never cut for a plan (withdrawn by T199)
 Lead 584: to fit projects that say “Planned … not yet built”, a built project, two lines of the working-student job and a line of the degree were dropped, and the note said only “2 other bullets were dropped”.
 - `profile.planned(entry)`: a project whose header says “(Planned)” / “geplant” or one of whose bullets says “not yet built”. Version view: `project_entries[].planned` (the chip says “· planned”).
 - `_tighten_once` (AI runs and “Use in this CV”): a bullet of a planned project goes before any real bullet, whatever its priority.
@@ -1772,3 +1772,23 @@ Lead 584: to fit projects that say “Planned … not yet built”, a built proj
 
 ## T198 — No stale "no project could be added" note (done)
 Lead 584: v5 and v6 (made by “Use in this CV”) still carried the run's note “Projects for this job … none could be added to the CV truthfully”. The filter looked for `kind == "bank"`; the AI had said `other`. `projects.project_note` recognises the note by what it says; a version that adds a project drops it (other notes stay; taking a project out does not drop it), and the note gets its “Projects for this job…” button. tests/test_stale_project_note.py.
+
+## T199 — Nothing is cut to fit a page (done)
+Lead 584, runs 23/24: the user pasted two bullets of a planned project and asked for exactly them; the AI filled the page, it overflowed, and T197's planned-first Tighten dropped the bullet the user had asked for — and the run's result did not name it.
+- The Tighten loop is gone from `generate_cv`, `add_bullets` (use / replace) and `relayout`; `_tighten_once`, `CannotFitOnePage`, `PlanDoesNotFit`, `MAX_FIT_ROUNDS` and every `409 cannot_fit` with them. tests/test_drop_priority.py is deleted; the Tighten tests of test_pipeline.py now say that nothing is cut.
+- `outcome.pages`; a version longer than a page says so in `outcome.applied`; the CV tab shows “2 pages” and **Make it fit on one page** (`POST /cv-versions/{id}/fit`, one AI request = a revision with `FIT_REQUEST`).
+- Every AI revision names what it took out or shortened against the version it revised (`runs._since`).
+- Prompt rule 6: aim for one page; the app cuts nothing, so what the candidate asks for by name is always in. tests/test_no_cutting.py.
+
+## T200 — The AI can build the CV the comment asks for (done)
+Lead 584: “separate these into two independent projects” was answered with “Project headings come from the bank”.
+- `CvDraft.cv_entries` (`CvEntry`): entries a CV has of its own (`cv-<slug>`) and headings it prints for Bank entries; CV-local bullets `<entry>#cv-<hash>`. `Profile.with_cv(draft)` overlays them (origin "cv"); `RunService._profile_of`, the version view, coverage and CV prep use it.
+- `cv.local.localise`: ids for what the AI made; ids are stable through later revisions. `normalise_free` (the app's path): the draft as built — no restoring of entries, no forced order, no variant swap; an empty summary or skills list removes that section; skills may get a keyword. The strict `normalise` stays for the tests that force the fact check.
+- Prompt (open rules 1, 4, 8, 12): structure is the candidate's; `cv_entries` is how an entry is made or re-titled; a revision starts from `<previous_draft>` “with everything they changed by hand”.
+- Render: no summary section when the summary is empty; a degree or job without bullets is a heading. tests/test_free_cv.py (the lead-584 comment → exactly two project entries, one bullet each, two pages, nothing dropped, bank untouched).
+
+## T201 — Edit this CV by hand (done)
+- `cv.edit.apply_edit` (pure) + `RunService.edit` + `POST /cv-versions/{id}/edit`: delete a bullet / entry / section, rewrite a bullet or the summary, rename a heading, add a bullet or an entry (also in a new section), move a bullet or an entry. A new version each time, no AI request, bank untouched. T195's `entries/remove` route and `remove_entry` are folded into it (the ✕ chip calls `delete_entry`; a degree or a job can be deleted too).
+- “Save to bank”: a bullet of a Bank entry through the existing Add-to-bank dialog; a CV-local project through `POST /cv-versions/{id}/entries/bank` (`bank.add_entry`).
+- UI: `views/editcv.js`, the panel “Edit this CV”. Checked in headless Chrome against a throwaway server (add / edit / rename / move / delete entry / new section / delete section / 2 pages → Make it fit). tests/test_edit_cv.py.
+- Not done: editing skill items by hand; saving a CV-local degree or job to the bank; after “Save to bank” the CV keeps its own ids (the editor shows it as saved by text / title).

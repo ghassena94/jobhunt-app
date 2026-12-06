@@ -10,6 +10,7 @@ import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
+import { bindEdit, editPanel } from './editcv.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
@@ -264,11 +265,12 @@ function reviewPane() {
     : changesView(v);
   return `<div class="panel" id="cv-result">
       <div class="tag">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : (v.outcome?.applied || []).some(a => a.startsWith('Removed “')) ? 'A project was taken out by the app — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : (v.outcome?.applied || []).some(a => a.includes('no AI request')) ? 'Your own edit — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
       ${outcomeBox(v)}
       ${projectsInCv(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
     </div>
+    ${editPanel(v)}
     ${projectsPanel()}
     <div class="panel">
       <div class="tag">Not quite right?</div>
@@ -277,7 +279,7 @@ function reviewPane() {
       ${earlierBox(v)}
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button>
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
-      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”): it is used in this CV and offered for your bank.</p>
+      <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>
     </div>
     ${layoutPanel(v)}
     <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
@@ -459,6 +461,7 @@ export async function renderCvTab(body, drawerCtx) {
   ctx = drawerCtx;
   const versions = ctx.detail.versions;
   if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
+  bindEdit(ctx, { busy, render, show: async id => { await reloadDetail(); await selectVersion(id); } });
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
   if (ctx.openPanel) {                    // T132: #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
@@ -508,7 +511,7 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.removeEntry !== undefined) {            // T195: the app takes the project out — no AI request
     const leadId = ctx.leadId, title = t.dataset.title;
     t.disabled = true;
-    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/entries/remove`, { entry_id: t.dataset.removeEntry }));
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/edit`, { op: 'delete_entry', entry_id: t.dataset.removeEntry }));
     if (ctx.leadId !== leadId) return;
     if (!r) { t.disabled = false; return; }
     await reloadDetail();

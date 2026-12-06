@@ -696,5 +696,19 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .chip.projchip .x:hover:not(:disabled){color:#fff;background:#ffffff1a}
 .chip.projchip .x:disabled{opacity:.4;cursor:default}
 /* T196: “Use in this CV … in the place of” — the other projects of the CV as small choices */
+/* T201: “Edit this CV” — the CV piece by piece, each with its small actions */
+.editpanel .edsection{border-top:1px solid #2a2a2a;margin-top:12px;padding-top:10px}
+.editpanel .edsechead,.editpanel .edhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.editpanel .edacts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.editpanel .edacts .btn.sm,.editpanel .edentry>.btn.sm{margin-top:0;padding:2px 7px}
+.editpanel .edentry{margin:10px 0 0;padding:8px 10px;background:#ffffff08;border-radius:10px}
+.editpanel .edlist{list-style:disc;margin:6px 0 6px;padding-left:18px}
+.editpanel .edrow{font-size:13px;margin:5px 0}
+.editpanel .edrow .edacts{float:right;margin-left:8px}
+.editpanel .edrow::after{content:"";display:block;clear:both}
+.editpanel .edrow.editing{list-style:none;margin-left:-18px}
+.editpanel .edtext{font-size:13px}
+.editpanel .edform{display:grid;gap:6px;margin:8px 0}
+.editpanel .edform .ta{margin-top:0}
 .acts.swapline{align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
 .acts.swapline .btn{font-size:12.5px;padding:3px 9px}
