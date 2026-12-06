@@ -17,13 +17,13 @@ from pydantic import BaseModel
 
 from .. import factcheck
 from ..ai import AIError, AIProvider, ask
-from ..profile import Profile
+from ..profile import Profile, planned
 from ..prompts import stated_block, LeadInfo, dump, job_block, posting_block, untrusted, with_bank
 from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
 from .compile import CompileError, Compiler
-from .draft import CvDraft, Finding, NotDone, normalise, source_text
+from .draft import BulletDraft, CvDraft, EntryDraft, Finding, NotDone, normalise, source_text
 from .guard import GuardReport, check
 from .layout import Layout, describe, links, resolve, section_titles
 from .overflow import body_overfull, loosen, margin_findings
@@ -531,21 +531,26 @@ def _keep_renamed(draft: CvDraft, renamed: Layout, reference: CvDraft, profile: 
     return out, findings
 
 
-def _tighten_once(draft: CvDraft, profile: Profile) -> tuple[CvDraft, str] | None:
-    """Drop the bullet with the highest priority number (ties: the latest in the document).
-    Education and work entries keep one bullet; a project entry may disappear."""
-    candidate: tuple[int, int, int] | None = None            # (priority, entry index, bullet index)
+def _tighten_once(draft: CvDraft, profile: Profile,
+                  only: Callable[[EntryDraft, BulletDraft], bool] | None = None) -> tuple[CvDraft, str] | None:
+    """Drop one bullet: a bullet of a project that is only planned ("not yet built", `profile.planned`) before
+    any real one (T197), then the one with the highest priority number (ties: the latest in the document).
+    Education and work entries keep one bullet; a project entry may disappear. `only` narrows what may go."""
+    candidate: tuple[bool, int, int, int] | None = None      # (planned, priority, entry index, bullet index)
     for ei, entry_draft in enumerate(draft.entries):
         entry = profile.entry(entry_draft.entry_id)
         floor = 1 if entry is not None and entry.section in ("education", "work") else 0
         if len(entry_draft.bullets) <= floor:
             continue
+        plan = planned(entry)
         for bi, bullet in enumerate(entry_draft.bullets):
-            if candidate is None or (bullet.priority, ei, bi) >= candidate:
-                candidate = (bullet.priority, ei, bi)
+            if only is not None and not only(entry_draft, bullet):
+                continue
+            if candidate is None or (plan, bullet.priority, ei, bi) >= candidate:
+                candidate = (plan, bullet.priority, ei, bi)
     if candidate is None:
         return None
-    _, ei, bi = candidate
+    *_, ei, bi = candidate
     out = draft.model_copy(deep=True)
     removed = out.entries[ei].bullets.pop(bi)
     out.entries = [e for e in out.entries if e.bullets]

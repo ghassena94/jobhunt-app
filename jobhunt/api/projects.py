@@ -26,7 +26,7 @@ from ..ai import AIError
 from ..cv.compile import CompileError
 from ..cv.layout import Layout
 from ..cv.pipeline import CannotFitOnePage
-from ..cv.runs import EntryRefused, RunConflict, UnknownVersion, _stored_layout
+from ..cv.runs import EntryRefused, PlanDoesNotFit, RunConflict, UnknownVersion, _stored_layout
 from ..errors import ApiError, not_found
 from ..profile import ProfileError
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable, ticked
@@ -421,6 +421,8 @@ def use_in_cv(draft_id: int, body: UseBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
+    except PlanDoesNotFit as exc:
+        raise ApiError(409, "cannot_fit", str(exc)) from None
     except CannotFitOnePage as exc:
         raise ApiError(409, "cannot_fit", f"{exc} Regenerate the CV and ask for the project in the comment.") from None
     deps.store.update_project_draft(draft_id, deps.stamp(), used_in=new_id)

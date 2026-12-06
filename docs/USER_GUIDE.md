@@ -459,7 +459,10 @@ them; **Commit & push** offers the file the next time.
 
 **Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
 the entry into that CV word for word, runs the fact check and keeps the page at one page — if it is full, the
-bullets with the lowest priority are dropped and *What changed* lists them. No request is spent. Every CV you
+bullets with the lowest priority are dropped; the result names each one and *What changed* lists them. A project
+that is only **planned** (its type line says "(Planned)" or a bullet says "not yet built") is the first to go, and
+it never costs real content: when the page is full of real work it is shortened to what fits — or refused with the
+hint to use it *in the place of* another project. No request is spent. Every CV you
 generate afterwards can choose the project like any entry of your bank.
 
 **…replacing another project.** When the CV already prints projects, the same place offers **…or in the place of:**

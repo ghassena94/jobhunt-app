@@ -14,14 +14,14 @@ from typing import Any, Callable, Sequence
 
 from ..ai import AIError
 from ..posting import PostingError, fetch_for_lead, save_posting
-from ..profile import ProfileError, load_profile
+from ..profile import ProfileError, load_profile, planned
 from ..store import Store
 from .ats import ats_check
 from .commentfacts import CommentBullet, tickable, ticked
 from .compile import CompileError, Compiler
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
-from .guard import GuardReport, check
+from .guard import GuardReport, check, plain
 from .layout import Layout, LayoutRequest, describe, resolve
 from .render import render_cv
 from ..pack import make_documents
@@ -55,6 +55,10 @@ class LayoutRefused(ValueError):
 
 class EntryRefused(ValueError):
     """Bullets of the Bank can not be put into a CV version as asked; the message says why, for the user."""
+
+
+class PlanDoesNotFit(CannotFitOnePage):
+    """A project that is only planned would cost real content of the CV to fit on the page (T197)."""
 
 
 class InlineExecutor:
@@ -257,8 +261,10 @@ class RunService:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
         out (a fact of a comment that was moved into the project). The fact-guard checks the result; when the
-        page overflows, other bullets are dropped as in a run (highest priority number first) — never the new
-        ones. `replace_entries` (T196): project entries of that CV the new project takes the place of — they leave
+        page overflows, other bullets are dropped as in a run (a planned project's first, then the highest priority
+        number) — never the new ones. A new project that is itself only planned (T197) costs no real bullet: it
+        loses its own last bullets, and when even one does not fit that is `PlanDoesNotFit`. `outcome.applied`
+        names every bullet that went. `replace_entries` (T196): project entries of that CV the new project takes the place of — they leave
         the CV (not the Bank) in the same step. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
         ProfileError, CompileError, CannotFitOnePage."""
         version = self.store.get_version(version_id)
@@ -323,9 +329,28 @@ class RunService:
         if not compiled.ok:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])
         dropped: list[str] = []
+        fresh = set(new)
+        plan = {i for i in new if planned(profile.entry(profile.bullets[i].entry_id))}
+        texts = {b.source_id: (b.text, e.entry_id) for e in draft.entries for b in e.bullets}
         while compiled.pages > 1:
-            step = _tighten_once(draft, profile) if len(dropped) < MAX_FIT_ROUNDS + len(new) else None
-            if step is None or step[1] in new:
+            step = None
+            if len(dropped) < MAX_FIT_ROUNDS + len(new):
+                # T197: first a line of another project that is only planned …
+                step = _tighten_once(draft, profile, only=lambda e, b: b.source_id not in fresh and planned(profile.entry(e.entry_id)))
+                if step is None and plan:
+                    # … and a plan never costs real work, education or a built project: it gets shorter itself
+                    step = _tighten_once(draft, profile, only=lambda e, b: b.source_id in plan and len(e.bullets) > 1)
+                    if step is None:
+                        cost = _tighten_once(draft, profile, only=lambda e, b: b.source_id not in fresh)
+                        title = profile.entry(profile.bullets[new[0]].entry_id).title
+                        raise PlanDoesNotFit(
+                            f"“{title}” is a planned project (not built yet) and the page is full"
+                            + (f": to fit, the CV would lose {_named_bullet(cost[1], texts, profile)}" if cost else "")
+                            + ". The app does not cut real work, education or a built project to make room for a plan — "
+                              "use it in the place of another project of this CV instead.")
+                elif step is None:
+                    step = _tighten_once(draft, profile)
+            if step is None or (step[1] in fresh and step[1] not in plan):
                 raise CannotFitOnePage("With this project the CV does not fit on one page.")
             draft, source_id = step
             dropped.append(source_id)
@@ -347,6 +372,8 @@ class RunService:
             reverted["summary"] = before["summary"]["before"]
         changes = diff_against_base(profile, draft, [*version["dropped"], *dropped], reverted,
                                     from_comment={b["source_id"] for e in before["entries"] for b in e["bullets"] if b.get("from_comment")})
+        left_out = [i for i in dropped if i in fresh]           # of a planned project that was too long for the room
+        new = [i for i in new if i not in left_out]
         titles = list(dict.fromkeys(profile.entry(profile.bullets[i].entry_id).title for i in new))
         forgotten = {old: kept for old, kept in (forget or {}).items() if old in gone}
         from ..projects import about_projects
@@ -354,7 +381,12 @@ class RunService:
                    "applied": [_added_line(title, sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new),
                                            swapped if title == titles[0] else []) for title in titles]
                               + ([note] if note else [])
-                              + ([f"{len(dropped)} other bullet{'s were' if len(dropped) != 1 else ' was'} dropped to keep the CV on one page."] if dropped else []),
+                              + ([f"Only {len(new)} of the {len(new) + len(left_out)} bullets of “{titles[0]}” fit on the page — left out: "
+                                  + "; ".join(f"“{_short(texts[i][0])}”" for i in left_out)
+                                  + ". It is a planned project (not built yet), so nothing else was cut to make room."] if left_out else [])
+                              + (["Dropped to keep the CV on one page: "
+                                  + "; ".join(_named_bullet(i, texts, profile) for i in dropped if i not in left_out) + "."]
+                                 if len(dropped) > len(left_out) else []),
                    # `same_as`: a fact taken out because a Bank bullet says it is in the Bank, in those words
                    "proposed": [{**p, "used": p["bullet_id"] in present,
                                  **({"added_as": same_as[p["bullet_id"]]} if p["bullet_id"] in (same_as or {}) else {})}
@@ -525,6 +557,19 @@ class RunService:
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,
                               finished_at=self._now())
+
+
+def _short(text: str, limit: int = 90) -> str:
+    text = " ".join(plain(text).split())
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"
+
+
+def _named_bullet(source_id: str, texts: dict[str, tuple[str, str]], profile) -> str:
+    """A bullet that left the CV, so that the reader knows which one: “its first words …” (its entry)."""
+    text, entry_id = texts[source_id]
+    entry = profile.entry(entry_id)
+    where = (entry.title + (" — planned, not built yet" if planned(entry) else "")) if entry is not None else entry_id
+    return f"“{_short(text)}” ({where})"
 
 
 def _added_line(title: str, count: int, replaced: Sequence[str]) -> str:
