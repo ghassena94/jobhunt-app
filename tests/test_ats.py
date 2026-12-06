@@ -255,9 +255,9 @@ def test_a_garbling_compiler_does_not_fail_the_run_but_the_report_names_the_word
     assert any(f.rule == "characters" and "ef¨ort" in f.excerpt for f in result.ats.findings)
 
 
-def test_the_report_is_of_the_pdf_after_fitting_not_of_the_first_compile(cv_repo):
+def test_the_report_reads_every_page_of_a_cv_that_is_longer_than_one(cv_repo):
     result = _generate(cv_repo, FakeCompiler(lines_per_page=12), comment="[fake:long]")
-    assert result.dropped_for_fit
+    assert result.pages == 2
     assert result.ats.ok and result.ats.lines_found == result.ats.lines_total
 
 

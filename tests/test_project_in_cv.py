@@ -52,19 +52,19 @@ def test_the_new_entry_is_put_into_the_cv_by_the_app_without_an_ai_request(clien
     assert bullets_of(v1, NEW) == [] and client.get(f"/api/cv-versions/{v1['id']}").json()["n"] == 1    # v1 is untouched
 
 
-def test_the_page_still_fits_something_else_is_dropped_and_the_project_stays(paths, clock):
-    deps = make_deps(paths, clock, compiler=FakeCompiler(lines_per_page=12))
+def test_a_full_page_gets_longer_and_nothing_is_dropped_for_the_project(paths, clock):
+    deps = make_deps(paths, clock, compiler=FakeCompiler(lines_per_page=15))
     client = make_client(deps)
     with_provider(deps)
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, language="en")
     count = lambda v: sum(len(e["bullets"]) for e in v["draft"]["entries"])
-    assert count(v1) == 12
+    assert count(v1) == 15 and v1["pages"] == 1
     v2 = use(client, written(client, lead_id, said=SAID), v1)
-    assert count(v2) == 12 and len(bullets_of(v2, NEW)) == 1
-    assert len(v2["dropped"]) == len(v1["dropped"]) + 1 and v2["dropped"][-1] not in {b["source_id"] for e in v2["draft"]["entries"] for b in e["bullets"]}
-    dropped = [b for e in v2["changes"]["entries"] for b in e["bullets"] if b["status"] == "dropped_for_fit"]
-    assert v2["dropped"][-1] in [b["source_id"] for b in dropped]
+    assert count(v2) == 16 and len(bullets_of(v2, NEW)) == 1                           # T199: everything of v1 is still there
+    assert v2["pages"] == 2 and v2["dropped"] == v1["dropped"] == []
+    assert any("2 pages long" in line and "Make it fit on one page" in line for line in v2["outcome"]["applied"])
+    assert not any(b["status"] == "dropped_for_fit" for e in v2["changes"]["entries"] for b in e["bullets"])
 
 
 def test_a_cv_can_only_take_what_the_bank_has(client, deps):

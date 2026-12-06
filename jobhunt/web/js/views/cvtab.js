@@ -14,7 +14,7 @@ import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
-                ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
+                ['compiling', 'Compiling'], ['fitting', 'Finishing']];
 const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
 const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
 const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings', budget_reached: 'settings' };
@@ -30,14 +30,22 @@ const lang = () => ctx.language || 'auto';
 
 // ---- pieces ---------------------------------------------------------------------------------
 
+// T199: nothing is cut to fit — a CV that is longer than a page says so, and shortening it is the user's click
+function pagesMark(v) {
+  const pages = v?.pages || 1;
+  if (pages === 1) return '<span class="ok1">1 page ✓</span>';
+  return `<span class="ok1 bad" id="cv-pages" title="Nothing was cut to make it fit. Shorten it with the button, or take out what you do not need under “Edit this CV”.">${pages} pages</span>
+    <button class="btn sm" id="cv-fit" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: bullets are shortened and the least important ones taken out until the CV is one page. The new version names every bullet it took out or shortened.">Make it fit on one page</button>`;
+}
+
 function pdfPane() {
   const versions = ctx.detail.versions;
   if (!versions.length) {
-    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored, 1-page, fact-checked PDF appears here.</span></div></div></div>`;
+    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored PDF appears here.</span></div></div></div>`;
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
-      <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
+      ${pagesMark(ctx.version)}${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <span class="vacts">${ctx.version ? (ctx.version.saved_folder
         ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>${revealButton(ctx.version.saved_folder)}`
         : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf (also under its upload name), job.md — and the cover letter if the job has one — into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
@@ -190,7 +198,7 @@ function projectsInCv(v) {
   const list = v.project_entries || [];
   if (!list.length) return '';
   return `<div class="projline" id="cv-projects-in"><span class="note">Projects in this CV:</span>
-    ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet: it is the first to go when the page is full.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
+    ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
 }
 
 function outcomeBox(v) {
@@ -260,7 +268,6 @@ function reviewPane() {
       ${outcomeBox(v)}
       ${projectsInCv(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
-      ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
     </div>
     ${projectsPanel()}
     <div class="panel">
@@ -485,7 +492,7 @@ $('#drawer').addEventListener('change', e => {
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
   if (tickEvents(e)) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -580,6 +587,12 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
+  if (t.id === 'cv-fit') {                               // T199: one AI request, asked for by this click
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/fit`));
+    if (r) watch(r.run_id, false); else t.disabled = false;
+    return;
+  }
   if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
   // T135: only what is ticked "I did this" is sent as a fact — T151: of the text as it stands at this click
   const leadId = ctx.leadId;

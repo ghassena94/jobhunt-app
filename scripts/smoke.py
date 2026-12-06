@@ -78,11 +78,11 @@ def run() -> None:
         check(version["guard"]["ok"], "the stored version has standing fact-guard errors")
         reverted = [f for f in version["guard"]["findings"] if f["action"] == "reverted"]
         check(len(reverted) >= 1, "the invented bullet was not reported as reverted")
-        check(len(version["dropped"]) >= 1, "the over-long draft did not need Tighten")
+        check(version["dropped"] == [], "a bullet was cut to fit the page (T199: nothing is)")
         check(version["stages_seen"][-1] == "done", f"the run did not end in stage done: {version['stages_seen']}")
         check(version["draft"]["rationale"] == "fake (written after the CV was final)",
-              f"the rationale was not written again after the drops and the revert: {version['draft']['rationale']!r}")
-        step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {len(version['dropped'])} bullets dropped to fit")
+              f"the rationale was not written again after the revert: {version['draft']['rationale']!r}")
+        step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {version.get('pages', 1)} page(s), nothing cut")
 
         status, headers, pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the PDF route answered {status}")

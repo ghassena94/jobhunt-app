@@ -10,7 +10,7 @@ from jobhunt.ai import AIRateLimited, AIRefused
 from jobhunt.ai.fake import INVENTED, FakeProvider
 from jobhunt.cv.compile import CompileError, FakeCompiler, TectonicCompiler
 from jobhunt.cv.draft import BulletDraft
-from jobhunt.cv.pipeline import CannotFitOnePage, CvRequest, LeadInfo, Previous, generate_cv
+from jobhunt.cv.pipeline import CvRequest, LeadInfo, Previous, generate_cv
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
@@ -173,27 +173,15 @@ def test_structure_fixes_are_part_of_the_guard_report(profile):
     assert "{Initech GmbH}" in result.tex and result.guard.ok
 
 
-# ---- tighten ------------------------------------------------------------------------------------
+# ---- no cutting (T199) ------------------------------------------------------------------------------------
 
-def test_too_long_draft_drops_the_least_important_bullets_from_the_bottom(profile):
-    # [fake:long] adds the 8 alternatives; 3 of them are variants of a bullet already there and are
-    # removed before anything is compiled, so 20 bullets meet a 16-line page
+def test_a_draft_that_is_too_long_is_kept_whole_and_says_how_many_pages_it_has(profile):
+    # T199: [fake:long] adds the 8 alternatives; 3 of them are variants of a bullet already there and are
+    # removed before anything is compiled, so 20 bullets meet a 16-line page — and nothing is cut to fit
     result, _ = run(profile, compiler=FakeCompiler(lines_per_page=16), comment="[fake:long]")
-    expected = [
-        bank_id(profile, PM, "Coordinated sprints"),
-        bank_id(profile, INITECH, "Migrated and standardized ERP systems"),
-        bank_id(profile, INITECH, "Developed and maintained **Odoo ERP modules**"),
-        bank_id(profile, ACME, "Wrote **Python** scripts"),
-    ]
-    assert result.dropped_for_fit == expected                    # priority 5, ties from the bottom
-    assert result.pages == 1
-    assert sum(len(e.bullets) for e in result.draft.entries) == 16
-    status = statuses(result.changes)
-    assert [status[i] for i in expected] == ["dropped_for_fit"] * 4
-    assert [k for k, v in status.items() if v not in ("kept", "dropped_for_fit")] == [
-        bank_id(profile, BSC, "Applied **Machine Learning and Data Analytics**")]
-    assert status[bank_id(profile, BSC, "Applied **Machine Learning and Data Analytics**")] == "added"
-    assert result.tex.count("\\item ") == 16
+    assert result.pages == 2 and result.dropped_for_fit == []
+    assert sum(len(e.bullets) for e in result.draft.entries) == 20 and result.tex.count("\\item ") == 20
+    assert "dropped_for_fit" not in statuses(result.changes).values()
 
 
 def test_cv_never_shows_a_bullet_next_to_its_own_variant(profile):
@@ -208,7 +196,7 @@ def test_cv_never_shows_a_bullet_next_to_its_own_variant(profile):
         bank_id(profile, INITECH, "Implemented cloud-native solutions"),
         bank_id(profile, BSC, "Advanced coursework"),
     ])
-    assert result.guard.ok and result.pages == 1
+    assert result.guard.ok
 
 
 def test_weaker_variant_chosen_by_the_ai_is_replaced_by_the_more_informative_bank_wording(profile):
@@ -243,65 +231,10 @@ def test_prompt_says_which_bank_bullets_are_variants_and_that_only_one_may_be_us
     assert acme[bank_id(profile, ACME, "Wrote **Python** scripts")]["variant_of"] == []
 
 
-def test_tighten_goes_by_priority_and_lets_project_entries_disappear(profile):
+def test_no_page_size_makes_an_entry_disappear(profile):
     result, _ = run(profile, compiler=FakeCompiler(lines_per_page=8))
-    base = {e.entry_id: [b.source_id for b in e.bullets] for e in profile.base_draft.entries}
-    assert result.dropped_for_fit == [base[INITECH][3], base[ACME][3],                    # priority 4
-                                      base[HABIT][0], base[TRIAGE][0], base[INITECH][2], base[ACME][2],  # 3
-                                      base[PM][1]]                                        # 2
-    assert [e.entry_id for e in result.draft.entries] == [MSC, BSC, ACME, INITECH, PM]
-    assert "AI Projects" not in result.tex
-    assert result.pages == 1
-
-
-def test_education_and_work_entries_keep_one_bullet_even_if_it_has_the_lowest_priority(profile):
-    def mutate(draft):
-        entry_of(draft, MSC).bullets[0].priority = 5
-    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}),
-                    compiler=FakeCompiler(lines_per_page=14))
-    assert result.dropped_for_fit == [profile.base_draft.entries[3].bullets[3].source_id]   # Initech, priority 4
-    assert len(entry_of(result.draft, MSC).bullets) == 1
-
-
-def test_draft_that_cannot_fit_after_eight_rounds_raises(profile):
-    eight, _ = run(profile, compiler=FakeCompiler(lines_per_page=7))
-    assert len(eight.dropped_for_fit) == 8 and eight.pages == 1
-    with pytest.raises(CannotFitOnePage):
-        run(profile, compiler=FakeCompiler(lines_per_page=6))
-
-
-def test_long_bank_can_shed_every_bullet_it_added_beyond_the_eight_base_rounds(profile, cv_repo):
-    # a synthetic long bank: 6 more alternatives (each its own point) than the fixture's 8; 3 of the 8
-    # are variants and never reach the page, so [fake:long] adds 11 bullets
-    extra = "".join(f"\\item {text}\n" for text in (
-        "Ran the weekly retrospective and kept the action list.",
-        "Wrote release notes for every iteration.",
-        "Presented the final demo to the department.",
-        "Kept the risk register up to date.",
-        "Onboarded two new members in the middle of the semester.",
-        "Negotiated the scope with the supervising chair.",
-    ))
-    bank = cv_repo / "master_cv.tex"
-    marker = "\\item Coordinated sprints and defined backend functionalities"
-    assert marker in bank.read_text()
-    bank.write_text(bank.read_text().replace(marker, extra + marker))
-    long_profile = load_profile(cv_repo, "technical")
-    result, _ = run(long_profile, compiler=FakeCompiler(lines_per_page=15), comment="[fake:long]")
-    assert len(result.dropped_for_fit) == 11 and result.pages == 1
-    assert set(statuses(result.changes).values()) == {"kept", "dropped_for_fit"}
-    assert result.tex == render_cv(long_profile, long_profile.base_draft.model_copy(update={"rationale": "fake"}))
-    # the allowance is only for what the draft added: a 15-bullet page budget of 6 is still out of reach
-    with pytest.raises(CannotFitOnePage):
-        run(long_profile, compiler=FakeCompiler(lines_per_page=6))
-
-
-def test_draft_that_hits_the_floors_raises(profile):
-    def mutate(draft):
-        draft.entries = [e for e in draft.entries if e.entry_id not in (TRIAGE, HABIT)]
-        for entry in draft.entries:
-            entry.bullets = entry.bullets[:1]
-    with pytest.raises(CannotFitOnePage):
-        run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), compiler=FakeCompiler(lines_per_page=4))
+    assert [e.entry_id for e in result.draft.entries] == [MSC, BSC, ACME, INITECH, PM, TRIAGE, HABIT]
+    assert "AI Projects" in result.tex and result.pages == 2 and result.dropped_for_fit == []
 
 
 # ---- errors -------------------------------------------------------------------------------------
@@ -517,13 +450,12 @@ def test_unchanged_draft_with_real_tectonic_is_a_real_one_page_pdf(profile, tmp_
 
 
 @pytest.mark.tectonic
-def test_invented_and_too_long_draft_with_real_tectonic_still_ends_on_one_true_page(profile, tmp_path):
+def test_invented_and_too_long_draft_with_real_tectonic_is_true_and_cuts_nothing(profile, tmp_path):
     result, _ = run(profile, compiler=TectonicCompiler(TECTONIC or "tectonic", tmp_path / "build"),
                     comment="[fake:invent] [fake:long]")
     text = pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text()
-    assert result.pages == 1 and result.guard.ok
+    assert result.guard.ok and result.dropped_for_fit == []            # T199: too long stays too long — nothing is cut
     assert "Globex" not in text and "300" not in text
-    assert 1 <= len(result.dropped_for_fit) <= 8
 
 
 # ---- T29: length budget per language --------------------------------------------------------------
@@ -586,26 +518,23 @@ def test_posting_cannot_forge_a_length_budget(profile):
 
 # ---- T30: rationale after the fact ----------------------------------------------------------------
 
+def reverted_run(profile, provider):
+    """A run whose first rationale goes stale: the fact check reverts the invented bullet."""
+    return run(profile, provider, comment="[fake:invent]")
+
+
 AFTER = "Leads with the agent work at Acme Motors and keeps the Odoo modules; four weaker bullets were left out."
 
 
-def long_run(profile, provider):
-    return run(profile, provider, compiler=FakeCompiler(lines_per_page=16), comment="[fake:long]")
-
-
-def test_rationale_is_written_again_after_bullets_were_dropped_to_fit(profile):
-    result, provider = long_run(profile, FakeProvider({"cv_rationale": {"rationale": f"  {AFTER}\n"}}))
-    assert len(result.dropped_for_fit) == 4
+def test_rationale_is_written_again_after_the_fact_check_reverted_a_text(profile):
+    result, provider = run(profile, FakeProvider({"cv_rationale": {"rationale": f"  {AFTER}\n"}}), comment="[fake:invent]")
     assert result.draft.rationale == AFTER
-    assert [r.task for r in provider.requests] == ["cv_draft", "cv_rationale"]
-    ask_again = provider.requests[1]
+    assert provider.requests[-1].task == "cv_rationale"
+    ask_again = provider.requests[-1]
     assert ask_again.system == provider.requests[0].system              # the cached prompt with the Bank
-    assert ask_again.effort == "low"
-    dropped = ask_again.user.split("<dropped>")[1].split("</dropped>")[0]
-    assert "Coordinated sprints" in dropped and "Wrote **Python** scripts" in dropped and dropped.count("\n- ") == 4
+    assert ask_again.effort == "low" and "<dropped>" not in ask_again.user
     final = json.loads(ask_again.user.split("<final_cv>")[1].split("</final_cv>")[0])
-    assert sum(len(e["bullets"]) for e in final["entries"]) == 16
-    assert "Coordinated sprints" not in json.dumps(final)
+    assert INVENTED not in json.dumps(final)
     assert "<first_rationale>\nfake\n</first_rationale>" in ask_again.user
 
 
@@ -625,22 +554,19 @@ def test_cv_that_lost_nothing_keeps_its_first_rationale_without_another_call(pro
 
 
 def test_failing_rationale_call_keeps_the_first_rationale_with_a_note_and_does_not_fail_the_run(profile):
-    result, _ = long_run(profile, FakeProvider({"cv_rationale": AIRateLimited(retry_after=5)}))
-    assert result.pages == 1
-    assert result.draft.rationale == ("fake (Written before the CV was final: 4 bullets were dropped to fit one page — "
+    result, _ = run(profile, FakeProvider({"cv_rationale": AIRateLimited(retry_after=5)}), comment="[fake:invent]")
+    assert result.draft.rationale == ("fake (Written before the CV was final: 1 text was reverted by the fact check — "
                                       "see “What changed”.)")
 
 
 def test_empty_rationale_answer_counts_as_no_answer_and_a_german_cv_gets_a_german_note(profile):
-    result, _ = run(profile, FakeProvider({"cv_rationale": {"rationale": "  "}}), language="de",
-                    compiler=FakeCompiler(lines_per_page=14))
-    assert len(result.dropped_for_fit) == 1                    # 15 bullets meet a 14-line page
-    assert result.draft.rationale == ("fake (Vor der endgültigen Fassung geschrieben: 1 Stichpunkt wurde gestrichen, damit "
-                                      "der Lebenslauf auf eine Seite passt — siehe „What changed“.)")
+    result, _ = run(profile, FakeProvider({"cv_rationale": {"rationale": "  "}}), language="de", comment="[fake:invent]")
+    assert result.draft.rationale.startswith("fake (Vor der endgültigen Fassung geschrieben: ")
+    assert "vom Faktencheck zurückgesetzt — siehe „What changed“.)" in result.draft.rationale
 
 
 def test_rationale_is_never_part_of_the_cv_and_is_one_line(profile):
-    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": "First line.\nSecond \\input{x} line."}}))
+    result, _ = reverted_run(profile, FakeProvider({"cv_rationale": {"rationale": "First line.\nSecond \\input{x} line."}}))
     assert result.draft.rationale == "First line. Second \\input{x} line."
     assert "First line" not in result.tex and "input{x}" not in result.tex
 
@@ -648,9 +574,9 @@ def test_rationale_is_never_part_of_the_cv_and_is_one_line(profile):
 def test_rationale_that_runs_too_long_ends_with_its_last_whole_sentence(profile):
     # real run: 700 characters ended in the middle of a sentence ("… belegt die Bank")
     long = "Leads with the agent work. " + "It also keeps the Odoo modules. " * 25 + "And then it goes on without an end " * 3
-    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": long}}))
+    result, _ = reverted_run(profile, FakeProvider({"cv_rationale": {"rationale": long}}))
     assert len(result.draft.rationale) <= 700 and result.draft.rationale.endswith("It also keeps the Odoo modules.")
-    result, _ = long_run(profile, FakeProvider({"cv_rationale": {"rationale": "x" * 900}}))
+    result, _ = reverted_run(profile, FakeProvider({"cv_rationale": {"rationale": "x" * 900}}))
     assert result.draft.rationale == "x" * 700                      # nothing to end on: cut
 
 
@@ -665,6 +591,6 @@ class FellBack(FakeProvider):
 
 
 def test_result_names_the_model_of_the_draft_and_remembers_a_fallback_of_any_call(profile):
-    result, provider = long_run(profile, FellBack())
-    assert [r.task for r in provider.requests] == ["cv_draft", "cv_rationale"]
+    result, provider = reverted_run(profile, FellBack())
+    assert [r.task for r in provider.requests] == ["cv_draft", "cv_repair", "cv_rationale"]
     assert (result.model, result.fallback_used) == ("draft-model", True)

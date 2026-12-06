@@ -13,7 +13,6 @@ from ..cv.ats import version_report
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable
 from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
-from ..cv.pipeline import CannotFitOnePage
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
 from ..profile import ProfileError, load_profile, normalise_text, planned
 from ..projects import duplicates, project_note
@@ -154,10 +153,23 @@ def get_version(version_id: int, request: Request):
     for internal in ("tex", "pdf_path"):
         version.pop(internal)
     version["coverage"] = version_coverage(version, deps)
+    version["pages"] = version["outcome"].get("pages") or 1          # T199: a version made before was always one page
     _with_layout_and_bank(version, deps)
     # T135: the sentences of this CV's comments, each with whether it is ticked "I did this" — to tick afterwards
     version["said"] = request.app.state.runs.said(version)
     return version
+
+
+@router.post("/cv-versions/{version_id}/fit", status_code=202)
+def fit_one_page(version_id: int, request: Request):
+    """"Make it fit on one page" (T199): one AI request that shortens this version; the new version names every
+    bullet it took out or shortened. Nothing is cut without this request."""
+    try:
+        return JSONResponse({"run_id": request.app.state.runs.fit(version_id)}, status_code=202)
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
 
 
 class SentencesBody(BaseModel):
@@ -237,8 +249,6 @@ def set_layout(version_id: int, body: LayoutBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
-    except CannotFitOnePage as exc:
-        raise ApiError(409, "cannot_fit", f"{exc} Choose a shorter title.") from None
 
 
 class DuplicateBody(BaseModel):
@@ -262,8 +272,6 @@ def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
-    except CannotFitOnePage as exc:
-        raise ApiError(409, "cannot_fit", str(exc)) from None
 
 
 class RemoveEntryBody(BaseModel):
@@ -287,8 +295,6 @@ def remove_entry(version_id: int, body: RemoveEntryBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
-    except CannotFitOnePage as exc:
-        raise ApiError(409, "cannot_fit", str(exc)) from None
 
 
 @router.get("/cv-versions/{version_id}/pdf")

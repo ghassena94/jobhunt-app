@@ -2,9 +2,9 @@
 
 One call: prompt → ask → take the requests out of the answer (layout, facts of the comment, what was
 not done — T99–T102) → normalise → fact-guard → one AI repair round → deterministic revert of whatever
-still fails → render → compile → Tighten to one page → change report.
+still fails → render → compile → change report.
 
-A returned CvResult always has `guard.ok == True` and `pages == 1`.
+A returned CvResult always has `guard.ok == True`. Nothing is cut to fit a page (T199): `pages` says how long it is.
 """
 from __future__ import annotations
 
@@ -17,27 +17,21 @@ from pydantic import BaseModel
 
 from .. import factcheck
 from ..ai import AIError, AIProvider, ask
-from ..profile import Profile, planned
+from ..profile import Profile
 from ..prompts import stated_block, LeadInfo, dump, job_block, posting_block, untrusted, with_bank
 from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
 from .compile import CompileError, Compiler
-from .draft import BulletDraft, CvDraft, EntryDraft, Finding, NotDone, normalise, source_text
+from .draft import CvDraft, Finding, NotDone, normalise, source_text
 from .guard import GuardReport, check
 from .layout import Layout, describe, links, resolve, section_titles
 from .overflow import body_overfull, loosen, margin_findings
 from .render import item_tex, render_cv
 from ..richtext import rich_to_tex
 
-MAX_FIT_ROUNDS = 8
 MAX_FEEDBACK = 5
 STAGES = ("drafting", "checking", "compiling", "fitting")
-
-
-class CannotFitOnePage(Exception):
-    """The CV is still longer than one page after the Tighten rounds (8, plus one for every bullet
-    the draft has more than the Base CV) or after dropping everything that may be dropped."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +82,7 @@ class Outcome(BaseModel):
     applied: list[str] = []               # what the app changed in the layout for this version, in sentences
     language: dict | None = None          # {"language", "reason", "text"} — why the CV is in this language (RunService)
     added: dict[str, str] = {}            # facts of this chain the user added to the Bank in other words: old id → Bank id
+    pages: int = 1                        # T199: how long the CV is — nothing is cut to make it one page
 
 
 @dataclass
@@ -128,11 +123,12 @@ write — you return bullets, and rule 11 says how the page itself is changed. \
 Every education and work entry of the base draft must stay, each with at least one bullet.
 5. Text format: plain text, with **double asterisks** for bold as the only markup. No LaTeX, no \
 Markdown lists, no line breaks inside a field.
-6. Length: the CV must fit on ONE page. <length_budget> says how many bullets the page holds in the \
-language you write (German runs longer, so fewer fit): return at most that many bullets in total and \
-choose yourself what to leave out — the app drops what is over, highest `priority` number first. A bullet \
-should stay under 200 characters, the summary under 500.
-7. `priority` on every bullet: 1 = must keep … 5 = drop first if the page overflows.
+6. Length: aim for ONE page. <length_budget> says how many bullets the page holds in the \
+language you write (German runs longer, so fewer fit): return about that many bullets in total and \
+choose yourself what to leave out. The app cuts nothing: everything you return is printed, on a second page \
+if it is too much — so what the candidate asks for by name is always in, and you make room by leaving out or \
+shortening what matters least. A bullet should stay under 200 characters, the summary under 500.
+7. `priority` on every bullet: 1 = the most important … 5 = the first to leave out.
 8. `skills`: keep the base draft's groups; you may reorder items inside a group and drop items that \
 do not matter for this job. Use only items of that group in the bank. Keep the languages group as it is.
 9. `summary`: 2–3 sentences built from the bank's summaries and bullets, aimed at this job.
@@ -340,35 +336,28 @@ class Rationale(BaseModel):
     rationale: str
 
 
-def rationale_prompt(draft: CvDraft, profile: Profile, dropped: Sequence[str], reverted: dict[str, str]) -> str:
-    """Asks for the "why" again, after bullets were dropped to fit or texts were reverted."""
+def rationale_prompt(draft: CvDraft, profile: Profile, reverted: dict[str, str]) -> str:
+    """Asks for the "why" again, after texts were reverted."""
     parts = [f"<final_cv>\n{dump({k: v for k, v in draft.content().items() if k != 'rationale'})}\n</final_cv>"]
-    if dropped:
-        parts.append("<dropped>\n" + "\n".join(f"- {profile.bullets[i].text}" for i in dropped if i in profile.bullets)
-                     + "\n</dropped>")
     if reverted:
         parts.append("<reverted>\n" + "\n".join(f"- {untrusted(text)}" for text in reverted.values()) + "\n</reverted>")
     parts.append(f"<first_rationale>\n{untrusted(draft.rationale)}\n</first_rationale>")
-    parts.append("The CV in <final_cv> is finished. After <first_rationale> was written, the bullets in <dropped> were "
-                 "left out to keep it on one page and the texts in <reverted> were rejected by the fact checker and "
+    parts.append("The CV in <final_cv> is finished. After <first_rationale> was written, "
+                 "the texts in <reverted> were rejected by the fact checker and "
                  "replaced by the candidate's own wording. Write `rationale` again for the CV as it is now: 2–4 plain "
                  "sentences (at most 500 characters) for the candidate, in the language of the CV, on what this CV emphasises for this job and "
-                 "why. Describe only what is in <final_cv>; do not present anything from <dropped> or <reverted> as "
+                 "why. Describe only what is in <final_cv>; do not present anything from <reverted> as "
                  "part of the CV.")
     return "\n\n".join(parts)
 
 
-def _stale_note(language: str, dropped: int, reverted: int) -> str:
+def _stale_note(language: str, reverted: int) -> str:
     """Said when the rationale could not be written again: how much changed after it was written."""
     if language == "de":
-        parts = ([f"{dropped} {'Stichpunkt wurde' if dropped == 1 else 'Stichpunkte wurden'} gestrichen, damit der "
-                  "Lebenslauf auf eine Seite passt"] if dropped else []) + (
-                 [f"{reverted} {'Text wurde' if reverted == 1 else 'Texte wurden'} vom Faktencheck zurückgesetzt"]
-                 if reverted else [])
-        return f"(Vor der endgültigen Fassung geschrieben: {' und '.join(parts)} — siehe „What changed“.)"
-    parts = ([f"{dropped} {'bullet was' if dropped == 1 else 'bullets were'} dropped to fit one page"] if dropped else []) + (
-             [f"{reverted} {'text was' if reverted == 1 else 'texts were'} reverted by the fact check"] if reverted else [])
-    return f"(Written before the CV was final: {' and '.join(parts)} — see “What changed”.)"
+        return (f"(Vor der endgültigen Fassung geschrieben: {reverted} {'Text wurde' if reverted == 1 else 'Texte wurden'} "
+                "vom Faktencheck zurückgesetzt — siehe „What changed“.)")
+    return (f"(Written before the CV was final: {reverted} {'text was' if reverted == 1 else 'texts were'} reverted by the "
+            "fact check — see “What changed”.)")
 
 
 def _whole_sentences(text: str, limit: int) -> str:
@@ -380,19 +369,19 @@ def _whole_sentences(text: str, limit: int) -> str:
     return cut[:end + 1] if end > 0 else cut
 
 
-def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, system: str, dropped: Sequence[str],
+def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, system: str,
                      reverted: dict[str, str]) -> tuple[str, bool]:
     """(the rationale of the finished CV, whether a fallback model answered). One small call; when it
     fails or says nothing, the first rationale stays, with a note on what changed after it."""
     try:
-        answer, result = ask(provider, "cv_rationale", system, rationale_prompt(draft, profile, dropped, reverted),
+        answer, result = ask(provider, "cv_rationale", system, rationale_prompt(draft, profile, reverted),
                              Rationale, max_tokens=2000, effort="low")
     except AIError:
         answer, result = None, None
     text = _whole_sentences(re.sub(r"\s+", " ", answer.rationale).strip(), MAX_RATIONALE) if answer else ""
     if text:
         return text, bool(result.fallback_used)
-    return f"{draft.rationale} {_stale_note(draft.language, len(dropped), len(reverted))}".strip(), False
+    return f"{draft.rationale} {_stale_note(draft.language, len(reverted))}".strip(), False
 
 
 # ---- steps --------------------------------------------------------------------------------------
@@ -531,32 +520,6 @@ def _keep_renamed(draft: CvDraft, renamed: Layout, reference: CvDraft, profile: 
     return out, findings
 
 
-def _tighten_once(draft: CvDraft, profile: Profile,
-                  only: Callable[[EntryDraft, BulletDraft], bool] | None = None) -> tuple[CvDraft, str] | None:
-    """Drop one bullet: a bullet of a project that is only planned ("not yet built", `profile.planned`) before
-    any real one (T197), then the one with the highest priority number (ties: the latest in the document).
-    Education and work entries keep one bullet; a project entry may disappear. `only` narrows what may go."""
-    candidate: tuple[bool, int, int, int] | None = None      # (planned, priority, entry index, bullet index)
-    for ei, entry_draft in enumerate(draft.entries):
-        entry = profile.entry(entry_draft.entry_id)
-        floor = 1 if entry is not None and entry.section in ("education", "work") else 0
-        if len(entry_draft.bullets) <= floor:
-            continue
-        plan = planned(entry)
-        for bi, bullet in enumerate(entry_draft.bullets):
-            if only is not None and not only(entry_draft, bullet):
-                continue
-            if candidate is None or (plan, bullet.priority, ei, bi) >= candidate:
-                candidate = (plan, bullet.priority, ei, bi)
-    if candidate is None:
-        return None
-    *_, ei, bi = candidate
-    out = draft.model_copy(deep=True)
-    removed = out.entries[ei].bullets.pop(bi)
-    out.entries = [e for e in out.entries if e.bullets]
-    return out, removed.source_id
-
-
 def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, profile: Profile):
     """T52: a line of the CV's body that sticks out of the right margin. The loosened tex is used when
     it is still one page and has fewer such lines; every line that stays too wide is a `margin`
@@ -589,7 +552,7 @@ def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, p
 
 def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compiler: Compiler,
                 on_stage: Callable[[str], None] = lambda stage: None) -> CvResult:
-    """Raises AIError subclasses (from the draft call), CompileError, CannotFitOnePage."""
+    """Raises AIError subclasses (from the draft call), CompileError."""
     keywords = {k.casefold() for k in req.keywords}
     system = system_prompt(profile)                            # the Bank as it is: the same for every job (cacheable)
     posting = " ".join([req.lead.title, req.lead.label, req.posting_text or "", *req.keywords])
@@ -683,40 +646,20 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     if not compiled.ok:
         raise CompileError("The CV did not compile.", compiled.log[-2000:])
 
+    # T199: nothing is cut to fit. One page is the goal the prompt names; a longer CV is kept as it is, its page
+    # count is shown, and "Make it fit on one page" is a request the user makes (RunService.fit).
     on_stage("fitting")
-    dropped: list[str] = []
-    rounds = 0
-    # The Base CV fits one page, so a draft may always shed what it added on top of it; the fixed
-    # allowance is for the rest (longer wording). A big Bank therefore never runs out of rounds.
-    count = lambda d: sum(len(e.bullets) for e in d.entries)
-    max_rounds = MAX_FIT_ROUNDS + max(0, count(draft) - count(profile.base_draft))
-    while compiled.pages > 1:
-        step = _tighten_once(draft, profile) if rounds < max_rounds else None
-        if step is None:
-            raise CannotFitOnePage(f"Still {compiled.pages} pages after dropping {len(dropped)} bullets.")
-        draft, source_id = step
-        dropped.append(source_id)
-        rounds += 1
-        tex = render_cv(profile, draft, layout)
-        compiled = compiler.compile(tex, profile.cv_repo)
-        if not compiled.ok:
-            raise CompileError("The CV did not compile.", compiled.log[-2000:])
-    if dropped:                               # findings about bullets that are no longer in the CV are noise
-        present = {b.source_id for e in draft.entries for b in e.bullets} | {"summary"}
-        guard = GuardReport(findings=[f for f in guard.findings
-                                      if f.action != "flagged" or f.where in present or f.rule == "structure"])
-
     tex, compiled, margin = _within_the_margin(tex, compiled, draft, compiler, profile)
     if margin:
         guard = GuardReport(findings=guard.findings + margin)
 
-    if dropped or reverted:                   # the rationale was written for a CV that no longer exists
-        rationale, fell_back = _final_rationale(draft, profile, provider, system, dropped, reverted)
+    if reverted:                              # the rationale was written for a CV that no longer exists
+        rationale, fell_back = _final_rationale(draft, profile, provider, system, reverted)
         draft = draft.model_copy(update={"rationale": rationale})
         fallback_used = fallback_used or fell_back
 
     in_cv = {b.source_id for e in draft.entries for b in e.bullets}
-    changes = diff_against_base(profile, draft, dropped, reverted,
+    changes = diff_against_base(profile, draft, (), reverted,
                                 from_comment={f.where for f in guard.findings if f.rule == "comment-fact" and f.where in in_cv})
     outcome = Outcome(
         not_done=not_done, applied=describe(asked_layout, profile), added=in_bank,
@@ -724,7 +667,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
                   for b in profile.bullets.values() if b.origin == "comment"])
     pdf = compiled.pdf or b""
     return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, guard=guard,
-                    changes=changes, dropped_for_fit=dropped, model=ai_result.model, fallback_used=fallback_used,
+                    changes=changes, model=ai_result.model, fallback_used=fallback_used,
                     ats=ats_check(pdf, tex, req.keywords), layout=own_layout, outcome=outcome)
 
 
