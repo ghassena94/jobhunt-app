@@ -75,3 +75,10 @@ def test_the_api_tells_the_page_the_check_is_off(client):
         assert client.get("/api/meta").json()["fact_check"] is False
     finally:
         factcheck.force(True)
+
+
+def test_open_rules_treat_suggesting_fitting_projects_as_done():
+    """User, 6 Dec 2026: "suggest projects I did that fit this position" must be carried out, not listed as not done."""
+    from jobhunt.cv.pipeline import OPEN_RULES
+    assert "suggest, pick or highlight projects that fit the job is DONE" in OPEN_RULES
+    assert "A request to search the web or invent a project" not in OPEN_RULES

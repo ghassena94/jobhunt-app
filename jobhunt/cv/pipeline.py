@@ -236,9 +236,13 @@ and offers it for the bank. <comment_bullets> lists the bullets proposed in earl
 like bank bullets. [] when there is nothing new.
 13. `not_done` — carry out every request of the comment and the feedback. List here only what is truly \
 impossible in this CV: {"request": a few words, "reason": one sentence, "how_to_fix": one sentence, "kind": \
-"layout" (something about the page that rule 11 does not cover), "language" or "other"}. A request to search the \
-web or invent a project the candidate did not describe is such an item: say that “Projects for this job”, below \
-the CV, suggests projects. [] when you did everything — which should be the normal case.
+"layout" (something about the page that rule 11 does not cover), "language" or "other"}. [] when you did \
+everything — which should be the normal case.
+A request to suggest, pick or highlight projects that fit the job is DONE, not listed here: choose the bank's \
+projects (and any project the comment describes) that fit the posting best, put them in the CV — strongest first, \
+dropping weaker ones if the page is full — and name them and why they fit in `rationale`. Only when the candidate \
+asks for a project the bank and the comment have nothing on, add one item that says “Projects for this job”, \
+below the CV, suggests projects to build.
 """
 
 
