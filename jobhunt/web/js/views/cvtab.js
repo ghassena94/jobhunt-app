@@ -191,7 +191,7 @@ function projectsInCv(v) {
   const list = v.project_entries || [];
   if (!list.length) return '';
   return `<div class="projline" id="cv-projects-in"><span class="note">Projects in this CV:</span>
-    ${list.map(p => `<span class="chip projchip">${esc(p.title)}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
+    ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet: it is the first to go when the page is full.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
 }
 
 function outcomeBox(v) {

@@ -376,7 +376,7 @@ class RunService:
         new = [i for i in new if i not in left_out]
         titles = list(dict.fromkeys(profile.entry(profile.bullets[i].entry_id).title for i in new))
         forgotten = {old: kept for old, kept in (forget or {}).items() if old in gone}
-        from ..projects import about_projects
+        from ..projects import project_note
         outcome = {**version["outcome"],
                    "applied": [_added_line(title, sum(profile.entry(profile.bullets[i].entry_id).title == title for i in new),
                                            swapped if title == titles[0] else []) for title in titles]
@@ -393,9 +393,9 @@ class RunService:
                                 for p in version["outcome"]["proposed"] if p["bullet_id"] not in forgotten],
                    # … and one of two facts of comments that said the same is the other one from now on (T129)
                    "added": {**version["outcome"].get("added", {}), **forgotten},
-                   # a request to find or add projects is settled by the project the user added themselves
-                   "not_done": [n_ for n_ in version["outcome"]["not_done"]
-                                if not (new and n_.get("kind") == "bank" and about_projects(n_.get("request", "")))]}
+                   # a request to find or add projects — and the AI's "none could be added" (T198) — is settled by
+                   # the project the user added themselves
+                   "not_done": [n_ for n_ in version["outcome"]["not_done"] if not (new and project_note(n_))]}
         return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
                             draft=draft.content(), guard=GuardReport(findings=[Finding.model_validate(f) for f in findings]).model_dump(),
                             changes=changes.model_dump(), dropped=[*version["dropped"], *dropped],

@@ -160,11 +160,23 @@ def about_projects(text: str) -> bool:
     return bool(_ABOUT_PROJECTS.search(_ROLE.sub(" ", text or "")))
 
 
+_PANEL = re.compile(r"projects\s+for\s+this\s+job", re.IGNORECASE)
+
+
+def project_note(item: dict) -> bool:
+    """Is this `not_done` item about projects the CV could not find or add? Its request asks for projects, or it
+    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it (T198). Such a
+    note leads to the Projects panel — and it ends when the user puts a project into the CV there."""
+    request = item.get("request") or ""
+    return about_projects(request) or bool(_PANEL.search(request)) \
+        or bool(_PANEL.search(item.get("how_to_fix") or "") and re.search(r"\bproje[ck]t", request, re.IGNORECASE))
+
+
 # ---- a project the chat turns down (T196) -----------------------------------------------------------------
 
 _TURNED_DOWN = re.compile(
-    r"\b(?:instead|rather|another|other|replace\w*|swap\w*|remove|drop|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable|fit)"
-    r"|(?:do|does|did|is|was)(?:n'?t|\s+not)|brings?\s+(?:nothing|no)|worthless|useless|pointless"
+    r"\b(?:instead|rather\s+than|another|replace\w*|swap\w*|remove|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable)"
+    r"|(?:do|does)(?:n'?t|\s+not)\s+(?:think|fit|help|bring|add|make\s+sense)|brings?\s+(?:nothing|no)|worthless|useless|pointless"
     r"|statt|anstatt|anstelle|ersetz\w*|lieber|besser\w*|bringt\s+nichts|kein\w*\s+(?:mehrwert|wert)|nicht\s+(?:gut|passend|relevant))\b",
     re.IGNORECASE)
 _TITLE_WORD = re.compile(r"[^\W\d_]{4,}")

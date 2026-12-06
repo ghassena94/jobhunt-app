@@ -112,5 +112,6 @@ def test_what_a_chat_turns_down():
     assert rejected_projects(ASKED, known) == []
     assert rejected_projects("I built a RAG assistant for German public documents with Docker", known) == []       # no "instead"
     assert rejected_projects("replace the helpdesk triage agent, it does not fit", known) == [TRIAGE]
+    assert rejected_projects("I built a helpdesk triage dashboard. It does not use AI and has no other parts", known) == []
     assert rejected_projects("statt dem Habit-Learning Assistant lieber etwas mit Autos", known) == [HABIT]
     assert rejected_projects("another helpdesk triage agent, a better one", known, own="Helpdesk Triage Agent 2") == []

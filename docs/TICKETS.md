@@ -1754,3 +1754,21 @@ User (5 Dec 2026): a button in the app that fetches the new jobs from the alerts
 
 ## T192 — Fetch new jobs opens only the Gmail label "Job Alerts" (done)
 User (5 Dec 2026): "for safety reasons, make it only search the Job Alerts". `imap._alerts_folder` selects the label "Job Alerts" (EXAMINE, read-only) and nothing else — never the inbox or "All Mail"; without that label nothing is read and the user is told to create the Gmail filter. The sender search stays inside the label as a second guard.
+
+## T196 — "Use in this CV" can replace a project (done)
+Found in the user's data (6 Dec 2026, lead 584): a planned project was added to the CV; in the project chat the user wrote that this idea brings no value and asked for another one instead — the new project was added and the rejected one stayed.
+- `RunService.add_bullets(…, replace_entries=[entry ids])`: those project entries leave the CV in the same step (never education / work, never the bank); `outcome.applied`: “Replaced “A” with “B” … “A” stays in your bullet bank; no AI request.”
+- `POST /projects/drafts/{id}/use {version_id, replaces?}`: a list = exactly those; `[]` = next to them; left out = the draft's `rejects` that this CV prints.
+- `rejects` of a draft (`projects.rejected_projects`, deterministic): the bank's projects that “You said” turns down — a sentence names the project by two words of its title, and that sentence or its neighbour says no / instead / another / better / replace. A default for the button, never a silent guess: the UI always sends `replaces`.
+- UI (Projects for this job, a written project): “Use in this CV (vN), replacing “A”” is the main button when the chat turned A down, with “Add next to it instead”; “…or in the place of:” offers every other project of the CV. A project that is in the CV says so instead of offering the button again. tests/test_replace_project.py.
+
+## T197 — A full page: planned projects go first, real content is never cut for a plan (done)
+Lead 584: to fit projects that say “Planned … not yet built”, a built project, two lines of the working-student job and a line of the degree were dropped, and the note said only “2 other bullets were dropped”.
+- `profile.planned(entry)`: a project whose header says “(Planned)” / “geplant” or one of whose bullets says “not yet built”. Version view: `project_entries[].planned` (the chip says “· planned”).
+- `_tighten_once` (AI runs and “Use in this CV”): a bullet of a planned project goes before any real bullet, whatever its priority.
+- “Use in this CV” of a project that is itself planned costs no real bullet: other planned bullets go first, then its own last bullets (“Only 1 of the 2 bullets of “B” fit on the page — left out: “…”. … nothing else was cut”); when not even one bullet fits: `409 cannot_fit` (`PlanDoesNotFit`) naming the bullet it would have cost and pointing to “in the place of”. A built project makes room as before (lowest priority first).
+- `outcome.applied` names what went: “Dropped to keep the CV on one page: “first words …” (entry)”. tests/test_drop_priority.py.
+- Not done: a version made by replace / remove does not put back what an earlier step dropped for the project that left (regenerate does).
+
+## T198 — No stale "no project could be added" note (done)
+Lead 584: v5 and v6 (made by “Use in this CV”) still carried the run's note “Projects for this job … none could be added to the CV truthfully”. The filter looked for `kind == "bank"`; the AI had said `other`. `projects.project_note` recognises the note by what it says; a version that adds a project drops it (other notes stay; taking a project out does not drop it), and the note gets its “Projects for this job…” button. tests/test_stale_project_note.py.
