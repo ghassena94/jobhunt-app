@@ -1,0 +1,37 @@
+# Start with ./docker.sh (it sets JOBHUNT_APP_DIR). See the Dockerfile for why the folder is mounted
+# rather than copied in.
+services:
+  jobhunt:
+    build: .
+    image: jobhunt:local
+    container_name: jobhunt
+    restart: unless-stopped
+    working_dir: ${JOBHUNT_APP_DIR:?start it with ./docker.sh}
+    environment:
+      JOBHUNT_PORT: ${JOBHUNT_PORT:-8765}
+      JOBHUNT_LOG_LEVEL: ${JOBHUNT_LOG_LEVEL:-info}
+      TZ: ${TZ:-Europe/Berlin}
+    ports:
+      # Only this Mac can reach it, as before. Host and container port must match: the app only answers
+      # to Host 127.0.0.1:<port> / localhost:<port>.
+      - "127.0.0.1:${JOBHUNT_PORT:-8765}:${JOBHUNT_PORT:-8765}"
+    volumes:
+      - type: bind                      # the JobHunting folder: app, data/, jobHunt/ (CV repo), reports/
+        source: ..
+        target: ${JOBHUNT_PARENT_DIR:?start it with ./docker.sh}
+      - type: bind                      # ~/.jobhunt: config.json (API key, settings), alert state
+        source: ${HOME}/.jobhunt
+        target: /root/.jobhunt
+      - type: bind                      # git author name and e-mail for CV commits
+        source: ${HOME}/.gitconfig
+        target: /root/.gitconfig
+        read_only: true
+      - tectonic-cache:/root/.cache/Tectonic   # the LaTeX bundle, downloaded once
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:$${JOBHUNT_PORT}/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+volumes:
+  tectonic-cache:

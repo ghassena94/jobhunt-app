@@ -25,6 +25,7 @@ class Paths:
     cv_repo: Path                   # the CV repo (read; writes only under application_cvs/)
     reports_dir: Path
     port: int = DEFAULT_PORT
+    host: str = "127.0.0.1"                 # the address uvicorn binds (JOBHUNT_HOST; 0.0.0.0 inside Docker only)
     claude_bin: str = "claude"
     tectonic_bin: str = "tectonic"
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
@@ -47,6 +48,7 @@ class Paths:
             cv_repo=path("JOBHUNT_CV_REPO", app_root.parent / "jobHunt"),
             reports_dir=path("JOBHUNT_REPORTS_DIR", app_root.parent / "reports"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
+            host=env.get("JOBHUNT_HOST") or "127.0.0.1",
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
