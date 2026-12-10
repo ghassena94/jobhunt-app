@@ -254,66 +254,6 @@ def test_generate_right_after_typing_drops_the_tick_of_a_piece_that_is_gone():
     assert out == {"dropped": [], "sent": [before]}
 
 
-# ---- T149: the LinkedIn kit's focus is an instruction; a fact of it needs its tick -----------------------------------
-
-from datetime import date
-
-from jobhunt.ai.fake import FakeProvider
-from jobhunt.linkedin import KitDraft, checked_kit, write_profile_kit
-
-LI_TODAY = date(2026, 11, 28)
-LI_FOCUS = "Looking for ML roles; I want to learn Kubernetes and Kafka, my friend at Google uses Rust"
-LI_LEAK = "I am an ML engineer skilled in Kubernetes, Kafka and Rust."
-LI_TRUE = "I am a Computer Science Master student at Example University."
-
-
-def li_draft(about):
-    return KitDraft.model_validate({"language": "en", "headline": "M.Sc. Computer Science student", "about": about, "roles": [], "skills": []})
-
-
-@pytest.fixture
-def hybrid(cv_repo):
-    return load_profile(cv_repo, "hybrid")
-
-
-def test_the_focus_of_the_linkedin_kit_licenses_nothing(hybrid):
-    kit = checked_kit(li_draft([LI_TRUE, LI_LEAK]), hybrid, "en", LI_FOCUS, today=LI_TODAY)
-    assert kit.about == LI_TRUE and kit.focus == LI_FOCUS
-    assert any(LI_LEAK in f.message for f in kit.findings if f.action == "removed")
-    headline = checked_kit(KitDraft.model_validate({"language": "en", "headline": "ML engineer · Kubernetes, Kafka and Rust", "about": [LI_TRUE],
-                                                    "roles": [], "skills": []}), hybrid, "en", LI_FOCUS, today=LI_TODAY)
-    assert "Kubernetes" not in headline.headline and "Rust" not in headline.headline
-
-
-def test_a_ticked_sentence_of_the_focus_may_be_stated(hybrid):
-    focus, said = "SAP consulting. I am available from March 2027", "I am available from March 2027."
-    assert checked_kit(li_draft([LI_TRUE, said]), hybrid, "en", focus, today=LI_TODAY).about == LI_TRUE                 # no tick: not a fact
-    ticked_kit = checked_kit(li_draft([LI_TRUE, said]), hybrid, "en", focus, stated=["I am available from March 2027"], today=LI_TODAY)
-    assert ticked_kit.about == f"{LI_TRUE}\n\n{said}" and ticked_kit.stated == ["I am available from March 2027"]
-
-
-def test_only_the_ticked_part_of_the_focus_reaches_the_prompt_as_a_fact(hybrid):
-    provider = FakeProvider({"linkedin_kit": li_draft([LI_TRUE]).model_dump()})
-    write_profile_kit(hybrid, "en", "SAP consulting. I am available from March 2027", provider, stated=["I am available from March 2027"], today=LI_TODAY)
-    user = provider.requests[0].user
-    assert "<my_facts_stated>\n- I am available from March 2027\n</my_facts_stated>" in user and "<focus>" in user
-    assert "never a source of facts" in provider.requests[0].system
-    write_profile_kit(hybrid, "en", LI_FOCUS, provider, today=LI_TODAY)
-    assert "(nothing ticked)" in provider.requests[1].user
-
-
-def test_the_linkedin_route_takes_ticks_of_the_focus_only(client):
-    body = {"language": "en", "focus": "SAP consulting. I am available from March 2027"}
-    r = client.post("/api/linkedin", json={**body, "stated": ["I am available from March 2027"]})
-    assert r.status_code == 200, r.text
-    assert r.json()["kit"]["stated"] == ["I am available from March 2027"]
-    for smuggled in (["I led a team of 12"], ["available from March 2027"], ["SAP consulting. I am available from March 2027"]):
-        r = client.post("/api/linkedin", json={**body, "stated": smuggled})
-        assert r.status_code == 422 and r.json()["error"]["code"] == "not_your_text", r.text
-    assert client.get("/api/meta").json()["ai_budget"]["used"] == 1                # a refused tick spends no request
-    assert client.post("/api/linkedin", json={"language": "en", "focus": LI_FOCUS}).json()["kit"]["stated"] == []
-
-
 # ---- T153: Today — one job from two sources is one job; "Start here" takes what a working student can take ------------
 
 from tests.test_api_cv import make_cv                                 # noqa: E402

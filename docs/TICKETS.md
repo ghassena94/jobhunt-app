@@ -1809,3 +1809,8 @@ User (6 Dec 2026): add the StepStone alert e-mails (`info@jobagent.stepstone.de`
 - `imap.SENDERS` + `jobagent.stepstone.de` (inside the label "Job Alerts" only, as T192). `Deps.resolve_alert_link` (none with `JOBHUNT_NO_FETCH`; the tests' default asks nothing).
 - UI: the button, the connect dialog and the Settings card name StepStone, say that its sender must be added to the Gmail filter of "Job Alerts", and what is asked of StepStone. USER_GUIDE: "New jobs from your alert e-mails". tests/test_mailalerts.py — synthetic mail (invented tokens and names).
 - Not done: the full title of a cut one (the posting has it); a real request was not made by the tests or by this ticket — the answer's shape is the one seen on 30 Nov 2026 (docs: 302 + `returnUrl`).
+
+## T204 — the LinkedIn profile kit is removed (done)
+User (10 Dec 2026): remove the LinkedIn tab completely for now.
+- Gone: the sidebar tab and its view (`web/js/views/linkedin.js`, its CSS), `GET/POST /api/linkedin` (`api/linkedin.py`), `jobhunt/linkedin.py`, the fake provider's `linkedin_kit` task, `tests/test_linkedin.py`, the T149 kit tests of `test_iteration17.py`, and the kit steps of `scripts/smoke.py` / `scripts/screenshot.py`. README, USER_GUIDE and SPEC D-24 (retired) say so.
+- Kept: `guard.misattributed` (the comment facts use it; its test moved to `test_guard_experience.py`). Kits stored before (`state` keys `linkedin_kit:en|de`) are left in the database, unread. Everything else named LinkedIn — alert e-mails, the company's own posting of a LinkedIn-only job, contacts' profile links, CV link labels, never reading linkedin.com — is unchanged.

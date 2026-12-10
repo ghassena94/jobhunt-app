@@ -3,7 +3,7 @@ whole-word `seniority` rule; S1-style at `write_form_answers` for what happens t
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.cv.guard import check, check_text
+from jobhunt.cv.guard import check, check_text, misattributed
 from jobhunt.pack import write_form_answers
 from jobhunt.profile import load_profile
 from tests.test_guard_normalise import AGENTS, reword, rules
@@ -130,3 +130,16 @@ def test_degree_words_of_the_bank_still_pass_as_whole_words(profile, draft):
     assert rules(check(draft, profile), severity="error") == []
     draft.summary = "Master student with a B.Sc. in Computer Science and an MBA."
     assert rules(check(draft, profile), severity="error") == ["seniority", "term"]
+
+
+def test_misattributed_knows_the_entry(cv_repo):
+    """A text about one entry of the Bank may name only that entry's numbers and tools."""
+    from datetime import date
+    hybrid = load_profile(cv_repo, "hybrid")
+    acme, initech = "work-working-student-engineering-support-acme-motors", "work-working-student-technical-project-manager-initech-gmbh"
+    assert misattributed("I reduced manual effort by 50%.", hybrid, acme) == []
+    assert [e for e, _ in misattributed("I reduced manual effort by 50%.", hybrid, initech)] == ["50%"]
+    assert misattributed("In two years I learned a lot about Docker.", hybrid, initech, today=date(2026, 11, 28)) == []
+    assert [e for e, _ in misattributed("Ich habe KI-Agenten gebaut.", hybrid, initech, language="de")] == ["KI"]
+    assert misattributed("Ich habe KI-Agenten gebaut.", hybrid, acme, language="de") == []
+    assert misattributed("anything", hybrid, "no-such-entry") == []

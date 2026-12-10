@@ -150,9 +150,6 @@ Good to know:
   42 false ones, of which 40 are (`tests/test_true_facts_corpus.py`, `docs/VERIFICATION.md` §12). A sentence
   about the company in the posting's own words ("you introduce ERP and CRM systems") stays; "I have used CRM"
   does not.
-- **LinkedIn** (sidebar): headline, About and a description per role from your bullet bank, EN or DE, with
-  LinkedIn's character limits and a Copy button per block. Fact-checked like a letter; a role's description
-  may only say what that job's bullets say. You paste it yourself — nothing is sent to LinkedIn.
 - **A comment is carried out, or said to be not.** "Show only LinkedIn and GitHub" and "call the section
   Projects" are done by the app itself (the link still opens the same address, the section keeps its entries;
   also without any AI: CV studio → *Header & section titles*, or Settings → *CV layout*). "Add that I built …"
@@ -220,7 +217,7 @@ the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused sho
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
 sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
 letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
-link past its margin, "Show in Finder" (answered, not opened), the LinkedIn kit with and without findings, Settings — and a
+link past its margin, "Show in Finder" (answered, not opened), Settings — and a
 first start without an AI (its own server) for the setup card, and — on a third server — **the first session as
 the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
 question before a title-only pack, the strip after Save, the letter, the checklist that knows about it, Commit &

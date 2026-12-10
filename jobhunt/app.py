@@ -236,9 +236,9 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
+    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api, workspace_api, bank_api, projects_api, careers_api, alerts_api):
+                workspace_api, bank_api, projects_api, careers_api, alerts_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts

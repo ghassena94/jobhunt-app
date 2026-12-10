@@ -794,35 +794,6 @@ def run() -> None:
             chrome.js("document.querySelector('#bookmarklet').scrollIntoView({block: 'center'})")
             shoot(chrome, "settings-bookmarklet")
 
-            # T79: the LinkedIn kit — a new view; EN, a focus line, counts against LinkedIn's limits, Copy, the fact check
-            chrome.js("location.hash = '#/linkedin'")
-            chrome.wait_for_selector("#li-write")
-            check(chrome.js("document.querySelector('.nav.on').dataset.v") == "linkedin", "the sidebar does not mark LinkedIn")
-            check("No English kit yet" in chrome.js("document.querySelector('.linkedin').innerText"), "the empty LinkedIn view")
-            chrome.fill("#li-focus", "business / consulting roles")
-            chrome.click('[data-li-cat="business"]')
-            chrome.click("#li-write")
-            chrome.wait_for_selector("#li-about", timeout=60)
-            counts = chrome.js("[...document.querySelectorAll('.li-block .count')].map(c => c.innerText)")
-            check(counts[0].endswith("/ 220") and counts[1].endswith("/ 2600") and len(counts) >= 4, f"the counts of the kit: {counts}")
-            check("Every number, tool, title and language" in chrome.js("document.querySelector('.linkedin .okbox').innerText"),
-                  "a kit made of the Bank's own sentences has findings")
-            chrome.click('[data-li-copy="about"]')
-            chrome.wait_for("document.querySelector('[data-li-copy=\"about\"]').dataset.copied === '1'", "the copy of the About text")
-            chrome.js("getSelection().removeAllRanges(); window.scrollTo(0, 0)")     # headless Chrome has no clipboard: the text was selected instead
-            shoot(chrome, "linkedin")
-            chrome.fill("#li-focus", "[fake:invent] consulting")
-            chrome.click("#li-write")
-            chrome.wait_for("document.querySelectorAll('.linkedin .findings li').length >= 3", "the findings of an invented kit", timeout=60)
-            invented = chrome.js("document.querySelector('.linkedin').innerText")
-            check("300%" not in invented.split("FACT CHECK")[0] and "attribution" in invented and "not an entry of your bullet bank" in invented,
-                  "the LinkedIn view shows an invention or lacks its findings")
-            chrome.js("document.querySelector('.linkedin .findings').scrollIntoView({block: 'center'})")
-            shoot(chrome, "linkedin-findings")
-            chrome.click('[data-li-lang="de"]')
-            chrome.wait_for("document.querySelector('.linkedin').innerText.includes('No German kit yet')", "the German side of the kit")
-            chrome.click('[data-li-lang="en"]')
-
             chrome.resize(430, 900)                                  # the phone layout must not fall apart
             chrome.js("location.hash = '#/jobs/all'")
             chrome.wait_for_selector(".grid .card")
@@ -836,7 +807,6 @@ def run() -> None:
             step("jobs-narrow.png  (430 px wide)")
             for name, hash_, selector in (("home-narrow", "#/home", ".today .trow"), ("saved-narrow", "#/saved", ".qrow"),
                                           ("research-narrow", "#/research", ".report h1"),
-                                          ("linkedin-narrow", "#/linkedin", "#li-about"),
                                           ("letter-narrow", f"{lead_hash}/letter", "#letter-text"),
                                           ("answers-narrow", f"#/lead/{blue}/answers", ".qa"),
                                           ("cv-narrow", f"#/lead/{blue}/cv", "#cv-pack")):
@@ -1672,7 +1642,7 @@ def iteration_16() -> None:
 def iteration_17() -> None:
     """Iteration 17 (T143–T154): the tick list as it looks now (a grey "I did this?" until ticked; the user's part and
     Tom's as two rows; a piece cut off at "and" that can not be ticked), Generate right after typing, "All of this is
-    done" without the hinted rows, the LinkedIn kit's focus with its ticks, "Prepare all" asking about the jobs without
+    done" without the hinted rows, "Prepare all" asking about the jobs without
     a posting. Pictures: `i17-*.png`, the comment and the question also 390 px wide."""
     SCREENS.mkdir(parents=True, exist_ok=True)
     with Server(git=True) as server, Chrome(WIDTH, HEIGHT) as chrome:
@@ -1758,23 +1728,10 @@ def iteration_17() -> None:
             time.sleep(0.5)
             shoot(chrome, "i17-you-said-left-out")
 
-            # LinkedIn: the focus line is an instruction — a sentence of it is a fact only with its tick
-            chrome.goto(server.base + "/?fresh=4#/linkedin")
-            chrome.wait_for_selector("#li-focus")
-            chrome.fill("#li-focus", "ML roles. I want to learn Kubernetes and Kafka. I am available from March 2027")
-            chrome.wait_for("document.querySelectorAll('#li-focus-ticks [data-tick]').length === 3", "the focus line's sentences")
-            box = chrome.js("document.querySelector('#li-focus-ticks').innerText")
-            check("plan" in box and "This is a fact" in box and chrome.js("document.querySelectorAll('#li-focus-ticks [data-tick]:checked').length") == 0, f"the focus ticks: {box!r}")
-            tick(chrome, "li-focus-ticks", "March 2027")
-            shoot(chrome, "i17-linkedin-focus")
-            chrome.click("#li-write")
-            chrome.wait_for("document.querySelector('.linkedin')?.innerText.includes('1 sentence of it ticked as a fact')", "the kit with the ticked sentence", timeout=120)
-            kit = server.get("/api/linkedin")["kits"]["en"]
-            check(kit["stated"] == ["I am available from March 2027"] and "Kubernetes" not in kit["about"], f"the kit: {kit['stated']}")
         except ChromeError as exc:
             raise Failure(str(exc)) from None
     step("iteration 17: Today's 'Prepare all' asks about the jobs without a posting (nothing spent); the tick list (grey label, Tom's part its own row, "
-         "a cut-off piece not tickable); a stale tick at Generate is not sent; 'All of this is done' leaves hinted rows out; the LinkedIn focus with its tick")
+         "a cut-off piece not tickable); a stale tick at Generate is not sent; 'All of this is done' leaves hinted rows out")
 
 
 DU_POSTING = """Werkstudent (m/w/d) Data & AI — 16 bis 20 Stunden pro Woche, Berlin oder remote.

@@ -622,20 +622,6 @@ def run() -> None:
             check(status in (400, 404), f"reveal of {bad!r} answered {status}: {raw[:200]!r}")
         step("Show in Finder: the folder (the upload CV selected) and the letter's PDF; six paths outside it refused")
 
-        # T79: the LinkedIn kit — one request, fact-checked; the fake provider is told to invent
-        used = server.get("/api/meta")["ai_budget"]["used"]
-        kit = server.call("POST", "/api/linkedin", {"language": "en", "category": "business", "focus": "[fake:invent] consulting"})["kit"]
-        rules = sorted({f["rule"] for f in kit["findings"] if f["action"] == "removed"})
-        check("300%" not in kit["about"] and "Rust" not in kit["skills"] and all(r["organisation"] != "Globex" for r in kit["roles"]),
-              f"the kit kept an invention: {kit['about'][-200:]!r}")
-        check({"number", "attribution", "structure", "term"} <= set(rules), f"the kit's removed findings: {rules}")
-        check(len(kit["headline"]) <= 220 and len(kit["about"]) <= 2600 and kit["roles"] and kit["roles"][0]["dates"],
-              "the kit lacks a headline, an About text or the Bank's dates of a role")
-        check(server.get("/api/linkedin")["kits"] == {"en": kit, "de": None}, "the kit is not stored per language")
-        check(server.get("/api/meta")["ai_budget"]["used"] == used + 1, "the LinkedIn kit was not one counted AI request")
-        step(f"LinkedIn kit: headline {len(kit['headline'])} / 220, About {len(kit['about'])} / 2600, {len(kit['roles'])} roles with the "
-             f"Bank's titles and dates, {len(kit['skills'])} skills; invented sentence, foreign bullet, unknown role and new skill removed")
-
         # T76: a link no line can hold — real tectonic says so, the letter is still made
         text = server.get(f"/api/leads/{lead['id']}")["docs"]["cover_letter"]["text"]
         wide = text.replace("Kind regards,", "My portfolio: https://example.com/" + "a1b2c3d4e5" * 12 + "\n\nKind regards,")
@@ -1005,8 +991,7 @@ def iteration_16() -> None:
 def iteration_17() -> None:
     """Iteration 17 (T143–T154) against the real process and the real tectonic: the server takes exactly the pieces of
     the split (no stretch that leaves out its "not", no piece cut off at "and"); the user's part of a sentence that
-    also names Tom's can be ticked alone and licenses nothing of his; the LinkedIn kit's focus states nothing without
-    a tick; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
+    also names Tom's can be ticked alone and licenses nothing of his; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
     import concurrent.futures
     import shutil
     with Server(git=True) as server:
@@ -1036,13 +1021,6 @@ def iteration_17() -> None:
               and len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v1['id']}/pdf")[2])).pages) == 1, f"the facts of the ticked pieces: {facts!r}")
         step("the gate: the four pieces of the split with their places; three stretches that are no piece and a piece cut off at 'and' → 422, no request; "
              "the user's two parts ticked → their facts in the CV (1 page), nothing of Tom's part or of the 'not'")
-
-        focus = "ML roles. I want to learn Kubernetes and Kafka. I am available from March 2027"
-        refused = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I want to learn Kubernetes"]}, expect=422)
-        kit = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I am available from March 2027"]})["kit"]
-        check(refused["error"]["code"] == "not_your_text" and kit["stated"] == ["I am available from March 2027"] and "Kubernetes" not in kit["about"] + kit["headline"],
-              f"the LinkedIn kit: {kit['stated']}")
-        step("LinkedIn kit: the focus line is an instruction; a stretch of it that is no piece → 422; the ticked sentence is stored with the kit")
 
         for round_ in range(3):
             shutil.rmtree(server.tmp / "data" / "cv" / "base", ignore_errors=True)

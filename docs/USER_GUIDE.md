@@ -367,10 +367,6 @@ box lists it: *You ticked no sentence … Tick what you did … and run it again
 - **Projects for this job → You said** — **All of this is done** ticks every sentence **without a hint**. A row with
   a hint (a plan, somebody else's work, a "not", a question, the text of an idea) is left out, and the list says so:
   *2 rows left out — tick them yourself if true.*
-- **LinkedIn profile → "What should the profile be found for?"** — that line is an instruction too. "I want to learn
-  Kubernetes" does not make Kubernetes a skill of yours; tick **This is a fact** only for a sentence that is one
-  ("I am available from March 2027"). Without a tick no AI request is spent, nothing is
-  saved, and **Add to bank** stays closed.
 - **"Done? Write what you built"** (the to-do of an idea in Today) — it is done when you have written what you built
   **and ticked it**.
 
@@ -708,22 +704,6 @@ A letter, an answer or an e-mail keeps **one form of address**: if a sentence sa
 document (or "du / dein / euch" in a formal one) the yellow box lists it — "sentences mix du and Sie" — and the
 sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
 "3 December 2026"), never "2026-12-03".
-
-## LinkedIn profile (once, 10 minutes)
-
-**LinkedIn** in the sidebar writes the texts of your profile from the same bullet bank: a **headline**, the
-**About** text and a **description per role**, in English or German (LinkedIn can keep both). Type what the
-profile should be found for ("business / consulting roles"), choose the category whose summary fits, press
-**Write kit** (one AI request). What you type there steers the AI and states nothing about you: a sentence of it
-is a fact only when you tick **This is a fact** in the list under the line (see *How facts from your comments
-work*) — what you want to learn or what a friend uses never reaches the profile. Each block shows its length against LinkedIn's limit and has a **Copy** button;
-you paste the texts into LinkedIn yourself — the app sends nothing there.
-
-The fact check is the letter's, and one step stricter for the roles: a description may only say what *that*
-job's bullets say — "90 %" under the other employer is removed and listed. Title, company and dates beside
-each description are your bank's; enter them in LinkedIn as they stand. Skills are your bank's skills list,
-most relevant first. Read every text once before you paste it: the list under the skills says what was
-removed and why.
 
 ## 10. Commit & push to Overleaf
 
