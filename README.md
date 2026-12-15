@@ -32,8 +32,9 @@ Details: [`docs/USER_GUIDE.md` → Connect your Overleaf CV](docs/USER_GUIDE.md#
 On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
 It disappears after your first CV.
 
-1. **Start it.** `./run.sh` in this folder, then open <http://127.0.0.1:8765>. You need
-   [`uv`](https://docs.astral.sh/uv/) and `tectonic` (`brew install tectonic`); nothing else to install.
+1. **Start it.** `./docker.sh` in this folder (Docker Desktop open), then open <http://127.0.0.1:8765> —
+   see [Start with Docker](#start-with-docker). Without Docker: `./run.sh`, which needs
+   [`uv`](https://docs.astral.sh/uv/) and `tectonic` (`brew install tectonic`).
 2. **Connect an AI** (card step 1). Press **Connect AI** — it opens **Settings** — and either choose
    **Use my Claude subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an
    Anthropic API key. The badge reads **chosen — not tested yet** until you press **Test connection** (one small
@@ -164,7 +165,50 @@ Good to know:
 - What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
   review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
 
-## Start
+## Start with Docker
+
+The usual way: everything (Python, git, tectonic) is in the container and the logs are in one place.
+You need only [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+1. **Open Docker Desktop** and wait until it says it is running.
+2. **Stop a JobHunt started with `./run.sh`**, if one is running (Ctrl-C in its terminal): both use port 8765.
+3. **Start it** from this folder:
+
+   ```sh
+   ./docker.sh
+   ```
+
+   The first time it builds the image (a minute or two). It then starts JobHunt in the background and
+   follows its logs. **Ctrl-C stops following the logs, not the app.**
+4. **Open <http://127.0.0.1:8765>.**
+
+| Command | What it does |
+| --- | --- |
+| `./docker.sh` | build if needed, start, follow the logs |
+| `./docker.sh logs` | follow the logs again (every request is logged; `./docker.sh logs --since 1h`) |
+| `./docker.sh status` | is it running? |
+| `./docker.sh restart` | pick up a code change (the source is mounted, not copied: no rebuild) |
+| `./docker.sh build` | rebuild the image — only after `pyproject.toml` or `uv.lock` changed |
+| `./docker.sh stop` | stop and remove the container |
+| `./docker.sh shell` | a shell inside the container |
+
+It starts again by itself whenever Docker Desktop runs, until `./docker.sh stop`. Another port:
+`JOBHUNT_PORT=9000 ./docker.sh` (the app answers only when the port is the same inside and outside).
+
+**What the container sees.** The whole JobHunting folder is mounted at its own path, so `data/`, the CV repo
+(`../jobHunt`) and `../reports` are the same files `./run.sh` uses; `~/.jobhunt` (settings, API key) and
+`~/.gitconfig` (your name for commits) are mounted too. The port is open to this Mac only.
+
+**What differs from `./run.sh`:**
+
+- **No macOS Keychain.** A secret kept there (the Gmail app password, a Git token) is not read: enter it
+  once more in **Settings**; it is then kept in `~/.jobhunt/config.json` (0600).
+- **Pushing the CV repo** needs a Git token in Settings — the Mac's saved git login is not in the container.
+  Committing works without one.
+- **Show in Finder** opens nothing.
+- **Use my Claude subscription** is not available (no Claude Code CLI in the image): use an API key.
+
+## Start without Docker
 
 ```sh
 ./run.sh                      # http://127.0.0.1:8765
