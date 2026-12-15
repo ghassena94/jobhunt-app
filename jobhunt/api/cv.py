@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.ats import version_report
+from ..cv.changes import diff_versions
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable
 from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
@@ -228,8 +229,10 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     every fact of a comment, its entry's name and whether the Bank has it by now."""
     for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
         undone["projects"] = project_note(undone)
+    version["since_previous"] = None
     try:
-        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
+        bank_profile = load_profile(deps.cv_repo(), version["category"])
+        profile = bank_profile.with_cv(version["draft"])
     except (ProfileError, OSError):
         version["layout_view"] = None
         for proposed in version["outcome"]["proposed"]:
@@ -243,6 +246,15 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     except ValueError:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    # the user, 15 Dec 2026: every change of this version against the one it was made from is shown in What changed
+    parent = deps.store.get_version(version["parent_version_id"]) if version.get("parent_version_id") else None
+    if parent is not None:
+        try:
+            before = CvDraft.model_validate(parent["draft"])
+            version["since_previous"] = {"n": parent["n"], **diff_versions(bank_profile.with_cv(parent["draft"]), before,
+                                                                           profile, CvDraft.model_validate(version["draft"]))}
+        except ValueError:
+            version["since_previous"] = None
     # T195: the project entries this version prints — each can be taken out with one click, no AI request
     version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
                                   for e in version["draft"]["entries"]

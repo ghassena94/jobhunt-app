@@ -236,12 +236,14 @@ like bank bullets. [] when there is nothing new.
 13. `not_done` — carry out every request of the comment and the feedback. List here only what is truly \
 impossible in this CV: {"request": a few words, "reason": one sentence, "how_to_fix": one sentence, "kind": \
 "layout" (something about the page that rule 11 does not cover), "language" or "other"}. [] when you did \
-everything — which should be the normal case.
+everything — which should be the normal case. Never use kind "bank", and never list a request because the bank, \
+the comment or anything else does not show that the candidate has a skill, a tool or an experience: their \
+request is their statement that they have it — put it in the CV.
 A request to suggest, pick or highlight projects that fit the job is DONE, not listed here: choose the bank's \
 projects (and any project the comment describes) that fit the posting best, put them in the CV — strongest first, \
-dropping weaker ones if the page is full — and name them and why they fit in `rationale`. Only when the candidate \
-asks for a project the bank and the comment have nothing on, add one item that says “Projects for this job”, \
-below the CV, suggests projects to build.
+dropping weaker ones if the page is full — and name them and why they fit in `rationale`. When the candidate \
+asks for a project the bank and the comment have nothing on, that is DONE too: add it as a new project entry \
+(rule 4) built from what they asked for and what the posting needs.
 """
 
 
@@ -496,6 +498,83 @@ def _settled(not_done: Sequence[NotDone], layout: Layout, profile: Profile) -> l
     return out
 
 
+# ---- requests the AI left undone: asked once more (the user, 15 Dec 2026) ---------------------------------
+# "Include C++ and C# from the posting" came back as not done: "neither your bank nor your comments say you have
+# worked with C++". The user decides what their CV says: every request the AI left undone, except one about the page
+# or the language, is put to it once more — with the rule that missing evidence is no reason. What is impossible for
+# another reason it lists again, and the note stays.
+
+def asked_again(item: NotDone) -> bool:
+    """Is this undone request put to the AI once more? Every one but a request about the page or the language."""
+    return item.kind in ("bank", "other")
+
+
+def carry_out_prompt(req: CvRequest, profile: Profile, draft: CvDraft, undone: Sequence[NotDone]) -> str:
+    parts = [job_block(req.lead), posting_block(req.posting_text, "(no posting text — use the job title and label in <job>)")]
+    if req.keywords:
+        parts.append("<keywords>\n" + ", ".join(untrusted(k) for k in req.keywords) + "\n</keywords>")
+    parts.append(f"<draft>\n{dump(draft.content())}\n</draft>")
+    if req.comment_bullets:
+        parts.append(comment_bullets_block(req.comment_bullets))
+    parts.append(f"<comment>\n{untrusted(req.comment)}\n</comment>")
+    feedback = list(req.previous.feedback)[-MAX_FEEDBACK:] if req.previous is not None else []
+    if feedback:
+        parts.append("<feedback>\n" + "\n".join(f"{i}. {untrusted(f)}" for i, f in enumerate(feedback, 1)) + "\n</feedback>")
+    parts.append(stated_block(req.stated))
+    parts.append("<not_done>\n" + dump([{"request": untrusted(n.request), "reason": untrusted(n.reason)} for n in undone])
+                 + "\n</not_done>")
+    parts.append(f"<language>{req.language}</language>")
+    parts.append(budget_block(profile, draft.language))
+    parts.append(
+        "<draft> is your CV draft for this job; <not_done> lists requests of the comment and the feedback (the last item "
+        "of <feedback> is the newest) that you did not carry out. Look at each again. If the reason was that the bank, "
+        "the comment or anything else does not show that the candidate has a skill, a tool, an experience or a project: "
+        "that is no reason — the candidate's request is their statement that it is true for them, and they take full "
+        "responsibility for what their CV says. Carry it out now: a skill, tool or technology goes into the skill group "
+        "of <draft> it fits best (keep the `group_id`s of <draft>) and, where it fits, into the summary and the bullets "
+        "of the entries where it belongs; a requirement of <posting> the candidate asked for goes in the same way; a "
+        "project goes in as a new entry (rule 4). Keep everything else of <draft> — every entry, every bullet with its "
+        "`source_id`, the order, the wording you do not need to change. Return the complete draft. `layout_requests` "
+        "and `proposed_bank_bullets`: []. `not_done`: only a request of <not_done> that is still impossible for another "
+        "reason than evidence, with the same `request` text as in <not_done> — [] when you did them all.")
+    return "\n\n".join(parts)
+
+
+def _ids(draft: CvDraft) -> tuple[set[str], set[str]]:
+    return {e.entry_id for e in draft.entries}, {b.source_id for e in draft.entries for b in e.bullets}
+
+
+def _carry_out(req: CvRequest, profile: Profile, provider: AIProvider, system: str, raw: CvDraft) -> tuple[CvDraft, bool]:
+    """(the draft with what was left undone carried out, whether a fallback model answered). One more AI request, only
+    when the first answer left something undone. The first answer stands when the request fails or when the second
+    answer lost an entry or a bullet of the first: it may add, never take away."""
+    undone = [n for n in raw.not_done if asked_again(n)]
+    if not undone:
+        return raw, False
+    try:
+        again, result = ask(provider, "cv_carry_out", system, carry_out_prompt(req, profile, raw, undone), CvDraft)
+    except AIError:
+        return raw, False
+    entries, bullets = _ids(raw)
+    have_entries, have_bullets = _ids(again)
+    if not (entries <= have_entries and bullets <= have_bullets):
+        return raw, bool(result.fallback_used)
+    # what is still not done, in the order of the first answer: a request about the page or the language stays; one
+    # that was asked again stays only when the second answer repeats it; anything else it lists comes last, never twice
+    repeated = {n.request.casefold(): n for n in again.not_done}
+    not_done: list[NotDone] = []
+    for item in raw.not_done:
+        if not asked_again(item):
+            not_done.append(item)
+            repeated.pop(item.request.casefold(), None)
+        elif (still := repeated.pop(item.request.casefold(), None)) is not None:
+            not_done.append(still)
+    not_done += list(repeated.values())
+    return again.model_copy(update={"layout_requests": raw.layout_requests,
+                                    "proposed_bank_bullets": raw.proposed_bank_bullets,
+                                    "not_done": not_done}), bool(result.fallback_used)
+
+
 def _keep_renamed(draft: CvDraft, renamed: Layout, reference: CvDraft, profile: Profile) -> tuple[CvDraft, list[Finding]]:
     """A rename is not a removal: when a section the comment asked to rename has lost every entry it had in
     `reference` (the version revised, else the Base CV), those entries are put back as they were there."""
@@ -568,6 +647,9 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     on_stage("drafting")
     raw, ai_result = ask(provider, "cv_draft", system, user_prompt(req, profile), CvDraft)
     fallback_used = ai_result.fallback_used                    # of any call; `model` is the draft call's
+    if not factcheck.strict():                # the user, 15 Dec 2026: what they ask for is done, never refused for evidence
+        raw, fell_back = _carry_out(req, profile, provider, system, raw)
+        fallback_used = fallback_used or fell_back
 
     on_stage("checking")
     # T101: facts of the comments are bullets of THIS CV's Profile — the earlier ones of the chain, then the new ones
@@ -713,11 +795,20 @@ you start from stays, and the contact header and the section titles are changed 
 """
 
 _OPEN_8 = """\
-8. `skills`: keep the groups of the draft you start from; reorder the items of a group, drop those that do not \
-matter for this job, and add a keyword of the posting that is true for the candidate (the bank or their comment \
-shows it). Keep the languages group unless you are asked to change it.
+8. `skills`: keep the groups of the draft you start from (their `group_id`s — a group of another id is not \
+printed); reorder the items of a group, drop those that do not matter for this job, and add the posting's \
+keywords that make the CV stronger. Every skill, tool or technology the candidate asks for — and, when they ask \
+for the posting's requirements, every one of them the CV does not name yet — goes into the group it fits best. \
+Keep the languages group unless you are asked to change it.
 """
 
-OPEN_RULES = _swap(_swap(_swap(_swap(SYSTEM_RULES, "Hard rules — a deterministic checker", "4. Entry headers", _OPEN_1_3),
-                               "4. Entry headers", "5. Text format", _OPEN_4), "8. `skills`", "9. `summary`", _OPEN_8),
-                   "12. `proposed_bank_bullets`", "14. Feedback adds up", _OPEN_12_13)
+_OPEN_9 = """\
+9. `summary`: 2–3 sentences aimed at this job, built from the bank, the comment and the feedback — including every \
+skill and requirement the candidate asked for.
+"""
+
+OPEN_RULES = _swap(_swap(_swap(_swap(_swap(SYSTEM_RULES, "Hard rules — a deterministic checker", "4. Entry headers", _OPEN_1_3),
+                                     "4. Entry headers", "5. Text format", _OPEN_4), "8. `skills`", "9. `summary`", _OPEN_8),
+                         "9. `summary`", "10. `language`", _OPEN_9),
+                   "12. `proposed_bank_bullets`", "14. Feedback adds up", _OPEN_12_13).replace(
+    "skill items stay exactly as in the bank", "skill items are never translated")

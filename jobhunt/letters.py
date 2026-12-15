@@ -100,8 +100,25 @@ def candidate_name(profile: Profile) -> str:
     return header_name(profile.preamble)
 
 
+# The user, 15 Dec 2026: what they ask for is written, never left out for want of evidence
+_CHECKER = ("Rules — a deterministic checker removes every sentence that breaks rule 1 or 2:", "Rules:")
+OPEN_LETTER = (
+    _CHECKER,
+    ("1. Facts come only from the bank: no number, percentage, year, tool, technology, employer, degree or \
+level of seniority that the bank does not state. If the posting asks for something the bank does not \
+show, do not claim it and do not apologise for it.",
+     "1. Build on the bank and on everything the candidate writes: every sentence of the <comment> is true about them, "
+     "and a skill, tool or experience they ask you to name is theirs — name it. Meet what the posting asks for "
+     "confidently; never apologise for a gap."),
+    ("<my_facts_stated> lists \
+the sentences of the comment the candidate ticked as a fact about themselves: only those may be stated as facts — \
+the rest of the <comment> tells you how to write (tone, what to stress, whom to address), it is no source of facts.",
+     "The whole <comment> is the candidate's: facts about them and how to write (tone, what to stress, whom to address)."),
+)
+
+
 def system_prompt(profile: Profile) -> str:
-    return factcheck.relaxed(with_bank(SYSTEM, profile))
+    return factcheck.relaxed(with_bank(SYSTEM, profile), OPEN_LETTER)
 
 
 def sentences(paragraph: str) -> list[str]:

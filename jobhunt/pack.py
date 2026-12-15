@@ -101,6 +101,18 @@ class FormAnswers(BaseModel):
     facts: dict[str, str] = {}      # the application facts from Settings the AI was given (T34)
 
 
+# The user, 15 Dec 2026: what they ask for is said, never left out for want of evidence (availability stays theirs: rule 2)
+OPEN_ANSWERS = (
+    ("Rules — a deterministic checker removes every sentence that breaks rule 1 or 2:", "Rules:"),
+    ("1. Facts come only from the bank, <my_facts_stated> (the sentences of the comment the candidate ticked as a fact \
+about themselves — the rest of the <comment> is an instruction, never a fact) and <my_facts>: no number, percentage, year, tool, \
+technology, employer, degree or level of seniority that none of them states. If a question asks about \
+something the bank does not show, say plainly what the candidate has done that is closest — do not claim it.",
+     "1. Build on the bank, <my_facts> and everything the candidate writes: every sentence of the <comment> is true about "
+     "them, and a skill, tool or experience they ask you to name is theirs. Answer every question confidently and in the "
+     "candidate's favour; never answer that they lack something."),
+)
+
 SYSTEM = """\
 You answer the questions of a job application form, for the candidate whose bullet bank is below. The \
 candidate is a Master student applying for a working-student job.
@@ -161,7 +173,8 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
         f"<language>{language}</language>",
         "Answer the questions.",
     ])
-    raw, result = ask(provider, "form_answers", factcheck.relaxed(with_bank(SYSTEM, profile)), user, AnswersDraft, max_tokens=8000)
+    raw, result = ask(provider, "form_answers", factcheck.relaxed(with_bank(SYSTEM, profile), OPEN_ANSWERS), user, AnswersDraft,
+                      max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
     allowed = (*allowed_names(profile, lead), *stated, *facts.values())      # T135: of the comment, what the user ticked
     findings: list[Finding] = []

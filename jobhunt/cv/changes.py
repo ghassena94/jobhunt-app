@@ -118,3 +118,94 @@ def diff_against_base(profile: Profile, draft: CvDraft, dropped_for_fit: Iterabl
         skills.append(SkillChange(group_id=group_id, label=group.label if group else group_id, status=status,
                                   before=before, after=after))
     return ChangeReport(summary=summary, entries=entries, skills=skills)
+
+
+# ---- what a version changed against the version it was made from (the user, 15 Dec 2026) ---------------------
+# "every change or bullet drop or something needs to be visible to the user": the change report above compares with
+# the Base CV; this compares with the parent version, so a revision says exactly what it added, reworded and took out.
+
+def _norm(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+def diff_versions(before_profile: Profile, before: CvDraft, after_profile: Profile, after: CvDraft) -> dict:
+    """{"language", "summary", "entries", "skills", "count"} — every difference between two drafts. A bullet is the
+    same bullet when it has the same id or, within its entry, the same text; one that moved to another entry is
+    listed as moved. Profiles are each draft's own (`Profile.with_cv`), so entries of one CV only have their titles."""
+    def title(profile: Profile, entry_id: str) -> str:
+        entry = profile.entry(entry_id)
+        return entry.title if entry is not None else entry_id
+
+    def heading(profile: Profile, entry_id: str) -> tuple[str, str, str, str]:
+        e = profile.entry(entry_id)
+        return (e.title, e.right, e.line2_left, e.line2_right) if e is not None else (entry_id, "", "", "")
+
+    old_where = {b.source_id: e.entry_id for e in before.entries for b in e.bullets}
+    new_where = {b.source_id: e.entry_id for e in after.entries for b in e.bullets}
+    old_entries = {e.entry_id: e for e in before.entries}
+    new_ids = [e.entry_id for e in after.entries]
+    entries: list[dict] = []
+    for entry in after.entries:
+        was = old_entries.get(entry.entry_id)
+        bullets: list[dict] = []
+        if was is None:
+            status = "added"
+            bullets = [{"status": "added", "after": b.text} for b in entry.bullets]
+        else:
+            status = "changed"
+            olds = {b.source_id: b for b in was.bullets}
+            by_text = {_norm(b.text): b for b in was.bullets}
+            matched: list[str] = []           # the old bullets that are still here, in their new order
+            for b in entry.bullets:
+                old = olds.get(b.source_id) or by_text.get(_norm(b.text))
+                if old is not None and old.source_id not in matched:
+                    matched.append(old.source_id)
+                    if old.text != b.text:
+                        bullets.append({"status": "reworded", "before": old.text, "after": b.text})
+                elif b.source_id in old_where:
+                    bullets.append({"status": "moved", "after": b.text,
+                                    "from": title(before_profile, old_where[b.source_id])})
+                else:
+                    bullets.append({"status": "added", "after": b.text})
+            for b in was.bullets:
+                if b.source_id in matched:
+                    continue
+                if b.source_id in new_where and new_where[b.source_id] != entry.entry_id:
+                    bullets.append({"status": "moved_out", "before": b.text, "to": title(after_profile, new_where[b.source_id])})
+                else:
+                    bullets.append({"status": "removed", "before": b.text})
+            if [b.source_id for b in was.bullets if b.source_id in matched] != matched:
+                bullets.append({"status": "reordered"})
+        renamed = was is not None and heading(before_profile, entry.entry_id) != heading(after_profile, entry.entry_id)
+        if status == "added" or bullets or renamed:
+            entries.append({"entry_id": entry.entry_id, "title": title(after_profile, entry.entry_id), "status": status,
+                            "renamed_from": title(before_profile, entry.entry_id) if renamed else None,
+                            "bullets": bullets})
+    for entry in before.entries:
+        if entry.entry_id not in new_ids:
+            entries.append({"entry_id": entry.entry_id, "title": title(before_profile, entry.entry_id), "status": "removed",
+                            "renamed_from": None,
+                            "bullets": [{"status": "removed", "before": b.text} for b in entry.bullets
+                                        if b.source_id not in new_where]
+                                       + [{"status": "moved_out", "before": b.text, "to": title(after_profile, new_where[b.source_id])}
+                                          for b in entry.bullets if b.source_id in new_where]})
+    old_order = [e.entry_id for e in before.entries if e.entry_id in new_ids]
+    if old_order != [i for i in new_ids if i in old_entries]:
+        entries.insert(0, {"entry_id": "", "title": "Order of the entries", "status": "reordered", "renamed_from": None,
+                           "bullets": []})
+
+    old_skills = {g.group_id: g.items for g in before.skills}
+    new_skills = {g.group_id: g.items for g in after.skills}
+    skills = []
+    for group_id in list(new_skills) + [g for g in old_skills if g not in new_skills]:
+        was, now = old_skills.get(group_id, []), new_skills.get(group_id, [])
+        added = [i for i in now if i not in was]
+        removed = [i for i in was if i not in now]
+        if added or removed or (was != now):
+            group = after_profile.group(group_id) or before_profile.group(group_id)
+            skills.append({"group_id": group_id, "label": group.label if group else group_id, "added": added,
+                           "removed": removed, "reordered": not added and not removed})
+    summary = None if before.summary == after.summary else {"before": before.summary, "after": after.summary}
+    language = None if before.language == after.language else {"before": before.language, "after": after.language}
+    count = (len(entries) + len(skills) + (summary is not None) + (language is not None))
+    return {"language": language, "summary": summary, "entries": entries, "skills": skills, "count": count}

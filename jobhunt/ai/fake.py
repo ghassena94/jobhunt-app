@@ -55,7 +55,7 @@ class FakeProvider:
       "I have built …" → a proposed bank bullet in the candidate's own words, used in the entry it fits
       best ("add an end to end pipeline …" likewise: the thing itself); "search" in the newest message → a
       `not_done` item that points to "Projects for this job".
-    - `cv_repair`: the JSON between <draft> and </draft>, unchanged.
+    - `cv_repair`, `cv_carry_out`: the JSON between <draft> and </draft>, unchanged.
     - `cv_rationale`: a fixed sentence.
     - `project_ideas` (T109): two projects to build around the first gaps of the posting (the technologies it
       names and the Bank lacks), none whose title is in <known_ideas>.
@@ -99,7 +99,7 @@ class FakeProvider:
         return None
 
     def _default(self, req: AIRequest) -> Any:
-        if req.task == "cv_repair":
+        if req.task in ("cv_repair", "cv_carry_out"):
             return _json_between(req.user, "draft") or _sample(req.schema)
         if req.task == "fit_analysis":
             return self._fit_analysis(req)

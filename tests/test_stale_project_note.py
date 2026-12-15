@@ -3,8 +3,8 @@ v5 and v6 were made by "Use in this CV" and still carried the note of the run be
 import pytest
 
 from jobhunt import factcheck
+from jobhunt.ai.fake import FakeProvider
 from tests.test_api_cv import make_cv
-from tests.test_api_layout_bank import scripted
 from tests.test_api_projects import northwind
 from tests.test_replace_project import ASKED, GERMAN, project_from_chat, used
 
@@ -22,6 +22,20 @@ FONT = {"request": "bigger font", "reason": "The font is fixed.", "how_to_fix": 
 @pytest.fixture(autouse=True)
 def as_in_the_app():
     factcheck.force(False)
+
+
+def scripted(deps, **extras) -> FakeProvider:
+    """The fake's own answer plus the given request fields — also when the app asks it to carry out what it refused
+    (15 Dec 2026): these notes are about what a later version does with a note the AI keeps, however it came."""
+    plain = FakeProvider()
+
+    def respond(req):
+        answer = plain._default(req)
+        return {**answer, **extras} if req.task in ("cv_draft", "cv_carry_out") else answer
+
+    provider = FakeProvider(respond)
+    deps.provider_factory = lambda: provider
+    return provider
 
 
 def test_the_note_that_no_project_could_be_added_ends_when_one_is_added(client, deps):
