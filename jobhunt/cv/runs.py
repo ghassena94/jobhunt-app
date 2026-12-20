@@ -168,10 +168,11 @@ class RunService:
                                    for title, new in layout.section_titles.items()], profile)
         if rejected:
             raise LayoutRefused([r.reason for r in rejected])
-        if own == _stored_layout(version):
-            raise LayoutRefused(["Nothing would change: this CV already prints exactly that."])
         draft = CvDraft.model_validate(version["draft"])
         tex = render_cv(profile, draft, self.default_layout().merged(own))
+        # what the CV prints, not what it stores: a default of Settings set after the CV was made is not in it yet
+        if tex == version["tex"]:
+            raise LayoutRefused(["Nothing would change: this CV already prints exactly that."])
         compiled = self.compiler.compile(tex, profile.cv_repo)
         if not compiled.ok:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])

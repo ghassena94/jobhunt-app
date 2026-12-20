@@ -1814,3 +1814,9 @@ User (6 Dec 2026): add the StepStone alert e-mails (`info@jobagent.stepstone.de`
 User (10 Dec 2026): remove the LinkedIn tab completely for now.
 - Gone: the sidebar tab and its view (`web/js/views/linkedin.js`, its CSS), `GET/POST /api/linkedin` (`api/linkedin.py`), `jobhunt/linkedin.py`, the fake provider's `linkedin_kit` task, `tests/test_linkedin.py`, the T149 kit tests of `test_iteration17.py`, and the kit steps of `scripts/smoke.py` / `scripts/screenshot.py`. README, USER_GUIDE and SPEC D-24 (retired) say so.
 - Kept: `guard.misattributed` (the comment facts use it; its test moved to `test_guard_experience.py`). Kits stored before (`state` keys `linkedin_kit:en|de`) are left in the database, unread. Everything else named LinkedIn — alert e-mails, the company's own posting of a LinkedIn-only job, contacts' profile links, CV link labels, never reading linkedin.com — is unchanged.
+
+## T206 — link texts of Settings set after a CV was made: Apply prints them (done)
+User (15 Dec 2026): link texts set in Settings (LinkedIn / Github) showed in a CV's "Header & section titles" panel as "Settings", but the CV still printed the addresses, and Apply answered "Nothing would change".
+- A version's file is made once: a default of Settings saved later is not in it. `RunService.relayout` now refuses only when the CV it renders is the stored one (`tex` compared), not when this CV's own layout is unchanged.
+- `GET /cv-versions/{id}`: every link of `layout_view` carries `printed` — the text the version's file prints for it. The panel says "This CV still prints … — Apply prints …" under such a link, and its summary counts them.
+- tests/test_api_layout_bank.py (`test_apply_prints_a_default_of_settings_set_after_the_cv_was_made`).

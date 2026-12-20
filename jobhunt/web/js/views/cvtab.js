@@ -289,13 +289,15 @@ function layoutPanel(v) {
   if (!view) return '';
   const changed = view.links.filter(l => l.source === 'this_cv').length + view.sections.filter(s => s.source === 'this_cv').length;
   const from = { this_cv: 'this CV', default: 'Settings', cv_file: '' };
-  const row = (kind, key, label, value, inherited, source) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
-      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}"></label>`;
+  // a default of Settings saved after this CV was made is not in it until Apply — say what it prints now
+  const stale = view.links.filter(l => l.printed !== undefined && l.printed !== l.label);
+  const row = (kind, key, label, value, inherited, source, printed) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
+      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}">${printed !== undefined && printed !== value ? `<span class="note warn">This CV still prints “${esc(printed)}” — Apply prints “${esc(value)}”.</span>` : ''}</label>`;
   return `<details class="panel layoutpanel" id="cv-layout" ${ctx.layoutOpen ? 'open' : ''}>
-      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
+      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${stale.length ? `${stale.length} link text${stale.length > 1 ? 's' : ''} of Settings not in this CV yet — Apply` : changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
       <p class="note">These are applied by the app itself, exactly as typed: the address a link opens never changes, and a renamed section keeps its entries. In a German CV a title is translated (“Projects” → “Projekte”). Empty a field to go back to what your CV files or Settings say.</p>
       <div class="tag">Links in the header</div>
-      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
+      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source, l.printed)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
       <div class="tag" style="margin-top:12px">Section titles</div>
       <div class="facts">${view.sections.map(s => row('section', s.title, s.title, s.printed, s.inherited, s.source)).join('')}</div>
       <div class="acts" style="margin-top:10px"><button class="btn pri" id="cv-layout-apply" ${busy() ? 'disabled' : ''}>Apply — new version, no AI request</button>
