@@ -1,11 +1,11 @@
 name: CI
 
-# Every push to master and every pull request: the offline test suite (with real tectonic and node)
+# Every push to master or develop and every pull request: the offline test suite (with real tectonic and node)
 # and the end-to-end smoke script. Nothing here reaches an AI, LinkedIn or the real CV repo: the tests
 # use the fake provider and the fixture repo, the smoke script sets JOBHUNT_NO_FETCH itself.
 on:
   push:
-    branches: [master]
+    branches: [master, develop]
     paths-ignore: ["docs/**", "**.md"]   # no test reads them; about a third of the commits touch only these
   pull_request:
     paths-ignore: ["docs/**", "**.md"]
