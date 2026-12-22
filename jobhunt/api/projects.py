@@ -322,7 +322,6 @@ def write_project(draft_id: int, body: TargetBody, request: Request):
     deps = request.app.state.deps
     draft = _draft(deps, draft_id)
     addition = _planned(deps, draft, body, bank.add_entry, bank.add_bullets)
-    deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
     deps.store.update_project_draft(draft_id, deps.stamp(), written={
         "target": body.target, "entry_id": addition.entry_id, "entry": addition.entry, "section": addition.section,
         "bullet_ids": addition.bullet_ids, "at": deps.stamp()})

@@ -66,7 +66,7 @@ def test_a_cv_repo_that_is_not_there_names_the_path(paths, clock, tmp_path):
     client = fresh(dataclasses.replace(paths, cv_repo=missing, data_dir=tmp_path / "new-data"), clock)   # an empty store
     repo = steps(client)["cv_repo"]
     assert repo["done"] is False
-    assert repo["title"] == "Connect your CV" and "Overleaf project" in repo["detail"]            # iteration 11: the wizard
+    assert repo["title"] == "Connect your CV" and str(missing) in repo["detail"] and "Overleaf" not in repo["detail"]
     assert repo["action"] == {"label": "Connect your CV", "href": "#/connect"}
     assert steps(client)["first_cv"]["action"] == {"label": "Make your first CV", "href": "#/jobs/all"}   # no leads yet
 
@@ -89,7 +89,7 @@ def test_the_card_never_carries_a_key(paths, clock):
 
 
 def test_a_connected_cv_without_a_bullet_bank_is_one_import_away(paths, clock, tmp_path):
-    folder = tmp_path / "my-overleaf-project"
+    folder = tmp_path / "my-cv"
     folder.mkdir()
     (folder / "main.tex").write_text("\\documentclass{moderncv}")
     client = fresh(dataclasses.replace(paths, cv_repo=folder), clock)
@@ -97,4 +97,4 @@ def test_a_connected_cv_without_a_bullet_bank_is_one_import_away(paths, clock, t
     assert (repo["title"], repo["done"]) == ("Import your CV", False)
     assert repo["action"] == {"label": "Import your CV", "href": "#/connect/import"}
     meta = client.get("/api/meta").json()
-    assert meta["workspace"] == {"kind": "local", "state": "needs_import", "configured": False, "remote": None}
+    assert meta["workspace"] == {"state": "needs_import", "configured": False}

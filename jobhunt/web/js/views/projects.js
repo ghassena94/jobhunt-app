@@ -134,7 +134,7 @@ function draftCard(draft) {
     const version = ctx.version;
     return `<li class="pdraft done" data-draft-card="${draft.id}">
         <div class="okbox">✓ <b>${esc(p.title)}</b> is in your bullet bank${w.target === 'bullets' ? ` — as bullets under ${esc(w.entry)}` : ` — a new entry in “${esc(w.section)}”`}.
-          <span class="note">Commit &amp; push offers <code>master_cv.tex</code> the next time.</span></div>
+          <span class="note"><code>master_cv.tex</code> is changed on this Mac only.</span></div>
         <ul class="plain">${p.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
         ${draft.used_in ? `<p class="note">In this job’s CV since the version made from it.</p>` : ''}
         ${version ? useButtons(draft, version) : '<p class="note">Every CV you generate from now on can use it.</p>'}
@@ -304,7 +304,7 @@ $('#drawer').addEventListener('click', async e => {
       title: 'This is added to master_cv.tex', ok: 'Add to bank', cancel: 'Cancel',
       body: `<p class="note">${preview.created ? `A new entry <b>${esc(preview.entry)}</b> in “${esc(preview.section)}”${preview.new_section ? ' (a new section)' : ''}` : `${preview.bullets.length} bullet${preview.bullets.length === 1 ? '' : 's'} into <b>${esc(preview.entry)}</b>`} — nothing else changes:</p>
         <pre class="diff" id="proj-diff">${diffHtml(preview.diff)}</pre>
-        <p class="note">The file is changed on this Mac only. <b>Commit &amp; push</b> will offer <code>master_cv.tex</code> the next time.</p>`,
+        <p class="note">The file is changed on this Mac only: JobHunt never commits or pushes it.</p>`,
     });
     if (!ok || !same()) return;
     const done = await act(api('POST', `/projects/drafts/${id}/write`, body));

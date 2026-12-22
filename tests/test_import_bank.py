@@ -125,7 +125,8 @@ def test_written_bank_loads_as_a_profile_for_every_category(rel, tmp_path):
     (tmp_path / "main.tex").write_text("the user's own file")
     written = write_bank(tmp_path, proposal)
     assert written == ["master_cv.tex", "application_cvs/technical/base_cv.tex", "application_cvs/hybrid/base_cv.tex",
-                       "application_cvs/business/base_cv.tex", "application_cvs/tracker.md", "resume.cls"]
+                       "application_cvs/business/base_cv.tex", "resume.cls"]
+    assert not (tmp_path / "application_cvs" / "tracker.md").exists()
     assert (tmp_path / "main.tex").read_text() == "the user's own file"
     for category in CATEGORIES:
         profile = load_profile(tmp_path, category)

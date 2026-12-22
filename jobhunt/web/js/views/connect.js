@@ -1,28 +1,20 @@
-// Connect your CV (iteration 11): choose a source → connect → check → import. First run and Settings → CV workspace.
-// The token lives in its input only: it is sent once and never kept in this module, the address bar or the page.
+// Connect your CV: the folder on this Mac that holds it → check → import. First run and Settings → CV repo.
 import { $, $$, esc, toast } from '../util.js';
 import { act, api, upload } from '../api.js';
 import { loadAll, state } from '../state.js';
 
-const STEPS = [['choose', 'Choose'], ['connect', 'Connect'], ['check', 'Check'], ['import', 'Import']];
-const SOURCES = {
-  overleaf: { name: 'Overleaf', badge: 'recommended', line: 'Your CV is an Overleaf project. JobHunt works on a copy and pushes straight back to Overleaf.' },
-  github: { name: 'GitHub repository', badge: '', line: 'Your CV is in a GitHub repository (Overleaf can sync with it). Uses the access your Mac’s git already has.' },
-  local: { name: 'A folder on this Mac', badge: '', line: 'Your CV is in a folder — a git clone or plain files. Nothing is copied.' },
-};
+const STEPS = [['folder', 'Folder'], ['check', 'Check'], ['import', 'Import']];
 const KIND_LABEL = { education: 'Education', work: 'Work experience', projects: 'Projects & other' };
 
 let root = null;
 let W = null;                      // GET /workspace
-let step = 'choose';
-let kind = 'overleaf';
+let step = 'folder';
 let address = '';
 let busy = '';
-let checked = null;                // POST /workspace/check
-let failure = '';                  // why connect failed (server's words)
-let I = null;                      // the import: {source, proposal, review, how, written, pushed, allow, useAi}
+let failure = '';                  // why the folder was refused (server's words)
+let I = null;                      // the import: {source, proposal, review, how, written, allow, useAi}
 
-const fresh = () => ({ source: null, proposal: null, review: null, how: '', written: null, pushed: null, allow: false, useAi: false, file: '' });
+const fresh = () => ({ source: null, proposal: null, review: null, how: '', written: null, allow: false, useAi: false, file: '' });
 
 // ---- pieces ------------------------------------------------------------------------------------------------
 function stepsBar() {
@@ -30,61 +22,24 @@ function stepsBar() {
   return `<ol class="wsteps">${STEPS.map(([k, label], i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}"><span>${i < at ? '✓' : i + 1}</span>${label}</li>`).join('')}</ol>`;
 }
 
-function chooseHtml() {
-  return `<p class="note">JobHunt needs your CV: it reads your experience from it, and never writes a fact into a CV that is not in there. Where is it?</p>
-    <div class="wsources">${Object.entries(SOURCES).map(([k, s]) => `<button class="wsource ${k === kind ? 'on' : ''}" data-kind="${k}">
-      <b>${esc(s.name)}</b>${s.badge ? ` <span class="chip good">${s.badge}</span>` : ''}<span>${esc(s.line)}</span></button>`).join('')}</div>
-    <div class="ctlrow"><button class="btn pri big" id="w-next">Continue with ${esc(SOURCES[kind].name)}</button></div>
-    ${W && W.state === 'ready' ? `<p class="note">Connected now: <b>${esc(W.remote || W.folder)}</b> — a bullet bank is there. <a href="#/home">Back to JobHunt</a></p>` : ''}`;
-}
-
-function tokenLine() {
-  const t = W?.token;
-  if (!t?.stored) return '';
-  return `<p class="note" id="w-token-kept">A token is kept: <span class="chip good">${esc(t.hint)}</span> ${t.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'} — leave the field empty to go on using it.</p>`;
-}
-
-function connectHtml() {
-  const form = {
-    overleaf: `<label class="wfield"><span>Git address of the project</span>
-        <input class="inp" id="w-address" placeholder="https://git.overleaf.com/…" value="${esc(address)}" autocomplete="off" spellcheck="false"></label>
-      <p class="note">In Overleaf: open your CV project → <b>Menu</b> → <b>Git</b> (under Sync). Copy the address it shows — pasting the whole “git clone …” line is fine.</p>
-      <label class="wfield"><span>Git authentication token</span>
-        <input class="inp" id="w-token" type="password" placeholder="olp_…" autocomplete="off" spellcheck="false"></label>
-      <p class="note">In Overleaf: <b>Account → Account settings → Git integration → Create token</b>. It is shown once — copy it then. JobHunt keeps it in the macOS Keychain (or in ~/.jobhunt/config.json, readable only by you), never in the project’s files, and shows only its first and last signs.</p>
-      ${tokenLine()}
-      <p class="note">Git access is part of Overleaf’s paid plans and of the plans universities give their members; the free plan has none. Without it, use “A folder on this Mac” with a downloaded copy.</p>`,
-    github: `<label class="wfield"><span>Repository</span>
-        <input class="inp" id="w-address" placeholder="owner/repository — or https://github.com/owner/repository.git" value="${esc(address)}" autocomplete="off" spellcheck="false"></label>
-      <p class="note">JobHunt uses the access your Mac’s git already has (an SSH key, or the GitHub sign-in of git). If <code>git ls-remote</code> works for this address in a terminal, this works.</p>
-      <label class="wfield"><span>Access token <i>(optional)</i></span>
-        <input class="inp" id="w-token" type="password" placeholder="only if your git has no access of its own" autocomplete="off" spellcheck="false"></label>${tokenLine()}`,
-    local: `<label class="wfield"><span>Folder</span>
-        <input class="inp" id="w-address" placeholder="/Users/you/Documents/my-cv" value="${esc(address)}" autocomplete="off" spellcheck="false"></label>
-      <p class="note">The full path of the folder that holds your CV. JobHunt writes only its own files there (a bullet bank when you import one, application folders, the tracker).</p>`,
-  }[kind];
-  const result = checked ? `<p class="${checked.ok ? 'note' : 'note amber'}" id="w-checked">${checked.ok
-    ? `✓ Reachable: <b>${esc(checked.remote)}</b>${checked.branches.length ? ` · branch ${esc(checked.branches.join(', '))}` : ' · the project is empty'}. Nothing was saved yet.`
-    : esc(checked.message)}</p>` : '';
-  return `<div class="tag">${esc(SOURCES[kind].name)}</div>${form}${result}
+function folderHtml() {
+  return `<p class="note">JobHunt needs your CV: it reads your experience from it, and never writes a fact into a CV that is not in there. Which folder on this Mac holds it — a clone of your GitHub repository, or plain files?</p>
+    <label class="wfield"><span>Folder</span>
+      <input class="inp" id="w-address" placeholder="/Users/you/Documents/my-cv" value="${esc(address || W?.folder || '')}" autocomplete="off" spellcheck="false"></label>
+    <p class="note">The full path of the folder. JobHunt reads it, and writes there only when you import your CV (a bullet bank beside your own file) or click <b>Add to bank</b>. It never commits or pushes.</p>
     ${failure ? `<p class="note amber" id="w-failure">${esc(failure)}</p>` : ''}
-    <div class="ctlrow"><button class="btn" id="w-back">← Back</button>
-      ${kind === 'local' ? '' : `<button class="btn" id="w-check" ${busy ? 'disabled' : ''}>${busy === 'check' ? 'Checking…' : 'Test the connection'}</button>`}
-      <button class="btn pri big" id="w-connect" ${busy ? 'disabled' : ''}>${busy === 'connect' ? 'Connecting…' : 'Connect'}</button></div>`;
+    <div class="ctlrow"><button class="btn pri big" id="w-connect" ${busy ? 'disabled' : ''}>${busy === 'connect' ? 'Connecting…' : 'Use this folder'}</button></div>`;
 }
 
 function checkHtml() {
   const ready = W.state === 'ready';
-  const where = W.kind === 'local' ? `the folder <b>${esc(W.folder)}</b>` : `<b>${esc(W.remote)}</b>`;
   const files = W.tex_files.length ? `<ul class="note wfiles">${W.tex_files.slice(0, 8).map(f => `<li><code>${esc(f)}</code></li>`).join('')}${W.tex_files.length > 8 ? `<li>… and ${W.tex_files.length - 8} more</li>` : ''}</ul>` : '<p class="note">No .tex file was found — you can upload your CV as a PDF or a Word document in the next step.</p>';
-  return `<p><span class="chip good">connected</span> ${SOURCES[W.kind].name}: ${where}</p>
-    ${W.kind === 'local' ? '' : `<p class="note">JobHunt’s copy is in <code>${esc(W.folder)}</code>. It is pulled when the app starts; <b>Commit &amp; push</b> sends your applications ${W.kind === 'overleaf' ? 'straight to Overleaf' : 'to GitHub'} — only when you click it.</p>`}
-    ${W.token?.stored ? `<p class="note">Token <span class="chip good">${esc(W.token.hint)}</span> kept ${W.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'}.</p>` : ''}
+  return `<p><span class="chip good">connected</span> the folder <b>${esc(W.folder)}</b></p>
     <div class="tag" style="margin-top:12px">What was found</div>${files}
     ${ready ? `<p><span class="chip good">bullet bank found</span> <span class="note"><code>master_cv.tex</code> and the three base CVs are there — nothing to import.</span></p>
-        <div class="ctlrow"><button class="btn" id="w-change">Change source</button><a class="btn pri big" href="#/home" id="w-done">Open JobHunt</a></div>`
+        <div class="ctlrow">${W.pinned ? '' : '<button class="btn" id="w-change">Another folder</button>'}<a class="btn pri big" href="#/home" id="w-done">Open JobHunt</a></div>`
       : `<p><span class="chip listed">no bullet bank yet</span> <span class="note">JobHunt works from a <i>bullet bank</i>: your CV as a list of entries, bullets and skills it can pick from. The next step reads your CV and proposes one — you review it before anything is written, and your own file is not changed.</span></p>
-        <div class="ctlrow"><button class="btn" id="w-change">Change source</button><button class="btn pri big" id="w-import">Import your CV</button></div>`}`;
+        <div class="ctlrow">${W.pinned ? '' : '<button class="btn" id="w-change">Another folder</button>'}<button class="btn pri big" id="w-import">Import your CV</button></div>`}`;
 }
 
 function pick() {
@@ -175,14 +130,9 @@ function reviewHtml() {
 }
 
 function writtenHtml() {
-  const git = W.kind !== 'local' || W.remote;
-  const target = W.kind === 'overleaf' ? 'Overleaf' : W.kind === 'github' ? 'GitHub' : 'the remote';
   return `<p><span class="chip good">written</span> Your bullet bank is in <code>${esc(W.folder)}</code>. Your own CV file was not changed.</p>
     <ul class="note wfiles">${I.written.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-    <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now — trim them later, in Overleaf or any editor).</p>
-    ${I.pushed ? `<p id="w-pushed"><span class="chip good">pushed</span> <span class="note">${esc(I.pushed.message)}</span></p>`
-      : git ? `<div class="ctlrow"><button class="btn" id="w-publish" ${busy ? 'disabled' : ''}>${busy === 'publish' ? 'Pushing…' : `Commit & push these files to ${target}`}</button>
-          <span class="note">So ${target} has the bullet bank too. Nothing is pushed without this click.</span></div>` : ''}
+    <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now — trim them later, in any editor). They are on this Mac only: commit them in your CV repo yourself when you want them on GitHub.</p>
     <div class="ctlrow"><a class="btn pri big" href="#/home" id="w-done">${state.meta?.provider?.connected ? 'Open JobHunt' : 'Next: connect an AI'}</a></div>`;
 }
 
@@ -198,8 +148,8 @@ function importHtml() {
 function render() {
   if (!root) return;
   const y = window.scrollY;
-  const body = !W ? '<div class="empty">Loading…</div>' : { choose: chooseHtml, connect: connectHtml, check: checkHtml, import: importHtml }[step]();
-  const pinned = W?.pinned ? '<p class="note amber">The CV repo is fixed by JOBHUNT_CV_REPO for this run — start the app without it to connect another.</p>' : '';
+  const body = !W ? '<div class="empty">Loading…</div>' : { folder: folderHtml, check: checkHtml, import: importHtml }[step]();
+  const pinned = W?.pinned ? '<p class="note amber">The CV repo is fixed by JOBHUNT_CV_REPO for this run — start the app without it to choose another.</p>' : '';
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
     <div class="wizard" id="wizard"><h2>Connect your CV</h2>${stepsBar()}${pinned}<div class="panel wbody" data-step="${step}">${body}</div></div>`;
   window.scrollTo(0, y);
@@ -258,19 +208,17 @@ export async function renderConnect(main, sub) {
   if (!I) I = fresh();
   main.innerHTML = '<div class="empty">Loading…</div>';
   try { W = await api('GET', '/workspace'); } catch (e) { main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  kind = W.configured || W.state !== 'not_found' ? W.kind : 'overleaf';
-  if (sub === 'import' && W.state !== 'not_found' && W.state !== 'not_cloned') step = 'import';
-  else if (sub === 'source') step = 'choose';
-  else if (step === 'choose' && (W.configured || W.state === 'needs_import' || W.state === 'ready') && !W.pinned && sub !== 'source') step = 'check';
-  if (W.pinned && step !== 'import') step = 'check';
+  if (sub === 'import' && W.state !== 'not_found') step = 'import';
+  else if (sub === 'source' && !W.pinned) step = 'folder';
+  else if (step === 'folder' && W.state !== 'not_found') step = 'check';
+  if (W.pinned && step === 'folder') step = 'check';
   render();
 }
 
 document.addEventListener('click', async e => {
   if (!root || !e.target.closest('#wizard')) return;
-  const t = e.target.closest('button,[data-kind]');
+  const t = e.target.closest('button');
   if (!t) return;
-  if (t.dataset.kind) { kind = t.dataset.kind; return render(); }
   if (t.dataset.drop) {
     e.preventDefault(); collect();
     const p = t.dataset.drop.split('.');
@@ -278,17 +226,16 @@ document.addEventListener('click', async e => {
     return recheck();
   }
   const id = t.id;
-  if (id === 'w-next') { step = 'connect'; checked = null; failure = ''; address = ''; render(); $('#w-address')?.focus(); }
-  else if (id === 'w-back' || id === 'w-change') { step = 'choose'; checked = null; failure = ''; render(); }
-  else if (id === 'w-check' || id === 'w-connect') {
+  if (id === 'w-change') { step = 'folder'; failure = ''; render(); $('#w-address')?.focus(); }
+  else if (id === 'w-connect') {
     address = $('#w-address').value.trim();
-    const body = { kind, address, token: $('#w-token')?.value.trim() || '' };
     failure = '';
-    if (id === 'w-check') { checked = null; checked = await run('check', api('POST', '/workspace/check', body)); return render(); }
+    if (!address) { failure = 'Give the full path of the folder that holds your CV'; return render(); }
     busy = 'connect'; render();
     try {
-      W = await api('POST', '/workspace/connect', body);
-      checked = null; I = fresh(); step = 'check';
+      await api('PUT', '/settings', { cv_repo: address });
+      W = await api('GET', '/workspace');
+      I = fresh(); step = 'check';
       await loadAll().catch(() => {});
       document.dispatchEvent(new Event('jobhunt:meta'));
     } catch (err) { failure = err.message; }
@@ -322,7 +269,6 @@ document.addEventListener('click', async e => {
     }
     busy = ''; render(); window.scrollTo(0, 0);
   }
-  else if (id === 'w-publish') { const r = await run('publish', api('POST', '/workspace/import/publish', {})); if (r) I.pushed = r; render(); }
 });
 
 document.addEventListener('change', async e => {

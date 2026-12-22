@@ -1,29 +1,31 @@
-"""T95 / T96 — the whole path through the routes: connect an "Overleaf" (a bare repository) that holds a CV in
-another class → read → propose → review → write → push; then the rest of the app on that workspace: a CV run,
-Save, Commit & push."""
+"""The whole path through the routes: choose a folder on this Mac that holds a CV in another class → read →
+propose → review → write; then the rest of the app on that folder: a CV run and choosing it for the application.
+Nothing is committed or pushed."""
 import pytest
 
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
-from tests.test_git_publish import git
 from tests.test_import_source import FIXTURES, docx_of
-from tests.test_workspace_connect import TOKEN, seed_bare
 
 BANK = ["application_cvs/business/base_cv.tex", "application_cvs/hybrid/base_cv.tex", "application_cvs/technical/base_cv.tex",
-        "application_cvs/tracker.md", "master_cv.tex", "resume.cls"]
+        "master_cv.tex", "resume.cls"]
 
 
 @pytest.fixture
-def connected(paths, clock, tmp_path, monkeypatch):
-    """A new install connected to an Overleaf project whose main.tex is a moderncv CV."""
+def connected(paths, clock, tmp_path):
+    """A new install whose CV folder holds a moderncv CV in main.tex, chosen in Settings."""
     import dataclasses
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     deps = make_deps(dataclasses.replace(paths, cv_repo=tmp_path / "no-such-folder"), clock)
     client = make_client(deps)
-    bare = seed_bare(tmp_path, files={"main.tex": (FIXTURES / "moderncv.tex").read_text(), "notes/todo.tex": "x"})
-    assert client.post("/api/workspace/connect", json={"kind": "overleaf", "address": str(bare), "token": TOKEN}).status_code == 200
-    return deps, client, bare
+    folder = tmp_path / "my-cv"
+    (folder / "notes").mkdir(parents=True)
+    (folder / "main.tex").write_text((FIXTURES / "moderncv.tex").read_text())
+    (folder / "notes" / "todo.tex").write_text("x")
+    assert client.get("/api/workspace").json()["state"] == "not_found"
+    r = client.put("/api/settings", json={"cv_repo": str(folder)})
+    assert r.status_code == 200, r.text
+    assert client.get("/api/workspace").json()["state"] == "needs_import"
+    return deps, client, folder
 
 
 def read_main(client) -> dict:
@@ -32,8 +34,8 @@ def read_main(client) -> dict:
     return r.json()
 
 
-def test_read_propose_write_publish(connected):
-    deps, client, bare = connected
+def test_read_propose_write(connected):
+    deps, client, folder = connected
     source = read_main(client)
     assert (source["kind"], source["described"], source["has_outline"]) == ("tex", "LaTeX · moderncv", True)
     assert "Northwind Retail GmbH" in source["text"]
@@ -46,19 +48,13 @@ def test_read_propose_write_publish(connected):
     wrote = client.post("/api/workspace/import/write", json={"source_id": source["source_id"], "proposal": proposed["proposal"]})
     assert wrote.status_code == 200, wrote.text
     assert sorted(wrote.json()["written"]) == BANK and wrote.json()["workspace"]["state"] == "ready"
-    assert wrote.json()["workspace"]["main_tex"] == "main.tex"
-    folder = deps.cv_repo()
+    assert deps.cv_repo() == folder
     assert (folder / "main.tex").read_text() == (FIXTURES / "moderncv.tex").read_text()       # the user's file is untouched
     health = client.get("/api/settings/health").json()
     assert health["cv_repo"]["ok"] and [p["ok"] for p in health["profiles"]] == [True, True, True]
     assert health["profiles"][0]["bullets"] == 6
-
-    assert "master_cv.tex" not in git(bare, "ls-tree", "-r", "--name-only", "master")           # nothing is pushed without a click
-    pushed = client.post("/api/workspace/import/publish").json()
-    assert sorted(pushed["pushed"]) == BANK
-    assert sorted(git(bare, "ls-tree", "-r", "--name-only", "master").split()) == sorted(BANK + ["main.tex", "notes/todo.tex"])
-    assert git(bare, "log", "--format=%s", "-1", "master").strip() == "Add bullet bank (imported by JobHunt)"
-    assert client.post("/api/workspace/import/publish").json()["pushed"] == []
+    assert not (folder / "application_cvs" / "tracker.md").exists()                       # no tracker any more
+    assert client.post("/api/workspace/import/publish").status_code in (404, 405)          # and nothing to push with
 
 
 def test_added_words_block_the_write_until_the_user_states_them(connected):
@@ -140,14 +136,14 @@ def test_the_owners_bank_is_never_overwritten_by_an_import(client, cv_repo):
     assert (cv_repo / "master_cv.tex").read_text() == before
 
 
-# ---- T96: everything else on an imported workspace ---------------------------------------------------------
+# ---- everything else on an imported folder ---------------------------------------------------------------
 
-def test_make_cv_save_and_push_on_an_imported_workspace(connected):
-    deps, client, bare = connected
+def test_make_cv_and_choose_it_on_an_imported_folder(connected):
+    deps, client, folder = connected
     source = read_main(client)
     proposal = client.post("/api/workspace/import/propose", json={"source_id": source["source_id"]}).json()["proposal"]
     assert client.post("/api/workspace/import/write", json={"source_id": source["source_id"], "proposal": proposal}).status_code == 200
-    assert client.post("/api/workspace/import/publish").status_code == 200
+    files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
 
     added = client.post("/api/leads", json={"company": "Fabrikam", "title": "Data Engineer", "category": "technical"})
     assert added.status_code == 201, added.text
@@ -157,9 +153,5 @@ def test_make_cv_save_and_push_on_an_imported_workspace(connected):
     assert "Senior Data Engineer" in tex and "Jane Doe" in tex and "B.Sc. Mathematics" in tex
     saved = client.post(f"/api/cv-versions/{version['id']}/save", json={})
     assert saved.status_code == 200, saved.text
-    status = client.get("/api/git/status").json()
-    assert status["repo"] and any(f.endswith("cv.tex") for f in status["files"])
-    pushed = client.post("/api/git/commit-push", json={"lead_id": lead_id})
-    assert pushed.status_code == 200, pushed.text
-    assert "Add CV: Fabrikam – Data Engineer" in git(bare, "log", "--format=%s", "master")
-    assert any(name.endswith("/cv.pdf") for name in git(bare, "ls-tree", "-r", "--name-only", "master").split("\n"))
+    assert saved.json()["application"]["status"] == "to-apply"
+    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()) == files   # no Application folder

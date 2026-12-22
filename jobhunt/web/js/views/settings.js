@@ -7,9 +7,8 @@ import { alertsCard } from '../alerts.js';
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
 let B = null;          // GET /postings/inbox/bookmarklet
-let WS = null;         // GET /workspace — where the CV repo comes from (T97)
+let WS = null;         // GET /workspace — the CV repo folder and its state
 let L = null;          // GET /settings/layout — the header links and section titles the default layout can change (T99)
-const SOURCE_NAME = { overleaf: 'Overleaf', github: 'GitHub repository', local: 'A folder on this Mac' };
 let testResult = null;
 let root = null;
 
@@ -76,19 +75,15 @@ function variantsHtml(p) {
 function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel">
-    <div class="tag">CV workspace</div>
-    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and <code>tracker.md</code>. JobHunt writes only application folders and <code>tracker.md</code> there — a bullet bank when you import one, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>.</p>
-    <p id="set-source"><span class="chip ${repo.ok ? 'good' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
-      ${WS && WS.kind !== 'local' ? `<b>${esc(WS.remote || '')}</b> <span class="note">· copy in <code>${esc(WS.folder)}</code></span>` : ''}
-      ${WS?.token?.stored ? `<span class="note">· token <span class="chip good">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}
-      <a class="btn small" href="#/connect/source" id="set-source-change">${repo.pinned ? 'Show' : 'Change source'}</a>
-      ${WS?.state === 'needs_import' ? '<a class="btn small pri" href="#/connect/import">Import your CV</a>' : ''}</p>
-    ${!WS || WS.kind === 'local' ? `<div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
-      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>` : ''}
-    <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'connected — no bullet bank yet' : 'not found'}</span>
+    <div class="tag">CV repo</div>
+    <p class="note">The folder on this Mac that holds your CV: <code>master_cv.tex</code> and the base CVs — by default <code>../jobHunt</code>, a clone of your GitHub repository. JobHunt reads it; it writes there only when you import your CV, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>. It never commits or pushes.</p>
+    <div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
+      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button>
+      ${WS?.state === 'needs_import' ? '<a class="btn small pri" href="#/connect/import">Import your CV</a>' : ''}</div>
+    <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'found — no bullet bank yet' : 'not found'}</span>
        ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
-    <p class="note" id="set-remote">${repo.remote ? `Pulls from and pushes to <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). ${WS?.kind === 'overleaf' ? 'That is Overleaf itself: a push is in the project at once.' : 'Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code> — and in Overleaf link the project to the GitHub repository again if “Pull GitHub changes” stops working.'}`
-      : repo.ok ? 'This folder has no git remote — “Commit &amp; push” and “Pull from GitHub” have nowhere to go.' : ''}</p>
+    <p class="note" id="set-remote">${repo.remote ? `Pull gets updates from <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code>.`
+      : repo.ok ? 'This folder has no git remote — “Pull now” has nowhere to pull from.' : ''}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
         <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'good' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
@@ -106,7 +101,7 @@ function syncCard() {
   return `<div class="panel"><div class="tag">Automatic steps</div>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-pull" ${S.pull_on_start ? 'checked' : ''}> <span>Pull the CV repo from GitHub when JobHunt starts</span></label>
     <div class="acts"><button class="btn" id="set-pull-now">Pull now</button></div>
-    <p class="note">Gets the newest bullet bank and base CV. Nothing is ever committed or pushed without a click.</p>
+    <p class="note">Gets the newest bullet bank and base CV (<code>git pull --ff-only</code>). JobHunt never commits or pushes.</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-auto" ${S.auto_analyse ? 'checked' : ''}> <span>Analyse the fit of saved jobs automatically</span></label>
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
@@ -236,8 +231,6 @@ document.addEventListener('click', async e => {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-repo-save') {
     if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved')) await loadAll();
-  } else if (id === 'set-token-forget') {
-    if (await act(api('DELETE', '/workspace/token'))) { await reload(); toast('Token forgotten — pull and push will ask for a new one in “Change source”'); }
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
     await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');

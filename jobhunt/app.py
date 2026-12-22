@@ -23,7 +23,7 @@ log = logging.getLogger("jobhunt")
 
 WEB_DIR = Path(__file__).parent / "web"
 # frame-ancestors / X-Frame-Options: no other site may show the app in a frame and have the user click
-# "Make CV" or "Commit & push" there without seeing it (review 2); the app frames its own PDFs. default-src covers neither
+# "Make CV" or "Add to bank" there without seeing it; the app frames its own PDFs. default-src covers neither
 # frame-ancestors nor form-action.
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")
@@ -47,8 +47,7 @@ class Deps:
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     fetch_page: Any = None               # url → posting.Page (posting.fetch_page): a job board's public listing (T183)
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
-    workspaces: Any = None               # workspace.Workspaces — where the CV repo comes from (T89)
-    reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
+    cv_folder: Any = None                # workspace.CvFolder — which folder the CV repo is
     gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox (T191)
     mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake, T191)
     resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone, T203)
@@ -85,17 +84,17 @@ class Deps:
                         cv_language=self.cv_language(lead["id"]) if follow_cv else None)
 
     def cv_repo(self) -> Path:
-        """The CV repo in use: the folder of the CV workspace (`workspace.Workspaces.folder`) — JOBHUNT_CV_REPO
-        if given, else a connected Overleaf / GitHub clone, else the Settings path, else the default."""
-        if self.workspaces is not None:
-            return self.workspaces.folder()
+        """The CV repo in use (`workspace.CvFolder.folder`): JOBHUNT_CV_REPO if given, else the Settings path,
+        else the default."""
+        if self.cv_folder is not None:
+            return self.cv_folder.folder()
         return self.paths.cv_repo
 
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
                   executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
-                  fetch_posting: Any = None, reveal: Any = None, fetch_page: Any = None,
+                  fetch_posting: Any = None, fetch_page: Any = None,
                   resolve_alert_link: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
         read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
@@ -104,21 +103,18 @@ class Deps:
         from .cv.compile import TectonicCompiler
         from .store import Store
         override = provider_override or paths.provider_override
-        from .secrets import default_tokens
-        from .workspace import Workspaces
+        from .workspace import CvFolder
         config = ConfigStore(paths.home, env)
-        deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config,
-                   workspaces=Workspaces(paths, config, default_tokens(paths, config)),
+        deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config, cv_folder=CvFolder(paths, config),
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor, git=git)
         if deps.git is None:
-            deps.git = deps.workspaces.git()            # pull and push with the workspace's token, when it has one (T92)
+            from .gitrepo import SubprocessGitRepo
+            deps.git = SubprocessGitRepo(deps.cv_repo)  # Pull on start and Pull now — the only git the app runs
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
         deps.fetch_page = fetch_page or (_no_fetch if paths.no_fetch else _page)
         deps.resolve_alert_link = resolve_alert_link or (_no_alert_link if paths.no_fetch else _alert_link)
-        from .reveal import FinderReveal, RecordingReveal
-        deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
         from .secrets import gmail_passwords

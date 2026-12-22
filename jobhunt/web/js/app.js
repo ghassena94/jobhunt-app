@@ -9,7 +9,6 @@ import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
-import { renderResearch } from './views/research.js';
 import { renderConnect } from './views/connect.js';
 import { addJobDialog } from './addjob.js';
 import { closeDrawer, openDrawer } from './drawer.js';
@@ -32,7 +31,6 @@ function renderPage(hash) {
   else if (view === 'settings') renderSettings(main);
   else if (view === 'pipeline') renderPipeline(main);
   else if (view === 'cvs') renderCvs(main);
-  else if (view === 'research') renderResearch(main);
   else if (view === 'connect') renderConnect(main, a);
   else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
@@ -116,17 +114,12 @@ function go(target) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],[data-reveal],#burger,#drawer-back');
+  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],#burger,#drawer-back');
   if (!t) {
     // a click on the empty part of a job card opens the job — not on its buttons and links, nor after selecting text
     const c = e.target.closest('.card[data-lead]');
     if (c && !e.target.closest('a,button,input,select,textarea,label') && !String(getSelection()).trim())
       location.hash = `#/lead/${c.dataset.lead}/posting`;
-    return;
-  }
-  if (t.dataset.reveal) {                                         // T78: a saved application in Finder
-    const r = await act(api('POST', '/applications/reveal', { path: t.dataset.reveal }));
-    if (r) toast(r.dry_run ? `Would show ${r.revealed}` : `Shown in Finder: ${r.revealed.split('/').pop()}`);
     return;
   }
   if (t.dataset.applied) {
@@ -197,7 +190,7 @@ document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d
   }
   main.innerHTML = '';
   renderSidebar();
-  // a new install (iteration 11): nothing is connected and nothing was chosen — the wizard is the first page
+  // a new install: no CV folder is there and none was chosen — the wizard is the first page
   const ws = state.meta?.workspace;
   if (ws && ws.state === 'not_found' && !ws.configured && ['', '#/home'].includes(location.hash)) location.hash = '#/connect';
   route();

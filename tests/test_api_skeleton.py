@@ -81,7 +81,7 @@ def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
     assert p.port == 8765
     assert p.data_dir == tmp_path / "x" / "jobhunt-app" / "data"
     assert p.cv_repo == tmp_path / "x" / "jobHunt"
-    assert p.reports_dir == tmp_path / "x" / "reports"
+    assert not hasattr(p, "reports_dir")
     assert p.home == tmp_path / ".jobhunt"
     assert p.tectonic_bin == "tectonic"
     assert p.claude_bin == "claude"

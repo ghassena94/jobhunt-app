@@ -1,16 +1,15 @@
-"""T21 — cover letter. S1-style at `letters.write_cover_letter` (fake provider), S9 at
-`applications.save_cover_letter` (temp CV repo), S2 for the routes."""
+"""Cover letter. S1-style at `letters.write_cover_letter` (fake provider), S2 for the routes. The letter lives in
+the database; nothing is written into the CV repo."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.applications import NoApplication, save_cover_letter
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_cover_letter
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_applications import FOLDER, MUELLER
+from tests.test_applications import MUELLER, snapshot
 
 LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation",
                 location="Berlin, hybrid; 20 h")
@@ -103,8 +102,6 @@ def test_a_sentence_the_bank_does_not_support_stays_in_the_letter(profile):
     assert "Globex" in result.text and not [f for f in result.findings if f.action == "removed"]
 
 
-# ---- save next to the CV (S9) -------------------------------------------------------------------
-
 @pytest.fixture
 def mueller(client):
     lead = lead_of(client, MUELLER)
@@ -112,38 +109,18 @@ def mueller(client):
     return lead
 
 
-def test_saving_a_letter_needs_a_saved_cv(deps, mueller):
-    with pytest.raises(NoApplication):
-        save_cover_letter(mueller["id"], "Dear team,\n\nHello.", store=deps.store, cv_repo=deps.paths.cv_repo, clock=deps.clock)
-    assert not list((deps.paths.cv_repo / "application_cvs").rglob("cover_letter.md"))
-
-
-def test_letter_is_written_into_the_application_folder(client, deps, mueller):
-    version = make_cv(client, mueller["id"], category="hybrid")
-    client.post(f"/api/cv-versions/{version['id']}/save")
-    path = save_cover_letter(mueller["id"], "Dear team,\r\n\r\nHello.\n\n\n\nBest,\nAlex\x00\n", store=deps.store,
-                             cv_repo=deps.paths.cv_repo, clock=deps.clock)
-    assert path == deps.paths.cv_repo / "application_cvs" / FOLDER / "cover_letter.md"
-    assert path.read_text(encoding="utf-8") == "Dear team,\n\nHello.\n\nBest,\nAlex\n"
-    assert sorted(p.name for p in path.parent.iterdir()) == ["Example_Alex_CV_Mueller_Soehne.pdf", "cover_letter.md", "cv.pdf", "cv.tex", "job.md"]
-    assert deps.store.list_events(mueller["id"])[-1]["kind"] == "letter_saved"
-
-
 # ---- routes (S2) --------------------------------------------------------------------------------
 
-def test_generate_edit_and_save_a_cover_letter_over_http(client, deps, paths, clock, mueller):
+def test_generate_edit_and_keep_a_cover_letter_over_http(client, deps, paths, clock, mueller):
     lead_id = mueller["id"]
+    before = snapshot(deps.paths.cv_repo)
     assert client.get(f"/api/leads/{lead_id}").json()["docs"] == {"cover_letter": None, "interview_prep": None, "follow_up": None, "form_answers": None}
     r = client.post(f"/api/leads/{lead_id}/cover-letter", json={"comment": "[fake:invent]", "language": "en"})
     assert r.status_code == 200, r.text
     made = r.json()["cover_letter"]
     assert "Müller & Söhne GmbH" in made["text"] and "Globex" in made["text"]          # the letter says what the AI wrote
-    assert made["findings"] == [] and made["model"] == "fake-1" and made["saved_path"] is None
+    assert made["findings"] == [] and made["model"] == "fake-1" and "saved_path" not in made
     assert made["comment"] == "[fake:invent]" and made["created_at"] == "2026-11-28T12:00:00+00:00"
-
-    r = client.post(f"/api/leads/{lead_id}/cover-letter/save")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "no_application"
-    assert "Save a CV" in r.json()["error"]["message"]
 
     edited = "Dear Ms Müller,\n\nI built agents and saved 4242 hours.\n\nBest,\nAlex Example"
     r = client.put(f"/api/leads/{lead_id}/cover-letter", json={"text": edited})
@@ -156,16 +133,15 @@ def test_generate_edit_and_save_a_cover_letter_over_http(client, deps, paths, cl
 
     version = make_cv(client, lead_id, category="hybrid")
     client.post(f"/api/cv-versions/{version['id']}/save")
-    r = client.post(f"/api/leads/{lead_id}/cover-letter/save")
-    assert r.status_code == 200 and r.json()["cover_letter"]["saved_path"] == f"{FOLDER}/cover_letter.md"
-    assert (deps.paths.cv_repo / "application_cvs" / FOLDER / "cover_letter.md").read_text(encoding="utf-8") == edited + "\n"
+    assert client.post(f"/api/leads/{lead_id}/cover-letter/save").status_code in (404, 405)    # no save next to the CV
+    assert snapshot(deps.paths.cv_repo) == before
 
 
 def test_cover_letter_errors_are_clear(client, paths, clock, mueller):
     lead_id = mueller["id"]
     assert client.post("/api/leads/99999/cover-letter", json={}).status_code == 404
     assert client.put(f"/api/leads/{lead_id}/cover-letter", json={"text": "  "}).status_code == 422
-    assert client.post(f"/api/leads/{lead_id}/cover-letter/save").json()["error"]["code"] == "no_cover_letter"
+    assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").json()["error"]["code"] == "no_cover_letter"
     assert client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": "fr"}).status_code == 422
     offline = make_client(make_deps(paths, clock, provider_override=None))
     r = offline.post(f"/api/leads/{lead_id}/cover-letter", json={})

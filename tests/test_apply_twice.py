@@ -1,9 +1,9 @@
-"""T43 — S2 / S9: a second application to one company needs a second, informed click."""
+"""S2 / S9: a second application to one company needs a second, informed click."""
 import pytest
 
 from jobhunt.applications import AlreadyApplied, set_status
 from tests.test_api_leads import lead_of
-from tests.test_applications import tracker
+from tests.test_applications import snapshot
 from tests.test_pipeline_board import events, put
 from tests.test_today import add_job
 
@@ -15,16 +15,16 @@ def apply(client, lead, **body):
 
 
 def test_marking_a_second_job_of_the_company_applied_asks_first_and_changes_nothing(client, cv_repo):
-    wingtip = lead_of(client, "Wingtip Consulting")                       # the fixture tracker: applied on 2026-11-20
+    wingtip = lead_of(client, "Wingtip Consulting")                       # seeded: applied on 2026-11-20
     other = add_job(client, "Wingtip Consulting GmbH")
-    before = tracker(cv_repo)
+    before = snapshot(cv_repo)
     r = apply(client, other)
     assert r.status_code == 409 and r.json()["error"]["code"] == "already_applied"
     assert r.json()["error"]["message"] == ("You already applied at Wingtip Consulting: Working Student Solutions Engineering "
                                             "(applied, 2026-11-20). Apply for this job as well?")
     assert r.json()["also_applied"] == {"lead_id": wingtip["id"], **FIRST}
     assert lead_of(client, "Wingtip Consulting GmbH")["application_status"] is None
-    assert events(client, other) == [] and tracker(cv_repo) == before
+    assert events(client, other) == [] and snapshot(cv_repo) == before
 
 
 def test_with_the_confirmation_the_second_application_is_recorded(client):
@@ -61,7 +61,7 @@ def test_a_planned_application_elsewhere_at_the_company_is_no_reason_to_ask(clie
 def test_set_status_raises_with_the_other_application(deps, client):
     other = add_job(client, "Wingtip Consulting GmbH")
     with pytest.raises(AlreadyApplied) as caught:
-        set_status(other["id"], "applied", store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
+        set_status(other["id"], "applied", store=deps.store, clock=deps.clock)
     assert caught.value.other["title"] == "Working Student Solutions Engineering"
-    done = set_status(other["id"], "applied", confirm_duplicate=True, store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock)
+    done = set_status(other["id"], "applied", confirm_duplicate=True, store=deps.store, clock=deps.clock)
     assert done["status"] == "applied"

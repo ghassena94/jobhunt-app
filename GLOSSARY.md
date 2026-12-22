@@ -55,8 +55,8 @@ _Avoid_: deactivated, closed
 ## Applications
 
 **Application**:
-The candidate's attempt at one **Job**, from deciding to apply through to an offer, a rejection or being ghosted.
-_Avoid_: tracker row, pipeline entry
+The candidate's attempt at one **Job**, from deciding to apply through to an offer, a rejection or being ghosted. It lives only in JobHunt's own database: no folder or file in the **CV repo** stands for it.
+_Avoid_: tracker row, application folder, pipeline entry
 
 **Ghosted**:
 An **Application** the employer stopped answering; JobHunt suggests it, and only the candidate sets it.
@@ -67,6 +67,10 @@ The point in an **Application** where the employer said no: before any interview
 _Avoid_: rejection reason
 
 ## CV and projects
+
+**CV repo**:
+The folder on the candidate's computer that holds their CV (the bullet bank and the base CVs), by default a clone of their GitHub repository; JobHunt reads it, pulls it, and writes to it only when the candidate imports a CV or adds to the bank. It never commits or pushes.
+_Avoid_: workspace, Overleaf project
 
 **Project idea**:
 A project the candidate could build to raise their **Interview chance**; it is advice and never goes onto the CV until the candidate has built it.

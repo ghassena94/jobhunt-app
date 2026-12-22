@@ -3,8 +3,7 @@
     master_cv.tex                              the bullet bank (every entry, bullet and skill)
     application_cvs/<category>/base_cv.tex     the starting CV of each category (the same content three times —
                                                the user trims them later; a tailored CV picks from the bank anyway)
-    application_cvs/tracker.md                 only when missing
-    resume.cls                                 only when the folder has none (so Overleaf can compile the files too)
+    resume.cls                                 only when the folder has none (so any LaTeX editor can compile the files too)
 
 The user's own `.tex` is never touched, an existing `master_cv.tex` is never overwritten, and nothing is kept
 unless the written files load as a Profile for every category."""
@@ -24,15 +23,6 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 SECTION_TITLE = {"education": "Education", "work": "Work Experience"}
 SUMMARY_TITLE = "Professional Summary"
 RULE = "%" + "-" * 70 + "\n"
-TRACKER = """# Applications Tracker
-
-Status: `to-apply` · `applied` · `interview` · `offer` · `rejected` · `ghosted`
-
-Category: `technical` · `hybrid` · `business`
-
-| Date | Company | Role | Category | Folder | Status | Next step |
-|------|---------|------|----------|--------|--------|-----------|
-"""
 PREAMBLE = """\\documentclass{resume}
 
 \\usepackage[left=0.5in,top=0.35in,right=0.5in,bottom=0.35in]{geometry}
@@ -154,7 +144,7 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
     the proposal has `problems`, when a bank is already there, or when what was written would not load."""
     folder = Path(folder)
     if not folder.is_dir():
-        raise WriteError(f"The workspace folder {folder} is not there")
+        raise WriteError(f"The CV repo folder {folder} is not there")
     found = problems(proposal)
     if found:
         raise WriteError(" ".join(found))
@@ -162,9 +152,6 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
     existing = [rel for rel in files if (folder / rel).exists()]
     if existing and not overwrite:
         raise WriteError(f"{existing[0]} is already there — the import never overwrites a bullet bank. Move it away first if you want a new one.")
-    extra = {}
-    if not (folder / "application_cvs" / "tracker.md").exists():
-        extra["application_cvs/tracker.md"] = TRACKER
     with tempfile.TemporaryDirectory(prefix="jobhunt-import-") as tmp:      # prove it loads before anything is kept
         trial = Path(tmp)
         for rel, text in files.items():
@@ -177,7 +164,7 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
             raise WriteError(f"The bullet bank would not be readable (line {exc.line} of {Path(exc.file).name}: {exc.reason}) — "
                              "change the item it names and try again.") from None
     written = []
-    for rel, text in {**files, **extra}.items():
+    for rel, text in files.items():
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         (folder / rel).write_text(text, encoding="utf-8")
         written.append(rel)

@@ -1,11 +1,11 @@
-"""T85 (UX W-06) — which GitHub repository the CV repo pulls from and pushes to, shown before a click.
+"""Which GitHub repository the CV repo pulls from, shown in Settings.
 
-The repository was renamed (`ghassena94/jobHunt`); "pushed to GitHub" did not say where. Pure for the shown form,
+The repository was renamed (`ghassena94/jobHunt`); Settings says where Pull goes. Pure for the shown form,
 a temp repository for `remote()` (no network: `git remote get-url` only reads the local config), S2 for the routes."""
 import pytest
 
 from jobhunt.gitrepo import SubprocessGitRepo, shown_remote
-from tests.test_git_publish import app, git, recorder, remote      # noqa: F401 — fixtures
+from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures
 
 
 @pytest.mark.parametrize("url, shown", [
@@ -49,13 +49,12 @@ def test_repository_without_origin_and_a_plain_folder_have_no_remote(cv_repo, re
     assert SubprocessGitRepo(lambda: tmp_path).remote() is None                # not a repository: no error either
 
 
-def test_cv_repo_status_and_publish_preview_name_the_repository(app, cv_repo):
+def test_cv_repo_status_and_settings_name_the_repository(app, cv_repo):
     _, client = app
     git(cv_repo, "remote", "set-url", "origin", "https://alex:ghp_SECRETTOKEN123@github.com/ghassena94/jobHunt.git")
-    answers = [client.get(path) for path in ("/api/cv-repo", "/api/git/status", "/api/settings/health")]
+    answers = [client.get(path) for path in ("/api/cv-repo", "/api/settings/health")]
     assert answers[0].json()["remote"] == "github.com/ghassena94/jobHunt"
-    assert answers[1].json()["remote"] == "github.com/ghassena94/jobHunt"
-    assert answers[2].json()["cv_repo"]["remote"] == "github.com/ghassena94/jobHunt"
+    assert answers[1].json()["cv_repo"]["remote"] == "github.com/ghassena94/jobHunt"
     assert not any("ghp_SECRETTOKEN123" in a.text for a in answers)
 
 

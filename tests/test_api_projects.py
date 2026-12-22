@@ -10,7 +10,7 @@ from jobhunt.store import MIGRATIONS, Store
 from tests.conftest import make_client
 from tests.test_api_cv import make_cv, with_provider
 from tests.test_api_leads import lead_of
-from tests.test_git_publish import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
+from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
 from tests.test_profile import BSC
 
 SAID = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
@@ -319,18 +319,19 @@ def test_an_idea_with_the_users_own_text_is_their_statement(client, deps):
     assert idea["title"] not in " ".join([draft["project"]["title"], *draft["project"]["bullets"]])
 
 
-# ---- Commit & push -----------------------------------------------------------------------------------------
+# ---- written on this Mac only ------------------------------------------------------------------------------
 
-def test_a_project_the_app_wrote_is_offered_by_the_next_commit_and_push(app, cv_repo, remote):
+def test_a_project_the_app_wrote_changes_the_bank_and_is_never_committed(app, cv_repo, remote, recorder):
     deps, client = app
     with_provider(deps)
     draft = draft_of(client, northwind(client), said=SAID)
-    assert client.get("/api/git/status").json()["files"] == []
+    head = git(remote, "rev-parse", "main")
+    recorder.commands.clear()
     assert client.post(f"/api/projects/drafts/{draft['id']}/write", json={"target": "entry", "section": "AI Projects"}).status_code == 200
-    assert client.get("/api/git/status").json()["files"] == ["master_cv.tex"]
-    pushed = client.post("/api/git/commit-push", json={}).json()
-    assert pushed["pushed"] is True and pushed["files"] == ["master_cv.tex"]
-    assert "\\begin{rSubsection}{End-to-end pipeline}" in git(remote, "show", "main:master_cv.tex")
+    assert "\\begin{rSubsection}{End-to-end pipeline}" in (cv_repo / "master_cv.tex").read_text()
+    assert git(cv_repo, "status", "--porcelain").splitlines() == [" M master_cv.tex"]
+    assert git(remote, "rev-parse", "main") == head
+    assert not [c for c in recorder.commands if c and c[0] in ("add", "commit", "push")]
 
 
 def test_every_field_is_marked_where_it_says_more_than_the_users_text(client, deps, cv_repo):

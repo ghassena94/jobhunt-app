@@ -49,10 +49,9 @@ async def put_settings(request: Request):
         repo = (changes["cv_repo"] or "").strip() if isinstance(changes["cv_repo"], (str, type(None))) else None
         if repo is None:
             raise ApiError(422, "invalid_request", "cv_repo: must be a path")
-        if repo and not (Path(repo).expanduser() / "application_cvs").is_dir():
-            raise ApiError(422, "invalid_request", "cv_repo: not a CV repo (no application_cvs/ folder there)")
+        if repo and not (Path(repo).expanduser().is_absolute() and Path(repo).expanduser().is_dir()):
+            raise ApiError(422, "invalid_request", "cv_repo: no folder at that path — give the full path of the folder that holds your CV")
         changes["cv_repo"] = str(Path(repo).expanduser()) if repo else None
-        changes["workspace"] = None                                     # a path typed here is a local folder again (T92)
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
     before = deps.config.load()
@@ -165,6 +164,6 @@ def health(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
     return {"cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(), "pinned": deps.paths.cv_repo_pinned,
-                        "remote": remote_of(deps.git)},                 # T85: where pull and push go
+                        "remote": remote_of(deps.git)},                 # where Pull comes from
             "profiles": [_profile_health(repo, c) for c in CATEGORIES],
             "tools": tool_checks(deps, versions=True)}

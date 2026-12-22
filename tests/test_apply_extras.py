@@ -119,22 +119,6 @@ def test_a_follow_up_is_addressed_to_the_contact_and_a_thank_you_to_the_intervie
     assert mail["to"] == ""                                                 # the interviewer's address is not the recruiter's
 
 
-# ---- minor: one timeline entry per saved letter ---------------------------------------------------------------
-
-def test_saving_the_same_letter_again_is_one_timeline_entry(client):
-    lead = lead_of(client, MUELLER)
-    assert client.post(f"/api/leads/{lead['id']}/cover-letter", json={}).status_code == 200
-    version = make_cv(client, lead["id"])
-    assert client.post(f"/api/cv-versions/{version['id']}/save", json={}).status_code == 200      # the letter goes along
-    assert client.post(f"/api/leads/{lead['id']}/cover-letter/save", json={}).status_code == 200  # … and "Save" on the letter tab
-    saved = [e for e in events(client, lead) if e[0] == "letter_saved"]
-    assert len(saved) == 1
-    text = client.get(f"/api/leads/{lead['id']}").json()["docs"]["cover_letter"]["text"]
-    client.put(f"/api/leads/{lead['id']}/cover-letter", json={"text": text + "\n\nPS: I can start in February."})
-    assert client.post(f"/api/leads/{lead['id']}/cover-letter/save", json={}).status_code == 200
-    assert len([e for e in events(client, lead) if e[0] == "letter_saved"]) == 2                  # another text: another entry
-
-
 # ---- minor: reply rates -----------------------------------------------------------------------------------------
 
 def test_an_application_without_a_cv_from_the_app_is_not_counted_under_a_cv_category(client):

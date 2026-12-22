@@ -3,7 +3,6 @@ import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
 import { $, esc, notesBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
-import { publishDialog } from './publish.js';
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { factChips } from './card.js';
@@ -20,8 +19,7 @@ export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open dr
 
 
 // A job opens as its own page beside the sidebar; "← Back" returns to the page it was opened from, as it was left.
-const PAGES = { home: 'Home', jobs: 'Jobs', saved: 'Saved', pipeline: 'Pipeline', cvs: 'CVs', research: 'Research',
-                settings: 'Settings' };
+const PAGES = { home: 'Home', jobs: 'Jobs', saved: 'Saved', pipeline: 'Pipeline', cvs: 'CVs', settings: 'Settings' };
 function backLabel(hash) {
   const [view, scope] = hash.replace(/^#\/?/, '').split('/');
   if (view === 'jobs') return { all: 'All jobs', berlin: 'Berlin', remote: 'Remote (DE)', alerts: 'From alerts' }[scope] || 'Jobs';
@@ -54,7 +52,7 @@ export async function reloadDetail() {
 // is derived by the server from everything else (posting, CV, letter). A tab that only patched its own piece left
 // the other tabs stale ("no posting text" after a posting was saved; "☐ Cover letter written" after the letter).
 const derived = d => JSON.stringify([d.language, d.checklist, d.docs, d.application, d.upload, d.posting?.fetched_at,
-                                     d.versions.map(v => [v.id, v.saved_folder]), d.events.length, d.analysis?.created_at]);
+                                     d.versions.map(v => [v.id, v.saved]), d.events.length, d.analysis?.created_at]);
 async function refreshOnTabChange() {
   const leadId = ctx.leadId, tab = ctx.tab, held = ctx.detail, before = derived(held);
   const detail = await api('GET', `/leads/${leadId}`).catch(() => null);
@@ -98,13 +96,13 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV saved', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you' };
+// letter_saved, answers_saved and pushed: what older timelines hold
+const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV chosen', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you' };
 
 // What to do next for an open step of the apply checklist (the server decides what is done).
 function stepAction(key, lead) {
   const url = safeUrl(lead.url);
-  if (key === 'cv_saved') return `<a class="btn" href="#/lead/${lead.id}/cv">Make / save CV</a>`;
-  if (key === 'pushed') return '<button class="btn" id="act-publish" title="Shows the files first — nothing is pushed before you confirm">Commit &amp; push…</button>';
+  if (key === 'cv_saved') return `<a class="btn" href="#/lead/${lead.id}/cv">Make / choose CV</a>`;
   if (key === 'cover_letter') return `<a class="btn" href="#/lead/${lead.id}/letter">Write letter</a>`;
   if (key === 'portal_opened') return url ? `<a class="btn" id="act-portal" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open job page ↗</a>` : '<span class="note">This job has no link.</span>';
   if (key === 'applied') return '<button class="btn" id="act-applied">Mark applied today</button>';
@@ -132,7 +130,7 @@ function documentsList(docs) {
   const open = docs.filter(x => x.needed && !x.done).length;
   return `<ul class="docs-asked" id="docs-asked"><li style="display:block"><span class="tag">The posting asks for · ${open ? `${open} still open` : 'all there'}</span></li>
     ${docs.map(x => `<li class="${x.status === 'not_needed' ? 'no' : x.needed ? '' : 'opt'}" data-status="${esc(x.status)}"><input type="checkbox" data-doc="${esc(x.key)}" ${x.done ? 'checked' : ''} ${x.auto || x.status === 'not_needed' ? 'disabled' : ''} aria-label="${esc(x.label)}">
-      <span>${esc(x.label)}${x.auto && x.status !== 'not_needed' ? ` <span class="note">· ${x.done ? 'saved in the application folder' : 'not saved to applications yet'}</span>` : ''}
+      <span>${esc(x.label)}${x.auto && x.status !== 'not_needed' ? ` <span class="note">· ${x.done ? 'ready in the app' : 'not made yet'}</span>` : ''}
         <span class="said" title="${esc(x.said)}">“${esc(x.said)}”</span></span></li>`).join('')}</ul>`;
 }
 
@@ -226,14 +224,13 @@ function renderActivity(body) {
   const showInterview = !!iv || ['applied', 'interview'].includes(a?.status);
   body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}${peoplePanel(d)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
-    ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save — it is added to <code>tracker.md</code>.</p>'}
+    ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save.</p>'}
     ${board?.possibly_ghosted ? `<div class="okbox warn">No news for ${board.days_quiet} days. Follow up once more, or set the status to <b>ghosted</b>.</div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
     ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
-    ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown, the calendar file and the thank-you.</div>' : ''}
-    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}
-      ${a?.folder ? `<span class="note">Folder: <code>application_cvs/${esc(a.folder)}</code></span>` : ''}</div>
+    ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown and the thank-you.</div>' : ''}
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
@@ -310,7 +307,7 @@ export function openDrawer(id, tab, backHash) {
   }
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
-                       comment: '', feedback: '', category: lead.category, published: null, projects: null, proj: null, projectsOpen: false,
+                       comment: '', feedback: '', category: lead.category, projects: null, proj: null, projectsOpen: false,
                        postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
@@ -360,14 +357,6 @@ $('#drawer').addEventListener('click', async e => {
     }).catch(() => {});
     return;
   }
-  if (e.target.id === 'act-publish') {                // T83: the dialog itself, not a detour over the CV tab
-    const leadId = ctx.leadId;
-    const done = await publishDialog(leadId);
-    if (!done || ctx.leadId !== leadId) return;
-    ctx.published = done;
-    await reloadDetail();
-    return renderTab();
-  }
   if (e.target.id === 'followup-write') {
     const leadId = ctx.leadId;
     Object.assign(ctx, { following: true, followError: '' });
@@ -409,7 +398,7 @@ $('#drawer').addEventListener('click', async e => {
       changes.interview = day ? { at: time ? `${day}T${time}` : day, place: $('#act-int-place').value, interviewer: $('#act-int-who').value } : { at: '' };
       if (day && !had && status === ctx.detail.application?.status && ['to-apply', 'applied'].includes(status)) changes.status = 'interview';
     } else if ($('#act-int-day') && time) { return toast('An interview needs its day — pick the date too'); }
-    return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today and in the calendar file' : 'Application saved');
+    return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today' : 'Application saved');
   }
   if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // T183
   if (e.target.id === 'posting-paste') {

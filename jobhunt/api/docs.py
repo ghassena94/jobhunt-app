@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
-from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
+from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, interview_day
 from ..contacts import first_contact, match_contact, people_view
 from ..language import form_of_address
 from ..cv.commentfacts import said_sentences
@@ -20,7 +20,7 @@ from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
 from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
-from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
+from ..pack import MAX_QUESTION_CHARS, answers_doc, write_form_answers
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
@@ -109,7 +109,7 @@ def put_sentence_back(lead_id: int, body: PutBackBody, request: Request):
         changed = put_back(doc, body.finding)
     except NothingToPutBack:
         raise ApiError(409, "nothing_to_put_back", "That finding removed no sentence — or the sentence is back already.") from None
-    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "saved_path", "saved_pdf", "pdf")})
+    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "pdf")})
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
@@ -190,7 +190,7 @@ def put_recipient(lead_id: int, body: RecipientBody, request: Request):
     _lead(deps, lead_id)
     doc = _letter(deps, lead_id)
     lines = clean_recipient(body.text)
-    deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None, saved_pdf=None)
+    deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
@@ -203,7 +203,7 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
         name = ""
     letter = docs.get("cover_letter") or {}
     names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting, follow_cv=True).language)
-    saved = [v for v in versions if v.get("saved_folder")]
+    saved = [v for v in versions if v["saved"]]
     chosen = (saved or versions or [None])[-1]
     return {"cv": names.cv, "letter": names.letter, "cv_version_id": chosen["id"] if chosen else None,
             "recipient": clean_recipient(letter.get("recipient")) or default_recipient(lead["company"], (posting or {}).get("text"))}
@@ -211,13 +211,14 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
 
 @router.get("/leads/{lead_id}/upload/cv.pdf")
 def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None):
-    """The CV as a download under its recruiter name: the version given, else the saved one, else the newest."""
+    """The CV as a download under its recruiter name: the version given, else the one chosen for the application,
+    else the newest."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     versions = deps.store.list_versions(lead_id)
     if version_id is not None:
         versions = [v for v in versions if v["id"] == version_id]
-    chosen = ([v for v in versions if v.get("saved_folder")] or versions or [None])[-1]
+    chosen = ([v for v in versions if v["saved"]] or versions or [None])[-1]
     version = deps.store.get_version(chosen["id"]) if chosen else None
     if version is None:
         raise not_found("CV")
@@ -227,40 +228,6 @@ def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None)
         raise not_found("PDF")
     name = upload_names(header_name(version["tex"]), lead["company"], version.get("language") or "en").cv
     return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
-
-
-def save_letter_files(deps, lead: dict, doc: dict) -> dict:
-    """Write the letter into the application folder: `cover_letter.md`, and — when it compiles —
-    `cover_letter.tex` and the PDF under its recruiter name. Returns {cover_letter, path, pdf_error}.
-    Raises NoApplication, PathNotAllowed; a letter that does not compile is still saved as text."""
-    files, pdf_name, pdf_error = {}, None, None
-    try:
-        doc, stored = letter_pdf(deps, lead, doc)
-        pdf_name = doc["pdf"]["filename"]
-        files = {"cover_letter.tex": stored.tex.read_bytes(), pdf_name: stored.pdf.read_bytes()}
-    except CompileError as exc:
-        pdf_error = _compile_failed(exc).message
-    except ApiError as exc:                                   # the Bank can not be read: the text is still the user's
-        pdf_error = exc.message
-    path = save_cover_letter(lead["id"], doc["text"], store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock, files=files)
-    folder = deps.store.get_application(lead["id"])["folder"]
-    deps.store.update_doc(doc["id"], saved_path=f"{folder}/{path.name}", saved_pdf=f"{folder}/{pdf_name}" if pdf_name else None)
-    return {"cover_letter": deps.store.latest_doc(lead["id"], "cover_letter"), "path": str(path), "pdf_error": pdf_error}
-
-
-@router.post("/leads/{lead_id}/cover-letter/save")
-def save_letter(lead_id: int, request: Request):
-    """Write the letter next to the saved CV: the text, its tex and the PDF a portal wants (T69)."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    doc = _letter(deps, lead_id)
-    try:
-        return save_letter_files(deps, lead, doc)
-    except NoApplication:
-        raise ApiError(409, "no_application", "Save a CV to applications first — the letter is stored in the "
-                       "same folder, next to cv.pdf.") from None
-    except PathNotAllowed:
-        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
 
 
 Question = Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
@@ -291,26 +258,6 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
         raise ai_failed(exc) from None
     return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip(), stated),
                                                result.model, deps.stamp())}
-
-
-@router.post("/leads/{lead_id}/form-answers/save")
-def save_answers(lead_id: int, request: Request):
-    """Write form_answers.md next to the saved CV."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    doc = deps.store.latest_doc(lead_id, "form_answers")
-    if doc is None:
-        raise ApiError(409, "no_form_answers", "There are no form answers yet — write them first.")
-    try:
-        path = save_form_answers(lead_id, answers_markdown(lead, doc["answers"]), store=deps.store, cv_repo=deps.cv_repo(),
-                                 clock=deps.clock)
-    except NoApplication:
-        raise ApiError(409, "no_application", "Save a CV to applications first — the answers are stored in the "
-                       "same folder, next to cv.pdf.") from None
-    except PathNotAllowed:
-        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
-    deps.store.update_doc(doc["id"], saved_path=f"{deps.store.get_application(lead_id)['folder']}/{path.name}")
-    return {"form_answers": deps.store.latest_doc(lead_id, "form_answers"), "path": str(path)}
 
 
 class FollowUpBody(BaseModel):

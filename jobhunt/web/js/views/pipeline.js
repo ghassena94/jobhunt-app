@@ -1,4 +1,4 @@
-// Pipeline — the applications as a kanban board with the six statuses of tracker.md.
+// Pipeline — the applications as a kanban board with their six statuses.
 // A card moves by drag and drop or with its status select (keyboard); both call the same API.
 import { $, esc, toast } from '../util.js';
 import { putApplication } from '../applications.js';
@@ -15,7 +15,7 @@ export function appCard(a, { compact = false } = {}) {
   // T156: a follow-up date is for an application nobody answered; one in an interview shows the interview
   const when = a.interview ? `${shortDate(a.interview.at.slice(0, 10))}${a.interview.at.slice(11) ? ' ' + a.interview.at.slice(11) : ''}` : '';
   const days = a.interview_in_days;
-  const meet = a.status !== 'interview' ? '' : !a.interview ? `<a class="chip due" href="#/lead/${a.lead_id}/activity" title="Add the date: Today counts down to it and the calendar file has it">🎤 no date yet</a>`
+  const meet = a.status !== 'interview' ? '' : !a.interview ? `<a class="chip due" href="#/lead/${a.lead_id}/activity" title="Add the date: Today counts down to it">🎤 no date yet</a>`
     : days >= 0 ? `<span class="chip ${days <= 2 ? 'due' : ''}" title="Interview on ${esc(a.interview.at.replace('T', ' '))}${a.interview.place ? ' · ' + esc(a.interview.place) : ''}">🎤 ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days'} · ${esc(when)}</span>`
     : `<span class="chip ${a.thank_you_due || a.interview_follow_up_due ? 'due' : ''}" title="Interview on ${esc(a.interview.at.replace('T', ' '))}">🎤 ${a.thank_you_due ? 'send a thank-you' : a.interview_follow_up_due ? 'no word — follow up' : 'was ' + esc(when)}</span>`;
   const follow = a.follow_up_on && a.status === 'applied'
@@ -58,17 +58,16 @@ export function renderPipeline(main) {
   const has = s => apps.some(a => a.status === s);
   const shown = column && (has(column) || !apps.length) ? column : ['interview', 'applied', 'to-apply', 'offer', 'rejected', 'ghosted'].find(has) || 'to-apply';
   main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span>
-      <a class="btn more" href="/api/calendar.ics" download="jobhunt.ics" title="Deadlines of the jobs you saved or want to apply to, and your follow-up dates — open the file in your calendar app. Download it again after changes: the events are updated, not doubled.">📅 Calendar file</a></h2>
+    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span></h2>
     ${replyRates()}
-    ${apps.length ? '' : '<div class="empty">No applications yet — save a CV or press “Mark applied” on a job.</div>'}
+    ${apps.length ? '' : '<div class="empty">No applications yet — choose a CV for a job or press “Mark applied” on it.</div>'}
     <div class="ktabs" role="tablist" aria-label="Column" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => `<button class="ktab ${s === shown ? 'on' : ''}" role="tab" aria-selected="${s === shown}" data-kcol="${s}">${label} <span>${apps.filter(a => a.status === s).length}</span></button>`).join('')}</div>
     <div class="kanban" data-show="${shown}" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => {
       const cards = apps.filter(a => a.status === s);
       return `<section class="kcol" data-status="${s}"><h3>${label} <span>${cards.length}</span></h3>
         <div class="kcards">${cards.map(a => appCard(a)).join('') || '<p class="note">—</p>'}</div></section>`;
     }).join('')}</div>
-    <p class="note" style="margin-top:14px">Drag a card to another column or use its status menu (on a phone: the tabs above show one column at a time). Every change is written to <code>tracker.md</code>; nothing is committed. “To apply” is sorted by deadline: the job that closes first is on top.</p>`;
+    <p class="note" style="margin-top:14px">Drag a card to another column or use its status menu (on a phone: the tabs above show one column at a time). Every change is kept in JobHunt’s database. “To apply” is sorted by deadline: the job that closes first is on top.</p>`;
 }
 
 let column = '';                 // the column a phone shows (T171)

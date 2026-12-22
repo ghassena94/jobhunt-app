@@ -1,8 +1,8 @@
 # JobHunt — your first real session
 
 About 30 minutes, one real application at the end. Nothing in this guide sends anything anywhere
-without a click from you: the app only talks to the AI when you press a button, and only pushes to
-GitHub when you confirm.
+without a click from you: the app only talks to the AI when you press a button, and it never commits
+or pushes anything to GitHub.
 
 ## 1. Start the app (1 minute)
 
@@ -19,51 +19,38 @@ those steps.
 
 > **The CV repo was renamed (29 November 2026).** On GitHub it is `ghassena94/jobHunt`, and the folder on this
 > Mac is now `jobHunt` (beside `jobhunt-app`); the app finds it there by itself — nothing to set. **Settings →
-> CV workspace** shows it: *Pulls from and pushes to github.com/ghassena94/jobHunt*. If it shows the old name,
+> CV repo** shows it: *Pull gets updates from github.com/ghassena94/jobHunt*. If it shows the old name,
 > run `git remote set-url origin https://github.com/ghassena94/jobHunt.git` in `jobHunt`.
-> **Overleaf** keeps its own link to GitHub: if *Menu → GitHub → Pull GitHub changes* fails or shows the old
-> repository, unlink GitHub in that menu and link the project to `ghassena94/jobHunt` again — see §10.
 
 **Your CV is already in the folder `jobHunt` beside the app?** Then skip the next section — nothing changed for you.
 
-## Connect your Overleaf CV (a new setup — 5 minutes)
+## Connect your CV folder (a new setup — 5 minutes)
 
-For anyone whose CV is an Overleaf project. A new install opens this page by itself (**Connect your CV**); later
-it is under **Settings → CV workspace → Change source**. Three steps:
+For anyone whose CV is not yet in `jobHunt` beside the app. A new install opens this page by itself (**Connect
+your CV**); later the same is in **Settings → CV repo**. Three steps:
 
-1. **Get the two things Overleaf gives you.** In Overleaf, open your CV project → **Menu → Git** (under *Sync*):
-   copy the address, `https://git.overleaf.com/<project id>`. Then **Account → Account settings → Git
-   integration → Create token** and copy the token (`olp_…`) — Overleaf shows it once.
-   *Git access is part of Overleaf's paid plans and of the plans universities give their members (TU Berlin's
-   Commons plan has it); the free plan has none.*
-2. **Paste them and press Connect.** Choose **Overleaf**, paste the address and the token. **Test the
-   connection** checks them and saves nothing; **Connect** makes JobHunt's own copy of the project (in the app's
-   `data/workspace/` folder) and shows what it found. A wrong token, a plan without Git access or a wrong
-   address is said in those words.
-3. **Import your CV.** If the project has no bullet bank yet, press **Import your CV**, pick your CV's `.tex`
+1. **Folder.** Give the full path of the folder on this Mac that holds your CV — a GitHub clone or plain files —
+   and save it. A path where there is no folder is said in those words.
+2. **Check.** The app looks into the folder and says what it found: a bullet bank it can read, or your own
+   `.tex` files and no bank yet.
+3. **Import your CV.** If the folder has no bullet bank yet, press **Import your CV**, pick your CV's `.tex`
    (or upload a PDF / Word file) and **Propose a bullet bank**. You get your CV as entries, bullets and skills
-   to read and correct. **Write the bullet bank**, then **Commit & push these files to Overleaf**.
+   to read and correct. **Write the bullet bank** writes the files into the folder.
 
 What to know:
 
-- **The token.** It is kept in the macOS Keychain (item "JobHunt"), or — when the Keychain is not available —
-  in `~/.jobhunt/config.json`, readable only by you. It is never written into the project's files or its git
-  configuration, never logged, and the app shows only its first and last four signs. **Settings → CV workspace →
-  Forget token** removes it.
 - **Your own file is not changed.** The import writes new files beside it: `master_cv.tex` (the bullet bank),
-  three `application_cvs/<category>/base_cv.tex` (the starting CV per job category — the same content at first),
-  `application_cvs/tracker.md` and `resume.cls`. It never overwrites a bullet bank that is there.
+  three `application_cvs/<category>/base_cv.tex` (the starting CV per job category — the same content at first)
+  and `resume.cls`. It never overwrites a bullet bank that is there.
 - **Nothing is added to your CV.** The file you chose is the truth. A CV in moderncv or Awesome-CV is read by the
   app itself (no AI request); a plain LaTeX file, a PDF or a Word file is sorted by the AI — one request — which
   is told to copy, not to write. Either way every word and number of the proposal is compared with your file:
   *"1 item says something your CV does not"* lists the words that stand nowhere in it, and the bank is not
   written until you changed them — or ticked **These words are true and mine**. Only you may add to your CV.
 - **How the tailored CVs look.** They are typeset with the app's own one-column class (`resume.cls`), not with
-  your original template. Your original stays in the project as it is.
-- **From then on:** the copy is pulled when the app starts (Settings → Automatic steps), and **Commit & push** (§10) goes
-  straight into the Overleaf project — no GitHub in between, no "Pull GitHub changes".
-- **GitHub or a folder instead.** *GitHub repository* clones `owner/repository` with the access your Mac's git
-  already has. *A folder on this Mac* uses a folder as it is (what the owner's setup does).
+  your original template. Your original stays in the folder as it is.
+- **The files are on this Mac only.** JobHunt never commits or pushes. If the folder is a GitHub clone, commit
+  the new files there yourself when you want them on GitHub (see §10).
 
 ## 2. Connect your Claude Code subscription (2 minutes)
 
@@ -96,12 +83,13 @@ tomorrow"*. It goes on the next day or after you raise the limit.
 
 Step 2 of the card should be green: *Found at …/jobHunt · N bullets in your bank · 3 base CVs
 read · tectonic ready*. If it is not, it says what is wrong (folder not found, a line of
-`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV workspace* — also which GitHub
-repository the folder pulls from and pushes to.
+`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV repo* — also which GitHub
+repository **Pull** gets updates from.
 
-The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It only ever writes inside
-`application_cvs/` and to `tracker.md` — with one exception you control: **Add to bank**
-writes one bullet into `master_cv.tex` when you click it (see *How comments work*).
+The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It writes nothing into the folder
+by itself — only when you click: **Add to bank** writes one bullet into `master_cv.tex` (see *How comments
+work*), and **Import your CV** writes the bank of a new setup. Your applications, letters and answers stay in
+the app.
 
 ## 4. Triage Today (5 minutes)
 
@@ -300,9 +288,9 @@ title and the facts you stated travel with it).
 3. **Preview the change** shows the one line that will be added to `master_cv.tex`, as a diff.
 4. **Add to bank** writes it. Not before, and never by itself.
 
-The file changes on this Mac only. The next **Commit & push** lists `master_cv.tex` among the files and takes
-it to Overleaf. A *new project entry* is added with **Projects for this job** (next section); a new job or a
-new degree is still written in `master_cv.tex` by hand — in Overleaf, then **Settings → Pull now**.
+The file changes on this Mac only: JobHunt never commits or pushes it (see §10). A *new project entry* is added
+with **Projects for this job** (next section); a new job or a new degree is still written in `master_cv.tex` by
+hand — in any editor; if you edit it on another computer and push it to GitHub, **Settings → Pull now** gets it.
 
 **Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
 header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
@@ -372,7 +360,7 @@ Below it the app tells you, exactly, what the professional version says **beyond
 **Add it to your bank.** Choose where it goes — *New entry in "Projects"* (your project section, under the
 title this job's CV prints), or *As bullets under* one of your degrees or jobs — and press **Preview the
 change…**. You see the lines that will be added to `master_cv.tex`, as a diff. Only **Add to bank** writes
-them; **Commit & push** offers the file the next time.
+them, on this Mac only — commit the file in your CV repo yourself when you want it on GitHub.
 
 **Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
 the entry into that CV word for word. Nothing is dropped to make room: if the CV gets longer than a page, the
@@ -440,23 +428,20 @@ interviewer reads your CV and asks about its lines; for every bullet of that CV 
 - **⚠ be ready to explain — from your comment** on every bullet that you stated in a comment and that is not
   in your bullet bank: nothing but your memory backs it, and a good interviewer asks exactly there.
 
-The sheet belongs to one CV version. The panel starts with **the version you saved to your applications** — the
-CV you send — or, when none is saved yet, the newest; **For which CV?** lets you choose another one (its stored
+The sheet belongs to one CV version. The panel starts with **the version you chose for the application** — the
+CV you send — or, when none is chosen yet, the newest; **For which CV?** lets you choose another one (its stored
 sheet is shown; a new one costs one request). The story is checked against your bullet bank as it is today, and
 so are the questions: a number or a tool the AI put into a question is listed under "⚠ Not in your bullet bank".
 
-## 7. Save (1 minute)
+## 7. Choose the CV for the application (1 minute)
 
-**Save to applications** (above the PDF, and again at the end of the review column) writes
-`application_cvs/<category>/<company>-<role>/` with `cv.tex`, `cv.pdf` and `job.md`, and adds the job to
-`tracker.md` as *to-apply*. Nothing leaves your computer yet. A green strip above the Make CV box then says
-what is left — **Next: cover letter →**, **Apply checklist**, **Commit & push…**.
-The same PDF is also there under the name a recruiter files it by — `Aicha_Ghassen_CV_Siemens.pdf` (your
-name as it is in the CV's header, then the company). If the job already has a cover letter, this one Save
-takes it along. If you made a cover letter or answers later, their tabs have **Save next to the CV**.
-**Show in Finder** beside the saved path opens a Finder window with the PDF selected — drag it into the
-portal's upload box, or use it to find the folder in the upload dialog. (The same button is on the Cover
-letter and Answers tabs and on each tailored CV of the **CVs** view.)
+**Use for the application** (above the PDF, and again at the end of the review column) marks this version as
+the CV you send (**chosen ✓**) and adds the job to your applications as *to-apply*. Nothing is written into your
+CV repo and nothing leaves your computer. A green strip above the Make CV box then says what is left —
+**Next: cover letter →**, **Apply checklist**.
+**Download PDF** on the CV tab gives you the PDF under the name a recruiter files it by —
+`Aicha_Ghassen_CV_Siemens.pdf` (your name as it is in the CV's header, then the company). Drag it into the
+portal's upload box.
 
 ### The cover letter as a PDF
 
@@ -476,14 +461,10 @@ request; a comment like "mention I can start in January" is optional) — or typ
 3. **Download both** — the CV and the letter, named `Aicha_Ghassen_CV_<Company>.pdf` and
    `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
    ask once whether the page may download two files.
-4. **Save next to the CV** writes `cover_letter.md` (the text), `cover_letter.tex` and the named PDF into
-   the application folder. Commit & push takes the text and the tex; the PDFs stay on your Mac, because
-   your CV repo ignores `*.pdf` (as it does for `cv.pdf`).
-
 The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
 upload it.
 
-**Read the letter and the answers before you save them.** The app does not check them against your bank: what
+**Read the letter and the answers before you send them.** The app does not check them against your bank: what
 the AI wrote stays, and only you know whether it is true. A greeting names a person only if the posting (or your
 comment) does — otherwise the plain greeting is used and the **Notes** beside the text say so. A letter written
 before the app stopped checking may list sentences it took out: **Put back** returns one where it stood (no AI
@@ -491,22 +472,20 @@ request).
 
 ## 8. Apply, then mark applied (the application itself)
 
-Open the job's **Activity** tab — it is the checklist: CV → published → cover letter → job page →
+Open the job's **Activity** tab — it is the checklist: CV chosen → cover letter → job page opened →
 applied → follow-up date.
 
-1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab, or
-   the files in the application folder); the answers can be copied from their tab.
+1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab);
+   the answers can be copied from their tab.
 2. Back in the app press **Mark applied today** on the checklist. This sets today's date and a follow-up
    date one week ahead.
-
-The checklist's **Commit & push…** is §10 — it is not needed for applying; do it now or later.
 
 ### What the posting asks you to send
 
 Under the checklist: **The posting asks for** — the documents the posting names (CV, cover letter — or "none
 needed" —, certificates, transcript of records, certificate of enrolment, portfolio, references, work permit) and
 what it wants stated (salary expectation, earliest start), each with the sentence that says so. The CV and the
-letter are ticked by the app once they are saved to the application folder; the others you tick yourself when
+letter are ticked by the app once a CV is chosen and a letter is written; the others you tick yourself when
 you have the file ready.
 
 A document the posting calls **optional** ("Anschreiben (optional)", "ggf.", "if available", "keine Pflicht", "nice
@@ -538,7 +517,7 @@ a reply ("14 days ago, no reply — two weeks: follow up once more, or move on")
 **Done · +7** (on the Today line or the Pipeline card: you followed up, ask again in a week), or the application
 has news: a status that changed, a note, a next step. Editing a date is no news — the reminder stays. After three quiet weeks the card offers **Mark ghosted**. Above the
 board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV (the
-category of the CV you **saved** for the application), how
+category of the CV you **chose** for the application), how
 many were answered (interview, offer or rejection) and how many led to an interview. A hint about which CV
 works, not a statistic: with five applications one answer is 20 %.
 
@@ -546,7 +525,6 @@ When the follow-up date arrives the job appears under **Follow-ups due** on Home
 its Activity tab; **Write follow-up e-mail** there writes a short, polite follow-up (one request) that you
 copy into your mail program. Change the status
 on the **Pipeline** board as answers come in (interview, offer, rejected, ghosted).
-**📅 Calendar file** on Home downloads deadlines, interviews and follow-up dates for your calendar app.
 
 ### When you get an interview
 
@@ -555,9 +533,7 @@ On the job's **Activity** tab enter **Interview on**, the **time**, the **place 
 
 - no follow-up reminders: they answered. The checklist has no "Follow-up date" step and the form no "Follow up
   on" while the status is *interview* or later; before the interview there is no e-mail to write ("nothing to chase");
-- Today counts down under **Upcoming interviews** and links the **Prep** tab; the calendar file has the
-  interview with its time (Berlin time, summer and winter) and place, and reminds you the day before and 30
-  minutes before — without a time: at 09:00 the day before (download the file again after a change);
+- Today counts down under **Upcoming interviews** and links the **Prep** tab;
 - the day after: **Draft thank-you** — a short thank-you addressed to the interviewer. If the interviewer is one
   of the job's **People** ("Frau Weber" for "Frau Dr. Jana Weber"), their address is filled in and **Open in your
   mail app** is there; nobody's address is guessed. It says nothing about what was said in the interview (the
@@ -585,20 +561,17 @@ document (or "du / dein / euch" in a formal one) the yellow box lists it — "se
 sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
 "3 December 2026"), never "2026-12-03".
 
-## 10. Commit & push to Overleaf
+## 10. Your CV repo and GitHub
 
-Press **Commit & push…** — on the Activity checklist, in the green strip above the Make CV box or in the
-saved CV's box. The app shows exactly which files it will publish (the application folder and `tracker.md`),
-the commit message and **the repository it pushes to** — expect `github.com/ghassena94/jobHunt`; nothing
-happens until you confirm. Then: `git pull --ff-only`, add exactly those files, commit, push.
+JobHunt never commits or pushes. Your applications, letters and answers live in the app's database; the CV repo
+changes only when you click **Add to bank**, write a project into the bank or **Import your CV** — and then only on
+this Mac. To have such a change on GitHub, commit and push it in your CV repo yourself (`git add master_cv.tex`,
+`git commit`, `git push`), when you want.
 
-In Overleaf: **Menu → GitHub → Pull GitHub changes**. Your tailored `cv.tex` is then in
-the project. (Connected to Overleaf directly — the section *Connect your Overleaf CV* — the dialog names
-`git.overleaf.com/<project id>` and the files are in the project as soon as the push is done.)
-
-**After the rename.** Overleaf remembers the repository it was linked to. If the pull there fails, or the
-GitHub menu still names the old repository: **Menu → GitHub → unlink**, then link the project to
-`ghassena94/jobHunt` again and pull. Your files in Overleaf and on GitHub are not touched by re-linking.
+The other way works by itself: when the app starts it pulls the CV repo from GitHub (`git pull --ff-only` —
+**Settings → Automatic steps → Pull on start**), and **Pull now** there pulls at once. A pull that git refuses
+(for example because the folder has changes of yours that are not committed) changes nothing; the message shows
+git's own words.
 
 ---
 
@@ -607,12 +580,12 @@ GitHub menu still names the old repository: **Menu → GitHub → unlink**, then
 **CVs → Bullet bank check** is a read-only report on `master_cv.tex`: every **number that more than one bullet
 states** ("50%" in three bullets reads like one result counted three times — an interviewer will ask which is
 which), pairs of **nearly identical bullets**, and pairs that say nearly the same **with different numbers**. The
-app never edits the bank because of it — decide in Overleaf what to merge, reword or keep. Two wordings you mark
+app never edits the bank because of it — decide in `master_cv.tex` (any editor) what to merge, reword or keep. Two wordings you mark
 as one point in the bank (`% variant`) are not listed.
 
-## Two checks only you can do
+## A check only you can do
 
-They were not possible while the app was built, so the first time is the test. Both are safe to try.
+It was not possible while the app was built, so the first time is the test. It is safe to try.
 
 ### A. An Anthropic API key (only if you want one — the subscription is enough)
 
@@ -624,19 +597,8 @@ They were not possible while the app was built, so the first time is the test. B
 The key is stored only in `~/.jobhunt/config.json` (readable by you alone) and is never shown again in
 full.
 
-### B. The first real push
-
-1. Before you confirm **Commit & push**, read the dialog: the file list must contain only your new
-   application folder and `tracker.md`, and the repository must be
-   `github.com/ghassena94/jobHunt`.
-2. Confirm. Expect *pushed* and the reminder to pull in Overleaf.
-3. On GitHub: one new commit with exactly those files. In Overleaf: pull, open the new `cv.tex`,
-   compile.
-4. If git refuses (for example because the remote has changes): nothing was pushed and nothing is lost —
-   the message shows git's own words. **Settings → Automatic steps → Pull now** pulls; then try again.
-
-Note: Overleaf compiles with pdfLaTeX, the app with tectonic. The page can differ by a line. If the
-Overleaf PDF is the one you send, look at it once before sending.
+Note: the app typesets with tectonic; another LaTeX tool (pdfLaTeX in an online editor) can break a page one
+line differently. If you send a PDF made elsewhere, look at it once before sending.
 
 ---
 
@@ -652,13 +614,13 @@ Overleaf PDF is the one you send, look at it once before sending.
 - **"I asked for something and it is not in the CV"** — look at the yellow box on top of the result; it says
   why and has the button. If there is no yellow box and it is still not there, write it again in the feedback
   box in other words — and tell `docs/UX_WALKTHROUGH.md`.
-- **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (Overleaf, or any
+- **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (any
   editor); the app only ever adds.
 - **A job is missing** — jobs live in the app's database, not in the CV repo: **📬 Fetch new jobs** reads new
   alert e-mails, **＋ Add job** adds one by hand. A job from an alert is only kept when its place is one of
   **Settings → Which alert jobs to keep** (or it is remote, if ticked). Files like `job_leads*.md` in the CV repo
   are no longer read; you can delete them.
-- **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
+- **A pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read
   on every tab change); reload the page and tell `docs/UX_WALKTHROUGH.md`.

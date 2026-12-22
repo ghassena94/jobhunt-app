@@ -148,6 +148,17 @@ MIGRATIONS: list[str] = [
     ALTER TABLE leads DROP COLUMN fit;
     DELETE FROM app_state WHERE key IN ('best5_pick', 'best5_seen_week', 'pack_queue');
     """,
+    # Applications live only in the database: no Application folder in the CV repo and no tracker.md row. A CV
+    # version is marked as the one chosen for the application instead of naming its folder. The mark of a Bank
+    # edit waiting to be published goes with the publish action.
+    """
+    ALTER TABLE applications DROP COLUMN folder;
+    ALTER TABLE applications DROP COLUMN tracker_row;
+    ALTER TABLE cv_versions ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
+    UPDATE cv_versions SET saved = 1 WHERE saved_folder IS NOT NULL;
+    ALTER TABLE cv_versions DROP COLUMN saved_folder;
+    DELETE FROM app_state WHERE key = 'bank_edited';
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -535,6 +546,7 @@ class Store:
         d["layout"] = json.loads(d["layout"]) if d["layout"] else {"link_labels": {}, "section_titles": {}}
         d["outcome"] = json.loads(d["outcome"]) if d["outcome"] else {"not_done": [], "proposed": [], "applied": [], "language": None}
         d["fallback_used"] = bool(d["fallback_used"])
+        d["saved"] = bool(d["saved"])
         d["stated"] = json.loads(d["stated"]) if d.get("stated") else []     # T135: what of its comment was ticked "I did this"
         return d
 
@@ -577,7 +589,7 @@ class Store:
         """Version summaries of a lead, v1 first (no draft / tex / reports)."""
         with self._tx() as db:
             rows = db.execute(self._VERSION_SELECT + " WHERE v.lead_id=? ORDER BY v.n", (lead_id,)).fetchall()
-        keep = ("id", "n", "category", "language", "model", "fallback_used", "saved_folder", "created_at",
+        keep = ("id", "n", "category", "language", "model", "fallback_used", "saved", "created_at",
                 "comment", "parent_version_id")
         return [{k: v for k, v in self._version(r).items() if k in keep} for r in rows]
 
@@ -656,13 +668,13 @@ class Store:
         with self._tx() as db:
             db.execute("DELETE FROM project_drafts WHERE id=?", (draft_id,))
 
-    def set_version_saved(self, version_id: int, folder: str) -> None:
+    def set_version_saved(self, version_id: int) -> None:
+        """Mark the version as the CV chosen for the job's application."""
         with self._tx() as db:
-            db.execute("UPDATE cv_versions SET saved_folder=? WHERE id=?", (folder, version_id))
+            db.execute("UPDATE cv_versions SET saved=1 WHERE id=?", (version_id,))
 
     # ---- applications and events ---------------------------------------------------------
-    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "folder", "notes", "created_on",
-                          "tracker_row", "interview")
+    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview")
 
     @staticmethod
     def _application(row: sqlite3.Row) -> dict[str, Any]:
@@ -681,8 +693,7 @@ class Store:
         return self._application(row) if row else None
 
     def upsert_application(self, lead_id: int, *, now: str, today: str | None = None, **fields: Any) -> dict[str, Any]:
-        """Create the lead's Application (it then needs a `status`) or change the given fields.
-        `tracker_row` is the row as last read from / written to tracker.md."""
+        """Create the lead's Application (it then needs a `status`) or change the given fields."""
         unknown = set(fields) - set(self.APPLICATION_FIELDS)
         if unknown:
             raise ValueError(f"not an application field: {sorted(unknown)}")
@@ -714,12 +725,6 @@ class Store:
                 "FROM applications a JOIN leads l ON l.id = a.lead_id "
                 "ORDER BY COALESCE(a.applied_on, a.created_on, ''), a.lead_id").fetchall()
         return [self._application(r) for r in rows]
-
-    def folder_owner(self, folder: str) -> int | None:
-        """The lead whose Application uses this folder (relative to application_cvs/)."""
-        with self._tx() as db:
-            row = db.execute("SELECT lead_id FROM applications WHERE folder=?", (folder,)).fetchone()
-        return row["lead_id"] if row else None
 
     # ---- the people and the documents of a job (T165, T166) ----------------------------------
     def get_lead_people(self, lead_id: int) -> dict[str, Any]:
@@ -792,8 +797,3 @@ class Store:
         marks = ",".join("?" * len(kinds))
         with self._tx() as db:
             return [dict(r) for r in db.execute(f"SELECT lead_id, at, kind, detail FROM events WHERE kind IN ({marks}) ORDER BY at, id", kinds)]
-
-    def set_tracker_row(self, lead_id: int, line: str) -> None:
-        """Remember the row as written to tracker.md (does not count as a change of the Application)."""
-        with self._tx() as db:
-            db.execute("UPDATE applications SET tracker_row=? WHERE lead_id=?", (line, lead_id))

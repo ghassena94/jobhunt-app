@@ -1,9 +1,9 @@
-"""Where the Git token of the CV workspace is kept (T90) — the `TokenStore` seam.
+"""Where a secret of the app is kept — the `TokenStore` seam. Today: the Google app password of the job-alert mailbox.
 
-One token (the Overleaf Git authentication token), two places: the macOS Keychain (`KeychainTokens`, through
-the `security` command line) or `~/.jobhunt/config.json`, 0600 (`FileTokens`). `default_tokens` prefers the
-Keychain and falls back to the file when the Keychain is not there or refuses. The token is handed to
-`security` on standard input, never as an argument (arguments are visible to every process of the Mac).
+Two places: the macOS Keychain (`KeychainTokens`, through the `security` command line) or `~/.jobhunt/config.json`,
+0600 (`FileTokens`). `gmail_passwords` prefers the Keychain and falls back to the file when the Keychain is not there
+or refuses. The secret is handed to `security` on standard input, never as an argument (arguments are visible to
+every process of the Mac).
 """
 from __future__ import annotations
 
@@ -18,10 +18,9 @@ from .config import ConfigStore, Paths, remember_secret
 log = logging.getLogger("jobhunt")
 
 SERVICE = "JobHunt"
-ACCOUNT = "cv-workspace-git-token"
-# what can be written into one `security -i` line without quoting — every token Overleaf and GitHub issue fits
+GMAIL_ACCOUNT = "gmail-app-password"
+# what can be written into one `security -i` line without quoting
 _PLAIN = re.compile(r"^[A-Za-z0-9_.~+/=-]{8,300}$")
-TOKEN_SHAPE = re.compile(r"^[!-~]{8,300}$")          # printable, no space
 
 
 class TokenStore(Protocol):
@@ -31,18 +30,10 @@ class TokenStore(Protocol):
     def where(self) -> str | None: ...               # "keychain" | "config" | None (no token)
 
 
-def clean_token(token: str | None) -> str:
-    """The token as pasted, or ValueError (which never repeats it)."""
-    token = (token or "").strip()
-    if not TOKEN_SHAPE.match(token):
-        raise ValueError("that does not look like a Git token (one word of at least 8 signs — Overleaf's start with olp_)")
-    return token
-
-
 class FileTokens:
-    """`git_token` (or another `field`) of ~/.jobhunt/config.json (0600, written atomically by ConfigStore)."""
+    """`field` of ~/.jobhunt/config.json (0600, written atomically by ConfigStore)."""
 
-    def __init__(self, config: ConfigStore, field: str = "git_token"):
+    def __init__(self, config: ConfigStore, field: str):
         self.config, self.field = config, field
 
     def get(self) -> str | None:
@@ -71,7 +62,7 @@ class KeychainTokens:
     """A generic password of the login Keychain (service "JobHunt"). `get` → None when there is none;
     `set` raises KeychainError when the Keychain refuses or the token can not be written on one line."""
 
-    def __init__(self, bin: str = "security", service: str = SERVICE, account: str = ACCOUNT,
+    def __init__(self, bin: str = "security", service: str = SERVICE, account: str = GMAIL_ACCOUNT,
                  runner: Callable = subprocess.run, timeout: int = 15):
         self.bin, self.service, self.account, self.runner, self.timeout = bin, service, account, runner, timeout
 
@@ -138,15 +129,6 @@ class PreferKeychain:
 
     def where(self) -> str | None:
         return self.keychain.where() or self.file.where()
-
-
-def default_tokens(paths: Paths, config: ConfigStore) -> TokenStore:
-    file = FileTokens(config)
-    keychain = KeychainTokens(paths.security_bin)
-    return PreferKeychain(keychain, file) if paths.keychain and keychain.available() else file
-
-
-GMAIL_ACCOUNT = "gmail-app-password"
 
 
 def gmail_passwords(paths: Paths, config: ConfigStore) -> TokenStore:

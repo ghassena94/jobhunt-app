@@ -22,8 +22,7 @@ class Paths:
     app_root: Path
     home: Path                      # secrets: ~/.jobhunt
     data_dir: Path                  # jobhunt.db, cv/, build/
-    cv_repo: Path                   # the CV repo (read; writes only under application_cvs/)
-    reports_dir: Path
+    cv_repo: Path                   # the CV repo (read; written only by "Add to bank" and the CV import)
     port: int = DEFAULT_PORT
     host: str = "127.0.0.1"                 # the address uvicorn binds (JOBHUNT_HOST; 0.0.0.0 inside Docker only)
     claude_bin: str = "claude"
@@ -31,8 +30,7 @@ class Paths:
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
     cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
     no_fetch: bool = False                  # JOBHUNT_NO_FETCH=1: never request a job link (tests, smoke, offline)
-    no_reveal: bool = False                 # JOBHUNT_NO_REVEAL=1: "Show in Finder" opens nothing (smoke, screenshots)
-    keychain: bool = False                  # keep the Git token in the macOS Keychain (JOBHUNT_KEYCHAIN=0 switches it off)
+    keychain: bool = False                  # keep the mailbox password in the macOS Keychain (JOBHUNT_KEYCHAIN=0 switches it off)
     security_bin: str = "security"          # the Keychain's command line (JOBHUNT_SECURITY_BIN; tests use a stand-in)
 
     @classmethod
@@ -46,7 +44,6 @@ class Paths:
             home=path("JOBHUNT_HOME", user_home / ".jobhunt"),
             data_dir=path("JOBHUNT_DATA_DIR", app_root / "data"),
             cv_repo=path("JOBHUNT_CV_REPO", app_root.parent / "jobHunt"),
-            reports_dir=path("JOBHUNT_REPORTS_DIR", app_root.parent / "reports"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             host=env.get("JOBHUNT_HOST") or "127.0.0.1",
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
@@ -54,7 +51,6 @@ class Paths:
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
             cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
             no_fetch=env.get("JOBHUNT_NO_FETCH", "") not in ("", "0"),
-            no_reveal=env.get("JOBHUNT_NO_REVEAL", "") not in ("", "0"),
             keychain=(env.get("JOBHUNT_KEYCHAIN") or ("1" if sys.platform == "darwin" else "0")) != "0",
             security_bin=env.get("JOBHUNT_SECURITY_BIN") or "security",
         )
@@ -77,18 +73,9 @@ MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
 
 
-class WorkspaceConfig(BaseModel):
-    """Where the CV repo comes from (T89). `url` is the address git clones — never with a token in it."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["overleaf", "github", "local"]
-    url: str | None = None
-    main_tex: str | None = None             # the user's own CV file the bullet bank was imported from
-
-
 class Config(BaseModel):
-    """The content of ~/.jobhunt/config.json. The key never appears in repr/str."""
+    """The content of ~/.jobhunt/config.json. The key never appears in repr/str. A key the app no longer has (the git
+    token, the Overleaf workspace, the fact-check switches) is dropped when the file is read."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -96,10 +83,8 @@ class Config(BaseModel):
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
-    git_token: str | None = None                # the Overleaf Git token — only when the Keychain is not used (T90)
     gmail_address: str | None = None            # the mailbox the job alerts go to (T191)
     gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used (T191)
-    workspace: WorkspaceConfig | None = None    # None: a local folder — `cv_repo` or the default (T89)
     pull_on_start: bool = True
     alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
     alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
@@ -174,9 +159,8 @@ class Config(BaseModel):
 
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
-        token = "***" if self.git_token else None
-        return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, git_token={token!r}, model={self.model!r}, "
-                f"cv_repo={self.cv_repo!r}, workspace={self.workspace!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
+        return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
+                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
                 f"default_language={self.default_language!r})")
 
@@ -188,9 +172,7 @@ class Config(BaseModel):
 KEY_SHAPE = re.compile(r"^sk-ant-[A-Za-z0-9_-]{10,}$")
 _KEY_IN_TEXT = re.compile(r"sk-ant-[A-Za-z0-9_-]+")
 
-
-_OVERLEAF_TOKEN_IN_TEXT = re.compile(r"olp_[A-Za-z0-9]{8,}")
-_KNOWN_SECRETS: set[str] = set()        # tokens the app has handled in this process (T90): masked whatever their shape
+_KNOWN_SECRETS: set[str] = set()        # secrets the app has handled in this process: masked whatever their shape
 
 
 def remember_secret(value: str | None) -> None:
@@ -200,19 +182,14 @@ def remember_secret(value: str | None) -> None:
 
 
 def has_secret(text: str) -> bool:
-    return "sk-ant-" in text or "olp_" in text or any(secret in text for secret in _KNOWN_SECRETS)
+    return "sk-ant-" in text or any(secret in text for secret in _KNOWN_SECRETS)
 
 
 def redact(text: str) -> str:
-    """No Anthropic key and no Git token survives in text that is logged or shown."""
+    """No Anthropic key and no secret the app holds survives in text that is logged or shown."""
     for secret in sorted(_KNOWN_SECRETS, key=len, reverse=True):
         text = text.replace(secret, "***")
-    return _OVERLEAF_TOKEN_IN_TEXT.sub("olp_***", _KEY_IN_TEXT.sub("sk-ant-***", text))
-
-
-def token_hint(token: str) -> str:
-    """A token as it is shown: its first and last four signs."""
-    return f"{token[:4]}…{token[-4:]}" if len(token) >= 12 else "…"
+    return _KEY_IN_TEXT.sub("sk-ant-***", text)
 
 
 def key_hint(key: str) -> str:

@@ -1,19 +1,19 @@
 """S11 — the MVP end to end through the real process.
 
 Boots ./run.sh (fake provider, temp data dir, temp copy of the fixture CV repo, real tectonic) and
-drives the HTTP API: import → paste a posting → Make CV → poll → the PDF is 1 page → save → files and
-tracker row exist → mark applied → … → German CV → cover letter (a removed sentence put back, the letter as a
-one-page PDF in the CV's design, both PDFs under the recruiter's name — T69, T73) → interview prep → … → a letter
-that follows its CV, coverage as printed (T70, T72) → CVs and Research.
+drives the HTTP API: jobs in the database → paste a posting → Make CV → poll → the PDF is 1 page → choose it for
+the application (the CV repo stays byte for byte as it was) → mark applied → … → German CV → cover letter (the
+letter as a one-page PDF in the CV's design, both PDFs under the recruiter's name) → interview prep → … → a letter
+that follows its CV, coverage as printed → CVs.
     uv run python scripts/smoke.py
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import shutil
 import sys
-import urllib.parse
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -28,14 +28,19 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)                 # its font-en
 from _harness import FIXTURE_IMPORT, Failure, Server, main, step                    # noqa: E402
 
 COMPANY = "Müller & Söhne GmbH"
-FOLDER = "Mueller-Soehne-GmbH_Werkstudent-KI-Agenten"
-CV_UPLOAD = "Example_Alex_CV_Mueller_Soehne.pdf"                    # T69: <Last>_<First>_CV_<Company>.pdf, the name of the CV header
+CV_UPLOAD = "Example_Alex_CV_Mueller_Soehne.pdf"                    # <Last>_<First>_CV_<Company>.pdf, the name of the CV header
 LETTER_UPLOAD = "Example_Alex_Cover_Letter_Mueller_Soehne.pdf"
 
 
 def check(condition: bool, reason: str) -> None:
     if not condition:
         raise Failure(reason)
+
+
+def snapshot(folder: Path) -> dict[str, str]:
+    """Every file of a folder → the hash of its bytes: equal snapshots mean nothing was written."""
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
 def run() -> None:
@@ -49,7 +54,8 @@ def run() -> None:
         check(len(leads) == 16, f"expected 16 imported leads, got {len(leads)}")
         check(meta["provider"]["connected"] and meta["provider"]["name"] == "fake", "the fake provider is not connected")
         check(meta["tools"]["tectonic"]["ok"], "the server does not find tectonic")
-        step(f"{len(leads)} leads imported from the lead lists and the tracker")
+        step(f"{len(leads)} jobs in the database, two of them with an application")
+        untouched = snapshot(server.cv_repo)                       # the CV repo as it was: the app only reads it
         # Iteration 10 (docs/UX_WALKTHROUGH.md): what the first session needs from the API
         start = next(s for s in server.get("/api/today")["sections"] if s["key"] == "start")
         check(1 <= len(start["items"]) <= 8 and start["items"][0]["action"]["label"] == "Review", f"Today on the first day offers no leads to start with: {start}")     # T84
@@ -98,28 +104,20 @@ def run() -> None:
         step(f"ATS check: {ats['lines_found']}/{ats['lines_total']} lines read back from the real PDF, no ligature signs; the first-run card is gone")
 
         saved = server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
-        folder = Path(saved["path"])
-        check(saved["folder"].endswith(FOLDER) and saved["folder"].startswith("hybrid/"), f"unexpected folder {saved['folder']}")
-        check(folder.is_relative_to(server.cv_repo / "application_cvs"), "saved outside the temp CV repo")
-        for name in ("cv.tex", "cv.pdf", "job.md", CV_UPLOAD):         # T69: the CV also under the name a recruiter files it by
-            check((folder / name).is_file() and (folder / name).stat().st_size > 0, f"{name} is missing in {folder}")
-        check((folder / CV_UPLOAD).read_bytes() == (folder / "cv.pdf").read_bytes(), f"{CV_UPLOAD} is not the saved cv.pdf")
-        check(saved["letter"] is None, f"a CV saved for a job without a letter reports one: {saved['letter']}")
-        check(len(pypdf.PdfReader(str(folder / "cv.pdf")).pages) == version.get("pages", 1), "the saved cv.pdf has another page count")
-        job = (folder / "job.md").read_text()
-        check(COMPANY in job and "> We build AI agents" in job, "job.md lacks the company or the posting")
-        tracker = (server.cv_repo / "application_cvs" / "tracker.md").read_text()
-        row = next((line for line in tracker.splitlines() if COMPANY in line), "")
-        check("| to-apply |" in row and saved["folder"] in row, f"tracker row is wrong: {row!r}")
-        check(not (server.cv_repo / ".git").exists(), "something ran git in the CV repo")
-        step(f"saved to application_cvs/{saved['folder']} (cv.tex, cv.pdf, job.md) and to tracker.md")
+        check(saved["application"]["status"] == "to-apply" and server.get(f"/api/cv-versions/{version['id']}")["saved"] is True,
+              f"choosing the CV for the application: {saved}")
+        status, headers, raw = server.request("GET", f"/api/leads/{lead['id']}/upload/cv.pdf?version_id={version['id']}")
+        check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{CV_UPLOAD}"' and raw == pdf,
+              f"the CV download of the CV tab: {status} {headers.get('content-disposition')}")
+        check(snapshot(server.cv_repo) == untouched and not (server.cv_repo / ".git").exists(),
+              "choosing the CV wrote into the CV repo or ran git in it")
+        step(f"v1 chosen for the application (to apply); downloaded as {CV_UPLOAD}; the CV repo is byte for byte as it was")
 
-        applied = server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied"})["application"]
-        tracker = (server.cv_repo / "application_cvs" / "tracker.md").read_text()
-        row = next((line for line in tracker.splitlines() if COMPANY in line), "")
-        check(applied["status"] == "applied" and "| applied |" in row and tracker.count(COMPANY) == 1,
-              f"mark applied did not update the tracker row: {row!r}")
-        step(f"marked applied ({applied['applied_on']}, follow-up {applied['follow_up_on']})")
+        applied = server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied", "notes": "Sent through the portal."})["application"]
+        check(applied["status"] == "applied" and applied["notes"] == "Sent through the portal." and "folder" not in applied,
+              f"mark applied: {applied}")
+        check(snapshot(server.cv_repo) == untouched, "a status change wrote into the CV repo")
+        step(f"marked applied ({applied['applied_on']}, follow-up {applied['follow_up_on']}) — in the database only, nothing written to the CV repo")
 
         posting = server.get(f"/api/leads/{lead['id']}")["posting"]
         check(posting["ws_check"] is not None and posting["source"] == "pasted", "the posting has no working-student check")
@@ -136,8 +134,8 @@ def run() -> None:
         check(board[COMPANY]["status"] == "applied" and board[COMPANY]["follow_up_due"] is False, "the pipeline card is wrong")
         server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "interview", "next_step": "Tech interview"})
         kinds = [e["kind"] for e in server.get(f"/api/leads/{lead['id']}")["events"]]
-        check(kinds == ["cv_saved", "status", "status", "next_step"], f"unexpected timeline: {kinds}")
-        step("pipeline: moved to interview, timeline has cv_saved → applied → interview → next step")
+        check(kinds == ["cv_saved", "status", "note", "status", "next_step"], f"unexpected timeline: {kinds}")
+        step("pipeline: moved to interview, timeline has cv chosen → applied → note → interview → next step")
 
         added = server.call("POST", "/api/leads", {"company": "Alpine Ski House", "title": "Working Student Data Platform",
                                                    "url": "https://alpineskihouse.example/jobs/42", "category": "technical"},
@@ -148,8 +146,8 @@ def run() -> None:
         check(again["lead"]["id"] == added["lead"]["id"], "adding the same job again made a second job")
         check(len(server.get("/api/leads")["leads"]) == 17, "expected 17 leads after adding one")
         check(not list(server.cv_repo.rglob("job_leads*")), "a job list was written into the CV repo")
-        git = server.get("/api/git/status")
-        check(git["repo"] is False and not (server.cv_repo / ".git").exists(), "the CV repo copy became a git repository")
+        check(snapshot(server.cv_repo) == untouched and not (server.cv_repo / ".git").exists(), "adding a job wrote into the CV repo")
+        check(server.request("GET", "/api/git/status")[0] == 404, "the publish routes are still there")
         step("job added by hand → the database (adding it again opens it); no file written, no git repository touched")
 
         v2 = server.make_cv(lead["id"], comment="shorter summary", parent_version_id=version["id"], category="hybrid")
@@ -172,32 +170,26 @@ def run() -> None:
               f"the cover letter is wrong or a sentence was taken out: {letter['findings']}")
         edited = letter["text"].replace("Dear Hiring Team,", "Dear Ms Müller,")
         server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": edited})
-        stored = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/save", {})
-        check((folder / "cover_letter.md").read_text(encoding="utf-8") == edited + "\n", "cover_letter.md is not the edited letter")
-        check(stored["cover_letter"]["saved_path"] == f"{saved['folder']}/cover_letter.md", "the letter's saved path is wrong")
-        step("cover letter: written as asked, nothing taken out, edit kept, saved next to cv.pdf")
+        check(server.get(f"/api/leads/{lead['id']}")["docs"]["cover_letter"]["text"] == edited, "the edited letter was not kept")
+        check(server.request("POST", f"/api/leads/{lead['id']}/cover-letter/save", {})[0] in (404, 405), "the letter is still saved into a folder")
+        step("cover letter: written as asked, nothing taken out, edit kept in the database")
 
-        # T69: the letter as a PDF in the CV's design (real tectonic), read back, under the recruiter's name
-        made = stored["cover_letter"]["pdf"]
-        check(stored["pdf_error"] is None and stored["cover_letter"]["saved_pdf"] == f"{saved['folder']}/{LETTER_UPLOAD}",
-              f"the letter's PDF was not saved: {stored['pdf_error']} / {stored['cover_letter']['saved_pdf']}")
+        # the letter as a PDF in the CV's design (real tectonic), read back, under the recruiter's name
+        made = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/pdf", {})["cover_letter"]["pdf"]
         check(made["one_page"] and made["pages"] == 1 and made["layout"] == "11 pt" and made["filename"] == LETTER_UPLOAD, f"letter PDF: {made}")
         check(made["ats"]["ok"] and made["ats"]["lines_found"] == made["ats"]["lines_total"] and made["recipient"] == [COMPANY],
               f"the letter PDF does not read back: {made['ats']} / {made['recipient']}")
-        names = sorted(p.name for p in folder.iterdir())
-        check(names == sorted([CV_UPLOAD, LETTER_UPLOAD, "cover_letter.md", "cover_letter.tex", "cv.pdf", "cv.tex", "job.md"]),
-              f"the application folder holds {names}")
-        reader = pypdf.PdfReader(str(folder / LETTER_UPLOAD))
+        status, headers, letter_pdf = server.request("GET", f"/api/leads/{lead['id']}/cover-letter/pdf?download=1")
+        check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{LETTER_UPLOAD}"',
+              f"the letter download: {status} {headers.get('content-disposition')}")
+        reader = pypdf.PdfReader(io.BytesIO(letter_pdf))
         page = reader.pages[0].extract_text()
         today = date.today()
         written = f"Berlin, {today.day} {today.strftime('%B')} {today.year}"
         check(len(reader.pages) == 1 and page.strip().startswith("ALEX EXAMPLE") and "alex@example.com" in page, "the letter PDF lacks the CV's header")
         check(written in page and "Application for Werkstudent KI/Agenten" in page and "Dear Ms Müller," in page and COMPANY in page
               and "Kind regards," in page and "(m/w/d)" not in page.split("Dear Ms")[0], f"the letter PDF's page: {page[:400]!r}")
-        check("% jobhunt: cover letter" in (folder / "cover_letter.tex").read_text(encoding="utf-8"), "cover_letter.tex is not the letter's tex")
-        status, headers, raw = server.request("GET", f"/api/leads/{lead['id']}/cover-letter/pdf?download=1")
-        check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{LETTER_UPLOAD}"'
-              and raw == (folder / LETTER_UPLOAD).read_bytes(), f"the letter download: {status} {headers.get('content-disposition')}")
+        check(snapshot(server.cv_repo) == untouched, "the letter's PDF was written into the CV repo")
         status, headers, raw = server.request("GET", f"/api/leads/{lead['id']}/upload/cv.pdf")
         check(status == 200 and headers.get("content-disposition") == f'attachment; filename="{CV_UPLOAD}"' and raw[:5] == b"%PDF-",
               f"the CV download: {status} {headers.get('content-disposition')}")
@@ -211,7 +203,7 @@ def run() -> None:
         upload = server.get(f"/api/leads/{lead['id']}")["upload"]
         check(upload["cv"] == CV_UPLOAD and upload["letter"] == LETTER_UPLOAD and upload["recipient"] == [COMPANY], f"upload names of the lead: {upload}")
         step(f"upload files: {LETTER_UPLOAD} — 1 page, {made['layout']}, header of the CV, “{written}”, subject line, "
-             f"{made['ats']['lines_found']}/{made['ats']['lines_total']} lines read back; {CV_UPLOAD} beside cv.pdf; a hostile recipient line is printed as text")
+             f"{made['ats']['lines_found']}/{made['ats']['lines_total']} lines read back; {CV_UPLOAD} downloaded too; a hostile recipient line is printed as text")
 
         prep = server.call("POST", f"/api/leads/{lead['id']}/interview-prep", {})["interview_prep"]
         check(len(prep["questions"]) >= 3 and all(q["bullets"] for q in prep["questions"]), "prep questions lack bank bullets")
@@ -220,8 +212,8 @@ def run() -> None:
 
         checklist = server.get(f"/api/leads/{lead['id']}")["checklist"]
         done = [s["key"] for s in checklist["steps"] if s["done"]]
-        # T178: the application is in the interview stage — there is no follow-up date to set any more
-        check(done == ["cv_saved", "cover_letter", "applied"] and checklist["next"] == "pushed"
+        # the application is in the interview stage — there is no follow-up date to set any more
+        check(done == ["cv_saved", "cover_letter", "applied"] and checklist["next"] == "portal_opened"
               and "follow_up" not in [s["key"] for s in checklist["steps"]], f"apply checklist: done {done}, next {checklist['next']}")
         # T177: in the interview stage there is nothing to chase — the server says so; the user's own choice still drafts
         status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})
@@ -230,7 +222,7 @@ def run() -> None:
         sent_on = date.fromisoformat(applied["applied_on"])
         check(COMPANY in mail["text"] and f"{sent_on.day} {sent_on:%B} {sent_on.year}" in mail["text"] and applied["applied_on"] not in mail["text"]
               and mail["subject"] and not mail["findings"], f"odd follow-up draft: {mail}")
-        step(f"apply checklist {len(done)}/5 (next: Commit & push; no follow-up date in the interview stage); nothing to send before the interview — "
+        step(f"apply checklist {len(done)}/4 (next: open the job page; no follow-up date in the interview stage); nothing to send before the interview — "
              "the follow-up e-mail the user asks for names the day of the application, written out")
 
         token = server.get("/api/postings/inbox/bookmarklet")["token"]
@@ -280,17 +272,14 @@ def run() -> None:
         check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers)
               and not any(f["rule"] == "fact_missing" for f in docs["form_answers"]["findings"]),
               f"the pack's form answers: {answers}")
-        status, _, raw = server.request("POST", f"/api/leads/{blue}/form-answers/save", {})
-        check(status == 409 and b"no_application" in raw, f"answers were saved without an application folder ({status})")
-        blue_folder = Path(server.call("POST", f"/api/cv-versions/{packed['version_id']}/save", {})["path"])
-        server.call("POST", f"/api/leads/{blue}/form-answers/save", {})
-        check((blue_folder / "form_answers.md").read_text(encoding="utf-8").count("\n## ") == 4, "form_answers.md lacks the four answers")
+        server.call("POST", f"/api/cv-versions/{packed['version_id']}/save", {})
+        check(snapshot(server.cv_repo) == untouched, "the apply pack wrote into the CV repo")
         second = server.apply_pack(blue)
         check(second["pack_result"] == {"cv": "kept", "letter": "kept", "answers": "made", "errors": {}} and second["version_id"] is None,
               f"second apply pack: {second['pack_result']}")
-        step("apply pack: CV v1 + cover letter + 4 form answers in one run; saved next to cv.pdf; a second run keeps CV and letter")
+        step("apply pack: CV v1 + cover letter + 4 form answers in one run, nothing written to the CV repo; a second run keeps CV and letter")
 
-        # ---- iteration 3: facts, experience claims, Today, calendar, apply pack of a saved job, history
+        # ---- facts, experience claims, Today, apply pack of a saved job, history
         stated = {"earliest_start": "1 February 2027", "hours_per_week": "16"}
         server.call("PUT", "/api/settings", {"application_facts": stated})
         written = server.call("POST", f"/api/leads/{blue}/form-answers", {
@@ -330,15 +319,8 @@ def run() -> None:
         check(("Wingtip Consulting GmbH", "Review") in lines["new"], f"Today, new: {lines['new']}")
         seen = {s["key"]: s["items"] for s in server.call("POST", "/api/today/seen", {})["sections"]}
         check(seen["new"] == [], "'Seen' did not clear the new leads")
-        status, headers, raw = server.request("GET", "/api/calendar.ics")
-        calendar = raw.decode("utf-8")
-        check(status == 200 and headers.get("content-type", "").startswith("text/calendar") and calendar.startswith("BEGIN:VCALENDAR\r\n")
-              and f"UID:jobhunt-deadline-{blue}@jobhunt.local" in calendar and f"DTSTART;VALUE=DATE:{closes:%Y%m%d}" in calendar
-              # T156: this application is in an interview (moved there above) — it was answered, so it has no follow-up event
-              and f"UID:jobhunt-followup-{lead['id']}@jobhunt.local" not in calendar,
-              "the calendar file lacks the deadline, or has a follow-up for an application that is in an interview")
-        step(f"Today: {view['count']} lines (deadline → Apply, pack ready → Review & send, new lead → Review; 'Seen' clears); "
-             f"calendar.ics has {calendar.count('BEGIN:VEVENT')} events")
+        check(server.request("GET", "/api/calendar.ics")[0] == 404, "the calendar export is still there")
+        step(f"Today: {view['count']} lines (deadline → Apply, pack ready → Review & send, new lead → Review; 'Seen' clears); no calendar export")
 
         adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
         check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
@@ -491,7 +473,7 @@ def run() -> None:
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")
-        check(sorted(c["lead_id"] for c in cvs if c["kind"] == "tailored") == sorted([lead["id"], blue]), "the saved tailored CVs are not listed")
+        check(len(cvs) == 5 and not [c for c in cvs if c["kind"] == "tailored"], f"the CVs page lists more than the base documents: {[c['name'] for c in cvs]}")
         status, headers, bank = server.request("GET", "/api/cvs/bank/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the bank PDF answered {status}")
         check("ALEX EXAMPLE" in pypdf.PdfReader(io.BytesIO(bank)).pages[0].extract_text(), "the bank PDF is not the bank")
@@ -499,18 +481,10 @@ def run() -> None:
         bank_ats = server.get("/api/cvs/bank/ats")["ats"]            # the user's own files keep their ligatures: a warning, not an error
         check(bank_ats["ok"] and bank_ats["lines_found"] == bank_ats["lines_total"] and [f["rule"] for f in bank_ats["findings"]] == ["ligature"],
               f"the bank's ATS report: {bank_ats['findings']}")
-        # T78: "Show in Finder" — the server is started with JOBHUNT_NO_REVEAL, so nothing opens; the path rule is the real one
-        relative = folder.relative_to(server.cv_repo / "application_cvs").as_posix()
-        shown = server.call("POST", "/api/applications/reveal", {"path": relative})
-        check(shown == {"revealed": f"application_cvs/{relative}/{CV_UPLOAD}", "dry_run": True}, f"reveal of the folder: {shown}")
-        shown = server.call("POST", "/api/applications/reveal", {"path": f"{relative}/{LETTER_UPLOAD}"})
-        check(shown["revealed"].endswith("/" + LETTER_UPLOAD), f"reveal of the letter: {shown}")
-        for bad in ("../..", "/etc", f"{relative}/../../../master_cv.tex", "hybrid", f"{relative}/nothing.pdf", "tracker.md"):
-            status, _, raw = server.request("POST", "/api/applications/reveal", {"path": bad})
-            check(status in (400, 404), f"reveal of {bad!r} answered {status}: {raw[:200]!r}")
-        step("Show in Finder: the folder (the upload CV selected) and the letter's PDF; six paths outside it refused")
+        check(server.request("POST", "/api/applications/reveal", {"path": "x"})[0] in (404, 405), "Show in Finder is still there")
+        step("no Show in Finder: an application has no folder to show")
 
-        # T76: a link no line can hold — real tectonic says so, the letter is still made
+        # a link no line can hold — real tectonic says so, the letter is still made
         text = server.get(f"/api/leads/{lead['id']}")["docs"]["cover_letter"]["text"]
         wide = text.replace("Kind regards,", "My portfolio: https://example.com/" + "a1b2c3d4e5" * 12 + "\n\nKind regards,")
         server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": wide})
@@ -522,17 +496,13 @@ def run() -> None:
               "the usual letter has a margin finding")
         step(f"letter margin: a 140-character link is reported ({margin[0]['message'][:60]}…), the usual letter is not")
 
-        tailored = next(c for c in cvs if c["kind"] == "tailored" and c["lead_id"] == lead["id"])
-        check(server.request("GET", tailored["pdf_url"])[2] == (folder / "cv.pdf").read_bytes(), "the tailored preview is not cv.pdf")
-        reports = server.get("/api/reports")["reports"]
-        check(len(reports) == 1 and reports[0]["title"].startswith("Aim for AI deployment roles"), f"reports: {reports}")
-        report = server.get("/api/reports/" + urllib.parse.quote(reports[0]["name"]))
-        check("<script>" in report["markdown"], "the report is not returned as raw markdown data")
-        step(f"CVs view: {len(cvs)} documents, bank compiled on demand and cached; Research: 1 report as data")
+        check(server.request("GET", "/api/reports")[0] == 404, "the research reports are still there")
+        check(snapshot(server.cv_repo) == untouched, "the session wrote into the CV repo")
+        step(f"CVs view: {len(cvs)} base documents, bank compiled on demand and cached; no Research; the CV repo is byte for byte as it was")
         tmp = server.tmp
     check(not tmp.exists(), "the temp state was not cleaned up")
     step("server stopped, temp state removed")
-    connect_overleaf()
+    import_a_cv()
     added_claim_kept()
     comment_requests()
     job_projects()
@@ -592,11 +562,11 @@ def comment_requests() -> None:
         check(bank_file.read_text().count("\\item Extended the \\textbf{REIN} benchmark") == 1, "the bullet is not in master_cv.tex")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 24, f"the bank after the addition: {health['profiles'][0]}")
-        status = server.get("/api/git/status")
-        check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
-        server.call("POST", "/api/git/commit-push", {})
-        check(added["line"] in server.run_git(server.remote, "show", "main:master_cv.tex"), "the pushed bank lacks the bullet")
-        step("add to bank: preview is a diff and writes nothing; the click adds one \\item; the bank parses (24 bullets); pushed on Commit & push")
+        changed = server.run_git(server.cv_repo, "status", "--porcelain").split("\n")
+        check([line for line in changed if line] == [" M master_cv.tex"], f"the click changed more than master_cv.tex: {changed}")
+        check(added["line"] not in server.run_git(server.remote, "show", "main:master_cv.tex")
+              and server.run_git(server.cv_repo, "rev-list", "--count", "HEAD").strip() == "1", "the app committed or pushed the bank")
+        step("add to bank: preview is a diff and writes nothing; the click adds one \\item to master_cv.tex, nothing committed or pushed; the bank parses (24 bullets)")
 
         made = server.call("POST", f"/api/cv-versions/{v3['id']}/layout", {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"},
                                                                           "section_titles": {"AI Projects": "Projects", "Technical Skills": "Skills"}})
@@ -627,7 +597,7 @@ def job_projects() -> None:
     """Iteration 13 (T108–T114): run v7 against the real tectonic — the refused search leads to "Projects for this
     job": ideas (never on a CV, never in the bank), the user's own project as an entry (nothing added; what is
     added needs their yes), written only on the click, in the CV without an AI request (1 page, ATS-readable),
-    pushed with the next Commit & push."""
+    master_cv.tex changed in the local folder and nothing committed or pushed."""
     with Server(git=True) as server:
         lead = next(l for l in server.get("/api/leads")["leads"] if l["company"] == COMPANY)
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
@@ -690,11 +660,10 @@ def job_projects() -> None:
         check(kept["duplicates"] == [] and twice[0]["bullet_id"] not in [b["source_id"] for e in kept["draft"]["entries"] for b in e["bullets"]]
               and len(pdf.pages) == kept.get("pages", 1) and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
               "'Keep only the project' did not make a clean version without the AI")
-        status = server.get("/api/git/status")
-        check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
-        server.call("POST", "/api/git/commit-push", {})
-        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in server.run_git(server.remote, "show", "main:master_cv.tex"), "the pushed bank lacks the project")
-        step("use in this CV: a new version without an AI request — 1 page, ATS-readable, the project under “Projects”; the duplicate said and dropped on a click; the CV line by line (1 request); the bank pushed on Commit & push")
+        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in bank_file.read_text()
+              and "End-to-End Data Cleaning Pipeline" not in server.run_git(server.remote, "show", "main:master_cv.tex")
+              and server.run_git(server.cv_repo, "rev-list", "--count", "HEAD").strip() == "1", "the project is not in master_cv.tex, or the app pushed it")
+        step("use in this CV: a new version without an AI request — 1 page, ATS-readable, the project under “Projects”; the duplicate said and dropped on a click; the CV line by line (1 request); the bank written locally, nothing pushed")
 
         suggested = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[1]["id"]})["draft"]
         after = bank_file.read_bytes()
@@ -828,8 +797,8 @@ Deine Ansprechpartnerin: Frau Jana Weber (Recruiting), jana.weber@northwind.exam
 
 def iteration_18() -> None:
     """Iteration 18 (T156–T171) against the real process, the clock standing at Friday 2026-12-04 (`JOBHUNT_NOW`): the
-    application facts are asked for until they are set; an interview has its date, is in Today and in the calendar
-    file and is not chased like silence; the e-mail is the stage's; a du posting is answered with du and a question
+    application facts are asked for until they are set; an interview has its date, is in Today and is not chased
+    like silence; the e-mail is the stage's; a du posting is answered with du and a question
     about the start from the facts; the documents and the people of the posting; the bank's report changes no byte
     of the bank; Friday's review."""
     with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
@@ -875,9 +844,6 @@ def iteration_18() -> None:
         check(moved["application"]["status"] == "interview" and line("follow_ups") is None
               and line("interviews")["detail"].startswith("Interview in 3 days · Monday 7 December, 14:00 · Video call · with Tom Berg")
               and line("interviews")["action"]["href"] == f"#/lead/{lead['id']}/prep", f"the interview in Today: {line('interviews')}")
-        ics = server.request("GET", "/api/calendar.ics")[2].decode()
-        check(f"UID:jobhunt-interview-{lead['id']}@" in ics and "DTSTART;TZID=Europe/Berlin:20261207T140000" in ics and "BEGIN:VTIMEZONE" in ics and "LOCATION:Video call" in ics
-              and f"UID:jobhunt-followup-{lead['id']}@" not in ics, "the calendar file: the interview is missing or the follow-up is still there")
         server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
         thanks = line("follow_ups")
         mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
@@ -885,7 +851,7 @@ def iteration_18() -> None:
               and "3 December 2026" in mail["text"] and "2026-12-03" not in mail["text"] and mail["findings"] == [], f"the thank-you: {thanks} {mail['text'][:120]!r}")
         server.call("POST", thanks["second"]["path"].replace("/leads", "/api/leads"), {})
         check(line("follow_ups") is None, "the thank-you line stays after 'Sent'")
-        step("an interview: the date moves the application to 'interview', Today counts down and links Prep, the calendar file has it (and no follow-up); "
+        step("an interview: the date moves the application to 'interview', Today counts down and links Prep (and no follow-up); "
              "the day after: a thank-you to the interviewer, 'Sent' ends the line")
 
         bank = server.cv_repo / "master_cv.tex"
@@ -916,7 +882,7 @@ def iteration_19() -> None:
     """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two jobs of one
     company each get their pack; a posting's documents are needed / optional / for later, its start is read
     as postings write it and compared with the facts; a name in its own letters, the thank-you with the interviewer's
-    address, nothing to send before an interview, the calendar in Berlin's time; and the company's own posting for a
+    address, nothing to send before an interview; and the company's own posting for a
     LinkedIn-only job — searched on a click (the board's listing is a recorded one put into the day cache: the
     scripted process never uses the network), stored only with "this is the job"."""
     with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
@@ -957,15 +923,12 @@ def iteration_19() -> None:
         status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "de"})
         check(status == 409 and json.loads(raw)["error"]["code"] == "nothing_to_send", f"a status e-mail before the interview: {status} {raw[:200]!r}")
         check("follow_up" not in steps(), "the checklist still asks for a follow-up date during the interview stage")
-        ics = server.request("GET", "/api/calendar.ics")[2].decode()
-        check("DTSTART;TZID=Europe/Berlin:20261207T140000" in ics and "BEGIN:VTIMEZONE" in ics and "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU" in ics
-              and "TRIGGER:-PT30M" in ics and ics.index("END:VTIMEZONE") < ics.index("BEGIN:VEVENT"), "the calendar file: no Berlin time, time zone or 30-minute reminder")
         server.call("PUT", f"/api/leads/{lead['id']}/application", {"interview": {"at": "2026-12-03T14:00"}})
         mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})["follow_up"]
         check(mail["kind"] == "thank_you" and mail["to"] == "oezlem.yilmaz@northwind.example" and mail["to_name"] == "Frau Yılmaz"
               and "2026-12-03" not in mail["text"], f"the thank-you: to {mail['to']!r} — {mail['text'][:160]!r}")
-        step("before the interview the server has nothing to send (409) and the checklist no follow-up date; the calendar has it at 14:00 Berlin time with "
-             "its time zone and a reminder 30 minutes before; the thank-you goes to the interviewer's address from the contacts, its date written out")
+        step("before the interview the server has nothing to send (409) and the checklist no follow-up date; "
+             "the thank-you goes to the interviewer's address from the contacts, its date written out")
 
         shown = server.get(f"/api/leads/{bird['id']}")["company_posting"]
         check(shown["eligible"] and shown["state"] == "unknown" and shown["candidates"] == [], f"before the click: {shown}")
@@ -991,26 +954,22 @@ def iteration_19() -> None:
              f"({len(done['posting']['text'])} characters, from the listing — the page itself is not fetched here); a pasted careers page is remembered per company")
 
 
-TOKEN = "olp_SmokeTestTokenSmokeTestToken1234"
-
-
-def connect_overleaf() -> None:
-    """Iteration 11: a new install connects an Overleaf project (a bare repository in the temp dir), imports the
-    moderncv CV in it as a bullet bank, makes a CV with the real tectonic and pushes — and the token is in one file."""
+def import_a_cv() -> None:
+    """A new install: the user points the app at their own CV folder (a main.tex in moderncv, no bank), imports it as
+    a bullet bank and makes a CV with the real tectonic. The import writes master_cv.tex and the base CVs into that
+    folder on the click; nothing is committed or pushed anywhere."""
     with Server(fresh=True) as server:
         meta = server.get("/api/meta")
-        check(meta["workspace"] == {"kind": "local", "state": "not_found", "configured": False, "remote": None}, f"a new install: {meta['workspace']}")
+        check(meta["workspace"] == {"state": "not_found", "configured": True}, f"a new install: {meta['workspace']}")
         check(meta["setup"]["steps"][1]["action"] == {"label": "Connect your CV", "href": "#/connect"}, "the setup card does not lead to the wizard")
-        refused = server.call("POST", "/api/workspace/connect", {"kind": "overleaf", "address": "https://git.overleaf.com/64f0c2a9b1d3e45f67a8b9c0"}, expect=409)
-        check("Git authentication token" in refused["error"]["message"], f"Overleaf without a token: {refused}")
-        checked = server.call("POST", "/api/workspace/check", {"kind": "overleaf", "address": str(server.overleaf), "token": TOKEN})
-        check(checked["ok"] and checked["branches"] == ["master"], f"check of the project: {checked}")
-        ws = server.call("POST", "/api/workspace/connect", {"kind": "overleaf", "address": str(server.overleaf), "token": TOKEN})
-        check(ws["state"] == "needs_import" and ws["tex_files"] == ["main.tex"] and ws["token"]["hint"] == "olp_…1234", f"connected: {ws}")
-        folder = Path(ws["folder"])
-        check(folder.parent == server.tmp / "data" / "workspace", f"the clone is not in the data dir: {folder}")
-        step(f"connect Overleaf: checked, cloned into {folder.name}, token kept ({ws['token']['where']}), state needs_import")
+        refused = server.call("PUT", "/api/settings", {"cv_repo": str(server.tmp / "nowhere")}, expect=422)
+        check("no folder at that path" in json.dumps(refused), f"a folder that does not exist: {refused}")
+        server.call("PUT", "/api/settings", {"cv_repo": str(server.my_cv)})
+        ws = server.get("/api/workspace")
+        check(ws["state"] == "needs_import" and ws["tex_files"] == ["main.tex"] and ws["folder"] == str(server.my_cv), f"the chosen folder: {ws}")
+        step("the CV folder chosen in Settings (a folder that does not exist refused): needs an import, main.tex found")
 
+        folder = server.my_cv
         source = server.call("POST", "/api/workspace/import/read", {"file": "main.tex"})
         proposed = server.call("POST", "/api/workspace/import/propose", {"source_id": source["source_id"]})
         check(proposed["how"] == "outline" and not proposed["findings"] and not proposed["problems"], f"proposal: {proposed['how']}, {proposed['findings']}, {proposed['problems']}")
@@ -1020,35 +979,24 @@ def connect_overleaf() -> None:
         refused = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": invented}, expect=409)
         check("Rust" in refused["error"]["message"] and not (folder / "master_cv.tex").exists(), f"an added fact was written: {refused}")
         wrote = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": proposed["proposal"]})
-        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 6, f"written: {wrote}")
+        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 5, f"written: {wrote}")
         check((folder / "main.tex").read_bytes() == (FIXTURE_IMPORT / "moderncv.tex").read_bytes(), "the user's own file was changed")
+        check(not (folder / "application_cvs" / "tracker.md").exists() and not (folder / ".git").exists(), "the import wrote a tracker or ran git")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 6, f"bank health after the import: {health['profiles']}")
-        step("import: moderncv read without AI, nothing added, an invented bullet refused, bank written (6 bullets, 3 base CVs)")
+        step("import: moderncv read without AI, nothing added, an invented bullet refused, bank written (6 bullets, 3 base CVs), no tracker")
 
-        pushed = server.call("POST", "/api/workspace/import/publish", {})
-        names = server.run_git(server.overleaf, "ls-tree", "-r", "--name-only", "master").split()
-        check("master_cv.tex" in names and "resume.cls" in names and len(pushed["pushed"]) == 6, f"pushed to Overleaf: {names}")
+        before = snapshot(folder)
         lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]
         version = server.make_cv(lead["id"], category="technical")
         pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2]
-        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1), "the PDF of an imported workspace has another page count")
+        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1), "the PDF of an imported CV has another page count")
         tex = server.request("GET", f"/api/cv-versions/{version['id']}/tex")[2].decode()
         check("Jane Doe" in tex and "Senior Data Engineer" in tex and "B.Sc. Mathematics" in tex, "the imported entries are not in the CV")
         server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
-        server.call("POST", "/api/git/commit-push", {"lead_id": lead["id"]})
-        log = server.run_git(server.overleaf, "log", "--format=%s", "master")
-        check("Add CV: Fabrikam – Data Engineer" in log and "Add bullet bank (imported by JobHunt)" in log, f"the log of the Overleaf project: {log}")
-        step("imported workspace: CV made with tectonic (1 page), saved, Commit & push went to the Overleaf project")
-
-        holding = [str(p.relative_to(server.tmp)) for p in server.tmp.rglob("*") if p.is_file() and TOKEN.encode() in p.read_bytes()]
-        check(holding == ["home/config.json"], f"the token is in: {holding}")
-        check((server.tmp / "home" / "config.json").stat().st_mode & 0o777 == 0o600, "config.json is not 0600")
-        check(TOKEN not in server.log.read_text(), "the token is in the server log")
-        for path in ("/api/workspace", "/api/settings", "/api/meta", "/api/settings/health", "/api/cv-repo", "/api/git/status"):
-            check(TOKEN not in json.dumps(server.get(path)), f"{path} shows the token")
-        step("the token: in config.json (0600) only — no other file, no log line, no answer")
-
+        server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied"})
+        check(snapshot(folder) == before, "making, choosing or applying wrote into the CV folder")
+        step("imported CV: CV made with tectonic, chosen and marked applied — the CV folder is byte for byte as after the import")
 
 
 def added_claim_kept() -> None:
