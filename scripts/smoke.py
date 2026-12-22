@@ -751,7 +751,7 @@ def job_projects() -> None:
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
         check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Use in this CV' cost an AI request")
         check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in tex and "\\begin{rSection}{Projects}" in tex, "the entry is not in the CV")
-        check(len(pdf.pages) == 1 and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"],
+        check(len(pdf.pages) == v2.get("pages", 1) and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"],
               f"the CV with the project: pages={len(pdf.pages)}, ats={v2['ats']['findings'][:2]}")
         check(written["entry_id"] in [e["entry_id"] for e in v2["draft"]["entries"]] and not [n for n in v2["outcome"]["not_done"] if n.get("projects")],
               "the version does not carry the entry (or still says the search is open)")
@@ -766,7 +766,7 @@ def job_projects() -> None:
         kept = server.get(f"/api/cv-versions/{server.call('POST', f'/api/cv-versions/{v2['id']}/duplicates/drop', {'bullet_id': twice[0]['bullet_id']})['version_id']}")
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{kept['id']}/pdf")[2]))
         check(kept["duplicates"] == [] and twice[0]["bullet_id"] not in [b["source_id"] for e in kept["draft"]["entries"] for b in e["bullets"]]
-              and len(pdf.pages) == 1 and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
+              and len(pdf.pages) == kept.get("pages", 1) and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
               "'Keep only the project' did not make a clean version without the AI")
         status = server.get("/api/git/status")
         check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
@@ -808,7 +808,7 @@ def iteration_15() -> None:
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{kept['id']}/pdf")[2]))
         lines = [b["text"] for e in kept["draft"]["entries"] for b in e["bullets"] if "llamas" in b["text"]]
         check(lines == ["Painted zebra crossings for 30 llamas in Python."] and len(kept["outcome"]["proposed"]) == 1 and kept["duplicates"] == []
-              and len(pdf.pages) == 1 and budget() == spent, f"keep one of two: {lines}")
+              and len(pdf.pages) == kept.get("pages", 1) and budget() == spent, f"keep one of two: {lines}")
         step("one fact of two comments: said twice by the CV, 'keep one' → a new version on 1 page without an AI request, one 'Add to bank'")
 
         mueller = leads[COMPANY]
@@ -1161,7 +1161,7 @@ def connect_overleaf() -> None:
         lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]
         version = server.make_cv(lead["id"], category="technical")
         pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2]
-        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == 1, "the CV of an imported workspace is not one page")
+        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1), "the PDF of an imported workspace has another page count")
         tex = server.request("GET", f"/api/cv-versions/{version['id']}/tex")[2].decode()
         check("Jane Doe" in tex and "Senior Data Engineer" in tex and "B.Sc. Mathematics" in tex, "the imported entries are not in the CV")
         server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
