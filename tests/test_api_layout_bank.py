@@ -310,3 +310,21 @@ def test_a_layout_change_that_changes_nothing_makes_no_version_and_keeps_what_wa
     assert r.status_code == 422 and "nothing" in r.json()["error"]["message"].lower()
     v2_id = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "LinkedIn"}}).json()["version_id"]
     assert [n["request"] for n in client.get(f"/api/cv-versions/{v2_id}").json()["outcome"]["not_done"]] == ["bigger font"]
+
+
+def test_apply_prints_a_default_of_settings_set_after_the_cv_was_made(client, deps):
+    """The user, 15 Dec 2026: link texts set in Settings after a CV was made showed in its panel as "Settings",
+    but the CV still printed the addresses — and Apply answered "Nothing would change"."""
+    v1 = make_cv(client, northwind(client))
+    assert client.put("/api/settings", json={"cv_layout": {"link_labels": {"linkedin": "LinkedIn", "github": "Github"}}}).status_code == 200
+    assert "{linkedin.com/in/alex-example}" in client.get(f"/api/cv-versions/{v1['id']}/tex").text      # made before: unchanged
+    view = client.get(f"/api/cv-versions/{v1['id']}").json()["layout_view"]
+    assert [(l["label"], l["printed"]) for l in view["links"]] == [("LinkedIn", "linkedin.com/in/alex-example"), ("Github", "github.com/alex-example")]
+    r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={})
+    assert r.status_code == 200, r.text
+    tex = client.get(f"/api/cv-versions/{r.json()['version_id']}/tex").text
+    assert "{LinkedIn}" in tex and "{Github}" in tex and "alex-example}{github.com" not in tex
+    v2 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+    assert [(l["label"], l["printed"]) for l in v2["layout_view"]["links"]] == [("LinkedIn", "LinkedIn"), ("Github", "Github")]
+    again = client.post(f"/api/cv-versions/{v2['id']}/layout", json={})                 # now it does print exactly that
+    assert again.status_code == 422 and "nothing" in again.json()["error"]["message"].lower()

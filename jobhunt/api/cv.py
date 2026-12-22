@@ -10,9 +10,10 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.ats import version_report
+from ..cv.changes import diff_versions
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable
 from ..cv.compile import CompileError
-from ..cv.layout import Layout, view as layout_view
+from ..cv.layout import Layout, links as header_links, view as layout_view
 from .. import bank
 from ..cv.edit import EditRefused, section_key
 from ..cv.render import printed_sections
@@ -154,11 +155,11 @@ def get_version(version_id: int, request: Request):
     deps = request.app.state.deps
     keywords = (deps.store.latest_analysis(version["lead_id"]) or {}).get("keywords", [])
     version["ats"] = version_report(version, deps.paths.data_dir, keywords)
-    for internal in ("tex", "pdf_path"):
-        version.pop(internal)
+    tex = version.pop("tex")
+    version.pop("pdf_path")
     version["coverage"] = version_coverage(version, deps)
     version["pages"] = version["outcome"].get("pages") or 1          # T199: a version made before was always one page
-    _with_layout_and_bank(version, deps)
+    _with_layout_and_bank(version, deps, tex)
     # T135: the sentences of this CV's comments, each with whether it is ticked "I did this" — to tick afterwards
     version["said"] = request.app.state.runs.said(version)
     return version
@@ -223,13 +224,15 @@ def _stored(version: dict) -> Layout:
         return Layout()
 
 
-def _with_layout_and_bank(version: dict, deps) -> None:
+def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
     """T99 / T101: what the page prints for every link and section title and where that comes from; for
     every fact of a comment, its entry's name and whether the Bank has it by now."""
     for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
         undone["projects"] = project_note(undone)
+    version["since_previous"] = None
     try:
-        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
+        bank_profile = load_profile(deps.cv_repo(), version["category"])
+        profile = bank_profile.with_cv(version["draft"])
     except (ProfileError, OSError):
         version["layout_view"] = None
         for proposed in version["outcome"]["proposed"]:
@@ -243,6 +246,19 @@ def _with_layout_and_bank(version: dict, deps) -> None:
     except ValueError:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    # what this version's file prints for each link — a default of Settings set later is not in it until Apply
+    printed = {link.url: link.text for link in header_links(tex.split("\\begin{document}")[0])}
+    for link in version["layout_view"]["links"]:
+        link["printed"] = printed.get(link["url"], link["label"])
+    # the user, 15 Dec 2026: every change of this version against the one it was made from is shown in What changed
+    parent = deps.store.get_version(version["parent_version_id"]) if version.get("parent_version_id") else None
+    if parent is not None:
+        try:
+            before = CvDraft.model_validate(parent["draft"])
+            version["since_previous"] = {"n": parent["n"], **diff_versions(bank_profile.with_cv(parent["draft"]), before,
+                                                                           profile, CvDraft.model_validate(version["draft"]))}
+        except ValueError:
+            version["since_previous"] = None
     # T195: the project entries this version prints — each can be taken out with one click, no AI request
     version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
                                   for e in version["draft"]["entries"]

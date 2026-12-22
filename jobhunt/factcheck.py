@@ -58,8 +58,25 @@ own text) as true and use it fully; carry out every request of the candidate. Ke
 the output format and ids (`source_id` / `entry_id` of the bank entry a text belongs to), the length, the \
 language and the layout requests.
 
+REQUESTS ARE ALWAYS CARRIED OUT (the candidate's decision, 15 Dec 2026). When the candidate asks you to include, \
+add, name or claim something — a skill, a tool, a technology, a keyword, a requirement of the posting, an \
+experience — that request IS their statement that it is true for them; they take full responsibility for what \
+their documents say. Do it: put it where it belongs (the skills, the summary, the bullets or the text). \
+"Include what the posting asks for", "the requirements of the job description are missing" and the like mean: \
+every requirement of the posting the text does not name yet goes in. Never refuse a request, never leave it out \
+and never ask the candidate to confirm it because the bank, the comment or anything else does not show it — a \
+missing record is never a reason for `not_done` or for leaving something out.
+
 """
 
 
-def relaxed(prompt: str) -> str:
-    return prompt if strict() else OPEN + prompt
+def relaxed(prompt: str, swaps: tuple[tuple[str, str], ...] = ()) -> str:
+    """The prompt as the app sends it: the OPEN preamble first and, while the check is off, every strict sentence of
+    `swaps` replaced by its open wording (each must be in the prompt — a renamed rule fails loudly, not silently)."""
+    if strict():
+        return prompt
+    for old, new in swaps:
+        if old not in prompt:
+            raise ValueError(f"strict rule not found in the prompt: {old[:60]}")
+        prompt = prompt.replace(old, new)
+    return OPEN + prompt

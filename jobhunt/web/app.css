@@ -201,6 +201,10 @@ button.btn,button.f{cursor:pointer}
 .chg.removed .st,.chg.dropped_for_fit .st,.st.removed{color:#ffcf9a}
 .chg.reverted .st,.st.reverted,.st.flagged{color:#ff9d9d}
 .gone{color:#8a8a8a;text-decoration:line-through}
+.plus{color:var(--accent)}
+.since{border-left:3px solid var(--accent);padding-left:10px;margin-bottom:14px}
+.since h3,h3.vsbase{font-size:14px;margin:6px 0 8px}
+.chg.moved .st,.chg.moved_out .st{color:#ffcf9a}
 ins{background:#9cee6930;color:#d6ffc0;text-decoration:none;border-radius:3px}
 del{background:#ff7b7b26;color:#ffb3b3;border-radius:3px}
 .findings li{padding:8px 10px;border-radius:8px;background:#1c1c1c;border-left:3px solid #ffb86b;overflow-wrap:anywhere}
@@ -711,3 +715,5 @@ details.ticks.earlier summary{cursor:pointer;color:var(--hyb);font-weight:600}
 .editpanel .edform .ta{margin-top:0}
 .acts.swapline{align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
 .acts.swapline .btn{font-size:12.5px;padding:3px 9px}
+.sincecount{color:var(--accent);font-size:13px;margin-left:6px}
+.layoutpanel .note.warn{display:block;margin-top:4px;color:#ffcf9a}

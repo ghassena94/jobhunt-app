@@ -219,12 +219,30 @@ def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
         note(entry_draft.entry_id, profile.entry(entry_draft.entry_id).title, "Project entry had no bullets — left out.")
     entries = [e for e in entries if e.bullets or profile.entry(e.entry_id).section != "projects"]
     skills: list[SkillGroupDraft] = []
+    homeless: list[str] = []                  # the user, 15 Dec 2026: a skill is never dropped for its group
     for group_draft in draft.skills:
         items = list(dict.fromkeys(i.strip() for i in group_draft.items if i.strip()))
-        if profile.group(group_draft.group_id) is None or any(g.group_id == group_draft.group_id for g in skills):
-            note(f"skills:{group_draft.group_id}", group_draft.group_id, "This skill group is not in your bullet bank — left out.")
+        same = next((g for g in skills if g.group_id == group_draft.group_id), None)
+        if profile.group(group_draft.group_id) is None:
+            homeless += items
+        elif same is not None:
+            same.items += [i for i in items if i not in same.items]
         elif items:
             skills.append(SkillGroupDraft(group_id=group_draft.group_id, items=items))
+    homeless = [i for i in dict.fromkeys(homeless) if all(i not in g.items for g in skills)]
+    if homeless:
+        home = next((g for g in reversed(skills) if g.group_id != "languages"), None)
+        if home is None:
+            first = next((g for g in profile.skill_groups if g.id != "languages"), None)
+            if first is not None:
+                home = SkillGroupDraft(group_id=first.id, items=[])
+                skills.insert(0, home)
+        if home is not None:
+            home.items += homeless
+            findings.append(Finding(rule="structure", severity="warning", where=f"skills:{home.group_id}",
+                                    excerpt=", ".join(homeless)[:120], action="repaired",
+                                    message=f"These skills were in a group your CV does not have — they are listed under "
+                                            f"“{profile.group(home.group_id).label}”."))
     present = {e.entry_id for e in entries}
     return CvDraft(language=draft.language, summary=draft.summary.strip(), entries=entries, skills=skills,
                    rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present]), findings

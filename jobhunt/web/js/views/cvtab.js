@@ -85,6 +85,50 @@ function packBox() {
     </ul></div>`;
 }
 
+// The user, 15 Dec 2026: every change is visible — what this version changed against the one it was made from …
+const SINCE_LABEL = { added: 'added', removed: 'taken out', reworded: 'reworded', moved: 'moved here', moved_out: 'moved away',
+                      reordered: 'order changed' };
+const LANGUAGE_NAME = { en: 'English', de: 'German' };
+
+function sinceView(v) {
+  const d = v.since_previous;
+  if (!d) return '';
+  if (!d.count) return `<div class="ent since" id="cv-since"><h4>Since v${esc(String(d.n))}</h4><p class="note">Nothing in the text changed.</p></div>`;
+  const bullet = b => {
+    const text = b.status === 'reworded' ? wordDiff(b.before, b.after)
+      : b.status === 'removed' || b.status === 'moved_out' ? `<span class="gone">${rich(b.before)}</span>${b.to ? ` <small>→ ${esc(b.to)}</small>` : ''}`
+      : b.status === 'reordered' ? '<span class="note">The bullets of this entry are in another order.</span>'
+      : `${rich(b.after)}${b.from ? ` <small>(from ${esc(b.from)})</small>` : ''}`;
+    const cls = b.status === 'moved_out' ? 'removed' : b.status === 'moved' ? 'added' : b.status;
+    return `<li class="chg ${esc(cls)}"><span class="st">${esc(SINCE_LABEL[b.status] || b.status)}</span><div>${text}</div></li>`;
+  };
+  const entry = e => {
+    const tag = e.status === 'added' ? ' <span class="st added">new in this version</span>'
+      : e.status === 'removed' ? ' <span class="st removed">taken out of the CV</span>'
+      : e.status === 'reordered' ? ' <span class="st reworded">changed</span>' : '';
+    const renamed = e.renamed_from ? `<li class="chg reworded"><span class="st">heading</span><div>${wordDiff(e.renamed_from, e.title)}</div></li>` : '';
+    return `<div class="ent"><h4>${esc(e.title)}${tag}</h4><ul>${renamed}${e.bullets.map(bullet).join('')}</ul></div>`;
+  };
+  const skills = d.skills.map(s => `<li class="chg reworded"><span class="st">${esc(s.label)}</span><div>${
+      s.added.length ? `<span class="plus">+ ${esc(s.added.join(', '))}</span> ` : ''}${
+      s.removed.length ? `<span class="gone">− ${esc(s.removed.join(', '))}</span>` : ''}${
+      s.reordered ? '<span class="note">order changed</span>' : ''}</div></li>`).join('');
+  return `<div class="since" id="cv-since"><h3>Since v${esc(String(d.n))} — ${d.count} change${d.count === 1 ? '' : 's'}</h3>
+    ${d.language ? `<p class="note">The CV is now in ${esc(LANGUAGE_NAME[d.language.after] || d.language.after)} (was ${esc(LANGUAGE_NAME[d.language.before] || d.language.before)}) — every text was translated.</p>` : ''}
+    ${d.summary ? `<div class="ent"><h4>Summary</h4><ul><li class="chg reworded"><span class="st">${d.summary.after ? 'reworded' : 'taken out'}</span><div>${wordDiff(d.summary.before, d.summary.after)}</div></li></ul></div>` : ''}
+    ${d.entries.map(entry).join('')}
+    ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}</div><h3 class="vsbase">Against your Base CV</h3>`;
+}
+
+// … and what the app itself did to the AI's draft (a bullet it could not place, a skill moved to another group)
+function appDoneView(v) {
+  const done = (v.guard?.findings || []).filter(f => f.action && f.action !== 'flagged');
+  if (!done.length) return '';
+  return `<div class="ent" id="cv-app-done"><h4>Done by the app</h4><ul>${done.map(f =>
+    `<li class="chg ${f.action === 'repaired' ? 'reworded' : 'removed'}"><span class="st">${esc(f.action)}</span><div>${esc(f.message)}${
+      f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</div></li>`).join('')}</ul></div>`;
+}
+
 function changesView(v) {
   const c = v.changes;
   const bullet = b => {
@@ -98,12 +142,17 @@ function changesView(v) {
   const summary = c.summary.status === 'kept' ? `<div>${rich(c.summary.after)}</div>`
     : c.summary.status === 'reworded' ? `<div>${wordDiff(c.summary.before, c.summary.after)}</div>`
     : `<div><del>${esc(c.summary.before)}</del><br>${rich(c.summary.after)}</div>`;
-  const skills = c.skills.filter(s => s.status !== 'kept').map(s =>
-    `<li class="chg reworded"><span class="st">${esc(s.status)}</span><div><b>${esc(s.label)}</b> ${wordDiff(s.before.join(', '), s.after.join(', '))}</div></li>`).join('');
+  const skills = c.skills.filter(s => s.status !== 'kept').map(s => {
+    const added = s.after.filter(i => !s.before.includes(i)), removed = s.before.filter(i => !s.after.includes(i));
+    const detail = added.length || removed.length
+      ? `${added.length ? `<span class="plus">+ ${esc(added.join(', '))}</span> ` : ''}${removed.length ? `<span class="gone">− ${esc(removed.join(', '))}</span>` : ''}`
+      : '<span class="note">order changed</span>';
+    return `<li class="chg reworded"><span class="st">${esc(s.status)}</span><div><b>${esc(s.label)}</b> ${detail}<div class="note">${esc(s.after.join(', '))}</div></div></li>`;
+  }).join('');
   const counts = {};
   c.entries.forEach(e => e.bullets.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; }));
   const line = Object.entries(counts).map(([k, n]) => `${n} ${STATUS_LABEL[k] || k}`).join(' · ');
-  return `<p class="note">${esc(line)}</p>
+  return `${sinceView(v)}${appDoneView(v)}<p class="note">${esc(line)}</p>
     <div class="ent"><h4>Summary <span class="st ${esc(c.summary.status)}">${esc(STATUS_LABEL[c.summary.status])}</span></h4><ul><li class="chg ${esc(c.summary.status)}">${summary}</li></ul></div>
     ${c.entries.filter(e => e.bullets.length).map(e => `<div class="ent"><h4>${esc(e.title)} <small>${esc(e.subtitle)}</small>${e.in_cv ? '' : ' <span class="st removed">not in this CV</span>'}</h4><ul>${e.bullets.map(bullet).join('')}</ul></div>`).join('')}
     ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}`;
@@ -240,13 +289,15 @@ function layoutPanel(v) {
   if (!view) return '';
   const changed = view.links.filter(l => l.source === 'this_cv').length + view.sections.filter(s => s.source === 'this_cv').length;
   const from = { this_cv: 'this CV', default: 'Settings', cv_file: '' };
-  const row = (kind, key, label, value, inherited, source) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
-      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}"></label>`;
+  // a default of Settings saved after this CV was made is not in it until Apply — say what it prints now
+  const stale = view.links.filter(l => l.printed !== undefined && l.printed !== l.label);
+  const row = (kind, key, label, value, inherited, source, printed) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
+      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}">${printed !== undefined && printed !== value ? `<span class="note warn">This CV still prints “${esc(printed)}” — Apply prints “${esc(value)}”.</span>` : ''}</label>`;
   return `<details class="panel layoutpanel" id="cv-layout" ${ctx.layoutOpen ? 'open' : ''}>
-      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
+      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${stale.length ? `${stale.length} link text${stale.length > 1 ? 's' : ''} of Settings not in this CV yet — Apply` : changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
       <p class="note">These are applied by the app itself, exactly as typed: the address a link opens never changes, and a renamed section keeps its entries. In a German CV a title is translated (“Projects” → “Projekte”). Empty a field to go back to what your CV files or Settings say.</p>
       <div class="tag">Links in the header</div>
-      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
+      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source, l.printed)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
       <div class="tag" style="margin-top:12px">Section titles</div>
       <div class="facts">${view.sections.map(s => row('section', s.title, s.title, s.printed, s.inherited, s.source)).join('')}</div>
       <div class="acts" style="margin-top:10px"><button class="btn pri" id="cv-layout-apply" ${busy() ? 'disabled' : ''}>Apply — new version, no AI request</button>
@@ -283,7 +334,7 @@ function reviewPane() {
     </div>
     ${layoutPanel(v)}
     <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
-      <summary><span class="tag">What changed</span> <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
+      <summary><span class="tag">What changed</span>${v.since_previous ? ` <b class="sincecount">${v.since_previous.count} change${v.since_previous.count === 1 ? '' : 's'} since v${esc(String(v.since_previous.n))}</b>` : ''} <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
       <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
       <div class="review">${body}</div>
     </details>`;
