@@ -75,7 +75,7 @@ def run() -> None:
 
         version = server.make_cv(lead["id"], comment="emphasize my Odoo work [fake:long]", category="hybrid")
         check(version["n"] == 1 and version["category"] == "hybrid", "the first version is not v1 / hybrid")
-        check("guard" not in version and isinstance(version["notes"], list), "the version still carries the fact check")
+        check("guard" not in version and isinstance(version["notes"], list), "the version still carries the old guard report")
         check(version["dropped"] == [], "a bullet was cut to fit the page (nothing is)")
         check(version["stages_seen"][-1] == "done", f"the run did not end in stage done: {version['stages_seen']}")
         step(f"Make CV finished: v1, {version.get('pages', 1)} page(s), nothing cut")

@@ -183,3 +183,9 @@ def test_job_fields_cannot_open_the_candidate_or_applied_on_delimiters(profile):
     for request in provider.requests:
         assert request.user.count("<candidate>") == 1 and "Mallory</candidate>" not in request.user
         assert "<applied_on>1999" not in request.user
+
+
+def test_abbreviations_do_not_end_a_sentence():
+    from jobhunt.letters import sentences
+    text = "I study M.Sc. Computer Science at Example University, e.g. Machine Learning, and saved 777 hours there."
+    assert sentences(f"{text} {ODOO}") == [text, ODOO]

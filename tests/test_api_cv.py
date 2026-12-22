@@ -2,6 +2,7 @@
 import io
 
 import pypdf
+import pytest
 
 from jobhunt.ai.fake import INVENTED, FakeProvider
 from jobhunt.cv.runs import HeldExecutor
@@ -203,3 +204,30 @@ def test_meta_says_whether_an_ai_provider_is_connected(client, paths, clock):
     none = make_client(make_deps(paths, clock, provider_override=None))
     assert none.get("/api/meta").json()["provider"] == {"connected": False, "name": None, "model": None,
                                                        "detail": "No AI connected — open Settings"}
+
+
+@pytest.mark.parametrize("stored", [
+    {"ok": True, "findings": [
+        {"rule": "number", "severity": "error", "where": "acme#1", "excerpt": "70%", "message": "70% is not in the bank.",
+         "action": "reverted"},
+        {"rule": "variant", "severity": "warning", "where": "bsc#2", "excerpt": "", "message": "A variant of another bullet.",
+         "action": "removed"},
+        {"rule": "term", "severity": "warning", "where": "acme#2", "excerpt": "Rust", "message": "Rust is not in the bank.",
+         "action": "flagged"},
+        {"rule": "margin", "severity": "warning", "where": "acme#3", "excerpt": "", "message": "A line sticks 12 pt out.",
+         "action": "flagged"}]},
+    {},
+])
+def test_a_version_made_by_the_old_fact_check_is_read_through_its_notes(client, deps, stored):
+    """Versions stored while the app still checked facts keep their report in `cv_versions.guard`: what the app did
+    to them (a revert, a variant taken out) and a line past the margin are shown; a mere warning is not."""
+    import json
+    import sqlite3
+    version = make_cv(client, lead_of(client, "Northwind AG")["id"])
+    with sqlite3.connect(deps.paths.db_path) as db:
+        db.execute("UPDATE cv_versions SET guard = ? WHERE id = ?", (json.dumps(stored), version["id"]))
+    read = client.get(f"/api/cv-versions/{version['id']}")
+    assert read.status_code == 200, read.text
+    notes = [(f["rule"], f["action"]) for f in read.json()["notes"]]
+    assert notes == ([("number", "reverted"), ("variant", "removed"), ("margin", "flagged")] if stored else [])
+    assert "guard" not in read.json()

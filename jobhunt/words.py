@@ -80,27 +80,6 @@ def same_point(a: str, b: str) -> bool:
     return False
 
 
-# ---- which of two wordings of one point says more? ------------------------------------------------
-# Found in a real run: of "Initiated and led a multidisciplinary student team building a project
-# management web app (React-based UIX framework, Node.js, PostgreSQL)" and "Managed a multidisciplinary
-# student team across planning, system design, implementation, and milestone tracking" the second was
-# in the CV. A wording says more when it uses more of the posting's words and names more concrete
-# things: tools, products and numbers (a capital letter or a digit, not counting the first word).
-
-def informativeness(text: str, posting_words: frozenset[str] | set[str] = frozenset(), *, any_name: bool = True) -> int:
-    """Posting words the text uses (stems, each once) + concrete terms it names (each once): numbers and
-    names (a tool, a product). `any_name` False — a CV for a business role: a name counts only when the
-    posting has it too. Found in a real run for a consulting job (VERIFICATION §12): "React", "Node.js" and
-    "PostgreSQL" made a wording "more informative" for a posting that asks for none of them, and the Bank
-    wording the AI had chosen for it ("… across planning, system design, implementation, and milestone
-    tracking") was swapped out."""
-    covered = set(content_words(text)) & posting_words
-    concrete = {t.casefold() for t in tokens(text)[1:]
-                if any(c.isdigit() for c in t)
-                or (any(c.isupper() for c in t) and (any_name or set(content_words(t)) & posting_words))}
-    return len(covered) + len(concrete)
-
-
 def slug(text: str) -> str:
     """ASCII, lower-case, words joined by '-': the id form of a title or label."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()

@@ -1,7 +1,7 @@
-"""Routes of "Projects for this job" (T111). Thin: validate, call `projects` / `bank` / the store, map errors.
+"""Routes of "Projects for this job". Thin: validate, call `projects` / `bank` / the store, map errors.
 
 - ideas: `POST /leads/{id}/projects/ideas` — one AI request, stored with the job; never part of a CV or the Bank.
-  `PUT /projects/ideas/{id}/todo` (T132): "Build by <date>" — a date on the idea for Today to remind of, nothing else;
+  `PUT /projects/ideas/{id}/todo`: "Build by <date>" — a date on the idea for Today to remind of, nothing else;
   `…/todo/postpone` moves it a week. The to-do ends when the user writes what they built (a draft of their own text).
 - the user's own project: `POST /leads/{id}/projects/drafts` (one AI request), `PUT /projects/drafts/{id}` (their
   edit, checked again, no request), `…/preview` (the diff, writes nothing), `…/write` (the click: master_cv.tex),
@@ -70,7 +70,7 @@ class TodoBody(BaseModel):
 class UseBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version_id: int
-    # T196: the project entries of that CV this one takes the place of. [] = next to them; left out = the ones the
+    # the project entries of that CV this one takes the place of. [] = next to them; left out = the ones the
     # draft's chat turns down (`rejects` of the draft)
     replaces: list[Annotated[str, Field(max_length=400)]] | None = Field(default=None, max_length=20)
 
@@ -99,7 +99,7 @@ def _stated(draft: dict) -> list[str]:
 
 
 def _rejects(deps, draft: dict) -> list[str]:
-    """T196: the project entries of the Bank that this draft's "You said" turns down ("the German documents idea has
+    """The project entries of the Bank that this draft's "You said" turns down ("the German documents idea has
     no value — another one instead"): what "Use in this CV" offers to replace first. Deterministic, no AI request."""
     try:
         known = [(e["id"], e["title"]) for e in bank.entries(deps.cv_repo())
@@ -160,7 +160,7 @@ def more_ideas(lead_id: int, request: Request, body: IdeasBody | None = None):
     return {"ideas": deps.store.list_project_ideas(lead_id), "added": len(ideas)}
 
 
-# ---- an idea as a to-do (T132) -------------------------------------------------------------------------------
+# ---- an idea as a to-do -------------------------------------------------------------------------------
 
 MAX_PLAN_DAYS = 365
 POSTPONE_DAYS = 7
@@ -335,7 +335,7 @@ def write_project(draft_id: int, body: TargetBody, request: Request):
 @router.post("/projects/drafts/{draft_id}/use")
 def use_in_cv(draft_id: int, body: UseBody, request: Request):
     """"Use in this CV": a new version of that CV with the project the user added to the Bank — put in by the app,
-    no AI request; nothing is cut to fit (T199). `replaces` (T196): it takes the place of those project entries of the CV."""
+    no AI request; nothing is cut to fit. `replaces`: it takes the place of those project entries of the CV."""
     deps = request.app.state.deps
     draft = _draft(deps, draft_id)
     written = draft.get("written")

@@ -155,7 +155,7 @@ def get_version(version_id: int, request: Request):
     _with_layout_and_bank(version, deps, tex)
     # what the app did to the AI's draft ("Done by the app" under What changed), lines too wide for the margin and
     # Bank bullets put into a German CV in English
-    version["notes"] = [f for f in version.pop("guard")["findings"] if f.get("action") != "flagged" or f.get("rule") in ("margin", "language")]
+    version["notes"] = [f for f in (version.pop("guard") or {}).get("findings", []) if f.get("action") != "flagged" or f.get("rule") in ("margin", "language")]
     return version
 
 

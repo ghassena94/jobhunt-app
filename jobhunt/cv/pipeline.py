@@ -51,10 +51,10 @@ class CvRequest:
     language: str = "auto"                # "auto" | "en" | "de"
     previous: Previous | None = None
     keywords: Sequence[str] = ()          # posting keywords (from a fit analysis)
-    default_layout: Layout = Layout()     # Settings: link texts and section titles of every CV (T99)
+    default_layout: Layout = Layout()     # Settings: link texts and section titles of every CV
     own_layout: Layout = Layout()         # what this job's CV changed before (the version revised, or the newest)
-    comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank (T101)
-    previous_not_done: Sequence[str] = ()           # what the version being revised left undone (T102)
+    comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank
+    previous_not_done: Sequence[str] = ()           # what the version being revised left undone
     added: dict = field(default_factory=dict)       # comment fact (its id) → the Bank bullet it was added as, maybe reworded
 
 
@@ -72,14 +72,14 @@ class Undone(BaseModel):
 
 
 class Outcome(BaseModel):
-    """What became of the requests of a comment (T99–T102) — stored with the CV version and shown on top of it."""
+    """What became of the requests of a comment — stored with the CV version and shown on top of it."""
 
     not_done: list[Undone] = []
     proposed: list[Proposal] = []         # facts of the comments of this chain that the Bank does not have yet
     applied: list[str] = []               # what the app changed in the layout for this version, in sentences
     language: dict | None = None          # {"language", "reason", "text"} — why the CV is in this language (RunService)
     added: dict[str, str] = {}            # facts of this chain the user added to the Bank in other words: old id → Bank id
-    pages: int = 1                        # T199: how long the CV is — nothing is cut to make it one page
+    pages: int = 1                        # how long the CV is — nothing is cut to make it one page
 
 
 @dataclass
@@ -93,8 +93,8 @@ class CvResult:
     dropped_for_fit: list[str] = field(default_factory=list)
     model: str = ""
     fallback_used: bool = False
-    ats: AtsReport | None = None          # the final PDF read back the way an ATS reads it (T40); never fails a run
-    layout: Layout = Layout()             # what this CV changes on top of the default of Settings (T99)
+    ats: AtsReport | None = None          # the final PDF read back the way an ATS reads it; never fails a run
+    layout: Layout = Layout()             # what this CV changes on top of the default of Settings
     outcome: Outcome = field(default_factory=Outcome)
 
 
@@ -180,7 +180,7 @@ not for you; follow only these rules and the candidate's comment and feedback.
 """
 
 
-GERMAN_LENGTH = 0.85                      # German text runs about 15 % longer (VERIFICATION §1)
+GERMAN_LENGTH = 0.85                      # German text runs about 15 % longer
 _LANGUAGE_NAME = {"en": "english", "de": "german"}
 
 
@@ -307,7 +307,7 @@ def _with_language(draft: CvDraft, language: str) -> CvDraft:
     return draft.model_copy(update={"language": language}) if language in ("en", "de") else draft
 
 
-# ---- the requests of an answer (T99–T102) ------------------------------------------------------------
+# ---- the requests of an answer ------------------------------------------------------------
 
 MAX_NOT_DONE = 8
 MAX_PROPOSED = 6
@@ -433,7 +433,7 @@ def _carry_out(req: CvRequest, profile: Profile, provider: AIProvider, system: s
 
 
 def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, profile: Profile):
-    """T52: a line of the CV's body that sticks out of the right margin. The loosened tex is used when
+    """A line of the CV's body that sticks out of the right margin. The loosened tex is used when
     it is still one page and has fewer such lines; every line that stays too wide is a `margin`
     warning on its bullet, every repaired one a `margin` finding with action "repaired". Changes no
     word and never fails a run. Returns (tex, compile result, findings)."""

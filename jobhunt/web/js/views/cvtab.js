@@ -30,7 +30,7 @@ const lang = () => ctx.language || 'auto';
 
 // ---- pieces ---------------------------------------------------------------------------------
 
-// T199: nothing is cut to fit — a CV that is longer than a page says so, and shortening it is the user's click
+// nothing is cut to fit — a CV that is longer than a page says so, and shortening it is the user's click
 function pagesMark(v) {
   const pages = v?.pages || 1;
   if (pages === 1) return '<span class="ok1">1 page ✓</span>';
@@ -70,7 +70,7 @@ function runBox() {
     `<li class="${i < at ? 'past' : i === at ? 'now' : ''}">${label}</li>`).join('')}</ol>`;
 }
 
-// What the last apply-pack run made (T33): one line per document, with the way to it.
+// What the last apply-pack run made: one line per document, with the way to it.
 function packBox() {
   const p = ctx.packResult;
   if (!p) return '';
@@ -166,7 +166,7 @@ function marginMark(v) {
   return wide ? `<button class="ok1 atsmark bad" data-sub="changes" title="A line sticks out of the right margin of the PDF — see What changed for the bullet">⚠ ${wide} line${wide === 1 ? '' : 's'} too wide</button>` : '';
 }
 
-// T67: "work in: Docker, Datenanalyse" — one line of the feedback, a keyword once
+// "work in: Docker, Datenanalyse" — one line of the feedback, a keyword once
 export function withKeyword(feedback, keyword, as = '') {
   const item = as ? `${keyword} (your bank says “${as}”)` : keyword;
   const lines = (feedback || '').split('\n');
@@ -189,7 +189,7 @@ function keywordsView(v) {
     ${c.in_bank_not_in_cv ? '<p class="note"><b>+ keyword</b>: your bank has it, this CV does not use it. Click it — “work in: …” is written into the feedback box below; then press Regenerate. Nothing is sent by the click.</p>' : ''}`;
 }
 
-// ATS readability (T40): the PDF read back the way an applicant-tracking system reads it.
+// ATS readability: the PDF read back the way an applicant-tracking system reads it.
 const ATS_RULE = { text: 'No text', characters: 'Characters', content: 'Missing line', order: 'Reading order', contact: 'Contact', ligature: 'Ligatures', keywords: 'Keyword' };
 const ATS_KW = { found: 'in_cv', word_form: 'in_cv wform', translation: 'in_cv wform', ligature: 'in_bank_not_in_cv', unreadable: 'not_in_bank' };
 
@@ -218,7 +218,7 @@ export function atsView(a, leadId) {
     <details class="atstext"><summary>What an ATS reads (${a.chars} characters)</summary><pre>${esc(a.text)}</pre></details>`;
 }
 
-// ---- what became of the comment (T99–T102) ---------------------------------------------------------
+// ---- what became of the comment ---------------------------------------------------------
 // The yellow box on top of a result: what was asked and not done, with the way to get it done; then what the app
 // changed itself, the facts of the comment (in this CV, and offered for the bank), and why this language.
 const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
@@ -231,7 +231,7 @@ function undoneAction(n, i, v) {
   return '';
 }
 
-// T195: the projects this version prints — each one can be taken out again, by the app, no AI request
+// the projects this version prints — each one can be taken out again, by the app, no AI request
 function projectsInCv(v) {
   const list = v.project_entries || [];
   if (!list.length) return '';
@@ -253,7 +253,7 @@ function outcomeBox(v) {
         <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
         ${p.in_bank ? '<span class="chip fit-high">in your bank ✓</span>' : `<button class="btn sm pri" data-bank-proposed="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button> <button class="btn sm" data-project-move="${i}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this bullet becomes a project entry of its own (title, type line, bullets) for you to read, edit and add to your bank.">Move into a new project…</button>`}</li>`).join('')}</ul>
       <p class="note">You stated this in a comment, so this CV may say it. Without “Add to bank” the next CV does not know it.</p></div>` : '';
-  // T121 / T129: a fact of a comment that this CV prints twice (a project of the bank, a bank bullet of its entry, another comment's fact) — said, with one click to keep one
+  // a fact of a comment that this CV prints twice (a project of the bank, a bank bullet of its entry, another comment's fact) — said, with one click to keep one
   const twice = (v.duplicates || []).length ? `<div class="notdone" id="cv-duplicates" role="status">
       <b>⚠ This CV says ${v.duplicates.length === 1 ? 'one thing' : `${v.duplicates.length} things`} twice</b>
       <ul>${v.duplicates.map((d, i) => d.kind === 'comment'
@@ -325,7 +325,7 @@ function reviewPane() {
     </details>`;
 }
 
-// T83: the shown version is saved — say what comes next where the eye is, not at the end of the column
+// the shown version is saved — say what comes next where the eye is, not at the end of the column
 function nextStrip() {
   const v = ctx.version, d = ctx.detail;
   if (!v?.saved_folder) return '';
@@ -337,7 +337,7 @@ function nextStrip() {
   return `<div class="okbox nextstrip" id="cv-next"><span>✓ v${v.n} is saved${open ? ` · ${open} step${open === 1 ? '' : 's'} left on the checklist` : ' · checklist complete'}</span><span class="acts">${letter}${list}${push}</span></div>`;
 }
 
-// T59: where the requests are spent, how many of today's are used
+// where the requests are spent, how many of today's are used
 function budgetLine() {
   const b = state.meta?.ai_budget;
   if (!b || !b.limit) return '';
@@ -345,7 +345,7 @@ function budgetLine() {
     : ` · ${esc(b.used)} of ${esc(b.limit)} AI requests used today`;
 }
 
-// T82: what is true for this job when it has no posting — can a run read it itself, or is the title all there is?
+// what is true for this job when it has no posting — can a run read it itself, or is the title all there is?
 const outlook = () => ctx.detail.posting_outlook || { fetchable: true, never: [], hosts: [] };
 function noPostingNote() {
   const o = outlook(), paste = `<a href="#/lead/${ctx.leadId}/posting">Paste the posting</a>`;
@@ -388,7 +388,7 @@ async function postingFirst(pack) {
 }
 
 const aiLine = () => { const p = state.meta?.provider || {}; return connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''; };
-document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // T81: the counter is today's, not the last render's
+document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // the counter is today's, not the last render's
 
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
@@ -444,7 +444,7 @@ async function poll() {
     if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
     ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
     ctx.packResult = run.pack ? run.pack_result : null;
-    refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home (T49); the AI counter (T59)
+    refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home; the AI counter
     toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
     return render();
   }
@@ -477,7 +477,7 @@ export async function renderCvTab(body, drawerCtx) {
   bindEdit(ctx, { busy, render, show: async id => { await reloadDetail(); await selectVersion(id); } });
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
-  if (ctx.openPanel) {                    // T132: #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
+  if (ctx.openPanel) {                    // #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
     const { built } = ctx.openPanel;
     ctx.openPanel = null;
     if (built) startBuilt(built); else openProjects();
@@ -499,7 +499,7 @@ $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
   const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
-  if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
+  if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // nothing is written before the second click
     const o = ctx.version.outcome;
     const proposed = t.dataset.bankProposed !== undefined ? o.proposed[Number(t.dataset.bankProposed)] : null;
     // a bullet the app refused says more than you wrote: the dialog starts with the entry only, the words are yours
@@ -510,7 +510,7 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.dataset.projectsOpen !== undefined) return openProjects();
-  if (t.dataset.removeEntry !== undefined) {            // T195: the app takes the project out — no AI request
+  if (t.dataset.removeEntry !== undefined) {            // the app takes the project out — no AI request
     const leadId = ctx.leadId, title = t.dataset.title;
     t.disabled = true;
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/edit`, { op: 'delete_entry', entry_id: t.dataset.removeEntry }));
@@ -521,10 +521,10 @@ $('#drawer').addEventListener('click', async e => {
     toast(`CV v${ctx.version.n} without “${title}” — still in your bullet bank`);
     return render();
   }
-  if (t.dataset.dropDuplicate !== undefined) {            // T121: the app takes the comment's bullet out — no AI request
+  if (t.dataset.dropDuplicate !== undefined) {            // the app takes the comment's bullet out — no AI request
     const twice = ctx.version.duplicates[Number(t.dataset.dropDuplicate)], leadId = ctx.leadId;
     t.disabled = true;
-    // T129: of two bullets from comments the user chooses; "keep the second" takes the first one out
+    // of two bullets from comments the user chooses; "keep the second" takes the first one out
     const drop = twice.kind === 'comment' && !t.dataset.keepSecond ? twice.bullet_id : twice.kind === 'comment' ? twice.project_bullet_id : twice.bullet_id;
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/duplicates/drop`, { bullet_id: drop }));
     if (ctx.leadId !== leadId) return;
@@ -542,7 +542,7 @@ $('#drawer').addEventListener('click', async e => {
     if (panel) { panel.scrollIntoView({ block: 'center' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
     return;
   }
-  if (t.id === 'cv-layout-apply') {             // T99: the app renders the same CV again — no AI request
+  if (t.id === 'cv-layout-apply') {             // the app renders the same CV again — no AI request
     const body = { link_labels: {}, section_titles: {} };
     document.querySelectorAll('#cv-layout [data-layout]').forEach(el => {
       const value = el.value.trim();
@@ -560,7 +560,7 @@ $('#drawer').addEventListener('click', async e => {
     const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';
     return startRun({ comment: `Write this CV in ${name}.`, language: code, category: ctx.version.category, parent_version_id: ctx.versionId });
   }
-  if (t.dataset.save !== undefined) {      // the button above the PDF (T61); the box at the end of the column is gone (T196)
+  if (t.dataset.save !== undefined) {      // the button above the PDF; the box at the end of the column is gone
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
     if (!r) return;
     await reloadDetail();
@@ -577,7 +577,7 @@ $('#drawer').addEventListener('click', async e => {
     toast(`✓ Pushed “${done.message || 'earlier commit'}”. ${done.reminder || ''}`);
     return render();
   }
-  if (t.dataset.useKeyword) {                   // T67: no request — the feedback box gets the line, the user regenerates
+  if (t.dataset.useKeyword) {                   // no request — the feedback box gets the line, the user regenerates
     ctx.feedback = withKeyword(ctx.feedback, t.dataset.useKeyword, t.dataset.useAs);
     render();
     const box = $('#cv-feedback');
@@ -592,7 +592,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
-  if (t.id === 'cv-fit') {                               // T199: one AI request, asked for by this click
+  if (t.id === 'cv-fit') {                               // one AI request, asked for by this click
     t.disabled = true;
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/fit`));
     if (r) watch(r.run_id, false); else t.disabled = false;

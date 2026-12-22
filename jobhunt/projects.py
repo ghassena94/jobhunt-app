@@ -164,14 +164,14 @@ _PANEL = re.compile(r"projects\s+for\s+this\s+job", re.IGNORECASE)
 
 def project_note(item: dict) -> bool:
     """Is this `not_done` item about projects the CV could not find or add? Its request asks for projects, or it
-    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it (T198). Such a
+    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it. Such a
     note leads to the Projects panel — and it ends when the user puts a project into the CV there."""
     request = item.get("request") or ""
     return about_projects(request) or bool(_PANEL.search(request)) \
         or bool(_PANEL.search(item.get("how_to_fix") or "") and re.search(r"\bproje[ck]t", request, re.IGNORECASE))
 
 
-# ---- a project the chat turns down (T196) -----------------------------------------------------------------
+# ---- a project the chat turns down -----------------------------------------------------------------
 
 _TURNED_DOWN = re.compile(
     r"\b(?:instead|rather\s+than|another|replace\w*|swap\w*|remove|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable)"
@@ -344,7 +344,7 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     told, verbs = told_tokens(clauses), _verbs(clauses)
     neutral = lambda raw: neutral_verb(raw, said)
     said_shouted = {w for clause in clauses for w in re.findall(r"[^\W\d_]+", clause) if shouted(w)}
-    counted = _listed(clauses)                                    # "three tools" for the three they listed is their count (T131)
+    counted = _listed(clauses)                                    # "three tools" for the three they listed is their count
     their_count = {excerpt.casefold() for excerpt, value in number_words(text) if value in counted}
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
@@ -397,7 +397,7 @@ def check_project(project: Project, said: str | Sequence[str], profile: Profile)
     return found
 
 
-# ---- a fact printed twice (T121) ------------------------------------------------------------------------
+# ---- a fact printed twice ------------------------------------------------------------------------
 
 SAME_WORDS = 3                  # two bullets say the same thing when they share at least this many content words …
 SAME_SHARE = 0.6                # … and those are this share of the shorter one's
@@ -463,9 +463,9 @@ def _said_by(stem: str, raw: str, said: set[str]) -> bool:
 def same_fact(one: str, other: str) -> bool:
     """Does `other` (a bullet of a project) say what `one` (the bullet of a comment) says? By the words alone:
     - enough content words of each are said by the other (an abbreviation and what it stands for are one word; a word
-      and its translation are one word — a German comment and an English bank bullet, T139);
+      and its translation are one word — a German comment and an English bank bullet);
     - one of the two says nothing the other does not: "for the sales team" adds to "for sales", but "for sales" and
-      "for HR", "the pricing team" and "the marketing team" each say something the other does not — two facts (T139);
+      "for HR", "the pricing team" and "the marketing team" each say something the other does not — two facts;
     - every number, tool and name of `one` is in `other` too — "with Spark for 30 customers" is not "with Kafka for 500".
     No AI, no guess about meaning: a hint the user decides on."""
     a, b = _fact_words(one or ""), _fact_words(other or "")

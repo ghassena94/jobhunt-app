@@ -56,7 +56,7 @@ export function renderAnswersTab(body, ctx) {
         ${doc?.model ? `<p class="note">${esc(doc.model)} · ${esc((doc.created_at || '').slice(0, 10))}</p>` : ''}
       </div>
       ${doc ? `<div class="panel"><div class="tag">Notes</div>${findingsBox(doc)}${factsNote(doc)}</div>` : ''}
-      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank. Your start date, hours and pay are yours to state: the AI uses them only from <a href="#/settings">Settings → Application facts</a> or from the box above.</p></div>
+      <div class="panel"><p class="note" style="margin:0">The AI writes from your bullet bank and your comment; nothing is checked against the bank, so read the answers before you paste them. Your start date, hours and pay are yours to state: the AI uses them only from <a href="#/settings">Settings → Application facts</a> or from the box above.</p></div>
     </div></div>`;
 }
 

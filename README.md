@@ -117,6 +117,8 @@ Good to know:
   "Automatisierung") or as the parts of a compound: fine for a reader, not found by a strict keyword search.
   **Automatisierung ≈ automation**: there in the other language (a German posting, your English CV) — a
   small fixed table, used for the keyword chips and the ATS check only, never to allow a claim.
+- **Put back.** A letter stored when the app still took sentences out lists each such sentence under *Notes*;
+  **Put back** returns it where it stood, marked. No AI request.
 - **One language per application.** Under the Auto / EN / DE buttons the app says what you will get before
   anything is generated — *Language: German — the posting is German*. The CV, the cover letter, the form
   answers, the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a

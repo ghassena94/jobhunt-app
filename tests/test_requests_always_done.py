@@ -82,6 +82,12 @@ def test_the_open_skills_rule_no_longer_asks_for_proof():
     assert 'Never use kind "bank"' in OPEN_RULES
 
 
+def test_open_rules_treat_suggesting_fitting_projects_as_done():
+    """The user, 6 Dec 2026: "suggest projects I did that fit this position" must be carried out, not listed as not done."""
+    assert "suggest, pick or highlight projects that fit the job is DONE" in OPEN_RULES
+    assert "A request to search the web or invent a project" not in OPEN_RULES
+
+
 def test_a_project_the_bank_has_nothing_on_is_made_not_sent_elsewhere():
     assert "suggests projects to build" not in OPEN_RULES
     assert "that is DONE too: add it as a new project entry" in OPEN_RULES

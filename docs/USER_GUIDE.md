@@ -522,7 +522,9 @@ upload it.
 
 **Read the letter and the answers before you save them.** The app does not check them against your bank: what
 the AI wrote stays, and only you know whether it is true. A greeting names a person only if the posting (or your
-comment) does — otherwise the plain greeting is used and the **Notes** beside the text say so.
+comment) does — otherwise the plain greeting is used and the **Notes** beside the text say so. A letter written
+before the app stopped checking may list sentences it took out: **Put back** returns one where it stood (no AI
+request).
 
 ## 8. Apply, then mark applied (the application itself)
 

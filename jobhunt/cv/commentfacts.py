@@ -93,10 +93,7 @@ _DID = (r"(?:(?!based\b|driven\b|powered\b|oriented\b|related\b|hosted\b|managed
 _THEN = r"(?:(?:also|then|later|already|just|auch|dann|später|bereits)\s+)?"
 _STRONG = r"schrieb|hielt|gab|nahm|übernahm|fand|ließ|zog|trug|schuf"
 _ACTS = rf"(?:{_THEN}(?:{_DID}|{_STRONG})\b|(?:the|a|an|das|den|die|der|ein\w*)\s)"
-_PERSON = re.compile(rf"\b({_NAME})\s+{_THEN}(?:{_DID}|{_STRONG})\b")
 _PERSON_CUT = re.compile(rf"\s*,\s*(?=(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+{_ACTS})|\s+(?=(?:and|und|but|aber|or|oder)\s+{_NAME}\s+{_ACTS})")
-_BEFORE_A_THING = frozenset("""the a an my our your his her their this that these those with in on at by from of for to using via
-der die das den dem des ein eine einen einem einer mein meine unser unsere mit von für bei im am zum zur""".split())
 _MIN_PART = 3           # words: a shorter part stays with its neighbour ("At Acme, I built it")
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?")
 # words that say nothing by themselves: a part made only of them is no piece ("in this case", "and you can", "but not")

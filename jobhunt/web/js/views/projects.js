@@ -1,4 +1,4 @@
-// T114 — "Projects for this job", a panel of the CV studio. Two things, kept apart:
+// "Projects for this job", a panel of the CV studio. Two things, kept apart:
 //   1 · Ideas: projects you could BUILD for the gaps of this posting. Advice — never on a CV, never in the bank.
 //   2 · Your own project: you write what you built, one AI request writes it as an entry, the app marks every
 //       word that is not from your text for you to read, you edit, and only "Add to bank" (after the diff) writes
@@ -36,7 +36,7 @@ export function openProjects(flash = true) {
   if (panel && flash) { panel.scrollIntoView({ block: 'start' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
 }
 
-// T132: "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
+// "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
 export function startBuilt(ideaId) {
   if (!ctx?.proj || !ctx.projects?.ideas.some(i => i.id === ideaId)) return openProjects();
   Object.assign(ctx.proj, { idea: ideaId, said: '' });
@@ -75,7 +75,7 @@ export function marked(text, words) {
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
 
-// T132: "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
+// "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
 function planLine(idea) {
   const todo = idea.todo;
   if (todo?.done_on) return `<div class="plan note"><span class="chip fit-high">built ✓</span> You wrote what you built on ${esc(todo.done_on)} — it is the draft below, checked like any text of yours.</div>`;
@@ -107,13 +107,13 @@ function targetOptions(draft) {
   return `<select class="sel" data-proj-target="${draft.id}" aria-label="Where it goes" style="max-width:100%">${sections}${entries}</select>`;
 }
 
-// "Use in this CV" of a project that is in the bank. T196: it can take the place of a project this CV prints — the one
+// "Use in this CV" of a project that is in the bank. It can take the place of a project this CV prints — the one
 // the chat turned down (`draft.rejects`) is offered first; every other project of the CV is a choice too.
 function useButtons(draft, version) {
   const own = draft.written?.entry_id, printed = version.project_entries || [];
   if (printed.some(p => p.entry_id === own)) return `<p class="note">✓ In this CV (v${version.n}). Take it out again with ✕ under “Projects in this CV”.</p>`;
   const others = printed.filter(p => p.entry_id !== own), turned = others.filter(p => (draft.rejects || []).includes(p.entry_id));
-  const tip = 'The app puts the entry into this CV, word for word, checks the facts and the one page. No AI request.';
+  const tip = 'The app puts the entry into this CV, word for word, and checks the one page. No AI request.';
   const swapTip = t => `A new version of this CV with this project in the place of “${t}”. “${t}” stays in your bullet bank. No AI request.`;
   const swap = (p, cls) => `<button class="btn ${cls}" data-proj="use" data-id="${draft.id}" data-replaces="${esc(p.entry_id)}" data-replaces-title="${esc(p.title)}" title="${esc(swapTip(p.title))}">${cls ? `Use in this CV (v${version.n}), replacing “${esc(p.title)}”` : `“${esc(p.title)}”${p.planned ? ' (planned)' : ''}`}</button>`;
   const rest = others.filter(p => !turned.includes(p));
@@ -268,7 +268,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'pick') { s.idea = s.idea === id ? null : id; hooks.render(); return $('#proj-said')?.focus(); }
   if (action === 'unpick') { s.idea = null; return hooks.render(); }
-  if (action === 'plan' || action === 'unplan') {      // T132: a date on the idea — nothing is sent to the AI
+  if (action === 'plan' || action === 'unplan') {      // a date on the idea — nothing is sent to the AI
     const build_by = action === 'plan' ? (document.querySelector(`[data-plan-date="${id}"]`)?.value || '') : '';
     if (action === 'plan' && !build_by) return toast('Choose the day first');
     const r = await act(api('PUT', `/projects/ideas/${id}/todo`, { build_by }));
@@ -319,7 +319,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'use') {
     t.disabled = true;
-    const replaced = t.dataset.replaces ? [t.dataset.replaces] : [];          // T196: the project it takes the place of — the click says it
+    const replaced = t.dataset.replaces ? [t.dataset.replaces] : [];          // the project it takes the place of — the click says it
     const r = await act(api('POST', `/projects/drafts/${id}/use`, { version_id: ctx.versionId, replaces: replaced }));
     if (!same()) return;
     if (!r) { t.disabled = false; return; }

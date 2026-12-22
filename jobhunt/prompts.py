@@ -71,9 +71,9 @@ def posting_block(posting_text: str | None, if_missing: str) -> str:
     return f"<posting>\n{untrusted(posting_text or '')[:MAX_POSTING_CHARS] or if_missing}\n</posting>"
 
 
-# ---- application facts (T34) ----------------------------------------------------------------------
+# ---- application facts ----------------------------------------------------------------------------
 # What only the user knows and every form asks: stored once in Settings, given to the letter and the
-# form answers as data, and allowed by the fact check exactly like the comment.
+# form answers as data.
 
 FACT_LABELS = {"earliest_start": "Earliest start", "hours_per_week": "Hours per week", "pay": "Pay expectation",
                "notice": "Notice period", "remote": "Remote / on-site"}
