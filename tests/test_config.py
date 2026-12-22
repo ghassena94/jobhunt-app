@@ -21,7 +21,7 @@ def test_defaults_when_nothing_is_saved(tmp_path):
         None, None, "claude-fable-5-2", None, True)
     assert store.public_view() == {"provider": None, "model": "claude-fable-5-2", "has_key": False,
                                    "key_hint": None, "key_source": "none", "cv_repo": None, "pull_on_start": True,
-                                   "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True, "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False, "default_language": "auto", "ai_tested": False,
+                                   "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True, "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "default_language": "auto", "ai_tested": False,
                                    "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None,
                                    "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": "", "remote": ""}}
     assert not (tmp_path / "home").exists()                    # reading creates nothing
@@ -36,11 +36,24 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
     assert json.loads((home / "config.json").read_text()) == {
         "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2", "cv_repo": None,
         "pull_on_start": True, "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
-        "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False,
+        "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
         "default_language": "auto", "ai_tested": None, "workspace": None, "git_token": None,
         "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
     assert [p.name for p in home.iterdir()] == ["config.json"]   # no temp file left behind
     assert ConfigStore(home).load() == config                    # a new store reads the same
+
+
+def test_a_config_file_with_the_old_fact_check_switches_still_loads(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    (home / "config.json").write_text(json.dumps({"fact_check": True, "strict_names": True, "weekly_goal": 3}))
+    (home / "config.json").chmod(0o600)
+    store = ConfigStore(home)
+    assert store.load().weekly_goal == 3
+    assert "fact_check" not in store.public_view() and "strict_names" not in store.public_view()
+    store.update(weekly_goal=4)
+    saved = json.loads((home / "config.json").read_text())
+    assert saved["weekly_goal"] == 4 and "fact_check" not in saved and "strict_names" not in saved
 
 
 def test_update_changes_only_what_is_given_and_tightens_loose_modes(tmp_path):

@@ -44,10 +44,9 @@ export function factsNote(doc) {
     : '<p class="note facts-note">No application facts were used. Put your start date, hours and pay into <a href="#/settings">Settings → Application facts</a> once and every letter and form answer may state them.</p>';
 }
 
-// What the fact check did to a letter, the form answers or a follow-up e-mail (review 3: one wording for all
-// three, by what happened to the sentence — removed, kept for you to read, or yours and only flagged).
-// `putBack` (T73, the letter): a removed sentence gets a button that puts it back where it stood.
-export function factCheckBox(findings, okText, before = 'you send it', putBack = false) {
+// What the app noted about a letter, the form answers or a follow-up e-mail (one wording for all three): a line
+// it replaced by a plain one (a greeting, a closing, a subject), a mix of "du" and "Sie", a thing to read.
+export function notesBox(findings, okText, before = 'you send it') {
   const f = findings || [];
   if (!f.length) return `<div class="okbox">✓ ${esc(okText)}</div>`;
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
@@ -56,11 +55,11 @@ export function factCheckBox(findings, okText, before = 'you send it', putBack =
   const toRead = f.filter(x => x.action !== 'removed' && x.severity === 'warning').length - style;
   const yours = f.length - removed - toRead - style;
   const lines = [
-    removed ? `The fact check removed ${n(removed, 'unsupported claim', 'unsupported claims')} — a sentence may be missing.` : '',
-    toRead ? `${n(toRead, 'sentence was', 'sentences were')} kept but may say more than your bullet bank does — read ${toRead === 1 ? 'it' : 'them'} before ${before}.` : '',
+    removed ? `${n(removed, 'line was', 'lines were')} replaced by a plain one.` : '',
+    toRead ? `${n(toRead, 'thing is', 'things are')} worth a look — read ${toRead === 1 ? 'it' : 'them'} before ${before}.` : '',
     style ? `${n(style, 'sentence mixes', 'sentences mix')} “du” and “Sie” — reword ${style === 1 ? 'it' : 'them'} before ${before}.` : '',
-    yours ? `${n(yours, 'thing in your text is', 'things in your text are')} not in your bullet bank. Your text is kept — check it before ${before}.` : ''];
+    yours ? `${n(yours, 'thing in your text is', 'things in your text are')} marked. Your text is kept — check it before ${before}.` : ''];
   return `<div class="okbox warn">${lines.filter(Boolean).map(esc).join(' ')}</div>
     <ul class="findings" style="margin-top:10px">${f.map((x, i) => `<li class="${esc(x.severity)}"><span class="st ${esc(x.action)}">${esc(x.action === 'flagged' ? (x.severity === 'warning' ? 'read' : 'check') : x.action)}</span> <b>${esc(x.rule)}</b> · ${esc(x.where)}
-      <div>${esc(x.message)}</div>${putBack && x.action === 'removed' && x.sentence ? `<button class="btn sm" data-put-back="${i}" title="The sentence returns to its place in the letter and stays marked here. Nothing is sent to an AI.">Put back</button>` : ''}</li>`).join('')}</ul>`;
+      <div>${esc(x.message)}</div></li>`).join('')}</ul>`;
 }

@@ -1,4 +1,4 @@
-"""Tokenising CV text — shared by the Profile vocabulary and the fact-guard so both see the same words."""
+"""Tokenising CV text — shared by the Profile vocabulary, keyword coverage and `cv.plaintext` so all see the same words."""
 from __future__ import annotations
 
 import re
@@ -135,7 +135,7 @@ def keyword_words(keyword: str) -> set[str]:
 # search does not. So there are two answers, never one: "exact" (the word as it stands) and "form".
 # Light on purpose, with no dictionary: one ending is removed, nothing is guessed about prefixes
 # ("getestet" is not "testen") or strong verbs. It only ever makes a keyword count as *found in another
-# form*; the fact-guard does not use it, so a word form never makes a claim allowed.
+# form*.
 
 _FOLD = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
 _IER = ("ierungen", "ierung", "ierten", "iertes", "ierter", "iertem", "ierte", "ieren", "iert", "iere")

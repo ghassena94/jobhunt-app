@@ -1,21 +1,15 @@
-"""Facts the candidate states in a comment (T101, T135) — the one rule, in one place.
+"""Facts the candidate states in a comment — what of their text a CV may use, and what it may add to the Bank.
 
 A comment or a feedback may state something the Bank does not have yet ("add that I built an end-to-end
-pipeline …"). The rule (SPEC D-35, D-50): a sentence of the candidate's own text is a fact **only when they tick
-"I did this" for it** (`sentences` splits the text, `ticked` is the gate: a tick is only ever on their own words;
-`hint` warns of a plan and decides nothing). A ticked fact **may be used in this CV** — it is the candidate's own
-statement — **and is offered as a bullet for the Bank**; it reaches the Bank only when the candidate clicks
-"Add to bank". The AI hands it over as a `ProposedBullet`; `adopt` decides, deterministically, whether it
-really is what the candidate ticked: an entry of the Bank, one bullet's length, every number / tool / name /
-rank and every content word from the ticked sentences or the Bank (a typo may be corrected). What
-passes becomes a bullet of this CV's Profile (`Profile.with_bullets`, origin "comment") under the id it will
-have in the Bank, so the fact-guard checks its wording like any other bullet's. What does not pass is not in
-the CV and is reported with the reason. The same ticks decide what a letter, the form answers and a project
-entry ("You said") may state. There is no pattern here that reads a sentence's meaning.
+pipeline …"). Everything the candidate writes is theirs: `said_sentences` splits their texts into the sentences
+(and clauses) the AI is given as <my_facts_stated>. The AI hands a new fact over as a `ProposedBullet`; `adopt`
+makes it a bullet of this CV's Profile (`Profile.with_bullets`, origin "comment") under the id it will have in
+the Bank — one entry of the Bank, one bullet's length — and it is offered for the Bank, which it reaches only
+when the candidate clicks "Add to bank". The projects check (`projects.added_words`) compares an entry with the
+candidate's own text through `told_tokens`, `neutral_verb` and `shouted`.
 """
 from __future__ import annotations
 
-import difflib
 import re
 from typing import Sequence
 
@@ -24,10 +18,8 @@ from pydantic import BaseModel
 from ..profile import Profile, bullet_id, normalise_text
 from ..words import _STOP as _WORD_STOP
 from .draft import MAX_BULLET, ProposedBullet
-from .. import factcheck
-from .guard import _STOP as _GUARD_STOP, check_text, content_words, misattributed, visible
+from .plaintext import _STOP as _GUARD_STOP, content_words, visible
 
-TYPO = 0.8              # how close a word must be to a word of the comment to count as its corrected spelling
 # Words that state nothing: a bullet may use them whether the comment did or not.
 _FUNCTION = frozenset("""an to of in on at by as or if so it is be am do did does done up via per than then thus
 between within without against toward towards among along around after before since until upon including included
@@ -50,27 +42,14 @@ class Proposal(CommentBullet):
 
 
 
-MIN_STATED = 2          # a fact of the comment has at least this many content words of the comment
-MAX_TICKS = 40          # of one request
-MAX_TICK = 2000         # characters of one ticked sentence
 _ABBREVIATION = re.compile(r"\b(e\.g|i\.e|z\.B|etc|vs|ca|bzw|incl|approx|usw)\.(?=\s)", re.IGNORECASE)      # no end of a sentence
 _KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the "+ keyword" chip: the posting's words (T67)
 
 
-# ---- what a text states: the user's tick (T135, SPEC D-50) -------------------------------------------------------
-# Whether a sentence says something the candidate DID is a question of meaning ("Next step is to deploy it on AWS",
-# "the frontend was my colleague's") that no pattern settles — three iterations of patterns leaked plans and other
-# people's work into master_cv.tex. So the app does not decide it any more: the candidate does, sentence by sentence,
-# with a tick "I did this". A sentence without a tick states nothing — it is an instruction to the AI at most.
-#   `pieces`     splits a text into what can be ticked, each piece with its place in the text (deterministic);
-#   `sentences`  the pieces alone. The user may reword theirs before ticking (it is their own text: the page changes
-#                the text itself, and the edited text is split again here);
-#   `hint`       says what a sentence looks like ("plan", "other", "not", "question", "dangling") — shown beside the
-#                tick. It never ticks or unticks; only a piece cut off at "not" / "and" ("dangling") cannot be ticked;
-#   `ticked`     is the gate of every route: the ticked sentences, each of them EXACTLY one piece of the split of one
-#                of the user's own texts (T143) — not any stretch of it: "I built X but not" out of "I built X but
-#                not Y" is no piece. Nothing that is not their text can be handed in as "stated" (`NotYourText`).
-# Everything after this point (`refusal`, `unknown_words`, `adopt`) checks the AI's words against the ticked text.
+# ---- the sentences of a text -------------------------------------------------------------------------------------
+#   `pieces`     splits a text into its sentences, and a sentence into its clauses where one may be the candidate's
+#                work and the next not, each piece with its place in the text (deterministic);
+#   `sentences`  the pieces alone; `said_sentences` those of several texts, each once.
 _SENTENCE_END = re.compile(r"(?<=[.;!?])\s+")
 _LINE = re.compile(r"[^\n\x85  ]+")
 # where a sentence falls into parts that one person may have done and another not: "…, but …", "… and I …",
@@ -110,14 +89,11 @@ _DID = (r"(?:(?!based\b|driven\b|powered\b|oriented\b|related\b|hosted\b|managed
         r"has|had|was|is|does|will|would|hat|hatte|war|macht|"
         r"(?!write\b|site\b|route\b|remote\b|update\b|create\b|complete\b|execute\b|template\b|suite\b|state\b|private\b)[a-zäöüß]{3,}te)")
 # … also with a word between ("Tom also built", "Anna dann schrieb"), without a verb of their own ("…, Tom the frontend",
-# "und Anna das Frontend": the verb is the first part's), and as the one a thing is by or of ("built by Tom", "von Anna
-# gebaut", "Tom's team") — the last two only hint (review 17)
+# "und Anna das Frontend": the verb is the first part's)
 _THEN = r"(?:(?:also|then|later|already|just|auch|dann|später|bereits)\s+)?"
 _STRONG = r"schrieb|hielt|gab|nahm|übernahm|fand|ließ|zog|trug|schuf"
 _ACTS = rf"(?:{_THEN}(?:{_DID}|{_STRONG})\b|(?:the|a|an|das|den|die|der|ein\w*)\s)"
 _PERSON = re.compile(rf"\b({_NAME})\s+{_THEN}(?:{_DID}|{_STRONG})\b")
-_PERSON_OF = re.compile(rf"\b(?:by|von)\s+{_NAME}\b|\b{_NAME}['’]s\s+[a-z]|"
-                        rf"^\W*(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+(?:the|a|an|das|den|die|der|ein\w*)\s")
 _PERSON_CUT = re.compile(rf"\s*,\s*(?=(?:(?:and|und|but|aber|or|oder)\s+)?{_NAME}\s+{_ACTS})|\s+(?=(?:and|und|but|aber|or|oder)\s+{_NAME}\s+{_ACTS})")
 _BEFORE_A_THING = frozenset("""the a an my our your his her their this that these those with in on at by from of for to using via
 der die das den dem des ein eine einen einem einer mein meine unser unsere mit von für bei im am zum zur""".split())
@@ -134,37 +110,6 @@ _DENIES = frozenset("not no never nor neither nicht nie nein weder".split())    
 _DANGLING = re.compile(r"\b(not|no|never|nor|neither|without|but|and|or|except|nicht|nie|kein\w*|ohne|aber|und|oder|sondern|außer)[\W_]*$",
                        re.IGNORECASE)
 _WRAPPED = re.compile(r"\b(?:not|no|never|nor|neither|without|nicht|nie|kein\w*|ohne|weder)[ \t]*\n(?=[ \t]*\S)", re.IGNORECASE)
-_HINTS = (
-    ("question", re.compile(r"\?\s*$")),
-    ("plan", re.compile(r"\b(?:todo|to-do|next\s+steps?|plan(?:s|ned|ning)?|want(?:s|ed)?\s+to|going\s+to|gonna|would|will|"
-                        r"need(?:s)?\s+to|have\s+to|thinking\s+(?:about|of)|soon|someday|not\s+yet|hope\s+to|intend\s+to|"
-                        r"supposed\s+to|almost|nearly|tr(?:y|ied|ying)\s+to|about\s+to|learning|lerne|soll(?:te)?|fast|beinahe|"
-                        r"(?:could|should|might)\s+have|wish(?:ed)?|if\s+(?:i|we|only)|"
-                        r"geplant|vorhaben|nächster\s+schritt|möchte|werde|würde|plane|bald|noch\s+nicht|hätte\w*|könnte\w*|wäre|wenn\s+(?:ich|wir))\b|"
-                        r"\b(?:i|we)['’](?:ll|d)\b", re.IGNORECASE)),
-    ("not", re.compile(r"\b(?:not|never|no|cannot|without|instead\s+of|fail(?:ed|s)?\s+to|unable\s+to|(?:just\s+)?(?:kidding|joking)|"
-                       r"neither|nor|except|nothing|hardly|barely|zero|lack(?:s|ed|ing)?|false|untrue|"
-                       r"nicht|nie|kein\w*|ohne|anstatt|statt|nur\s+spaß|scherz|weder|nichts|kaum|außer|falsch)\b|n['’]t\b", re.IGNORECASE)),
-    ("other", re.compile(r"\b(?:my|our|the|a)\s+(?:\w+\s+)?(?:team[\s-]?mates?|colleagues?|co-?workers?|boss|manager|supervisor|"
-                         r"professor|friend|classmate|vendor|company|startup|team|client|customer)\b|"
-                         r"\b(?:he|she|they|someone|somebody)\b|\b(?:mein\w*|unser\w*|der|die|das|ein\w*)\s+(?:\w+\s+)?(?:kolleg\w+|chef\w*|"
-                         r"betreuer\w*|freund\w*|kommiliton\w+|firma|abteilung|team)\b|\b(?:uses?|used\s+by|nutzt|verwendet)\b|"
-                         r"\b(?:the\s+(?:posting|job|company|startup)|die\s+(?:stelle|firma|anzeige))\b|\brather\s+than\s+(?:me|us)\b", re.IGNORECASE)),
-)
-HINT_TEXT = {"question": "a question", "plan": "looks like a plan or a what-if", "other": "may be someone else's work",
-             "not": "says “not” — tick only what you did",
-             "dangling": "cut off at “{word}” — finish the sentence (✎) before you tick it"}
-
-
-class NotYourText(ValueError):
-    """A sentence handed in as ticked is no piece of the user's own text."""
-
-    def __init__(self, sentence: str, why: str = ""):
-        super().__init__(why or f"“{sentence[:120]}” is not a sentence of your text as the app split it — only your own sentences can be "
-                                "ticked as “I did this”. Tick it in the list under your text.")
-        self.sentence = sentence
-
-
 def _flat(text: str) -> str:
     """A text as it is compared: one line, one kind of apostrophe, single spaces."""
     return re.sub(r"\s+", " ", (text or "").replace("’", "'").replace("‘", "'")).strip()
@@ -181,7 +126,7 @@ def _says_nothing(part: str) -> bool:
 
 def _denies(part: str) -> bool:
     """Does a part that says nothing else deny ("Not", "in no case", "but not")? Such a part is never dropped: it
-    stays with what it denies, or stands as a row of its own that cannot be ticked (review 17)."""
+    stays with what it denies, or stands as a piece of its own."""
     return any(w.casefold() in _DENIES or w.casefold().startswith("kein") for w in _WORD.findall(part))
 
 
@@ -194,16 +139,6 @@ def _cut_off(piece: str) -> str:
     if _says_nothing(piece) and _denies(piece):
         return next(w for w in _WORD.findall(piece) if w.casefold() in _DENIES or w.casefold().startswith("kein"))
     return ""
-
-
-def _person(sentence: str) -> bool:
-    """Does `sentence` name a person and what they did ("Tom built …", "und Anna hat … gemacht")? Not after an
-    article or a preposition: "the Dashboard showed", "die Pipeline hat", "with Docker hosted" name a thing."""
-    for found in _PERSON.finditer(sentence):
-        before = re.search(r"([^\W\d_]+)\W*$", sentence[:found.start()])
-        if before is None or before.group(1).casefold() not in _BEFORE_A_THING:
-            return True
-    return False
 
 
 def _clauses(sentence: str) -> list[tuple[int, int]]:
@@ -243,7 +178,7 @@ def _clauses(sentence: str) -> list[tuple[int, int]]:
 
 
 def pieces(text: str) -> list[tuple[str, int, int]]:
-    """What of a text can be ticked, each with its place: (piece, start, end) — `text[start:end]` is the piece as the
+    """The pieces of a text, each with its place: (piece, start, end) — `text[start:end]` is the piece as the
     user wrote it (whatever spaces and line breaks it has inside). The pieces are the text's sentences, and of a
     sentence its clauses where one may be the candidate's work and the next not. Not the lines the "+ keyword" chip
     wrote (the posting's words, T67), no part that says nothing; none empty; none twice (the first place counts)."""
@@ -269,60 +204,18 @@ def pieces(text: str) -> list[tuple[str, int, int]]:
 
 
 def sentences(text: str) -> list[str]:
-    """The pieces of a text that can be ticked (`pieces`, without their places). `ticked` accepts exactly these."""
+    """The pieces of a text (`pieces`, without their places)."""
     return [piece for piece, _, _ in pieces(text)]
 
 
-def hint(sentence: str) -> str:
-    """What a sentence looks like — "question", "plan", "other" (somebody else's work), "not" — or "". Shown beside
-    the tick so that a plan is not ticked by mistake. It decides nothing: a hinted sentence can be ticked, and a
-    sentence without a hint states nothing either until it is. The one exception is "dangling": a piece cut off at
-    "not" / "and" ("I built the API but not") cannot be ticked at all (`ticked`)."""
-    sentence = sentence or ""
-    if _cut_off(sentence):
-        return "dangling"
-    found = next((name for name, pattern in _HINTS if pattern.search(sentence)), "")
-    return found or ("other" if _person(sentence) or _PERSON_OF.search(sentence) else "")
-
-
-def _hint_text(sentence: str, kind: str) -> str:
-    return HINT_TEXT.get(kind, "").replace("{word}", _cut_off(sentence) if kind == "dangling" else "")
-
-
-def tickable(text: str) -> list[dict]:
-    """`pieces` for the page: [{text, hint, hint_text, start, end, tickable}] — `start` / `end`: the piece's place in
-    `text` (the page rewords exactly that stretch); `tickable` is False only for a piece cut off at "not" / "and"."""
-    return [{"text": s, "hint": (h := hint(s)), "hint_text": _hint_text(s, h), "start": a, "end": b, "tickable": h != "dangling"}
-            for s, a, b in pieces(text)]
-
-
-def ticked(stated: Sequence[str] | None, texts: Sequence[str], *, stored: bool = False) -> list[str]:
-    """The sentences the user ticked "I did this", checked: each is exactly one piece of the split (`sentences`) of
-    one of their `texts` (spaces and line breaks do not matter) — so nothing the AI or a posting wrote, no stretch
-    that leaves out the "not" of its sentence and no two pieces as one can be handed in as their statement. A piece
-    cut off at "not" / "and" is refused too. Raises NotYourText. Empty and repeated ones are dropped. `stored`: ticks
-    read back from the database — one that is no piece of the text (any more) is dropped instead of raised."""
-    if not factcheck.strict():                          # T185: the check is off — all they wrote is theirs
-        return list(dict.fromkeys(piece for text in texts for piece in sentences(text) if _WORD.search(piece)))
-    theirs = {piece for text in texts for piece in sentences(text)}
-    out: list[str] = []
-    for raw in stated or ():
-        sentence = _flat(_CONTROL.sub(" ", raw or ""))
-        if not _WORD.search(sentence) or sentence in out:
-            continue
-        cut = _cut_off(sentence)
-        if len(sentence) > MAX_TICK or len(out) >= MAX_TICKS or sentence not in theirs or cut:
-            if stored:
-                continue
-            raise NotYourText(sentence, f"“{sentence[:120]}” ends with “{cut}” — a sentence cut off there says nothing for sure. "
-                                        "Finish or reword it (✎), then tick it." if cut and sentence in theirs else "")
-        out.append(sentence)
-    return out
+def said_sentences(texts: Sequence[str]) -> list[str]:
+    """Every sentence of the candidate's `texts` (their comment and feedback): what they say about themselves."""
+    return list(dict.fromkeys(piece for text in texts for piece in sentences(text) if _WORD.search(piece)))
 
 
 def told_tokens(clauses: Sequence[str]) -> set[str]:
     """Every token of the candidate's text as it is compared: whole ("ci/cd"), in its parts, lower case, and without
-    a sign of the sentence at its end — "…on ML." tells "ml" (T118)."""
+    a sign of the sentence at its end — "…on ML." tells "ml"."""
     out = set()
     for clause in clauses:
         for token in re.findall(r"[\w+#.%/-]+", visible(clause).replace("**", "")):
@@ -331,7 +224,7 @@ def told_tokens(clauses: Sequence[str]) -> set[str]:
     return out - {""}
 
 
-# T119: verbs that say only THAT the candidate made something, not what or how. A bullet may use one where their
+# Verbs that say only THAT the candidate made something, not what or how. A bullet may use one where their
 # text states the work as theirs ("my part was the validation rules" → "Wrote the validation rules"). Verb forms
 # only — never a noun, a tool, a number or a rank; a verb that says more ("led", "automated", "optimised") is not here.
 NEUTRAL_VERBS = frozenset("""wrote built developed implemented designed created made worked
@@ -345,7 +238,7 @@ _PAST_DE = re.compile(r"ge\w{2,}(?:t|en)|\w{3,}iert", re.IGNORECASE)
 
 def _past_form(word: str) -> bool:
     """Does `word` look like a past form of a verb ("reviewed", "led", "geprüft")? Only for `neutral_verb`: whether
-    the ticked text names an action of its own. Too many words count ("needed") — then no verb is lent, which is safe."""
+    the candidate's text names an action of its own. Too many words count ("needed") — then no verb is lent, which is safe."""
     low = word.casefold()
     return low in _IRREGULAR or low in NEUTRAL_VERBS or (len(low) >= 4 and low.endswith("ed")) or bool(_PAST_DE.fullmatch(low))
 
@@ -356,7 +249,7 @@ _BEING = frozenset("m am are re been was were is be".split())                 # 
 
 
 def _own_action(words: Sequence[str]) -> bool:
-    """Does the ticked text name an action of its own that is no making — a first person with a verb ("I maintain",
+    """Does the candidate's text name an action of its own that is no making — a first person with a verb ("I maintain",
     "we're using"), an "-ing" as its verb ("Reviewing pull requests", "I've been testing"), taking part ("Mitarbeit
     an …")? `words`: lower case, a contraction in its parts."""
     if any(w in ("i", "we", "ich", "wir") for w in words) or any(w in _TAKES_PART for w in words):
@@ -365,12 +258,12 @@ def _own_action(words: Sequence[str]) -> bool:
 
 
 def neutral_verb(raw: str, said: Sequence[str]) -> bool:
-    """Is `raw` one of `NEUTRAL_VERBS`, and may a bullet use it for what the candidate ticked (`said`)? A tick says
-    "I did this" — so a verb that says only THAT the thing was made is theirs where the ticked text says so itself
+    """Is `raw` one of `NEUTRAL_VERBS`, and may a text use it for what the candidate wrote (`said`, their sentences)? A
+    verb that says only THAT the thing was made is theirs where their text says so itself
     ("I built the rules" lends "Developed") or names the thing and no action at all ("My part was the rules", "a
     dashboard with Grafana"). It is not lent where the text names another action: "I reviewed / I maintain / I'm
-    testing / I worked on the rules", "Reviewing pull requests", "Mitarbeit an …" (review 16). "Worked" needs only a
-    ticked sentence."""
+    testing / I worked on the rules", "Reviewing pull requests", "Mitarbeit an …". "Worked" needs only a sentence of
+    theirs."""
     low = raw.casefold()
     theirs = [text for text in said if text and text.strip()]
     if low not in NEUTRAL_VERBS or not theirs:
@@ -394,60 +287,12 @@ def _stems(text: str) -> set[str]:
     return {word for word in content_words(text) if word not in _FUNCTION}
 
 
-def _entry_stems(profile: Profile, entry_id: str) -> set[str]:
-    entry = profile.entry(entry_id)
-    if entry is None:
-        return set()
-    return _stems(" ".join([entry.title, entry.line2_left, *(b.text for b in entry.bullets if b.origin != "comment")]))
-
-
-def unknown_words(text: str, said: Sequence[str], profile: Profile, entry_id: str = "") -> list[str]:
-    """The words of `text` (as written) that the candidate did not state: in neither the comments nor the
-    entry the bullet is for. A word of the Bank passes elsewhere only as the corrected spelling of a word of
-    the comment ("exteneded" → "extended") — never as a different word the comment merely resembles."""
-    theirs = _stems(" ".join(said)) | {w.casefold() for w in re.findall(r"[^\W\d_]+", " ".join(said)) if shouted(w)}     # "GE"
-    own = _entry_stems(profile, entry_id)
-    bank = _stems(" ".join(profile.vocabulary))
-    out = []
-    for raw in re.findall(r"[^\W\d_]+", text.replace("**", "")):
-        if raw.casefold() in _FUNCTION and not shouted(raw):
-            continue
-        for stem in _stems(raw) or ({raw.casefold()} if shouted(raw) else ()):
-            typo_of = stem in bank and any(w not in bank and w[0] == stem[0] for w in difflib.get_close_matches(stem, theirs, n=3, cutoff=TYPO))
-            if stem not in theirs and stem not in own and not typo_of and raw not in out and not neutral_verb(raw, said):
-                out.append(raw)
-    return out
-
-
-def refusal(text: str, entry_id: str, profile: Profile, said: Sequence[str]) -> str | None:
-    """Why a proposed bullet is not a fact of the comment — a sentence for the user — or None when it is one. `said`:
-    the sentences the user ticked "I did this" (`ticked`) — never the whole comment."""
-    entry = profile.entry(entry_id)
-    if entry is None:
+def refusal(text: str, entry_id: str, profile: Profile) -> str | None:
+    """Why a proposed bullet can not be a bullet of this CV — a sentence for the user — or None when it can."""
+    if profile.entry(entry_id) is None:
         return "It names an entry your bullet bank does not have — a new job, degree or project is added in master_cv.tex itself."
     if not text or len(text) > MAX_BULLET or "\n" in text:
         return f"A bullet is one line of at most {MAX_BULLET} characters."
-    if not factcheck.strict():                          # T190: no fact rule — their bullet is accepted
-        return None
-    said = [text for text in said if text and text.strip()]
-    if not said:
-        return ("You ticked no sentence of your comment as “I did this”, so nothing can be added from it — the app does not "
-                "guess what you did. Tick what you did under the comment and run it again.")
-    errors = [f for f in check_text(text, profile, entry_id, allowed=tuple(said), strict_names=True) if f.severity == "error"]
-    if errors:
-        named = ", ".join(dict.fromkeys(f"“{f.excerpt}”" for f in errors))
-        return f"{named} {'is' if len(errors) == 1 else 'are'} neither in your comment nor in your bullet bank."
-    told = told_tokens(said)
-    elsewhere = [excerpt for excerpt, _ in misattributed(text, profile, entry_id) if excerpt.casefold().strip(".") not in told]
-    if elsewhere:                             # a number or a tool of another entry of the Bank, which the comment does not state
-        named = ", ".join(dict.fromkeys(f"“{w}”" for w in elsewhere))
-        return f"{named} {'is' if len(elsewhere) == 1 else 'are'} in your bullet bank at another entry, and your comment does not say it of this one."
-    unknown = unknown_words(text, said, profile, entry_id)
-    if unknown:
-        named = ", ".join(f"“{w}”" for w in unknown[:6])
-        return f"{named} {'is' if len(unknown) == 1 else 'are'} neither in your comment nor in this entry of your bullet bank — the bullet says more than you wrote."
-    if len(_stems(text) & _stems(" ".join(said))) < MIN_STATED and len(_stems(text) - _entry_stems(profile, entry_id)) < MIN_STATED:
-        return "It states nothing that you wrote in a comment."
     return None
 
 
@@ -463,10 +308,10 @@ def _said_before(text: str, entry_id: str, profile: Profile, accepted: Sequence[
     return None
 
 
-def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[str], added: dict[str, str] | None = None
+def adopt(proposals: Sequence[ProposedBullet], profile: Profile, added: dict[str, str] | None = None
           ) -> tuple[dict[str, str], list[CommentBullet], list[tuple[ProposedBullet, str]]]:
     """(the AI's handle → the bullet's id, the accepted bullets that are new to `profile`, the refused ones each
-    with its reason). `said`: the ticked sentences of the comments. A proposal that is word for word a bullet `profile` has is that bullet; one the user
+    with its reason). A proposal that is word for word a bullet `profile` has is that bullet; one the user
     already added to the Bank in other words (`added`: its id → the Bank bullet's) is that Bank bullet."""
     added = added or {}
     ids: dict[str, str] = {}
@@ -487,7 +332,7 @@ def adopt(proposals: Sequence[ProposedBullet], profile: Profile, said: Sequence[
         if again:                             # T129: the fact of an earlier comment, said again — one fact, one "Add to bank"
             ids[proposal.id] = again
             continue
-        reason = refusal(text, proposal.entry_id, profile, said)
+        reason = refusal(text, proposal.entry_id, profile)
         if reason is not None:
             refused.append((proposal.model_copy(update={"text": text}), reason))
             continue

@@ -13,12 +13,12 @@ from ..ai import AIError
 from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
 from ..contacts import first_contact, match_contact, people_view
 from ..language import form_of_address
-from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, ticked
+from ..cv.commentfacts import said_sentences
 from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
-from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
+from ..letters import candidate_name, keep_edit, letter_doc, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
 from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
@@ -28,18 +28,9 @@ from .extras import ai_failed
 router = APIRouter(prefix="/api")
 
 
-def _ticks(comment: str, stated: list[str]) -> list[str]:
-    """The ticked sentences of a comment — each a stretch of it, else 422 (T135)."""
-    try:
-        return ticked(stated, [comment])
-    except NotYourText as exc:
-        raise ApiError(422, "not_your_text", str(exc)) from None
-
-
 class LetterBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     comment: str = Field(default="", max_length=2000)
-    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked as a fact (T135)
     language: Literal["auto", "en", "de"] = "auto"
 
 
@@ -66,11 +57,6 @@ def _profile(deps, lead: dict):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
 
 
-def _strict(deps) -> bool:
-    """Settings: a name nobody named is an error (T60)."""
-    return deps.config is not None and deps.config.load().strict_names
-
-
 def _facts(deps) -> dict:
     """The application facts of Settings (start, hours, pay, notice)."""
     return deps.config.load().application_facts if deps.config is not None else {}
@@ -81,14 +67,14 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
-    stated = _ticks(body.comment, body.stated)
+    stated = said_sentences([body.comment])
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
-                                            deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today(),
+                                            deps.provider_factory(), facts=_facts(deps),
                                             stated=stated)
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -98,38 +84,14 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
 
 @router.put("/leads/{lead_id}/cover-letter")
 def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
-    """Keep the user's edit (or a letter typed by hand). It is checked again; nothing is removed."""
+    """Keep the user's edit (or a letter typed by hand)."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     text = body.text.strip()
     if not text:
         raise ApiError(422, "invalid_request", "text: the letter is empty")
-    try:
-        profile = load_profile(deps.cv_repo(), lead["category"])
-    except (ProfileError, OSError):
-        profile = None                          # the letter is the user's: it is kept even when the Bank can not be read
-    return {"cover_letter": keep_edit(deps.store, lead_id, text, lead_info(lead), profile, deps.stamp(),
-                                      strict_names=_strict(deps), today=deps.today(),
+    return {"cover_letter": keep_edit(deps.store, lead_id, text, deps.stamp(),
                                       language=deps.language(lead, deps.store.get_posting(lead_id), follow_cv=True).language)}
-
-
-class PutBackBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    finding: int = Field(ge=0, le=500)             # the place of the finding in the letter's list
-
-
-@router.post("/leads/{lead_id}/cover-letter/put-back")
-def put_sentence_back(lead_id: int, body: PutBackBody, request: Request):
-    """Put the sentence a finding removed back into the letter (T73). No AI; the letter is the user's afterwards."""
-    deps = request.app.state.deps
-    _lead(deps, lead_id)
-    doc = _letter(deps, lead_id)
-    try:
-        changed = put_back(doc, body.finding)
-    except NothingToPutBack:
-        raise ApiError(409, "nothing_to_put_back", "That finding removed no sentence — or the sentence is back already.") from None
-    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "saved_path", "saved_pdf", "pdf")})
-    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
 def _letter(deps, lead_id: int) -> dict:
@@ -289,7 +251,6 @@ class AnswersBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     questions: list[Question] = Field(default_factory=list, max_length=20)     # from the form; the first five count
     comment: str = Field(default="", max_length=2000)
-    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked as a fact (T135)
     language: Literal["auto", "en", "de"] = "auto"
 
 
@@ -298,14 +259,14 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
     """Answer the standard questions and the ones pasted from the form. The stored answers are replaced."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
-    stated = _ticks(body.comment, body.stated)
+    stated = said_sentences([body.comment])
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
                                              body.comment.strip(),
                                              deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
-                                             deps.provider_factory(), facts=_facts(deps), strict_names=_strict(deps), today=deps.today(),
+                                             deps.provider_factory(), facts=_facts(deps),
                                              stated=stated)
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -381,8 +342,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     try:
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
                                        deps.language(lead, posting, body.language, follow_cv=True).language,
-                                       deps.provider_factory(), strict_names=_strict(deps), today=deps.today(),
-                                       kind=kind, interview_on=met if kind != "status" else None,
+                                       deps.provider_factory(), kind=kind, interview_on=met if kind != "status" else None,
                                        contact=to["name"], address=form_of_address((posting or {}).get("text")) or "")
     except AIError as exc:
         raise ai_failed(exc) from None
@@ -427,8 +387,7 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     try:
         sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
                                        deps.provider_factory(),
-                                       language=deps.language(lead, posting, body.language if body else "auto", follow_cv=True).language,
-                                       today=deps.today())
+                                       language=deps.language(lead, posting, body.language if body else "auto", follow_cv=True).language)
     except AIError as exc:
         raise ai_failed(exc) from None
     stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())
@@ -478,8 +437,7 @@ def make_cv_prep(version_id: int, request: Request, body: PrepBody | None = None
     posting = deps.store.get_posting(lead["id"])
     try:
         sheet, result = cv_prep(lead_info(lead), posting["text"] if posting else None, profile, lines, deps.provider_factory(),
-                                language=body.language if body and body.language in ("en", "de") else version["language"],
-                                today=deps.today())
+                                language=body.language if body and body.language in ("en", "de") else version["language"])
     except ValueError as exc:
         raise ApiError(409, "nothing_to_prepare", str(exc)) from None
     except AIError as exc:

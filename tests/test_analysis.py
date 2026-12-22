@@ -12,7 +12,7 @@ from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_guard_normalise import entry_of
+from tests.conftest import entry_of
 from tests.test_profile import ACME
 
 POSTING = ("Werkstudent (m/w/d) Plattform, 16–20 h/Woche. You build internal tools with Python and Airflow, run "
@@ -179,7 +179,7 @@ def test_cv_version_reports_keyword_coverage_once_an_analysis_exists(app):
     assert client.get(f"/api/cv-versions/{first}").json()["coverage"]["in_cv"] == 2     # older versions too
 
 
-def test_analysis_keywords_reach_the_prompt_and_an_unbanked_one_in_the_draft_is_reverted(app, cv_repo):
+def test_analysis_keywords_reach_the_prompt_and_an_unbanked_one_in_the_draft_stays(app, cv_repo):
     deps, client, provider = app
     lead = analysed(client)
     profile = load_profile(cv_repo, "technical")
@@ -191,11 +191,9 @@ def test_analysis_keywords_reach_the_prompt_and_an_unbanked_one_in_the_draft_is_
     version = make_cv(client, lead["id"], category="technical")
     request = next(r for r in provider.requests if r.task == "cv_draft")
     assert "<keywords>\nPython, airflow, Kubernetes, REST API, Functional Programming\n</keywords>" in request.user
-    assert [(f["rule"], f["excerpt"], f["action"]) for f in version["guard"]["findings"] if f["severity"] == "error"] == [
-        ("term", "airflow", "reverted")]
     tex = client.get(f"/api/cv-versions/{version['id']}/tex").text
-    assert "airflow" not in tex
-    assert entry_of(type(stuffed).model_validate(version["draft"]), ACME).bullets[1].text == own_wording
+    assert "airflow" in tex and [f for f in version["notes"] if f["action"] == "reverted"] == []
+    assert entry_of(type(stuffed).model_validate(version["draft"]), ACME).bullets[1].text != own_wording
 
 
 def test_provider_problems_come_back_as_the_error_envelope(app, paths, clock):

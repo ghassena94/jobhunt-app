@@ -1,10 +1,9 @@
 """generate_cv — the deep module behind "Make CV" (DESIGN §3.10, §4.1).
 
-One call: prompt → ask → take the requests out of the answer (layout, facts of the comment, what was
-not done — T99–T102) → normalise → fact-guard → one AI repair round → deterministic revert of whatever
-still fails → render → compile → change report.
+One call: prompt → ask (and once more for what the answer left undone) → take the requests out of the answer
+(layout, facts of the comment, what was not done) → normalise → render → compile → change report.
 
-A returned CvResult always has `guard.ok == True`. Nothing is cut to fit a page (T199): `pages` says how long it is.
+Nothing is cut to fit a page: `pages` says how long it is.
 """
 from __future__ import annotations
 
@@ -15,17 +14,15 @@ import re
 
 from pydantic import BaseModel
 
-from .. import factcheck
 from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
-from ..prompts import stated_block, LeadInfo, dump, job_block, posting_block, untrusted, with_bank
+from ..prompts import stated_block, LeadInfo, dump, job_block, open_prompt, posting_block, untrusted, with_bank
 from .ats import AtsReport, ats_check
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
 from .compile import CompileError, Compiler
-from .draft import CvDraft, Finding, NotDone, normalise, normalise_free, source_text
+from .draft import CvDraft, Finding, NotDone, normalise_free
 from .local import localise
-from .guard import GuardReport, check
 from .layout import Layout, describe, links, resolve, section_titles
 from .overflow import body_overfull, loosen, margin_findings
 from .render import item_tex, render_cv
@@ -50,11 +47,10 @@ class CvRequest:
     posting_text: str | None = None
     category: str = "technical"
     comment: str = ""
-    stated: Sequence[str] = ()            # the sentences of the comment and the feedback the user ticked "I did this" (T135)
+    stated: Sequence[str] = ()            # the sentences of the comment and the feedback: what the candidate says
     language: str = "auto"                # "auto" | "en" | "de"
     previous: Previous | None = None
     keywords: Sequence[str] = ()          # posting keywords (from a fit analysis)
-    strict_names: bool = False            # Settings: a name the Bank does not have is an error, not a warning (T60)
     default_layout: Layout = Layout()     # Settings: link texts and section titles of every CV (T99)
     own_layout: Layout = Layout()         # what this job's CV changed before (the version revised, or the newest)
     comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank (T101)
@@ -92,7 +88,7 @@ class CvResult:
     tex: str
     pdf: bytes
     pages: int
-    guard: GuardReport
+    notes: list[Finding]                  # what the app did to the AI's draft, and lines too wide for the margin
     changes: ChangeReport
     dropped_for_fit: list[str] = field(default_factory=list)
     model: str = ""
@@ -208,10 +204,10 @@ def budget_block(profile: Profile, language: str) -> str:
 
 def system_prompt(profile: Profile) -> str:
     """Depends on the Profile only, so it is identical for every job (and cacheable)."""
-    return factcheck.relaxed(with_bank(SYSTEM_RULES if factcheck.strict() else OPEN_RULES, profile))
+    return open_prompt(with_bank(OPEN_RULES, profile))
 
 
-# T190: the rules the app uses — the strict rules 1–3 and 12–13 replaced by "make the best CV" (the user, 1 Dec 2026)
+# The rules the app uses: rules 1–3 and 12–13 of SYSTEM_RULES replaced by "make the best CV" (the owner, 1 Dec 2026)
 _OPEN_1_3 = """\
 Your goal is the strongest possible CV for this job. Rules:
 1. Build on the bank and on the CV as it stands. A bullet that is a bank bullet, or a rewording of one, stands in \
@@ -297,156 +293,18 @@ def user_prompt(req: CvRequest, profile: Profile) -> str:
     parts.append(f"<language>{req.language}</language>")
     parts.append(budget_block(profile, req.language))
     task = ("Revise the previous draft according to the feedback (the last item is the newest; the earlier ones "
-            "still hold)."
-            + ("" if factcheck.strict() else " <previous_draft> is the CV exactly as the candidate has it now, with "
-               "everything they changed in it by hand: start from it, change what the feedback asks, and keep the rest "
-               "as it is — entries, order, headings and wording.")
+            "still hold). <previous_draft> is the CV exactly as the candidate has it now, with "
+            "everything they changed in it by hand: start from it, change what the feedback asks, and keep the rest "
+            "as it is — entries, order, headings and wording."
             if req.previous is not None else "Tailor the base draft to this job.")
     parts.append(f"{task} Follow the comment. Return the CV draft.")
     return "\n\n".join(parts)
-
-
-def repair_prompt(req: CvRequest, profile: Profile, draft: CvDraft, errors: Sequence[Finding],
-                  variants: Sequence[Finding] = ()) -> str:
-    """`variants`: bullets of a German draft for which the Bank has a more informative wording. `profile` is
-    the one of this CV: a bullet the candidate stated in a comment is listed, since the bank does not have it."""
-    parts = [f"<draft>\n{dump(draft.content())}\n</draft>"]
-    stated = [CommentBullet(bullet_id=b.id, entry_id=b.entry_id, text=b.text) for b in profile.bullets.values()
-              if b.origin == "comment"]
-    if stated:
-        parts.append(comment_bullets_block(stated))
-    tasks = []
-    if errors:
-        parts.append(f"<findings>\n{_findings_text(errors, profile)}\n</findings>")
-        tasks.append("The fact checker rejected the parts of your draft listed in <findings>: remove the unsupported "
-                     "number, tool, name or claim, or go back to the wording of the source bullet.")
-    if variants:
-        parts.append("<better_wordings>\n" + "\n".join(
-            f"- replace the bullet with source_id {f.where} by bank bullet {f.better}: {profile.bullets[f.better].text}"
-            for f in variants) + "\n</better_wordings>")
-        tasks.append("For every bullet listed in <better_wordings> the bank has a wording of the same point that says "
-                     "more (it names what was built and with what): return that bank bullet instead — its id as "
-                     "`source_id`, the same place and `priority`, written in the language of the draft with every "
-                     "number and name it has and nothing it does not have.")
-    parts.append(f"<language>{req.language}</language>")
-    parts.append(budget_block(profile, draft.language))
-    parts.append(" ".join(tasks) + " Return the complete draft again with only those parts changed. Change nothing else; "
-                 "`layout_requests`, `proposed_bank_bullets` and `not_done` are settled — return [] for each.")
-    return "\n\n".join(parts)
-
-
-# ---- the rationale of the CV as it finally is (T30) -----------------------------------------------
-
-MAX_RATIONALE = 700
-
-
-class Rationale(BaseModel):
-    rationale: str
-
-
-def rationale_prompt(draft: CvDraft, profile: Profile, reverted: dict[str, str]) -> str:
-    """Asks for the "why" again, after texts were reverted."""
-    parts = [f"<final_cv>\n{dump({k: v for k, v in draft.content().items() if k != 'rationale'})}\n</final_cv>"]
-    if reverted:
-        parts.append("<reverted>\n" + "\n".join(f"- {untrusted(text)}" for text in reverted.values()) + "\n</reverted>")
-    parts.append(f"<first_rationale>\n{untrusted(draft.rationale)}\n</first_rationale>")
-    parts.append("The CV in <final_cv> is finished. After <first_rationale> was written, "
-                 "the texts in <reverted> were rejected by the fact checker and "
-                 "replaced by the candidate's own wording. Write `rationale` again for the CV as it is now: 2–4 plain "
-                 "sentences (at most 500 characters) for the candidate, in the language of the CV, on what this CV emphasises for this job and "
-                 "why. Describe only what is in <final_cv>; do not present anything from <reverted> as "
-                 "part of the CV.")
-    return "\n\n".join(parts)
-
-
-def _stale_note(language: str, reverted: int) -> str:
-    """Said when the rationale could not be written again: how much changed after it was written."""
-    if language == "de":
-        return (f"(Vor der endgültigen Fassung geschrieben: {reverted} {'Text wurde' if reverted == 1 else 'Texte wurden'} "
-                "vom Faktencheck zurückgesetzt — siehe „What changed“.)")
-    return (f"(Written before the CV was final: {reverted} {'text was' if reverted == 1 else 'texts were'} reverted by the "
-            "fact check — see “What changed”.)")
-
-
-def _whole_sentences(text: str, limit: int) -> str:
-    """`text` within `limit` characters, ending with its last whole sentence when it has to be cut."""
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
-    return cut[:end + 1] if end > 0 else cut
-
-
-def _final_rationale(draft: CvDraft, profile: Profile, provider: AIProvider, system: str,
-                     reverted: dict[str, str]) -> tuple[str, bool]:
-    """(the rationale of the finished CV, whether a fallback model answered). One small call; when it
-    fails or says nothing, the first rationale stays, with a note on what changed after it."""
-    try:
-        answer, result = ask(provider, "cv_rationale", system, rationale_prompt(draft, profile, reverted),
-                             Rationale, max_tokens=2000, effort="low")
-    except AIError:
-        answer, result = None, None
-    text = _whole_sentences(re.sub(r"\s+", " ", answer.rationale).strip(), MAX_RATIONALE) if answer else ""
-    if text:
-        return text, bool(result.fallback_used)
-    return f"{draft.rationale} {_stale_note(draft.language, len(reverted))}".strip(), False
 
 
 # ---- steps --------------------------------------------------------------------------------------
 
 def _with_language(draft: CvDraft, language: str) -> CvDraft:
     return draft.model_copy(update={"language": language}) if language in ("en", "de") else draft
-
-
-def _key(f: Finding) -> tuple[str, str, str]:
-    return (f.rule, f.where, f.excerpt.casefold())
-
-
-def _text_at(draft: CvDraft, where: str) -> str | None:
-    if where == "summary":
-        return draft.summary
-    return next((b.text for e in draft.entries for b in e.bullets if b.source_id == where), None)
-
-
-def _own_text(profile: Profile, where: str) -> str | None:
-    if where == "summary":
-        return profile.base_summary
-    return source_text(profile, where) if where in profile.bullets else None
-
-
-def _revert(draft: CvDraft, profile: Profile, places: set[str]) -> CvDraft:
-    """The user's own wording at every place the guard still rejects."""
-    out = draft.model_copy(deep=True)
-    if "summary" in places:
-        out.summary = profile.base_summary
-    for entry in out.entries:
-        for bullet in entry.bullets:
-            if bullet.source_id in places:
-                bullet.text = source_text(profile, bullet.source_id)
-    return out
-
-
-def _settle_variants(wanted: Sequence[Finding], before: CvDraft, repaired: CvDraft, errors: Sequence[Finding]
-                     ) -> tuple[CvDraft, set[str]]:
-    """What became of the better wordings the AI was asked for: (draft, ids of the bullets that were
-    replaced). A better wording that came back with something the guard rejects is taken out again and
-    the bullet of the first draft is back in its place — never an English revert for a point that
-    already had a true German wording."""
-    out = repaired.model_copy(deep=True)
-    rejected = {f.where for f in errors}
-    originals = {b.source_id: b for e in before.entries for b in e.bullets}
-    done: set[str] = set()
-    for finding in wanted:
-        present = {b.source_id for e in out.entries for b in e.bullets}
-        if finding.better not in present or finding.where in present:
-            continue
-        if finding.better not in rejected:
-            done.add(finding.where)
-            continue
-        for entry in out.entries:
-            entry.bullets = [originals[finding.where].model_copy() if b.source_id == finding.better else b
-                             for b in entry.bullets]
-    return out, done
 
 
 # ---- the requests of an answer (T99–T102) ------------------------------------------------------------
@@ -476,8 +334,7 @@ def _with_handles(raw: CvDraft, ids: dict[str, str]) -> CvDraft:
 
 def _refused_bullets(refused) -> list[Undone]:
     return [Undone(request=f"Add: “{_line(proposal.text, 120)}”", reason=reason, kind="bank", source="app",
-                   how_to_fix="If you did this, tick “I did this” for the sentence of your comment that says it and run it again — or write the "
-                              "bullet in your own words with “Add to bank”.",
+                   how_to_fix="Write the bullet in your own words with “Add to bank”.",
                    entry_id=proposal.entry_id, text=_line(proposal.text)) for proposal, reason in refused]
 
 
@@ -575,36 +432,6 @@ def _carry_out(req: CvRequest, profile: Profile, provider: AIProvider, system: s
                                     "not_done": not_done}), bool(result.fallback_used)
 
 
-def _keep_renamed(draft: CvDraft, renamed: Layout, reference: CvDraft, profile: Profile) -> tuple[CvDraft, list[Finding]]:
-    """A rename is not a removal: when a section the comment asked to rename has lost every entry it had in
-    `reference` (the version revised, else the Base CV), those entries are put back as they were there."""
-    present = {e.entry_id for e in draft.entries}
-    used = {b.source_id for e in draft.entries for b in e.bullets}
-    findings: list[Finding] = []
-    out = draft
-    for title in renamed.section_titles:
-        mine = [e.id for e in profile.entries if e.section == "projects" and e.section_title == title]
-        if not mine or present & set(mine):
-            continue
-        back = [e.model_copy(deep=True, update={"bullets": [b.model_copy() for b in e.bullets
-                                                           if b.source_id in profile.bullets and b.source_id not in used]})
-                for e in reference.entries if e.entry_id in mine]
-        back = [e for e in back if e.bullets]
-        if not back:
-            continue
-        out = out.model_copy(deep=True)
-        out.entries += back
-        findings += [Finding(rule="structure", severity="warning", where=e.entry_id, action="repaired",
-                             excerpt=profile.entry(e.entry_id).title[:120],
-                             message=f"You asked to rename the section “{title}” — a rename is not a request to remove "
-                                     "its entries, so this entry was kept.") for e in back]
-        if draft.language != reference.language:              # put back as they were: in the other language
-            findings += [Finding(rule="language", severity="warning", where=e.entry_id, excerpt=e.bullets[0].text[:120],
-                                 message="The bullets of this entry are in English: the entry was put back as it was, and "
-                                         "your bullet bank is English. Translate them by hand or regenerate.") for e in back]
-    return out, findings
-
-
 def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, profile: Profile):
     """T52: a line of the CV's body that sticks out of the right margin. The loosened tex is used when
     it is still one page and has fewer such lines; every line that stays too wide is a `margin`
@@ -638,107 +465,39 @@ def _within_the_margin(tex: str, compiled, draft: CvDraft, compiler: Compiler, p
 def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compiler: Compiler,
                 on_stage: Callable[[str], None] = lambda stage: None) -> CvResult:
     """Raises AIError subclasses (from the draft call), CompileError."""
-    keywords = {k.casefold() for k in req.keywords}
     system = system_prompt(profile)                            # the Bank as it is: the same for every job (cacheable)
-    posting = " ".join([req.lead.title, req.lead.label, req.posting_text or "", *req.keywords])
-    said = [text for text in req.stated if text and text.strip()]      # T135: only what the user ticked "I did this" is a fact of theirs
-    told = " ".join(said)
 
     on_stage("drafting")
     raw, ai_result = ask(provider, "cv_draft", system, user_prompt(req, profile), CvDraft)
-    fallback_used = ai_result.fallback_used                    # of any call; `model` is the draft call's
-    if not factcheck.strict():                # the user, 15 Dec 2026: what they ask for is done, never refused for evidence
-        raw, fell_back = _carry_out(req, profile, provider, system, raw)
-        fallback_used = fallback_used or fell_back
+    # the owner, 15 Dec 2026: what they ask for is done, never refused for evidence
+    raw, fell_back = _carry_out(req, profile, provider, system, raw)
+    fallback_used = ai_result.fallback_used or fell_back      # of any call; `model` is the draft call's
 
     on_stage("checking")
-    # T101: facts of the comments are bullets of THIS CV's Profile — the earlier ones of the chain, then the new ones
+    # facts of the comments are bullets of THIS CV's Profile — the earlier ones of the chain, then the new ones
     profile = profile.with_bullets([(b.entry_id, b.text) for b in req.comment_bullets])
     in_bank = {old: new for old, new in req.added.items() if new in profile.bullets}
-    free = not factcheck.strict()             # T200: the app (no fact rules, T190) takes the CV as the AI built it
     before = req.previous.draft if req.previous else None
     # a fact for an entry the AI makes itself is a bullet of that entry — of this CV, not a proposal for the Bank
-    proposals = [p for p in raw.proposed_bank_bullets if not free or profile.entry(p.entry_id) is not None]
-    ids, accepted, refused = adopt(proposals[:MAX_PROPOSED], profile, said, in_bank)
-    profile = profile.with_bullets([(b.entry_id, b.text) for b in accepted])
-    bank_profile = profile                    # the Bank and the facts of the comments; `profile` is this CV's from here on
-    # T99: what the comment asked of the page — validated here, applied by render
-    asked_layout, rejected_layout = resolve(raw.layout_requests, profile)
+    proposals = [p for p in raw.proposed_bank_bullets if profile.entry(p.entry_id) is not None]
+    ids, accepted, refused = adopt(proposals[:MAX_PROPOSED], profile, in_bank)
+    bank_profile = profile.with_bullets([(b.entry_id, b.text) for b in accepted])     # the Bank and the facts of the comments
+    # what the comment asked of the page — validated here, applied by render
+    asked_layout, rejected_layout = resolve(raw.layout_requests, bank_profile)
     own_layout = req.own_layout.merged(asked_layout)
     layout = req.default_layout.merged(own_layout)
-    not_done = _settled(raw.not_done, asked_layout, profile) + _refused_bullets(refused) + [
+    not_done = _settled(raw.not_done, asked_layout, bank_profile) + _refused_bullets(refused) + [
         Undone(request=f"{'Link text' if r.request.kind == 'link_label' else 'Section title'}: “{_line(r.request.label, 60)}”",
                reason=r.reason, kind="layout", source="app",
                how_to_fix="Set it yourself under “Header & section titles” below — no AI request is needed.")
         for r in rejected_layout]
 
-    def checked(answer: CvDraft) -> tuple[CvDraft, list[Finding], GuardReport]:
-        nonlocal profile
-        answer = _with_language(_with_handles(answer, ids), req.language)
-        if free:                              # entries and bullets the AI made get ids; the Profile of this CV has them
-            answer = localise(answer, bank_profile.with_cv(before) if before else bank_profile, before)
-            profile = bank_profile.with_cv(answer)
-            made, notes = normalise_free(answer, profile)
-            return made, notes, check(made, profile, keywords, strict_names=req.strict_names, comment=told)
-        made, notes = normalise(answer, profile, posting)
-        made, kept = _keep_renamed(made, asked_layout, req.previous.draft if req.previous else profile.base_draft, profile)
-        if kept:
-            made, more_notes = normalise(made, profile, posting)
-            notes = notes + kept + more_notes
-        return made, notes, check(made, profile, keywords, strict_names=req.strict_names, comment=told)
-
-    draft, structure, report = checked(raw)
-    history: list[Finding] = list(structure)
-    reverted: dict[str, str] = {}
-
-    variants = [f for f in structure if f.rule == "variant"]         # German draft: a better Bank wording exists
-    if report.errors or variants:
-        first_errors = report.errors
-        try:
-            repaired_raw, repair_result = ask(provider, "cv_repair", system,
-                                              repair_prompt(req, profile, draft, first_errors, variants), CvDraft)
-        except AIError:
-            pass                              # no repair: the deterministic revert below still makes it true
-        else:
-            fallback_used = fallback_used or repair_result.fallback_used
-            repaired, more, after = checked(repaired_raw)
-            if variants:
-                repaired, swapped = _settle_variants(variants, draft, repaired, after.errors)
-                if swapped != {f.where for f in variants}:             # something was put back: look again
-                    repaired, more = normalise(repaired, profile, posting)
-                    after = check(repaired, profile, keywords, strict_names=req.strict_names, comment=told)
-                history = [f.model_copy(update={"action": "repaired", "message": "Your bank has a more informative "
-                           f"wording of this point — it is used instead: “{profile.bullets[f.better].text[:160]}”"})
-                           if f.rule == "variant" and f.where in swapped else f for f in history]
-            known = {_key(f) for f in history}
-            history += [f for f in more if _key(f) not in known]
-            still = {_key(f) for f in after.errors}
-            history += [f.model_copy(update={"action": "repaired"}) for f in first_errors if _key(f) not in still]
-            draft, report = repaired, after
-
-    for _ in range(3):                        # revert, re-check; a reverted text is the user's own, so one pass is enough
-        if not report.errors:
-            break
-        places = {f.where for f in report.errors}
-        for place in places:
-            rejected = _text_at(draft, place)
-            if rejected is not None:
-                reverted.setdefault(place, rejected)
-        history += [f.model_copy(update={"action": "reverted"}) for f in report.errors]
-        if draft.language == "de":            # the Bank is English, so the user's own wording is too
-            history += [Finding(rule="language", severity="warning", where=place, excerpt=source[:120],
-                                message="This text is in English: the German wording was rejected and your "
-                                        "bullet bank is English. Translate it by hand or regenerate.")
-                        for place in sorted(places) if (source := _own_text(profile, place)) is not None]
-        draft = _revert(draft, profile, places)
-        report = check(draft, profile, keywords, strict_names=req.strict_names, comment=told)
-    if report.errors:                         # cannot happen with a consistent Profile; never ship an unchecked CV
-        history += [f.model_copy(update={"action": "reverted"}) for f in report.errors]
-        draft = _with_language(profile.base_draft.model_copy(deep=True, update={"rationale": draft.rationale}), "en")
-        report = check(draft, profile, keywords, strict_names=req.strict_names, comment=told)
-        if report.errors:
-            raise RuntimeError("the Base CV itself does not pass the fact-guard")
-    guard = GuardReport(findings=history + [f for f in report.findings if f.severity == "warning"])
+    # the CV is the candidate's: the app takes it as the AI built it — entries and bullets the AI made get ids, and
+    # the Profile of this CV has them
+    answer = _with_language(_with_handles(raw, ids), req.language)
+    answer = localise(answer, bank_profile.with_cv(before) if before else bank_profile, before)
+    profile = bank_profile.with_cv(answer)
+    draft, notes = normalise_free(answer, profile)
 
     on_stage("compiling")
     tex = render_cv(profile, draft, layout)
@@ -746,30 +505,21 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     if not compiled.ok:
         raise CompileError("The CV did not compile.", compiled.log[-2000:])
 
-    # T199: nothing is cut to fit. One page is the goal the prompt names; a longer CV is kept as it is, its page
+    # nothing is cut to fit. One page is the goal the prompt names; a longer CV is kept as it is, its page
     # count is shown, and "Make it fit on one page" is a request the user makes (RunService.fit).
     on_stage("fitting")
     tex, compiled, margin = _within_the_margin(tex, compiled, draft, compiler, profile)
-    if margin:
-        guard = GuardReport(findings=guard.findings + margin)
-
-    if reverted:                              # the rationale was written for a CV that no longer exists
-        rationale, fell_back = _final_rationale(draft, profile, provider, system, reverted)
-        draft = draft.model_copy(update={"rationale": rationale})
-        fallback_used = fallback_used or fell_back
 
     in_cv = {b.source_id for e in draft.entries for b in e.bullets}
-    changes = diff_against_base(profile, draft, (), reverted,
-                                from_comment={f.where for f in guard.findings if f.rule == "comment-fact" and f.where in in_cv})
+    changes = diff_against_base(profile, draft, (), {})
     outcome = Outcome(
         not_done=not_done, applied=describe(asked_layout, profile), added=in_bank,
         proposed=[Proposal(bullet_id=b.id, entry_id=b.entry_id, text=b.text, used=b.id in in_cv)
                   for b in profile.bullets.values() if b.origin == "comment"])
     pdf = compiled.pdf or b""
-    return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, guard=guard,
+    return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, notes=list(notes) + margin,
                     changes=changes, model=ai_result.model, fallback_used=fallback_used,
                     ats=ats_check(pdf, tex, req.keywords), layout=own_layout, outcome=outcome)
-
 
 
 def _swap(text: str, start: str, end: str, new: str) -> str:
@@ -777,7 +527,7 @@ def _swap(text: str, start: str, end: str, new: str) -> str:
     return text[:a] + new + text[b:]
 
 
-# T200: the CV is the candidate's — the AI makes any change of structure they ask for, in this CV only
+# The CV is the candidate's — the AI makes any change of structure they ask for, in this CV only
 _OPEN_4 = """\
 4. Structure: the candidate decides what their CV contains — do what the comment and the feedback ask. Delete a \
 bullet, an entry or a whole section (leave its entries out; an empty `summary` or an empty `skills` list removes \

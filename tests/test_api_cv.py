@@ -4,17 +4,13 @@ import io
 import pypdf
 
 from jobhunt.ai.fake import INVENTED, FakeProvider
-from jobhunt.cv.commentfacts import sentences
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 
 
 def start(client, lead_id, **body):
-    """Starts a run. A comment is sent with every sentence of it ticked "I did this" (T135) unless the test says
-    which ones are (`stated=[…]`; `stated=[]`: none)."""
-    if body.get("comment") and "stated" not in body:
-        body["stated"] = sentences(body["comment"])
+    """Starts a run."""
     r = client.post(f"/api/leads/{lead_id}/cv-runs", json=body)
     assert r.status_code == 202, r.text
     return r.json()["run_id"]
@@ -40,7 +36,7 @@ def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
     version = client.get(f"/api/cv-versions/{run['version_id']}").json()
     assert (version["n"], version["lead_id"], version["category"]) == (1, lead["id"], lead["category"])
     assert version["model"] == "fake-1" and version["fallback_used"] is False
-    assert version["guard"] == {"findings": [], "ok": True}
+    assert version["notes"] == [] and "guard" not in version and "said" not in version
     assert version["changes"]["summary"]["status"] == "kept"
     assert version["dropped"] == [] and version["comment"] == "emphasize Odoo"
     assert version["draft"]["rationale"] == "fake" and version["saved_folder"] is None
@@ -93,11 +89,15 @@ def test_pasted_posting_is_stored_and_reaches_the_prompt(client, deps):
     assert client.get(f"/api/leads/{lead_id}").json()["posting"] is None
 
 
-def test_invented_fact_is_reported_in_the_stored_guard_report(client):
+def test_a_bullet_the_bank_does_not_support_stays_in_the_cv_and_shows_in_what_changed(client):
+    """The app checks no facts: what the comment asks for is carried out, nothing is reverted, and the review
+    shows it under What changed."""
     version = make_cv(client, lead_of(client, "Northwind AG")["id"], comment="[fake:invent]")
-    assert version["guard"]["ok"] is True
-    assert {f["action"] for f in version["guard"]["findings"] if f["severity"] == "error"} == {"reverted"}
-    assert INVENTED not in client.get(f"/api/cv-versions/{version['id']}/tex").text
+    assert [f for f in version["notes"] if f["action"] == "reverted"] == []
+    tex = client.get(f"/api/cv-versions/{version['id']}/tex").text
+    assert "Increased revenue by 300\\%" in tex
+    shown = [b for e in version["changes"]["entries"] for b in e["bullets"] if INVENTED in (b.get("after") or "")]
+    assert len(shown) == 1 and shown[0]["status"] in ("added", "reworded")
 
 
 def test_run_without_a_provider_fails_with_no_provider(paths, clock):

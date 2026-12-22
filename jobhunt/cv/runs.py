@@ -17,18 +17,18 @@ from ..posting import PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
 from .ats import ats_check
-from .commentfacts import CommentBullet, tickable, ticked
+from .commentfacts import CommentBullet, said_sentences
 from .compile import CompileError, Compiler
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
 from .edit import apply_edit
-from .guard import GuardReport, check, plain
+from .plaintext import plain
 from .layout import Layout, LayoutRequest, describe, resolve
 from .render import render_cv
 from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CvRequest, Previous, generate_cv
-from ..clock import local_day, stamp
+from ..clock import stamp
 from ..language import describe as describe_language, for_lead, language_ish, unclear_request, view as language_view
 
 log = logging.getLogger("jobhunt.runs")
@@ -84,13 +84,12 @@ class RunService:
     def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
-                 facts: Callable[[], dict] = dict, strict_names: Callable[[], bool] = lambda: False,
+                 facts: Callable[[], dict] = dict,
                  default_language: Callable[[], str] = lambda: "auto",
                  default_layout: Callable[[], Layout] = Layout):
         self.default_language = default_language                       # Settings: what "Auto" means (T63)
         self.default_layout = default_layout                           # Settings: link texts and section titles (T99)
         self.fetch_posting, self.facts = fetch_posting, facts          # facts: the application facts of Settings (T34)
-        self.strict_names = strict_names                               # Settings: new names are errors (T60)
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
         self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
@@ -100,13 +99,11 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None,
-              stated: Sequence[str] = ()) -> int:
-        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict, NotYourText.
-        `pack` (T33): an apply-pack run — the CV if the lead has none, then the cover letter if there
-        is none, then answers to the form's `questions`. `stated` (T135): the sentences the user ticked "I did
-        this" — of this comment, or of an earlier text of the chain it revises; only they are facts of theirs."""
-        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions, stated=stated)
+              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None) -> int:
+        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict.
+        `pack`: an apply-pack run — the CV if the lead has none, then the cover letter if there
+        is none, then answers to the form's `questions`."""
+        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions)
         self.executor.submit(self._execute, run_id)
         return run_id
 
@@ -120,7 +117,7 @@ class RunService:
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None, *,
-                pack: bool, questions: list[str] | None, stated: Sequence[str] = ()) -> int:
+                pack: bool, questions: list[str] | None) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         parent = None
@@ -128,8 +125,8 @@ class RunService:
             parent = self.store.get_version(parent_version_id)
             if parent is None or parent["lead_id"] != lead_id:
                 raise UnknownVersion(parent_version_id)
-        # T135: a tick is only ever on the user's own words — of this text or of one the chain already has
-        stated = ticked(stated, [comment, *(text for text, _ in self._chain(parent))])
+        # what the user says: the sentences of this text and of the texts of the chain it revises
+        stated = said_sentences([comment, *self._chain(parent)])
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
                                        parent_version_id=parent_version_id, now=self._now(), pack=pack,
                                        questions=questions, stated=stated)
@@ -276,7 +273,7 @@ class RunService:
                     replace_entries: Sequence[str] = ()) -> int:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
-        out (a fact of a comment that was moved into the project). The fact-guard checks the result. Nothing is
+        out (a fact of a comment that was moved into the project). Nothing is
         dropped to keep one page (T199): a longer CV says how many pages it has. `replace_entries` (T196): project entries of that CV the new project takes the place of — they leave
         the CV (not the Bank) in the same step. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
         ProfileError, CompileError."""
@@ -330,12 +327,6 @@ class RunService:
                         and (other.section, other.section_title) == (entry.section, entry.section_title)]
                 draft.entries.insert(same[-1] + 1 if same else len(draft.entries), home)
             home.bullets.append(BulletDraft(source_id=bullet_id, text=bullet.text, priority=1))
-        keywords = (self.store.latest_analysis(version["lead_id"]) or {}).get("keywords", [])
-        report = check(draft, profile, {k.casefold() for k in keywords}, strict_names=self.strict_names())
-        if report.errors:
-            raise EntryRefused("With this project the CV no longer passes the fact check ("
-                               + "; ".join(dict.fromkeys(f.message for f in report.errors[:2]))
-                               + ") — regenerate the CV instead: the project is in your bank now.")
         layout = _stored_layout(version)
         printed = self.default_layout().merged(layout)
         tex = render_cv(profile, draft, printed)
@@ -375,7 +366,7 @@ class RunService:
                    # the project the user added themselves
                    "not_done": [n_ for n_ in version["outcome"]["not_done"] if not (new and project_note(n_))]}
         return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
-                            draft=draft.content(), guard=GuardReport(findings=[Finding.model_validate(f) for f in findings]).model_dump(),
+                            draft=draft.content(), guard={"findings": [Finding.model_validate(f).model_dump() for f in findings]},
                             changes=changes.model_dump(),
                             failure="The project could not be put into the CV — see the server log.")
 
@@ -389,49 +380,31 @@ class RunService:
                                     ).with_cv(version["draft"])          # T200: … and what this CV has of its own
 
     # ---- the job -------------------------------------------------------------------------
-    def _chain(self, version: dict[str, Any] | None) -> list[tuple[str, list[str]]]:
-        """(the text, what of it was ticked "I did this") of every link of a chain — the first version's Comment
-        first, `version`'s Feedback last. A version made without a comment (a layout change, T99) is a link too."""
-        links: list[tuple[str, list[str]]] = []
+    def _chain(self, version: dict[str, Any] | None) -> list[str]:
+        """The text of every link of a chain — the first version's Comment first, `version`'s Feedback last. A version
+        made without a comment (a layout change) is a link too."""
+        links: list[str] = []
         for _ in range(50):                                   # walk to the first version of the chain
             if version is None:
                 break
-            links.insert(0, (version["comment"] or "", version.get("stated") or []))
+            links.insert(0, version["comment"] or "")
             if version["parent_version_id"] is None:
                 break
             version = self.store.get_version(version["parent_version_id"])
         return links
 
-    def said(self, version: dict[str, Any]) -> list[dict]:
-        """The sentences of a version's comments (the whole chain) as they can be ticked: [{text, hint, hint_text,
-        ticked}] — for "tick afterwards and run again"."""
-        chain = self._chain(version)
-        texts = [text for text, _ in chain]                  # a tick may be on an earlier text of the chain ("tick afterwards")
-        done = set(ticked([s for _, stated in chain for s in stated], texts, stored=True))
-        seen, out = set(), []
-        for text, _ in chain:
-            for item in tickable(text):
-                if item["text"] not in seen:
-                    seen.add(item["text"])
-                    out.append({**item, "ticked": item["text"] in done})
-        return out
-
     def _previous(self, run: dict[str, Any]) -> tuple[str, Previous | None, list[str]]:
-        """(the Comment, the version to revise, every sentence of the chain the user ticked "I did this"). On a
-        regenerate the run's text is Feedback: the chain is every Feedback since the first version, and the first
-        run's Comment stays the Comment."""
+        """(the Comment, the version to revise, every sentence of the chain). On a regenerate the run's text is
+        Feedback: the chain is every Feedback since the first version, and the first run's Comment stays the Comment."""
         if run["parent_version_id"] is None:
-            return run["comment"], None, list(run["stated"])
+            return run["comment"], None, said_sentences([run["comment"]])
         parent = self.store.get_version(run["parent_version_id"])
         chain = self._chain(parent)
-        comment = chain[0][0] if chain else ""
-        feedback = [text for text, _ in chain[1:]] + [run["comment"]]
-        # a tick stored under an older rule (any stretch of the text) is checked again: what is no piece is no fact (review 17)
-        texts = [text for text, _ in chain] + [run["comment"]]
-        stated = ticked(list(dict.fromkeys([s for _, ticks in chain for s in ticks] + list(run["stated"]))), texts, stored=True)
+        comment = chain[0] if chain else ""
+        feedback = [*chain[1:], run["comment"]]
         previous = Previous(draft=CvDraft.model_validate(parent["draft"]), feedback=[f for f in feedback if f],
                             findings=[Finding.model_validate(f) for f in parent["guard"]["findings"]])
-        return comment, previous, stated
+        return comment, previous, said_sentences([*chain, run["comment"]])
 
     def _execute(self, run_id: int) -> None:
         store = self.store
@@ -473,7 +446,7 @@ class RunService:
                     added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
                     language=language, previous=previous,
                     keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
-                    strict_names=self.strict_names(), default_layout=self.default_layout(),
+                    default_layout=self.default_layout(),
                     own_layout=_stored_layout(layout_from), comment_bullets=carried,
                     previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])])
                 result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
@@ -491,7 +464,7 @@ class RunService:
                 store.add_version(
                     lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
                     draft=result.draft.content(), tex=result.tex, pdf_path=str(relative),
-                    guard=result.guard.model_dump(), changes=result.changes.model_dump(),
+                    guard={"findings": [f.model_dump() for f in result.notes]}, changes=result.changes.model_dump(),
                     dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
                     now=self._now(), ats=result.ats.model_dump() if result.ats else None,
                     layout=result.layout.model_dump(),
@@ -507,8 +480,7 @@ class RunService:
                     lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
                     stated=run["stated"],
                     language=language, questions=run["pack_questions"] or [], facts=self.facts(),
-                    on_stage=lambda stage: store.update_run(run_id, stage=stage), strict_names=self.strict_names(),
-                    today=local_day(self.clock()))}
+                    on_stage=lambda stage: store.update_run(run_id, stage=stage))}
                 store.update_run(run_id, pack_result=pack_result)
             store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)
         except AIError as exc:

@@ -1,14 +1,12 @@
-"""Independent review 3 — a follow-up e-mail (and a letter) must not invent an interview, a call or an
-earlier exchange, and the day of the application is a date, not a free number: its "2" let "after 2
-interviews" and "2 weeks ago" pass, and a subject could name a person nobody named."""
+"""A follow-up e-mail: what the AI writes stays, the day of the application is printed the way the language writes
+it, and a subject that names a person nobody named falls back to the plain one."""
 from datetime import date
 
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.pipeline import LeadInfo
-from jobhunt.letters import write_cover_letter, write_follow_up
-from jobhunt.pack import write_form_answers
+from jobhunt.letters import write_follow_up
 from jobhunt.profile import load_profile
 
 LEAD = LeadInfo(company="Globex GmbH", title="Working Student Data Engineering", label="Data", location="Berlin")
@@ -24,7 +22,7 @@ def profile(cv_repo):
 def follow_up(profile, *paragraphs, subject="Application as Working Student Data Engineering", language="en"):
     mail, _ = write_follow_up(LEAD, APPLIED, profile, language, FakeProvider({"follow_up": {
         "language": language, "subject": subject, "greeting": "Dear Hiring Team,", "paragraphs": list(paragraphs),
-        "closing": "Kind regards,\nAlex Example"}}), today=date(2026, 11, 29))
+        "closing": "Kind regards,\nAlex Example"}}))
     return mail
 
 
@@ -39,10 +37,9 @@ def follow_up(profile, *paragraphs, subject="Application as Working Student Data
     ("de", "Nach unserem Gespräch möchte ich mich nach dem Stand erkundigen."),
     ("de", "Vielen Dank für das Gespräch in der letzten Woche."),
 ])
-def test_an_invented_contact_or_count_costs_the_sentence(profile, language, claim):
+def test_a_sentence_about_earlier_contact_stays(profile, language, claim):
     mail = follow_up(profile, ASK, claim, language=language)
-    assert claim not in mail.text and ASK in mail.text
-    assert any(f.action == "removed" for f in mail.findings)
+    assert ASK in mail.text and not any(f.action == "removed" for f in mail.findings)
 
 
 @pytest.mark.parametrize("language,sentence", [
@@ -56,7 +53,7 @@ def test_an_invented_contact_or_count_costs_the_sentence(profile, language, clai
 ])
 def test_the_day_of_the_application_and_a_wish_stay(profile, language, sentence):
     mail = follow_up(profile, sentence, language=language)
-    # T181: the sentence stays — a day written "2026-11-02" is printed the way the language writes it
+    # the sentence stays — a day written "2026-11-02" is printed the way the language writes it
     assert sentence.replace("2026-11-02", "2 November 2026") in mail.text and mail.findings == []
 
 
@@ -64,21 +61,3 @@ def test_a_subject_names_no_person(profile):
     mail = follow_up(profile, ASK, subject="Application — as discussed with Mr. Schmidt")
     assert mail.subject == "Application as Working Student Data Engineering — follow-up"
     assert {f.where for f in mail.findings} == {"subject"}
-
-
-def letter(profile, sentence, comment=""):
-    answer = {"language": "en", "greeting": "Dear Globex team,", "closing": "Kind regards,\nAlex Example",
-              "paragraphs": ["I am applying for the position.", sentence]}
-    return write_cover_letter(LEAD, "We hire.", profile, comment, "en", FakeProvider({"cover_letter": answer}), stated=[comment] if comment else ())[0]
-
-
-def test_a_letter_does_not_invent_a_call_but_may_repeat_the_comment(profile):
-    claim = "As discussed on the phone, I am sending you my application."
-    assert claim not in letter(profile, claim).text
-    assert claim in letter(profile, claim, comment="I spoke to their recruiter on the phone last week").text
-
-
-def test_an_answer_does_not_invent_a_call_either(profile):
-    answers, _ = write_form_answers(LEAD, None, profile, [], "", "en", FakeProvider({"form_answers": {
-        "language": "en", "answers": ["As discussed with your recruiter, I would like to join. I build agents.", "", ""]}}))
-    assert answers.answers[0].answer == "I build agents."

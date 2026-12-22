@@ -9,7 +9,7 @@ import re
 
 from ..profile import Profile
 from .draft import BulletDraft, CvDraft, CvEntry, EntryDraft
-from .guard import plain
+from .plaintext import plain
 from .local import bullet_id_for, entry_id_for
 
 MAX_TEXT = 600                  # of a bullet or a heading field typed by hand

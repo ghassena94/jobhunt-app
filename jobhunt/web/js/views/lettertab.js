@@ -1,8 +1,6 @@
-// Cover letter tab — the AI writes it from the bullet bank and the posting, the fact check removes
-// what the bank does not state, the user edits. Plain text; every string is escaped.
+// Cover letter tab — the AI writes it from the bullet bank and the posting, the user edits. Plain text; every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
-import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
+import { $, esc, notesBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { confirmDialog } from '../dialog.js';
 import { state } from '../state.js';
@@ -46,7 +44,7 @@ function pdfPanel(ctx, letter, dirty) {
     </div>`;
 }
 
-const findingsBox = letter => factCheckBox(letter.findings, 'Every number, tool and title in this letter is in your bullet bank.', 'you send it', true);
+const findingsBox = letter => notesBox(letter.findings, 'Nothing to note.', 'you send it');
 
 export function renderLetterTab(body, ctx) {
   const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead, app = ctx.detail.application;
@@ -75,7 +73,6 @@ export function renderLetterTab(body, ctx) {
         <div class="tag">Write letter</div>
         ${hint}
         <textarea id="letter-comment" class="ta" placeholder='Optional — e.g. "mention I can start in January", "address it to Ms Weber"'>${esc(ctx.letterComment || '')}</textarea>
-        ${tickBox('letter-comment-ticks', ctx.letterTicks = ctx.letterTicks || newTicks(), 'letter')}
         <div class="ctlrow">
           <div class="fgroup" title="Language of the letter. Auto: the language of the CV this job has, else the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-letter-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="letter-write" ${canWrite ? '' : 'disabled'}>${ctx.lettering ? 'Writing…' : letter ? 'Write again' : 'Write letter'}</button>
@@ -85,7 +82,7 @@ export function renderLetterTab(body, ctx) {
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
       </div>
-      ${letter ? `<div class="panel"><div class="tag">Checks</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
+      ${letter ? `<div class="panel"><div class="tag">Notes</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
       <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank: a sentence with a number (also “ten years”), a tool, a title or a degree that is not in <code>master_cv.tex</code> is removed. What your dates give is fine without being written there: “in the last two years”, “two working-student roles”. The letter is plain text for an e-mail or a form; “Make PDF” sets the same text as a page in your CV’s design for the upload.</p></div>
     </div></div>`;
 }
@@ -120,20 +117,11 @@ function download(href) {
 }
 
 export async function letterClick(e, ctx, rerender) {
-  if (tickEvent(e, 'letter-comment-ticks', ctx.letterTicks, () => ctx.letterComment || '',
-                text => { ctx.letterComment = text; const box = $('#letter-comment'); if (box) box.value = text; })) return true;
-  const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
+  const t = e.target.closest('[data-letter-lang],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
   if (!t) return false;
   if (t.dataset.letterLang) { ctx.letterLanguage = t.dataset.letterLang; rerender(); return true; }
   const current = ctx.detail.docs.cover_letter;
   const dirty = ctx.letterDraft != null && ctx.letterDraft.trim() !== (current?.text ?? '');
-  if (t.dataset.putBack !== undefined) {                 // T73: the removed sentence returns to its place
-    if (dirty) { toast('Save your edits first — then put the sentence back'); return true; }
-    const r = await act(api('POST', `/leads/${ctx.leadId}/cover-letter/put-back`, { finding: Number(t.dataset.putBack) }));
-    if (r) { ctx.detail.docs.cover_letter = r.cover_letter; ctx.letterDraft = null; toast('The sentence is back in the letter — read it before you send it'); }
-    rerender();
-    return true;
-  }
   if (t.id === 'letter-pdf' || t.id === 'letter-both') {
     // what is on the screen is what the PDF shows: unsaved edits and the recipient are kept first
     if (dirty && !await keep(ctx)) return true;
@@ -183,12 +171,10 @@ export async function letterClick(e, ctx, rerender) {
     if (mine && !(await confirmDialog({ title: 'Replace the letter?', text: 'It has your own edits — a new one is written from scratch.', ok: 'Replace it', cancel: 'Keep my letter' }))) return true;
     if (ctx.leadId !== asked) return true;                  // another job was opened while the question stood (review 18)
     const leadId = ctx.leadId;
-    const ticked = await sendable('letter-comment-ticks', ctx.letterTicks, ctx.letterComment || '');      // T151
-    if (ticked === null || ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: true, letterError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', stated: ticked, language: lang(ctx) }); }
+    try { r = await api('POST', `/leads/${leadId}/cover-letter`, { comment: ctx.letterComment || '', language: lang(ctx) }); }
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: false, letterError: error });
@@ -211,6 +197,6 @@ export function letterInput(e, ctx) {
     const copy = $('#letter-copy');
     if (copy) copy.disabled = !e.target.value.trim();
   }
-  if (e.target.id === 'letter-comment') { ctx.letterComment = e.target.value; refreshTicks('letter-comment-ticks', ctx.letterTicks = ctx.letterTicks || newTicks(), ctx.letterComment); }
+  if (e.target.id === 'letter-comment') ctx.letterComment = e.target.value;
   if (e.target.id === 'letter-recipient') ctx.recipientDraft = e.target.value;
 }

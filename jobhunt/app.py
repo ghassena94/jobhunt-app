@@ -223,7 +223,6 @@ def create_app(deps: Deps) -> FastAPI:
                                 clock=deps.clock, executor=executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url),
                                 facts=lambda: deps.config.load().application_facts if deps.config is not None else {},
-                                strict_names=lambda: deps.config is not None and deps.config.load().strict_names,
                                 default_language=deps.default_language, default_layout=deps.default_layout)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,

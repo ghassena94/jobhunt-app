@@ -1,14 +1,12 @@
 """The independent review of iteration 18 (VERIFICATION §21.2) — each finding that was fixed, with the reviewer's
 inputs. Red before the fix."""
-from datetime import date
-
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.contacts import extract_contacts
 from jobhunt.language import form_of_address, percent_style
 from jobhunt.letterpdf import subject_title
-from jobhunt.letters import du_greeting, write_follow_up
+from jobhunt.letters import du_greeting
 from jobhunt.pack import fact_asked, write_form_answers
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import start_day
@@ -26,37 +24,6 @@ from tests.test_today import add_job, line, section, today
 @pytest.fixture
 def profile(cv_repo):
     return load_profile(cv_repo, "hybrid")
-
-
-def thank_you(profile, *paragraphs, contact="", language="en"):
-    answer = {"language": language, "subject": "Thank you", "greeting": "Dear Hiring Team,", "paragraphs": list(paragraphs),
-              "closing": "Kind regards,\nAlex Example"}
-    return write_follow_up(LEAD, date(2026, 11, 21), profile, language, FakeProvider({"follow_up": answer}), kind="thank_you",
-                           interview_on=date(2026, 12, 3), contact=contact)[0]
-
-
-# 1 — an interview that took place licenses thanks for it, not agreements, promises or referrals
-@pytest.mark.parametrize("sentence", [
-    "As we agreed, I will start on Monday and you promised me the contract.",
-    "Dr. Weber recommended me for the role and as discussed I will work fully on-site.",
-    "Thank you for the offer you mentioned in our call.",
-])
-def test_a_thank_you_states_no_agreement_promise_or_referral(profile, sentence):
-    mail = thank_you(profile, "Thank you for the interview on 3 December 2026 and for your time.", sentence)
-    assert sentence not in mail.text and "Thank you for the interview on 3 December 2026 and for your time." in mail.text
-    assert any(f.rule == "contact" for f in mail.findings)
-
-
-def test_wie_besprochen_is_no_fact_of_a_german_thank_you(profile):
-    mail = thank_you(profile, "vielen Dank für das Gespräch am 3. Dezember 2026.", "Wie besprochen beginne ich am Montag.", language="de")
-    assert "Wie besprochen" not in mail.text and "vielen Dank für das Gespräch" in mail.text
-
-
-# 2 — the contact is a name for the greeting, never allowed text
-def test_a_contact_string_licenses_no_technology_or_number(profile):
-    mail = thank_you(profile, "Thank you for the interview on 3 December 2026.", "I am a Kubernetes expert with 10 years of Terraform.",
-                     contact="Frau Weber Kubernetes expert 10 years Terraform")
-    assert "Kubernetes" not in mail.text and {f.rule for f in mail.findings} >= {"number"}
 
 
 # 3 / 4 — questions about a fact

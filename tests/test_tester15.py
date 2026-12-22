@@ -1,6 +1,5 @@
 """Iteration 15 — the independent tester's findings on iteration 14, with the tester's own inputs (each red first).
-1: a plan or a denial in "You said" states nothing; 2: "add <the posting's keywords>" is no fact; 3: true statements
-that were refused."""
+1: a description in "You said" is the user's; 2, 3: what a comment adds is taken as a bullet."""
 import pytest
 
 from jobhunt.cv.commentfacts import refusal
@@ -17,7 +16,7 @@ def profile(cv_repo):
     return load_profile(cv_repo, "technical")
 
 
-# ---- 1: "You said" — a plan, a denial and an instruction state nothing --------------------------------------------
+# ---- 1: "You said" — a description is the user's own text --------------------------------------------------------
 
 @pytest.mark.parametrize("said", [
     "a dbt pipeline with Great Expectations checks", "dbt pipeline with Great Expectations checks, built in my thesis",
@@ -27,7 +26,7 @@ def test_a_description_in_you_said_is_still_the_users(profile, said):
     assert added_words("dbt pipeline with Great Expectations checks.", [said], profile) == [], said
 
 
-# ---- 2: "add <keywords>" is no fact ------------------------------------------------------------------------------
+# ---- 2: "add …" of work done is a bullet ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("comment, bullet", [
     ("add an end to end pipeline to test the data cleaning on machine learning models",
@@ -40,7 +39,7 @@ def test_a_description_in_you_said_is_still_the_users(profile, said):
     ("the posting asks for dashboards - add that I built a data quality dashboard", DASH),
 ])
 def test_an_add_that_states_work_done_is_a_fact(profile, comment, bullet):
-    assert refusal(bullet, ACME, profile, [comment]) is None, comment
+    assert refusal(bullet, ACME, profile) is None, comment
 
 
 def test_a_neutral_verb_licenses_no_tool_and_no_other_action(profile):
@@ -50,7 +49,7 @@ def test_a_neutral_verb_licenses_no_tool_and_no_other_action(profile):
     assert added_words("Worked with Docker.", ["I have experience with Docker"], profile) == []
 
 
-# ---- 3: true statements that were refused ---------------------------------------------------------------------------
+# ---- 3: true statements are taken as bullets -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("comment, bullet", [
     ("Ich habe Python, SQL und Docker verwendet.", "Python, SQL und Docker verwendet."),
@@ -74,43 +73,11 @@ def test_a_neutral_verb_licenses_no_tool_and_no_other_action(profile):
     ("I built a tool to remove duplicates and detect wrong values", "Built a tool to remove duplicates and detect wrong values."),
     ("Ich habe eine Analyse von Kundendaten gebaut", "Analyse von Kundendaten gebaut."),
 ])
-def test_true_statements_the_tester_found_refused(profile, comment, bullet):
-    assert refusal(bullet, ACME, profile, [comment]) is None, comment
+def test_true_statements_the_tester_found_are_taken(profile, comment, bullet):
+    assert refusal(bullet, ACME, profile) is None, comment
 
 
-from tests.test_api_projects import bank_bytes, counted, draft_of, northwind      # noqa: E402
-
-T = {"target": "entry", "section": "AI Projects"}
-PLANS = ["TODO: dbt pipeline with Great Expectations checks", "Want to build a dbt pipeline with Great Expectations checks",
-         "dbt pipeline with Great Expectations checks (not started yet)", "dbt pipeline with Great Expectations checks. Not built yet.",
-         "the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt"]
-
-
-@pytest.mark.parametrize("said", PLANS)
-def test_a_plan_is_refused_before_a_request_is_spent(client, deps, cv_repo, said):
-    counted(deps)
-    lead_id = northwind(client)
-    before, spent = bank_bytes(cv_repo), deps.budget.usage()["used"]
-    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": said})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "nothing_ticked", r.text
-    assert deps.budget.usage()["used"] == spent and bank_bytes(cv_repo) == before
-    assert client.get(f"/api/leads/{lead_id}/projects").json()["drafts"] == []
-
-
-@pytest.mark.parametrize("said", PLANS)
-def test_an_entry_whose_text_became_a_plan_is_never_written(client, deps, cv_repo, said):
-    """What the real CLI did: "Built a dbt pipeline …" of a TODO. Whatever is then removed from the entry, it stays out."""
-    counted(deps)
-    lead_id = northwind(client)
-    draft = draft_of(client, lead_id, said="I built a dbt pipeline with Great Expectations checks")
-    before = bank_bytes(cv_repo)
-    for entry in (draft["project"], {**draft["project"], "title": "dbt pipeline", "subtitle": "", "bullets": ["dbt pipeline with Great Expectations checks."]}):
-        edited = client.put(f"/api/projects/drafts/{draft['id']}", json={**entry, "said": said}).json()["draft"]
-        assert edited["added"], said
-        for step in ("preview", "write"):
-            assert client.post(f"/api/projects/drafts/{draft['id']}/{step}", json=T).status_code == 409
-    assert bank_bytes(cv_repo) == before
-
+from tests.test_api_projects import bank_bytes, counted      # noqa: E402
 
 # ---- 4: a language that is refused is not asked for ----------------------------------------------------------------
 
@@ -159,13 +126,12 @@ def test_the_same_sentence_again_is_the_fact_already_there(profile):
     first = "Painted zebra crossings for 30 llamas."
     known = profile.with_bullets([(ACME, first)])
     [old] = [b for b in known.bullets.values() if b.origin == "comment"]
-    said = [LLAMAS, "I painted 30 zebra crossings for llamas"]
     for entry_id, text in ((BSC, first), (ACME, "Painted zebra crossings for 30 llamas"), (BSC, "painted  zebra crossings for 30 llamas.")):
-        ids, accepted, refused = adopt([ProposedBullet(id="new-1", entry_id=entry_id, text=text)], known, said)
+        ids, accepted, refused = adopt([ProposedBullet(id="new-1", entry_id=entry_id, text=text)], known)
         assert (ids, accepted, refused) == ({"new-1": old.id}, [], []), text
     # … another wording is another proposal: the newer one may be the better one
-    for text, comment in (("Painted zebra crossings for 30 llamas in Python.", LLAMAS + " in Python"), ("Painted 30 zebra crossings for llamas.", said[1])):
-        ids, accepted, _ = adopt([ProposedBullet(id="new-1", entry_id=ACME, text=text)], known, [comment])
+    for text in ("Painted zebra crossings for 30 llamas in Python.", "Painted 30 zebra crossings for llamas."):
+        ids, accepted, _ = adopt([ProposedBullet(id="new-1", entry_id=ACME, text=text)], known)
         assert len(accepted) == 1 and ids["new-1"] != old.id
 
 
@@ -191,7 +157,7 @@ def test_one_fact_twice_from_two_comments_is_said_and_one_click_keeps_one(client
     printed = [b["text"] for e in v3["draft"]["entries"] for b in e["bullets"]]
     assert new["text"] in printed and old["text"] not in printed
     assert [p["bullet_id"] for p in v3["outcome"]["proposed"]] == [new["bullet_id"]]          # one "Add to bank"
-    assert v3["duplicates"] == [] and v3["guard"]["ok"]
+    assert v3["duplicates"] == []
     assert deps.budget.usage()["used"] == spent and bank_bytes(cv_repo) == before
     v4 = make_cv(client, lead_id, comment="shorter summary", language="en", parent_version_id=v3["id"])
     assert [p["bullet_id"] for p in v4["outcome"]["proposed"]] == [new["bullet_id"]]          # it does not come back
@@ -308,17 +274,6 @@ def test_the_reply_rate_counts_the_category_of_the_cv_that_was_saved(client, clo
     assert now["business"] == start.get("business", 0) + 1 and now.get("hybrid", 0) == start.get("hybrid", 0)
 
 
-def test_the_cv_prep_checks_the_questions_too(profile):
-    from jobhunt.ai.fake import FakeProvider
-    from jobhunt.prep import cv_prep
-    from tests.test_cv_prep import LEAD, LINES, story
-    provider = FakeProvider({"cv_prep": {"stories": [
-        story("a#1", question="You cut costs by 73% with Terraform — how?"), story("b#2", follow_up="Why did 4000 users leave?"), story("c#3")]}})
-    sheet, _ = cv_prep(LEAD, "We hire a working student.", profile, LINES, provider, language="en")
-    assert {"73%", "Terraform"} <= set(sheet.stories[0].unverified) and "4000" in sheet.stories[1].unverified
-    assert sheet.stories[2].unverified == []
-
-
 @pytest.mark.parametrize("said, text", [
     ("I compared Great Expectations, HoloClean and Raha", "Compared three tools: Great Expectations, HoloClean and Raha."),
     ("I used Python, SQL, Docker and Airflow", "Used four tools: Python, SQL, Docker and Airflow."),
@@ -332,14 +287,3 @@ def test_a_number_word_that_counts_what_the_user_listed_is_theirs(profile, said,
 def test_a_number_word_that_counts_nothing_listed_stays_marked(profile):
     assert "five" in added_words("Compared five tools: Great Expectations, HoloClean and Raha.", ["I compared Great Expectations, HoloClean and Raha"], profile)
     assert "three" in added_words("Led three teams.", ["I built a dashboard"], profile)
-
-
-def test_the_panel_is_told_when_you_said_states_nothing(client, deps):
-    counted(deps)
-    lead_id = northwind(client)
-    draft = draft_of(client, lead_id, said="I built a dbt pipeline with Great Expectations checks")
-    assert draft["nothing_stated"] is False
-    edited = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": "TODO: dbt pipeline with Great Expectations checks"})
-    assert edited.json()["draft"]["nothing_stated"] is True
-    empty = client.put(f"/api/projects/drafts/{draft['id']}", json={**draft["project"], "said": ""}).json()["draft"]
-    assert empty["nothing_stated"] is False and empty["added"]                     # nothing written is its own message

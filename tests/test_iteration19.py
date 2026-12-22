@@ -292,8 +292,9 @@ def test_the_whole_file_is_one_a_parser_accepts(client, clock):
 # ---- T180: small things of Today ---------------------------------------------------------------------------------
 
 def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):
-    from tests.test_iteration17 import fresh, start
-    fresh(client)
+    for lead in client.get("/api/leads").json()["leads"]:           # the first day, with only the test's own jobs
+        client.patch(f"/api/leads/{lead['id']}", json={"hidden": True})
+    start = lambda client: [f"{i['company']} | {i['title']}" for i in section(client, "start")]
     for n in range(5):                                           # the best five take these; the rest is "Start here"
         add_job(client, f"Company {n}", title="Werkstudent AI Agents", fit="high", location="Berlin")
     applied = add_job(client, "Busy GmbH", title="Werkstudent BI", location="Berlin")

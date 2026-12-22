@@ -1,5 +1,4 @@
-"""Iteration 16, the verified findings beside the ticks: language requests (T137), this week's best five (T138),
-one fact twice (T139)."""
+"""Iteration 16, the verified findings: language requests, this week's best five, one fact twice."""
 import pytest
 
 from jobhunt.language import asked_in_comment, language_ish, resolve, unclear_request
@@ -45,14 +44,14 @@ def test_a_comment_that_talks_about_the_language_without_a_request_the_app_reads
 
 def test_a_language_the_app_could_not_read_is_said_on_the_cv(client, deps):
     lead_id = lead_of(client, "Northwind AG")["id"]
-    version = make_cv(client, lead_id, comment="shorter summary. german is fine", stated=[])
+    version = make_cv(client, lead_id, comment="shorter summary. german is fine")
     assert version["language"] == "en"
     [undone] = [n for n in version["outcome"]["not_done"] if n["kind"] == "language"]
     assert undone["request"] == "german is fine" and "English" in undone["reason"] and "DE" in undone["how_to_fix"]
     # the button decides: nothing is left open
-    chosen = make_cv(client, lead_id, comment="german is fine", language="de", stated=[])
+    chosen = make_cv(client, lead_id, comment="german is fine", language="de")
     assert chosen["language"] == "de" and [n for n in chosen["outcome"]["not_done"] if n["kind"] == "language"] == []
-    asked = make_cv(client, lead_id, comment="write in english even though the posting is german", stated=[])
+    asked = make_cv(client, lead_id, comment="write in english even though the posting is german")
     assert asked["language"] == "en" and asked["outcome"]["language"]["reason"] == "comment" and asked["outcome"]["not_done"] == []
 
 

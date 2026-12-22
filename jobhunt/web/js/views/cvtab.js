@@ -1,6 +1,5 @@
-// CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, fact check, regenerate.
+// CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, keywords, ATS, regenerate.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
@@ -14,13 +13,13 @@ import { bindEdit, editPanel } from './editcv.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
-const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
+const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking'],
                 ['compiling', 'Compiling'], ['fitting', 'Finishing']];
 const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
 const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
 const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings', budget_reached: 'settings' };
 const STATUS_LABEL = { kept: 'kept', reworded: 'reworded', added: 'swapped in', removed: 'removed',
-                       dropped_for_fit: 'dropped to fit', reverted: 'reverted by fact check' };
+                       dropped_for_fit: 'dropped to fit', reverted: 'your wording put back' };
 let timer = null;
 let ctx = null;
 
@@ -120,13 +119,16 @@ function sinceView(v) {
     ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}</div><h3 class="vsbase">Against your Base CV</h3>`;
 }
 
-// … and what the app itself did to the AI's draft (a bullet it could not place, a skill moved to another group)
+// … and what the app itself did to the AI's draft (a bullet it could not place, a skill moved to another group),
+// and the lines of the PDF that stick out of the right margin
 function appDoneView(v) {
-  const done = (v.guard?.findings || []).filter(f => f.action && f.action !== 'flagged');
-  if (!done.length) return '';
-  return `<div class="ent" id="cv-app-done"><h4>Done by the app</h4><ul>${done.map(f =>
-    `<li class="chg ${f.action === 'repaired' ? 'reworded' : 'removed'}"><span class="st">${esc(f.action)}</span><div>${esc(f.message)}${
-      f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</div></li>`).join('')}</ul></div>`;
+  const notes = v.notes || [];
+  const wide = notes.filter(f => f.rule === 'margin' && f.action === 'flagged'), done = notes.filter(f => f.action && !wide.includes(f));
+  const label = f => f.action !== 'flagged' ? f.action : f.rule === 'margin' ? 'too wide' : 'note';
+  const item = f => `<li class="chg ${f.action === 'repaired' ? 'reworded' : 'removed'}"><span class="st">${esc(label(f))}</span><div>${esc(f.message)}${
+      f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</div></li>`;
+  return `${wide.length ? `<div class="ent" id="cv-too-wide"><h4>Too wide for the page</h4><ul>${wide.map(item).join('')}</ul></div>` : ''}${
+    done.length ? `<div class="ent" id="cv-app-done"><h4>Done by the app</h4><ul>${done.map(item).join('')}</ul></div>` : ''}`;
 }
 
 function changesView(v) {
@@ -158,24 +160,10 @@ function changesView(v) {
     ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}`;
 }
 
-// T52: a line of the PDF that sticks out of the right margin and could not be repaired without rewording.
+// A line of the PDF that sticks out of the right margin and could not be repaired without rewording.
 function marginMark(v) {
-  const wide = (v?.guard?.findings || []).filter(f => f.rule === 'margin' && f.action === 'flagged').length;
-  return wide ? `<button class="ok1 atsmark bad" data-sub="guard" title="A line sticks out of the right margin of the PDF — see the Fact check tab for the bullet">⚠ ${wide} line${wide === 1 ? '' : 's'} too wide</button>` : '';
-}
-
-function guardView(v) {
-  const findings = v.guard.findings;
-  if (!findings.length) return '<div class="okbox">✓ All facts trace to your bullet bank.</div>';
-  const where = {};
-  v.changes.entries.forEach(e => { where[e.entry_id] = e.title; e.bullets.forEach(b => { where[b.source_id] = e.title; }); });
-  const errors = findings.filter(f => f.severity === 'error').length;
-  return `<div class="okbox ${errors ? 'warn' : ''}">${errors
-      ? `The fact check stopped ${errors} unsupported claim${errors > 1 ? 's' : ''} — none of them is in the CV.`
-      : '✓ All facts trace to your bullet bank. A few things are worth a look:'}</div>
-    <ul class="findings">${findings.map(f => `<li class="${esc(f.severity)}">
-      <span class="st ${esc(f.action)}">${esc(f.action)}</span> <b>${esc(f.rule)}</b> · ${esc(f.where === 'summary' ? 'Summary' : where[f.where] || where[String(f.where).split('#')[0]] || f.where)}
-      <div>${esc(f.message)}</div>${f.excerpt ? `<div class="note">“${esc(f.excerpt)}”</div>` : ''}</li>`).join('')}</ul>`;
+  const wide = (v?.notes || []).filter(f => f.rule === 'margin' && f.action === 'flagged').length;
+  return wide ? `<button class="ok1 atsmark bad" data-sub="changes" title="A line sticks out of the right margin of the PDF — see What changed for the bullet">⚠ ${wide} line${wide === 1 ? '' : 's'} too wide</button>` : '';
 }
 
 // T67: "work in: Docker, Datenanalyse" — one line of the feedback, a keyword once
@@ -308,10 +296,9 @@ function layoutPanel(v) {
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
-  const tabs = [['changes', 'What changed'], ['guard', `Checks${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
+  const tabs = [['changes', 'What changed'], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
                 ['ats', !v.ats ? 'ATS' : v.ats.ok ? 'ATS ✓' : `ATS (${v.ats.findings.filter(f => f.severity === 'error').length})`]];
-  const body = ctx.sub === 'guard' ? guardView(v)
-    : ctx.sub === 'keywords' ? keywordsView(v)
+  const body = ctx.sub === 'keywords' ? keywordsView(v)
     : ctx.sub === 'ats' ? atsView(v.ats, ctx.leadId)
     : changesView(v);
   return `<div class="panel" id="cv-result">
@@ -326,8 +313,6 @@ function reviewPane() {
     <div class="panel">
       <div class="tag">Not quite right?</div>
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
-      ${tickBox('cv-feedback-ticks', ticksOf('feedback'))}
-      ${earlierBox(v)}
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button>
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
       <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>
@@ -405,26 +390,6 @@ async function postingFirst(pack) {
 const aiLine = () => { const p = state.meta?.provider || {}; return connected() ? `AI: ${esc(p.name)} · ${esc(p.model || '')}${budgetLine()}` : ''; };
 document.addEventListener('jobhunt:meta', () => { const line = $('#cv-ai-line'); if (line) line.innerHTML = aiLine(); });   // T81: the counter is today's, not the last render's
 
-// T135: the tick lists of this job's CV — under the comment, under the feedback, and the sentences of earlier comments
-function ticksOf(key) {
-  ctx.ticks = ctx.ticks || {};
-  return (ctx.ticks[key] = ctx.ticks[key] || newTicks());
-}
-
-// "Tick afterwards": what the comments of this CV said and was not ticked — a tick and one more run make it a fact.
-const canTickLater = s => !s.ticked && s.tickable !== false;      // not what is ticked already, not a piece cut off at “not” / “and”
-function earlierBox(v) {
-  const open = (v.said || []).filter(canTickLater);
-  if (!open.length || state.meta?.fact_check === false) return '';   // T190: nothing to tick
-  const on = ctx.earlier || [];
-  return `<details class="ticks earlier" id="cv-earlier-ticks" ${on.length ? 'open' : ''}>
-      <summary>Did you do something you wrote before? ${open.length} sentence${open.length === 1 ? ' is' : 's are'} not ticked “I did this”</summary>
-      <p class="note">Without a tick a sentence of your comment is an instruction, not a fact. Tick what you did and regenerate — one AI request.</p>
-      <ul class="plain">${open.map((s, i) => `<li class="tick"><label><input type="checkbox" data-earlier="${i}" ${on.includes(s.text) ? 'checked' : ''}>
-        <span class="ttext">${esc(s.text)}</span> <span class="tlabel">I did this</span></label>${s.hint ? ` <span class="chip warn" title="A hint only — it decides nothing.">${esc(s.hint_text)}</span>` : ''}</li>`).join('')}</ul>
-    </details>`;
-}
-
 const busy = () => !!ctx.run && ['queued', 'running'].includes(ctx.run.status);
 
 function controls() {
@@ -438,7 +403,6 @@ function controls() {
     ${noPosting ? `<p class="note amber" id="cv-no-posting">${noPostingNote()}</p>` : ''}
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
-    ${tickBox('cv-comment-ticks', ticksOf('comment'))}
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
@@ -466,7 +430,6 @@ function render() {
 
 async function selectVersion(id) {
   ctx.versionId = id;
-  ctx.earlier = [];                                              // ticks on another version's sentences
   ctx.version = id ? await api('GET', `/cv-versions/${id}`) : null;
 }
 
@@ -479,8 +442,7 @@ async function poll() {
     stopPolling();
     await reloadDetail();
     if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
-    ctx.feedback = '';
-    ctx.ticks = { comment: ctx.ticks?.comment };                // the feedback box is empty again; the comment stays as typed
+    ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
     ctx.packResult = run.pack ? run.pack_result : null;
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home (T49); the AI counter (T59)
     toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
@@ -525,27 +487,16 @@ export async function renderCvTab(body, drawerCtx) {
 
 $('#drawer').addEventListener('input', e => {
   if (!ctx) return;
-  if (e.target.id === 'cv-comment') { ctx.comment = e.target.value; commentChanged(ctx, 'cvLanguageView', ctx.comment, lang, 'cv-lang-line'); refreshTicks('cv-comment-ticks', ticksOf('comment'), ctx.comment); }
-  if (e.target.id === 'cv-feedback') { ctx.feedback = e.target.value; refreshTicks('cv-feedback-ticks', ticksOf('feedback'), ctx.feedback); }
+  if (e.target.id === 'cv-comment') { ctx.comment = e.target.value; commentChanged(ctx, 'cvLanguageView', ctx.comment, lang, 'cv-lang-line'); }
+  if (e.target.id === 'cv-feedback') ctx.feedback = e.target.value;
 });
-
-// a reworded sentence changes the text box it came from
-const setComment = text => { ctx.comment = text; const box = $('#cv-comment'); if (box) box.value = text; };
-const setFeedback = text => { ctx.feedback = text; const box = $('#cv-feedback'); if (box) box.value = text; };
-const tickEvents = e => !!ctx && (tickEvent(e, 'cv-comment-ticks', ctx.ticks?.comment, () => ctx.comment, setComment)
-  || tickEvent(e, 'cv-feedback-ticks', ctx.ticks?.feedback, () => ctx.feedback, setFeedback));
 
 $('#drawer').addEventListener('change', e => {
   if (ctx && e.target.id === 'cv-category') ctx.category = e.target.value;
-  if (ctx && e.target.dataset.earlier !== undefined) {
-    const piece = (ctx.version.said || []).filter(canTickLater)[Number(e.target.dataset.earlier)].text;
-    ctx.earlier = e.target.checked ? [...new Set([...(ctx.earlier || []), piece])] : (ctx.earlier || []).filter(p => p !== piece);
-  }
 });
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  if (tickEvents(e)) return;
   const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
@@ -647,23 +598,15 @@ $('#drawer').addEventListener('click', async e => {
     if (r) watch(r.run_id, false); else t.disabled = false;
     return;
   }
-  if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
-  // T135: only what is ticked "I did this" is sent as a fact — T151: of the text as it stands at this click
-  const leadId = ctx.leadId;
-  if (t.id === 'cv-retry' && ctx.lastBody) return startRun(ctx.lastBody, ctx.lastPath || 'cv-runs');      // the same request again: its ticks were checked
-  const ticked = t.id === 'cv-regenerate' ? await sendable('cv-feedback-ticks', ctx.ticks?.feedback, ctx.feedback) : await sendable('cv-comment-ticks', ctx.ticks?.comment, ctx.comment);
-  if (ticked === null || !ctx || ctx.leadId !== leadId) return;                // another job was opened meanwhile: nothing is sent
-  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category });
-  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, stated: ticked, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
+  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
+  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
   if (t.id === 'cv-regenerate') {
-    const earlier = ctx.earlier || [];                             // sentences of earlier comments, ticked now
-    if (!ctx.feedback.trim() && !earlier.length) return toast('Write what should change first — or tick something you did');
-    // Auto: the server keeps the language of the version unless the feedback asks for another (T63)
-    return startRun({ comment: ctx.feedback, stated: [...ticked, ...earlier], language: lang(),
-                      category: ctx.version.category, parent_version_id: ctx.versionId });
+    if (!ctx.feedback.trim()) return toast('Write what should change first');
+    // Auto: the server keeps the language of the version unless the feedback asks for another
+    return startRun({ comment: ctx.feedback, language: lang(), category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });
 
-// the review (What changed / Checks / Keywords / ATS) stays open or closed across re-renders
+// the review (What changed / Keywords / ATS) stays open or closed across re-renders
 $('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-review') ctx.reviewOpen = e.target.open; }, true);

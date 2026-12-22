@@ -16,7 +16,7 @@ from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal", "fact_check", "strict_names",
+FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
           "default_language", "cv_layout"}
 
 

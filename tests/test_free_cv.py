@@ -4,9 +4,7 @@ come from the bank" — an entry could only be an entry of the Bank. Now a CV ve
 its own (ids "cv-…"): made by the AI on request, stored with that version, never written to the Bank."""
 import json
 
-import pytest
 
-from jobhunt import factcheck
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
@@ -20,11 +18,6 @@ SPLIT = ("in the section project delete everything and only add these two, separ
 CHATBOT = {"entry_id": "new-entry-1", "section": "projects", "section_title": "AI Projects", "title": "RAG Chatbot for Used-Car Buyers",
            "right": "Applied AI / RAG (Planned)", "line2_left": "", "line2_right": ""}
 RECOMMENDER = {**CHATBOT, "entry_id": "new-entry-2", "title": "Car Recommendation System", "right": "Data Science (Planned)"}
-
-
-@pytest.fixture(autouse=True)
-def as_in_the_app():
-    factcheck.force(False)
 
 
 def answering(deps, change) -> FakeProvider:
@@ -129,4 +122,3 @@ def test_any_structure_the_comment_asks_for_is_kept_as_the_ai_built_it(client, d
     assert acme["bullets"][-1]["text"] == "Ran the weekly on-call handover." and "#cv-" in acme["bullets"][-1]["source_id"]
     tex = client.get(f"/api/cv-versions/{v1['id']}/tex").text
     assert "Professional Summary" not in tex and "{Engineering Support (Working Student)}" in tex and "M.Sc." not in tex
-    assert v1["guard"]["ok"]

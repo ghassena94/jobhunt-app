@@ -3,16 +3,10 @@ the bank untouched. What is edited or added lives in that CV only, until "Save t
 is one of these edits now.) The next AI run starts from the edited version."""
 import pytest
 
-from jobhunt import factcheck
 from tests.test_api_cv import make_cv
 from tests.test_api_projects import bank_bytes, counted, northwind
 from tests.test_duplicate_fact import version_of
 from tests.test_profile import ACME, BSC, HABIT, MSC, TRIAGE
-
-
-@pytest.fixture(autouse=True)
-def as_in_the_app():
-    factcheck.force(False)
 
 
 @pytest.fixture

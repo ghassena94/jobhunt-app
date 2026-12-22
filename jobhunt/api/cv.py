@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..cv.ats import version_report
 from ..cv.changes import diff_versions
-from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable
 from ..cv.compile import CompileError
 from ..cv.layout import Layout, links as header_links, view as layout_view
 from .. import bank
@@ -39,7 +38,6 @@ INBOX_CHARS = 30_000                 # what the bookmarklet hands over: it trave
 class RunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     comment: str = Field(default="", max_length=4000)
-    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked "I did this" (T135)
     language: Literal["auto", "en", "de"] = "auto"
     category: Literal["technical", "hybrid", "business"] | None = None
     parent_version_id: int | None = None
@@ -48,7 +46,6 @@ class RunBody(BaseModel):
 class PackBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     comment: str = Field(default="", max_length=4000)
-    stated: list[Annotated[str, Field(max_length=MAX_TICK)]] = Field(default_factory=list, max_length=MAX_TICKS)   # ticked "I did this" (T135)
     language: Literal["auto", "en", "de"] = "auto"
     category: Literal["technical", "hybrid", "business"] | None = None
     questions: list[Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]] = Field(default_factory=list, max_length=20)
@@ -63,9 +60,7 @@ class PostingBody(BaseModel):
 def start_run(lead_id: int, body: RunBody, request: Request):
     runs = request.app.state.runs
     try:
-        run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id, stated=body.stated)
-    except NotYourText as exc:
-        raise ApiError(422, "not_your_text", str(exc)) from None
+        run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id)
     except UnknownLead:
         raise not_found("Lead") from None
     except UnknownVersion:
@@ -81,9 +76,7 @@ def start_pack(lead_id: int, body: PackBody, request: Request):
     none) and answers to the form's questions. Polled like any CV run."""
     try:
         run_id = request.app.state.runs.start(lead_id, body.comment, body.language, body.category, pack=True,
-                                              questions=body.questions, stated=body.stated)
-    except NotYourText as exc:
-        raise ApiError(422, "not_your_text", str(exc)) from None
+                                              questions=body.questions)
     except UnknownLead:
         raise not_found("Lead") from None
     except RunConflict:
@@ -160,8 +153,9 @@ def get_version(version_id: int, request: Request):
     version["coverage"] = version_coverage(version, deps)
     version["pages"] = version["outcome"].get("pages") or 1          # T199: a version made before was always one page
     _with_layout_and_bank(version, deps, tex)
-    # T135: the sentences of this CV's comments, each with whether it is ticked "I did this" — to tick afterwards
-    version["said"] = request.app.state.runs.said(version)
+    # what the app did to the AI's draft ("Done by the app" under What changed), lines too wide for the margin and
+    # Bank bullets put into a German CV in English
+    version["notes"] = [f for f in version.pop("guard")["findings"] if f.get("action") != "flagged" or f.get("rule") in ("margin", "language")]
     return version
 
 
@@ -175,18 +169,6 @@ def fit_one_page(version_id: int, request: Request):
         raise not_found("CV version") from None
     except RunConflict:
         raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
-
-
-class SentencesBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    text: str = Field(default="", max_length=4000)
-
-
-@router.post("/sentences")
-def split_sentences(body: SentencesBody):
-    """A text of the user's as it can be ticked "I did this": its sentences and clauses, each with a hint ("looks
-    like a plan") that decides nothing. Deterministic; no AI request; nothing is stored."""
-    return {"sentences": tickable(body.text)}
 
 
 def _editor(version: dict, profile, deps) -> dict:
