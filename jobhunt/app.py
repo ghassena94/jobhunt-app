@@ -117,8 +117,9 @@ class Deps:
         deps.resolve_alert_link = resolve_alert_link or (_no_alert_link if paths.no_fetch else _alert_link)
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
-        from .secrets import gmail_passwords
+        from .secrets import forget_old_git_token, gmail_passwords
         deps.gmail = gmail_passwords(paths, config)
+        forget_old_git_token(paths, deps.store)
         return deps
 
 
@@ -235,12 +236,12 @@ def create_app(deps: Deps) -> FastAPI:
     from .posting import backfill_facts
     backfill_facts(deps.store)                                  # postings saved before facts existed (T28)
 
-    from .cvrepo import pull_cv_repo, read_cv_repo
+    from .cvrepo import can_pull, pull_cv_repo, read_cv_repo
     app.state.repo_error = None
     app.state.last_pull = None
     if deps.read_on_start:
         app.state.repo_error = read_cv_repo(deps)               # what is on disk, at once
-        if deps.config is not None and deps.config.load().pull_on_start and deps.git is not None and deps.git.is_repo():
+        if deps.config is not None and deps.config.load().pull_on_start and can_pull(deps):
             def pull_then_import() -> None:                     # the network must not delay the start
                 app.state.last_pull = pull_cv_repo(deps)
                 if app.state.last_pull["ok"]:

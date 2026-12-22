@@ -152,10 +152,15 @@ MIGRATIONS: list[str] = [
     # version is marked as the one chosen for the application instead of naming its folder. The mark of a Bank
     # edit waiting to be published goes with the publish action.
     """
+    INSERT INTO events(lead_id, at, kind, detail)
+        SELECT lead_id, updated_at, 'note', 'Folder in the CV repo: ' || folder FROM applications
+        WHERE folder IS NOT NULL AND trim(folder) != '';
     ALTER TABLE applications DROP COLUMN folder;
     ALTER TABLE applications DROP COLUMN tracker_row;
     ALTER TABLE cv_versions ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
     UPDATE cv_versions SET saved = 1 WHERE saved_folder IS NOT NULL;
+    UPDATE cv_versions SET saved = 0 WHERE saved = 1
+        AND id NOT IN (SELECT max(id) FROM cv_versions WHERE saved = 1 GROUP BY lead_id);   -- one chosen CV per job
     ALTER TABLE cv_versions DROP COLUMN saved_folder;
     DELETE FROM app_state WHERE key = 'bank_edited';
     """,
@@ -668,10 +673,20 @@ class Store:
         with self._tx() as db:
             db.execute("DELETE FROM project_drafts WHERE id=?", (draft_id,))
 
-    def set_version_saved(self, version_id: int) -> None:
-        """Mark the version as the CV chosen for the job's application."""
+    def choose_version(self, version_id: int, now: str) -> bool:
+        """Make the version the one CV chosen for its job's application: every other version of the job is
+        unmarked in the same transaction, and a `cv_saved` event is recorded when the choice changes.
+        → True when it changed."""
         with self._tx() as db:
-            db.execute("UPDATE cv_versions SET saved=1 WHERE id=?", (version_id,))
+            row = db.execute("SELECT lead_id, n FROM cv_versions WHERE id=?", (version_id,)).fetchone()
+            if row is None:
+                return False
+            chosen = [r[0] for r in db.execute("SELECT id FROM cv_versions WHERE lead_id=? AND saved=1", (row[0],))]
+            if chosen == [version_id]:
+                return False
+            db.execute("UPDATE cv_versions SET saved = (id = ?) WHERE lead_id=?", (version_id, row[0]))
+            db.execute("INSERT INTO events(lead_id, at, kind, detail) VALUES (?, ?, 'cv_saved', ?)", (row[0], now, f"v{row[1]}"))
+            return True
 
     # ---- applications and events ---------------------------------------------------------
     APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview")
@@ -725,6 +740,16 @@ class Store:
                 "FROM applications a JOIN leads l ON l.id = a.lead_id "
                 "ORDER BY COALESCE(a.applied_on, a.created_on, ''), a.lead_id").fetchall()
         return [self._application(r) for r in rows]
+
+    def chosen_cvs(self) -> list[dict[str, Any]]:
+        """The CV chosen for each Application, newest first: {lead_id, company, title, status, version_id, n,
+        language, created_at}."""
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT a.lead_id, l.company, l.title, a.status, v.id AS version_id, v.n, v.language, v.created_at "
+                "FROM applications a JOIN leads l ON l.id = a.lead_id JOIN cv_versions v ON v.lead_id = a.lead_id AND v.saved = 1 "
+                "ORDER BY v.created_at DESC, v.id DESC").fetchall()
+        return [dict(r) for r in rows]
 
     # ---- the people and the documents of a job (T165, T166) ----------------------------------
     def get_lead_people(self, lead_id: int) -> dict[str, Any]:

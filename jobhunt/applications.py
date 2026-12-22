@@ -26,7 +26,7 @@ class UnknownLead(LookupError):
 
 
 class AlreadyApplied(Exception):
-    """Another job of the same company already has a sent application (T43). `other`: {lead_id, title,
+    """Another job of the same company already has a sent application. `other`: {lead_id, title,
     status, applied_on}; `company`: the name as that application has it."""
 
     def __init__(self, other: dict[str, Any], company: str):
@@ -62,9 +62,7 @@ def save_version(version_id: int, *, store: Store, clock: Callable[[], datetime]
     lead_id = version["lead_id"]
     if store.get_application(lead_id) is None:
         store.upsert_application(lead_id, status="to-apply", now=now, today=today.isoformat())
-    if not version["saved"]:
-        store.set_version_saved(version_id)
-        store.add_event(lead_id, now, "cv_saved", f"v{version['n']}")
+    store.choose_version(version_id, now)                 # the one chosen CV: the job's other versions are unmarked
     return store.get_application(lead_id)
 
 
@@ -83,13 +81,13 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
                interview: Mapping[str, Any] | None = None,
                store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
     """Change the lead's Application (creating it needs a status).
-    Becoming `applied` sets applied_on = today and follow_up_on = applied_on + 7 days unless given (T130: a week
+    Becoming `applied` sets applied_on = today and follow_up_on = applied_on + 7 days unless given (a week
     after the day it was sent, also when that day is given and lies in the past).
-    `status=None` keeps the status. Raises UnknownLead, ValueError — and AlreadyApplied (T43) when
+    `status=None` keeps the status. Raises UnknownLead, ValueError — and AlreadyApplied when
     the job becomes a sent application (applied / interview / offer) while another job of the same
     company already has an application beyond `to-apply`, unless `confirm_duplicate`. Nothing is
     changed then.
-    `interview` (T156): {at, place, interviewer} — the keys given change, the others stay; `at` is a day or a day
+    `interview`: {at, place, interviewer} — the keys given change, the others stay; `at` is a day or a day
     and a time (`2026-12-03`, `2026-12-03T14:00`), "" clears the interview. A date on an application that is not in
     an interview yet moves it there (to-apply / applied → interview) unless `status` says otherwise."""
     if status is not None and status not in STATUSES:
@@ -157,7 +155,7 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
 
 FOLLOW_UP_DAYS = 7
 
-# ---- the interview of an application (T156) -------------------------------------------------------------------
+# ---- the interview of an application -------------------------------------------------------------------
 _KEEP = object()
 MAX_PLACE, MAX_INTERVIEWER = 300, 120
 _INTERVIEW_AT = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$")
@@ -213,7 +211,7 @@ class NotOpen(Exception):
 
 @one_at_a_time
 def followed_up(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
-    """"Done · +7" (T130): the follow-up was sent — the next one is a week from today. One `followed_up` event.
+    """"Done · +7": the follow-up was sent — the next one is a week from today. One `followed_up` event.
     Raises UnknownLead, NotOpen."""
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)
@@ -224,7 +222,7 @@ def followed_up(lead_id: int, *, store: Store, clock: Callable[[], datetime]) ->
     next_on = (today + timedelta(days=FOLLOW_UP_DAYS)).isoformat()
     meeting = application.get("interview")
     if application["status"] == "interview" and meeting and interview_day(meeting) <= today:
-        # T156: after an interview the follow-up is about the interview — Today asks again a week from now
+        # after an interview the follow-up is about the interview — Today asks again a week from now
         store.upsert_application(lead_id, now=now, today=today.isoformat(), interview={**meeting, "followed_up_on": today.isoformat()})
         store.add_event(lead_id, now, "followed_up", f"after the interview — next reminder on {next_on}")
     else:
@@ -235,7 +233,7 @@ def followed_up(lead_id: int, *, store: Store, clock: Callable[[], datetime]) ->
 
 @one_at_a_time
 def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
-    """"Sent" of Today's thank-you line (T156): the thank-you after the interview went out. One `thank_you` event.
+    """"Sent" of Today's thank-you line: the thank-you after the interview went out. One `thank_you` event.
     Raises UnknownLead, NotOpen (no interview that has taken place)."""
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)
@@ -255,13 +253,13 @@ def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dic
 
 GHOSTED_AFTER_DAYS = 21
 OPEN_STATUSES = ("applied", "interview")
-# T156: a follow-up date and the "no reply" reminders are for an application nobody answered. One that is in an
+# A follow-up date and the "no reply" reminders are for an application nobody answered. One that is in an
 # interview was answered: its dates are the interview's (`interview_in_days`, `thank_you_due`, `interview_follow_up_due`).
 FOLLOW_UP_STATUSES = ("applied",)
-NUDGE_DAYS = (7, 14)            # T123: days after an application without a reply at which Today reminds
+NUDGE_DAYS = (7, 14)            # days after an application without a reply at which Today reminds
 SENT_STATUSES = ("applied", "interview", "offer", "rejected", "ghosted")
 REPLIED_STATUSES = ("interview", "offer", "rejected")
-# T130: what ends the quiet week of an application — news about it: a status that changed (not the marking as
+# What ends the quiet week of an application — news about it: a status that changed (not the marking as
 # applied itself), a note, a next step. The user's own date edits, a follow-up sent and work on the documents do not.
 NEWS_KINDS = ("status", "note", "next_step")
 _MARKED_APPLIED = ("applied", "to-apply → applied")
@@ -301,7 +299,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
             and app["status"] in FOLLOW_UP_STATUSES
         app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
-        # T123: how long ago it was sent — and, with no reply, no follow-up planned and a week without news (T130:
+        # how long ago it was sent — and, with no reply, no follow-up planned and a week without news (by
         # `_last_news`, not any event), the reminder of one week (7) or two (14). After three quiet weeks "possibly
         # ghosted" is the line.
         since = (today - date.fromisoformat(app["applied_on"])).days if app["applied_on"] and app["status"] != "to-apply" else None
@@ -311,7 +309,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         waiting = (app["status"] == "applied" and since is not None and not app["follow_up_on"] and not app["possibly_ghosted"]
                    and no_news)
         app["nudge"] = max((n for n in NUDGE_DAYS if since >= n), default=None) if waiting else None
-        # T156: the interview — how far away it is; afterwards the thank-you (the next day, and one more), then, after
+        # the interview — how far away it is; afterwards the thank-you (the next day, and one more), then, after
         # five days without news and a week after each follow-up, the question how it stands
         meeting = app["interview"] if app["status"] == "interview" else None
         day = interview_day(meeting)
@@ -325,7 +323,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         out.append(app)
 
     def urgency(app: dict[str, Any]) -> tuple:
-        """What waits to be sent comes first, the soonest deadline on top (T37): a deadline ahead, then
+        """What waits to be sent comes first, the soonest deadline on top: a deadline ahead, then
         none, then a passed one; everything else keeps its order (oldest first)."""
         if app["status"] != "to-apply":
             return (1, 0, "")
@@ -387,7 +385,7 @@ def apply_checklist(lead_id: int, store: Store, my_facts: Mapping[str, str] | No
         "applied": (status not in (None, "to-apply"), application.get("applied_on") or ""),
         "follow_up": (bool(application.get("follow_up_on")), application.get("follow_up_on") or ""),
     }
-    # T178: a follow-up date belongs to an application nobody answered (D-61) — from the interview on it is no step
+    # a follow-up date belongs to an application nobody answered — from the interview on it is no step
     steps = [{"key": key, "label": label, "done": facts[key][0], "detail": facts[key][1] if facts[key][0] else ""}
              for key, label in CHECKLIST if key != "follow_up" or status in (None, "to-apply", *FOLLOW_UP_STATUSES)]
     # What the posting asks to be sent. The CV and the letter are the app's to see; the rest — a transcript, a
@@ -397,7 +395,7 @@ def apply_checklist(lead_id: int, store: Store, my_facts: Mapping[str, str] | No
     posting = store.get_posting(lead_id)
     documents = [{**doc, "auto": doc["key"] in seen, "done": seen[doc["key"]] if doc["key"] in seen else doc["key"] in ticked}
                  for doc in required_documents((posting or {}).get("text"))]
-    # T182: where the posting and the user's facts disagree (start, hours a week) — said, never acted on
+    # where the posting and the user's facts disagree (start, hours a week) — said, never acted on
     conflicts = fact_conflicts((posting or {}).get("text"), my_facts, today) if my_facts and today else []
     return {"steps": steps, "next": next((s["key"] for s in steps if not s["done"]), None), "documents": documents,
             "conflicts": conflicts}
@@ -408,7 +406,7 @@ class NotADocument(ValueError):
 
 
 def tick_document(lead_id: int, key: str, done: bool, *, store: Store) -> dict[str, Any]:
-    """The user has (or has not) a document the posting asks for ready (T165). Returns the checklist.
+    """The user has (or has not) a document the posting asks for ready. Returns the checklist.
     Raises UnknownLead, NotADocument."""
     if store.get_lead(lead_id) is None:
         raise UnknownLead(lead_id)

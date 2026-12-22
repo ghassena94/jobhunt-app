@@ -121,7 +121,7 @@ def meta(request: Request):
         "counts": counts(deps.store.list_leads()),
         "setup": first_run(provider=provider, cv_repo=repo, tectonic=tools["tectonic"], store=deps.store, today=deps.today()),
         "last_fetch": load_state(deps.store, deps.paths.home).get("last"),
-        "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
+        "cv_repo": {"path": str(repo), "ok": (_workspace(deps) or {}).get("state", "ready" if repo.is_dir() else "not_found") == "ready",
                     "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,

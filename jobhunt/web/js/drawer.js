@@ -48,7 +48,7 @@ export async function reloadDetail() {
   return ctx.detail;
 }
 
-// T81: what a tab shows about the job beyond its own piece — the language line, the checklist, the upload names —
+// what a tab shows about the job beyond its own piece — the language line, the checklist, the upload names —
 // is derived by the server from everything else (posting, CV, letter). A tab that only patched its own piece left
 // the other tabs stale ("no posting text" after a posting was saved; "☐ Cover letter written" after the letter).
 const derived = d => JSON.stringify([d.language, d.checklist, d.docs, d.application, d.upload, d.posting?.fetched_at,
@@ -73,8 +73,8 @@ export function wsBanner(p) {
 function renderPosting(body) {
   const p = ctx.detail.posting;
   const typed = ctx.postingDraft ?? (p ? p.text : '');
-  const stored = !!p && typed === p.text;          // T83: the posting is in — the next step is the CV
-  // T86 (UX W-11): the one request the app makes without a click on an AI button — said before it happens
+  const stored = !!p && typed === p.text;          // the posting is in — the next step is the CV
+  // the one request the app makes without a click on an AI button — said before it happens
   const autoFit = !stored && ctx.detail.lead.saved && state.meta?.auto_analyse && state.meta?.provider?.connected;
   body.innerHTML = `${companyPostingPanel(ctx.detail, ctx)}<div class="panel">
     <div class="tag">Job posting text</div>
@@ -123,7 +123,7 @@ function checklistPanel(d) {
   </div>`;
 }
 
-// T165: what the posting asks to be sent. The CV and the letter are ticked by the app (saved next to each other);
+// what the posting asks to be sent. The CV and the letter are ticked by the app (a CV chosen, a letter written);
 // a transcript or a certificate of enrolment only you know about — your tick is kept.
 function documentsList(docs) {
   if (!docs?.length) return '';
@@ -134,7 +134,7 @@ function documentsList(docs) {
         <span class="said" title="${esc(x.said)}">“${esc(x.said)}”</span></span></li>`).join('')}</ul>`;
 }
 
-// T166: the people of the job — whom a follow-up goes to. Read from the posting, yours to edit.
+// the people of the job — whom a follow-up goes to. Read from the posting, yours to edit.
 function peoplePanel(d) {
   const p = d.people;
   if (!p) return '';
@@ -170,7 +170,7 @@ async function editPeople() {
   if (ctx.leadId === leadId && ctx.tab === 'activity') renderTab();
 }
 
-// T157: the e-mail the stage needs — nobody answered: a follow-up; the interview was yesterday: a thank-you; days
+// the e-mail the stage needs — nobody answered: a follow-up; the interview was yesterday: a thank-you; days
 // after it without word: a follow-up about the interview. Before an interview there is nothing to send.
 const MAIL = { status: ['Follow-up e-mail', 'Write follow-up e-mail'], thank_you: ['Thank-you e-mail', 'Write thank-you e-mail'],
                after_interview: ['Follow-up after the interview', 'Write follow-up e-mail'] };
@@ -276,10 +276,10 @@ export function openDrawer(id, tab, backHash) {
   const drawer = $('#drawer'), back = $('#drawer-back');
   if (!lead) { closeDrawer(); return false; }
   const sameLead = ctx.leadId === lead.id && ctx.detail && !drawer.hidden;
-  // T83: "Make CV" (#/lead/<id>/make) starts where the work starts — the Posting tab while the job has neither a
+  // "Make CV" (#/lead/<id>/make) starts where the work starts — the Posting tab while the job has neither a
   // posting nor a CV, else the CV tab. The address then names the real tab.
   const make = tab === 'make';
-  // T132: #/lead/<id>/projects opens the CV studio with "Projects for this job" open; …/built-<idea id> also starts
+  // #/lead/<id>/projects opens the CV studio with "Projects for this job" open; …/built-<idea id> also starts
   // "Your own project" from that idea with an empty text. The address then names the real tab.
   const panel = /^(?:projects|built-(\d+))$/.exec(tab || '');
   const openPanel = panel ? { built: panel[1] ? Number(panel[1]) : null } : null;
@@ -320,7 +320,7 @@ export function openDrawer(id, tab, backHash) {
   return true;
 }
 
-// The automatic fit analysis of a saved job (T32): show it as running, take the result when it arrives.
+// The automatic fit analysis of a saved job: show it as running, take the result when it arrives.
 function analysing(leadId) {
   if (ctx.leadId === leadId && ctx.detail) ctx.detail.auto_analysis = { pending: true, error: null };
   awaitAnalysis(leadId);
@@ -392,7 +392,7 @@ $('#drawer').addEventListener('click', async e => {
     if (!status) return toast('Pick a status first');
     const changes = { status, applied_on: $('#act-applied-on').value, ...($('#act-follow') ? { follow_up_on: $('#act-follow').value } : {}),
                       next_step: $('#act-next').value, notes: $('#act-notes').value };
-    // T156: the interview — a date given for the first time moves the application to "interview"; an emptied date clears it
+    // the interview — a date given for the first time moves the application to "interview"; an emptied date clears it
     const had = ctx.detail.application?.interview, day = $('#act-int-day')?.value || '', time = $('#act-int-time')?.value || '';
     if ($('#act-int-day') && (day || had)) {
       changes.interview = day ? { at: time ? `${day}T${time}` : day, place: $('#act-int-place').value, interviewer: $('#act-int-who').value } : { at: '' };
@@ -426,7 +426,7 @@ $('#drawer').addEventListener('click', async e => {
   const r = await act(api('PUT', `/leads/${ctx.leadId}/posting`, { text }));
   if (!r) return;
   Object.assign(ctx, { postingDraft: null, fetchError: '' });
-  await reloadDetail().catch(() => { ctx.detail.posting = r.posting; });      // T81: the language line and the checklist follow the posting
+  await reloadDetail().catch(() => { ctx.detail.posting = r.posting; });      // the language line and the checklist follow the posting
   document.dispatchEvent(new Event('jobhunt:leads'));
   toast(r.auto_analysis ? 'Posting saved — analysing the fit…' : r.posting ? 'Posting saved' : 'Posting removed');
   if (r.auto_analysis) analysing(ctx.leadId);
@@ -439,7 +439,7 @@ $('#drawer').addEventListener('input', e => {
   if (ctx.tab === 'answers' && ctx.detail) answersInput(e, ctx);
 });
 
-// T165: a document the posting asks for is ready — the tick is kept with the job
+// a document the posting asks for is ready — the tick is kept with the job
 $('#drawer').addEventListener('change', async e => {
   const key = e.target.dataset?.doc;
   if (!key || !ctx.detail) return;
@@ -447,7 +447,7 @@ $('#drawer').addEventListener('change', async e => {
   const r = await act(api('PUT', `/leads/${leadId}/documents`, { key, done: e.target.checked }));
   if (ctx.leadId !== leadId || !ctx.detail) return;
   if (r) ctx.detail.checklist = r.checklist;
-  // only the checklist is drawn again: what is typed into the form below stays (review 18)
+  // only the checklist is drawn again: what is typed into the form below stays
   const panel = document.getElementById('checklist');
   if (ctx.tab === 'activity' && panel) panel.outerHTML = checklistPanel(ctx.detail);
 });

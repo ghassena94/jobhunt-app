@@ -1,10 +1,20 @@
-// CVs — the general CV, the bullet bank and the three base CVs as PDF previews. A tailored CV is on its job's CV tab.
+// CVs — the general CV, the bullet bank and the three base CVs as PDF previews, and the CV chosen for each application.
 // Base documents are compiled by the app on first view and cached until their .tex changes.
 import { esc } from '../util.js';
 import { api } from '../api.js';
 
 const KIND = { general: 'General', bank: 'Bullet bank', base: 'Base CV' };
-let docs = null, error = '', hygiene = null;
+let docs = null, chosen = [], error = '', hygiene = null;
+
+// The CV chosen for each application: a list, each line linking its PDF and its job.
+function chosenHtml() {
+  if (!chosen.length) return '<h2>Chosen for an application</h2><p class="note">None yet — on a job’s CV tab, “Use for the application” chooses its CV.</p>';
+  return `<h2>Chosen for an application <span class="count">${chosen.length}</span></h2>
+    <table class="chosen"><thead><tr><th>Company</th><th>Role</th><th>Version</th><th>Made</th><th>Status</th><th></th></tr></thead><tbody>
+    ${chosen.map(c => `<tr><td><a href="#/lead/${c.lead_id}/cv">${esc(c.company)}</a></td><td>${esc(c.title)}</td>
+      <td>v${esc(c.n)} · ${esc(c.language)}</td><td>${esc((c.created_at || '').slice(0, 10))}</td><td>${esc(c.status)}</td>
+      <td><a class="btn" href="${esc(c.pdf_url)}" target="_blank" rel="noopener">PDF ↗</a></td></tr>`).join('')}</tbody></table>`;
+}
 
 // A read-only look at the bullet bank — numbers several bullets state, bullets that say nearly the same.
 // Nothing here changes master_cv.tex: what to merge, reword or keep is yours to decide (in your editor).
@@ -60,6 +70,7 @@ function paint(main) {
   if (!docs) { main.innerHTML = `${top}<div class="empty">Loading…</div>`; return; }
   main.innerHTML = `${top}
     <p class="note">Read-only previews of your CV repo. Base documents are compiled here when you open this page (the first time takes a few seconds each) and again whenever their <code>.tex</code> changes. Edit them in your editor. The CV made for a job is on that job’s CV tab, with its download.</p>
+    ${chosenHtml()}
     ${docs.length ? `<div class="grid cvs">${docs.map(card).join('')}</div>` : '<div class="empty">No CV found in your CV repo — check the path in Settings.</div>'}
     ${hygieneHtml()}`;
 }
@@ -68,6 +79,6 @@ export function renderCvs(main) {
   paint(main);
   api('GET', '/bank/hygiene').then(r => { hygiene = r; }, e => { hygiene = { error: e.message }; })
     .then(() => { if (location.hash.startsWith('#/cvs') && docs) paint(main); });
-  api('GET', '/cvs').then(r => { docs = r.cvs; error = ''; }, e => { error = e.message; })
+  api('GET', '/cvs').then(r => { docs = r.cvs; chosen = r.chosen || []; error = ''; }, e => { error = e.message; })
     .then(() => { if (location.hash.startsWith('#/cvs')) { paint(main); checkAll(main); } });
 }

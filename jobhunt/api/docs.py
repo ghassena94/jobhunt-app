@@ -1,5 +1,5 @@
-"""Routes of the documents around an application: cover letter (T21), form answers (T33), follow-up
-(T25) and interview prep (T22). The language of each is `Deps.language` — the one rule (T63). Thin: each validates, calls one function of `letters` / `pack` / `prep` /
+"""Routes of the documents around an application: cover letter, form answers, follow-up
+and interview prep. The language of each is `Deps.language` — the one rule. Thin: each validates, calls one function of `letters` / `pack` / `prep` /
 `applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
@@ -121,7 +121,7 @@ def _letter(deps, lead_id: int) -> dict:
 
 
 def _header(deps, lead: dict, profile) -> str:
-    """The letter's header is the CV's (T99): the link texts of Settings, and what the job's newest CV changed."""
+    """The letter's header is the CV's: the link texts of Settings, and what the job's newest CV changed."""
     from ..cv.layout import Layout, apply_links
     layout = deps.default_layout()
     versions = deps.store.list_versions(lead["id"])
@@ -134,7 +134,7 @@ def _header(deps, lead: dict, profile) -> str:
 
 
 def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:
-    """The PDF of the stored letter (T69), compiled if it has to be; the letter's doc then carries what
+    """The PDF of the stored letter, compiled if it has to be; the letter's doc then carries what
     came out (`pdf`). Returns (doc, files). Raises ApiError (the Bank can not be read) and CompileError."""
     profile = _profile(deps, lead)
     names = upload_names(candidate_name(profile), lead["company"], doc.get("language") or "en")
@@ -263,22 +263,22 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
 class FollowUpBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     language: Literal["auto", "en", "de"] = "auto"
-    kind: Literal["auto", "status", "thank_you", "after_interview"] = "auto"      # T157
+    kind: Literal["auto", "status", "thank_you", "after_interview"] = "auto"
 
 
 def mail_kind(application: dict, today) -> str:
-    """The e-mail an application needs now (T157): a thank-you on the day of the interview and the two after it
+    """The e-mail an application needs now: a thank-you on the day of the interview and the two after it
     (unless one was sent), a follow-up about the interview later; before an interview — or without one — the
     question about the application."""
     if application.get("status") != "interview":
         return "status"
     day = interview_day(application.get("interview"))
     if day is None or day > today:
-        return "before"                 # T177: somebody answered — before the interview there is nothing to chase
+        return "before"                 # somebody answered — before the interview there is nothing to chase
     after = (today - day).days
     if after <= THANK_YOU_DAYS and not application["interview"].get("thanked_on"):
         return "thank_you"
-    # between the thank-you and the day a follow-up is fine there is nothing to send (review 18)
+    # between the thank-you and the day a follow-up is fine there is nothing to send
     return "after_interview" if after >= INTERVIEW_FOLLOW_UP_DAYS else "wait"
 
 
@@ -317,13 +317,13 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
 
 
 def mail_contact(deps, lead_id: int, application: dict, kind: str) -> dict[str, str]:
-    """Whom a follow-up or a thank-you is addressed to (T166) — {name, email}: after an interview the interviewer,
+    """Whom a follow-up or a thank-you is addressed to — {name, email}: after an interview the interviewer,
     when the user named one; else the first person among the job's contacts (the posting's, or the user's own)."""
     meeting = application.get("interview") or {}
     lead = deps.store.get_lead(lead_id)
     people = people_view(deps.store, lead, deps.store.get_posting(lead_id))
     if kind != "status" and meeting.get("interviewer"):
-        # T177: the interviewer is one of the job's contacts — their address is known; nobody's address is guessed
+        # the interviewer is one of the job's contacts — their address is known; nobody's address is guessed
         known = match_contact(meeting["interviewer"], people["contacts"])
         return {"name": meeting["interviewer"], "email": (known or {}).get("email", "")}
     person = first_contact(people)
@@ -360,7 +360,7 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     return {"interview_prep": with_bullets(stored, profile)}
 
 
-# ---- interview prep for one CV version, line by line (T122) ---------------------------------------------------
+# ---- interview prep for one CV version, line by line ---------------------------------------------------
 
 def _cv_prep_kind(version_id: int) -> str:
     return f"cv_prep:{version_id}"

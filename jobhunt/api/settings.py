@@ -14,6 +14,7 @@ from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
 from ..errors import ApiError
 from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
+from ..workspace import has_bank
 
 router = APIRouter(prefix="/api")
 FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
@@ -51,6 +52,10 @@ async def put_settings(request: Request):
             raise ApiError(422, "invalid_request", "cv_repo: must be a path")
         if repo and not (Path(repo).expanduser().is_absolute() and Path(repo).expanduser().is_dir()):
             raise ApiError(422, "invalid_request", "cv_repo: no folder at that path — give the full path of the folder that holds your CV")
+        from ..workspace import looks_like_a_cv_folder
+        if repo and not looks_like_a_cv_folder(Path(repo).expanduser()):
+            raise ApiError(422, "invalid_request", "cv_repo: that folder holds no CV — choose the folder with master_cv.tex, "
+                                                   "or with the .tex file of your CV at its top")
         changes["cv_repo"] = str(Path(repo).expanduser()) if repo else None
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
@@ -163,7 +168,7 @@ def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
 def health(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
-    return {"cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(), "pinned": deps.paths.cv_repo_pinned,
+    return {"cv_repo": {"path": str(repo), "ok": has_bank(repo), "pinned": deps.paths.cv_repo_pinned,
                         "remote": remote_of(deps.git)},                 # where Pull comes from
             "profiles": [_profile_health(repo, c) for c in CATEGORIES],
             "tools": tool_checks(deps, versions=True)}

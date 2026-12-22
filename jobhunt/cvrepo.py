@@ -30,8 +30,8 @@ def read_cv_repo(deps: Deps) -> str | None:
     """Check that the CV repo is there, and note where companies list their own jobs. A missing CV repo is
     reported, never fatal: → the error, or None."""
     cv_repo = deps.cv_repo()
-    if not (cv_repo / "application_cvs").is_dir():
-        return f"CV repo not found at {cv_repo}"
+    if not cv_repo.is_dir():
+        return f"CV repo not found at {cv_repo}"                            # a folder without a bank is one import away, not missing
     try:
         from .careers import seed_sources
         seed_sources(deps.store, stamp(deps.clock()))                       # where a company lists its own jobs, from the jobs' links
@@ -39,3 +39,9 @@ def read_cv_repo(deps: Deps) -> str | None:
         log.exception("reading the CV repo failed")
         return f"Reading the CV repo failed: {exc}"
     return None
+
+
+def can_pull(deps: Deps) -> bool:
+    """Pull only a CV repo the app has set up (a bank or `application_cvs/`) that is a git repository of its own."""
+    from .workspace import is_cv_repo
+    return deps.git is not None and is_cv_repo(deps.cv_repo()) and deps.git.is_repo()

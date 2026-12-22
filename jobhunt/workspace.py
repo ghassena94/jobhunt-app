@@ -6,6 +6,7 @@ path of Settings, else the default.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -23,17 +24,39 @@ def has_bank(folder: Path) -> bool:
         (folder / "application_cvs" / c / "base_cv.tex").is_file() for c in CATEGORIES)
 
 
-def tex_files(folder: Path) -> list[str]:
-    """The `.tex` files a CV could be imported from: relative paths, the likely main file first. The app's
-    own folders are left out."""
+def is_cv_repo(folder: Path) -> bool:
+    """A folder the app has set up: a bullet bank, or at least its `application_cvs/`. Only such a folder is pulled."""
+    folder = Path(folder)
+    return (folder / "master_cv.tex").is_file() or (folder / "application_cvs").is_dir()
+
+
+def looks_like_a_cv_folder(folder: Path) -> bool:
+    """A folder that can be the CV repo: the app's own files, or a `.tex` file at its top (a CV still to import)."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return False
+    if is_cv_repo(folder):
+        return True
+    try:
+        return any(entry.is_file() and entry.name.endswith(".tex") for entry in os.scandir(folder))
+    except OSError:
+        return False
+
+
+def tex_files(folder: Path, max_depth: int = 3) -> list[str]:
+    """The `.tex` files a CV could be imported from: relative paths, the likely main file first. The app's own
+    folders and hidden folders are left out; the walk goes `max_depth` folders deep and stops at the cap."""
     folder, found = Path(folder), []
     if not folder.is_dir():
         return []
-    for path in sorted(folder.rglob("*.tex")):
-        rel = path.relative_to(folder)
-        if set(rel.parts[:-1]) & SKIP_DIRS or len(rel.parts) > 3:
-            continue
-        found.append(rel.as_posix())
+    for root, dirs, files in os.walk(folder):
+        depth = len(Path(root).relative_to(folder).parts)
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")) if depth + 1 < max_depth else []
+        for name in sorted(files):
+            if name.endswith(".tex"):
+                found.append((Path(root) / name).relative_to(folder).as_posix())
+                if len(found) >= MAX_TEX_LISTED:
+                    break
         if len(found) >= MAX_TEX_LISTED:
             break
     rank = {"main.tex": 0, "cv.tex": 1, "resume.tex": 2}

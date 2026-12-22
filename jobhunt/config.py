@@ -242,9 +242,15 @@ class ConfigStore:
     def _saved(self) -> Config:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            return Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
+            saved = Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
         except (OSError, ValueError, AttributeError):           # missing, unreadable, not JSON, not a valid config
             return Config()
+        if set(data) - set(Config.model_fields):                # a key of an older version (the git token among them):
+            try:                                                # the file is written once without it
+                self._write(saved)
+            except OSError:
+                pass
+        return saved
 
     def load(self) -> Config:
         saved = self._saved()
@@ -272,6 +278,11 @@ class ConfigStore:
             first = exc.errors()[0]
             where = ".".join(str(p) for p in first["loc"])
             raise ValueError(f"{where}: {first['msg']}") from None     # never echo the input
+        self._write(saved)
+        return self.load()
+
+    def _write(self, saved: Config) -> None:
+        """Write the file atomically, 0600 in a 0700 folder."""
         self.home.mkdir(parents=True, exist_ok=True)
         os.chmod(self.home, 0o700)
         fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".config-", suffix=".tmp")   # created 0600
@@ -283,7 +294,6 @@ class ConfigStore:
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
-        return self.load()
 
     def inbox_token(self) -> str:
         """The per-install secret of the browser bookmarklet (~/.jobhunt/inbox_token, 0600); made on

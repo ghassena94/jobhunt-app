@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..careers import seed_sources
 from ..clock import local_day, stamp
-from ..cvrepo import pull_cv_repo, read_cv_repo
+from ..cvrepo import can_pull, pull_cv_repo, read_cv_repo
 from ..errors import ApiError
 from ..gitrepo import remote_of
 from ..leads.jobs import add_job_by_hand
@@ -43,8 +43,8 @@ def status(request: Request):
 def pull(request: Request):
     """Pull now: `git pull --ff-only`, then read the repo again. A failed pull is reported, not fatal."""
     deps, state = request.app.state.deps, request.app.state
-    if not (deps.git and deps.git.is_repo()):
-        raise ApiError(409, "not_a_repo", "The CV repo is not a git repository, so there is nothing to pull.")
+    if not can_pull(deps):
+        raise ApiError(409, "not_a_repo", "The CV repo is not a git repository with your CV in it, so there is nothing to pull.")
     state.last_pull = pull_cv_repo(deps)
     if state.last_pull["ok"]:
         state.repo_error = read_cv_repo(deps)

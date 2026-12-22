@@ -11,7 +11,7 @@ import logging
 import re
 import shutil
 import subprocess
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 
 from .config import ConfigStore, Paths, remember_secret
 
@@ -19,6 +19,7 @@ log = logging.getLogger("jobhunt")
 
 SERVICE = "JobHunt"
 GMAIL_ACCOUNT = "gmail-app-password"
+OLD_GIT_TOKEN_ACCOUNT = "cv-workspace-git-token"          # the git token of an older version: deleted once, never read
 # what can be written into one `security -i` line without quoting
 _PLAIN = re.compile(r"^[A-Za-z0-9_.~+/=-]{8,300}$")
 
@@ -136,3 +137,14 @@ def gmail_passwords(paths: Paths, config: ConfigStore) -> TokenStore:
     file = FileTokens(config, "gmail_app_password")
     keychain = KeychainTokens(paths.security_bin, account=GMAIL_ACCOUNT)
     return PreferKeychain(keychain, file) if paths.keychain and keychain.available() else file
+
+
+def forget_old_git_token(paths: Paths, store: Any) -> None:
+    """Delete the Keychain item of the old git token once, if there is one. Errors are ignored; nothing is read
+    or printed."""
+    if store.get_state("old_git_token_forgotten") or not paths.keychain:
+        return
+    keychain = KeychainTokens(paths.security_bin, account=OLD_GIT_TOKEN_ACCOUNT)
+    if keychain.available():
+        keychain.delete()
+    store.set_state("old_git_token_forgotten", "1")

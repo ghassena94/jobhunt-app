@@ -15,7 +15,8 @@ router = APIRouter(prefix="/api")
 def get_cvs(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
-    return {"cvs": [doc.public(repo) for doc in list_cvs(repo)]}
+    chosen = [{**c, "pdf_url": f"/api/cv-versions/{c['version_id']}/pdf"} for c in deps.store.chosen_cvs()]
+    return {"cvs": [doc.public(repo) for doc in list_cvs(repo)], "chosen": chosen}
 
 
 @router.get("/cvs/{name}/pdf")
