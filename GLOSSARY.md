@@ -1,0 +1,73 @@
+# JobHunt
+
+JobHunt helps one candidate reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
+
+## Jobs and where they come from
+
+**Job**:
+An opening the candidate might apply to, known from one or more **Alerts**.
+_Avoid_: lead, vacancy, offer
+
+**Posting**:
+The ad text of a **Job** as the employer or **Platform** publishes it.
+_Avoid_: job description, listing
+
+**Alert**:
+An e-mail from a **Platform** that announces one or more **Jobs**; Alerts are the only source of Jobs.
+_Avoid_: search result, notification
+
+**Platform**:
+A job site whose **Alerts** JobHunt reads (LinkedIn, Indeed, Glassdoor, StepStone); one **Job** can come from several Platforms.
+_Avoid_: source, board, portal
+
+**Job date**:
+The earliest date any **Alert** announced the **Job**, or the publication date in its **Posting** when the Posting gives one.
+_Avoid_: posted date, publication date (unless taken from the Posting)
+
+**Last alert**:
+The most recent date an **Alert** announced the **Job**; a repost moves it forward and makes the Job fresh again.
+_Avoid_: last seen, repost date
+
+## Ranking
+
+**Interview chance**:
+How likely an application to a **Job** is to reach an interview, as judged by the AI analysis, together with the CV changes and projects that would raise it. (Planned; how it is scored is still open.)
+_Avoid_: fit score, match, fit
+
+## Archive
+
+**Archived**:
+A **Job** taken out of the working lists but still findable and restorable; it always carries a reason (**Stale**, **Gone**, not for me, other).
+_Avoid_: deleted, hidden
+
+**Stale**:
+The archive reason for a **Job** whose **Last alert** is more than 30 days old and that is not **Touched**.
+_Avoid_: old, expired
+
+**Touched**:
+A **Job** the candidate saved, made a CV for, applied to or wrote notes on; a Touched Job is never archived automatically.
+_Avoid_: active, engaged
+
+**Gone**:
+The archive reason for a **Job** whose **Posting** is no longer online.
+_Avoid_: deactivated, closed
+
+## Applications
+
+**Application**:
+The candidate's attempt at one **Job**, from deciding to apply through to an offer, a rejection or being ghosted.
+_Avoid_: tracker row, pipeline entry
+
+**Ghosted**:
+An **Application** the employer stopped answering; JobHunt suggests it, and only the candidate sets it.
+_Avoid_: no response, dead
+
+**Rejection stage**:
+The point in an **Application** where the employer said no: before any interview, or after one.
+_Avoid_: rejection reason
+
+## CV and projects
+
+**Project idea**:
+A project the candidate could build to raise their **Interview chance**; it is advice and never goes onto the CV until the candidate has built it.
+_Avoid_: suggested project, recommendation
