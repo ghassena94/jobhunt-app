@@ -57,8 +57,8 @@ def run() -> None:
         outlook = server.get(f"/api/leads/{by_company['Contoso Energy']['id']}")["posting_outlook"]
         check(outlook == {"fetchable": False, "never": ["LinkedIn"], "hosts": []}, f"a job with only a LinkedIn link: {outlook}")                              # T82
         check(server.get(f"/api/leads/{by_company['Northwind AG']['id']}")["posting_outlook"]["fetchable"], "a job with a job-board link is not worth a fetch")
-        status, health = server.get("/api/import/status"), server.get("/api/settings/health")
-        check(status["git"]["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")                                    # T85
+        status, health = server.get("/api/cv-repo"), server.get("/api/settings/health")
+        check(status["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")                                    # T85
         check(server.get("/api/settings")["ai_tested"] is False and meta["auto_analyse"] is True, "Settings claims a tested AI on a first start")                # T86
         step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no remote without git, AI not claimed as tested")
         setup = meta["setup"]                                       # T49: the fake AI is connected, nothing has been made
@@ -87,7 +87,7 @@ def run() -> None:
         status, headers, pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the PDF route answered {status}")
         reader = pypdf.PdfReader(io.BytesIO(pdf))
-        check(len(reader.pages) == 1, f"the PDF has {len(reader.pages)} pages, not 1")
+        check(len(reader.pages) == version.get("pages", 1), f"the PDF has {len(reader.pages)} pages, the version says {version.get('pages', 1)}")   # nothing is cut to fit a page
         text = reader.pages[0].extract_text()
         check("ALEX EXAMPLE" in text and "Acme Motors" in text, "the PDF does not contain the persona's CV")
         check("Globex" not in text and "300" not in text, "the invented claim is in the PDF")
@@ -109,7 +109,7 @@ def run() -> None:
             check((folder / name).is_file() and (folder / name).stat().st_size > 0, f"{name} is missing in {folder}")
         check((folder / CV_UPLOAD).read_bytes() == (folder / "cv.pdf").read_bytes(), f"{CV_UPLOAD} is not the saved cv.pdf")
         check(saved["letter"] is None, f"a CV saved for a job without a letter reports one: {saved['letter']}")
-        check(len(pypdf.PdfReader(str(folder / "cv.pdf")).pages) == 1, "the saved cv.pdf is not 1 page")
+        check(len(pypdf.PdfReader(str(folder / "cv.pdf")).pages) == version.get("pages", 1), "the saved cv.pdf has another page count")
         job = (folder / "job.md").read_text()
         check(COMPANY in job and "> We build AI agents" in job, "job.md lacks the company or the posting")
         tracker = (server.cv_repo / "application_cvs" / "tracker.md").read_text()
@@ -146,15 +146,15 @@ def run() -> None:
         added = server.call("POST", "/api/leads", {"company": "Alpine Ski House", "title": "Working Student Data Platform",
                                                    "url": "https://alpineskihouse.example/jobs/42", "category": "technical"},
                             expect=201)
-        app_list = (server.cv_repo / "application_cvs" / "job_leads_app.md").read_text()
-        check(added["created"] and "Alpine Ski House" in app_list, "the added job is not in job_leads_app.md")
-        synced = server.call("POST", "/api/import", {"pull": False})
-        check(synced["import"]["stats"]["lists"]["app"] == {"rows": 1, "new": 0, "merged": 0, "gone": 0},
-              f"the re-import duplicated the added job: {synced['import']['stats']['lists']}")
+        check(added["created"] and added["lead"]["came_in"] == "hand", "the added job is not a job added by hand")
+        again = server.call("POST", "/api/leads", {"company": "Alpine Ski House", "title": "Working Student Data Platform",
+                                                   "category": "technical"}, expect=200)
+        check(again["lead"]["id"] == added["lead"]["id"], "adding the same job again made a second job")
         check(len(server.get("/api/leads")["leads"]) == 17, "expected 17 leads after adding one")
+        check(not list(server.cv_repo.rglob("job_leads*")), "a job list was written into the CV repo")
         git = server.get("/api/git/status")
         check(git["repo"] is False and not (server.cv_repo / ".git").exists(), "the CV repo copy became a git repository")
-        step("job added by hand → job_leads_app.md; Sync re-imports without duplicates; no git repository touched")
+        step("job added by hand → the database (adding it again opens it); no file written, no git repository touched")
 
         v2 = server.make_cv(lead["id"], comment="shorter summary", parent_version_id=version["id"], category="hybrid")
         check(v2["n"] == 2, "regenerate did not create v2")
@@ -372,17 +372,10 @@ def run() -> None:
 
         adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
         check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
-        leads_file = server.cv_repo / "application_cvs" / "job_leads_alerts.md"     # T202: the retired lists are not read
-        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-24 | med | 📍 Berlin | Coho Winery |", "| 2026-12-09 | med | 📍 Berlin | Coho Winery |"),
-                              encoding="utf-8")
-        server.call("POST", "/api/import", {})
-        server.call("POST", "/api/import", {})
-        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Coho Winery")
-        history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{moved['id']}")["history"]]
-        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-24 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
+        history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{adatum['id']}")["history"]]
+        check(history == [("reposted", "2026-11-05 → 2026-11-22")], f"repost history: {history}")
         check(adatum["newest_posted"] == "2026-11-22" and adatum["posted_date"] == "2026-11-05", f"newest posting date: {adatum['newest_posted']}")
-        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-24", f"newest posting date: {moved['newest_posted']}")
-        step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once) "
+        step("history: a job announced again 17 days later is 'reposted' (recorded once) "
              "and fresh from their newest date; a second application at one company is asked about first")
 
         # ---- iteration 4: urgency (T44), a queue that survives the process (T41), closed saved jobs (T45)
@@ -392,7 +385,7 @@ def run() -> None:
         server.call("PUT", f"/api/leads/{others['Litware']}/posting",
                     {"text": f"Werkstudent Backend, 20 h/Woche, Python. Bewerbungsfrist: {soon:%d.%m.%Y}"})
         server.wait_for("the fit analysis of Litware", lambda: not server.get(f"/api/leads/{others['Litware']}")["auto_analysis"]["pending"])
-        northwind = moved["id"]
+        northwind = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Coho Winery")["id"]
         server.call("PUT", f"/api/leads/{northwind}/posting", {"text": "Werkstudent AI Platform, 20 h/Woche. Python, Docker, Kubernetes."})
         server.call("PATCH", f"/api/leads/{northwind}", {"saved": True})
         server.wait_for("the fit analysis of Northwind", lambda: not server.get(f"/api/leads/{northwind}")["auto_analysis"]["pending"])
@@ -427,7 +420,7 @@ def run() -> None:
 
         # ---- iteration 5: no AI request after a restart without a click (T51), the margin (T52), German word forms (T53)
         free = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
-                and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+                and l["cv_versions"] == 0 and l["scopes"]][:2]
         check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
         for l in free:
             server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": "Werkstudent Data, 20 h/Woche. Python, SQL."})
@@ -504,7 +497,7 @@ def run() -> None:
         before = server.get("/api/meta")["ai_budget"]
         check(before["limit"] == 0 and before["left"] is None and before["used"] > 40, f"the session's requests were not counted: {before}")
         fresh = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
-                 and l["cv_versions"] == 0 and l["scopes"] and not l["gone"]][:2]
+                 and l["cv_versions"] == 0 and l["scopes"]][:2]
         check(len(fresh) == 2, f"two untouched leads are needed for the budget check: {len(fresh)}")
         server.call("PUT", "/api/settings", {"auto_analyse": False})
         for l in fresh:
@@ -694,9 +687,9 @@ def comment_requests() -> None:
         check(v3["outcome"]["not_done"] == [] and len(v3["outcome"]["proposed"]) == 1 and v3["guard"]["ok"], f"run 4: {v3['outcome']}")
         fact = v3["outcome"]["proposed"][0]
         check(fact["used"] and not fact["in_bank"] and "end to end pipeline" in tex, "the fact of the comment is not in the CV")
-        check(len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v3['id']}/pdf")[2])).pages) == 1, "not one page")
+        check(len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v3['id']}/pdf")[2])).pages) == v3.get("pages", 1), "the PDF's page count is not the version's")
         check(bank_file.read_bytes() == bank_before, "a CV run wrote master_cv.tex")
-        step("comment → rename + fact: section “Projects” with both entries, the thesis fact in the CV (1 page), the bank untouched")
+        step("comment → rename + fact: section “Projects” with both entries, the thesis fact in the CV, the bank untouched")
 
         wording = "Extended the **REIN** benchmark and built an end-to-end data quality pipeline to test data cleaning on downstream ML algorithms."
         preview = server.call("POST", "/api/bank/bullets/preview", {"entry_id": fact["entry_id"], "text": wording})
@@ -1283,7 +1276,7 @@ def connect_overleaf() -> None:
         check(holding == ["home/config.json"], f"the token is in: {holding}")
         check((server.tmp / "home" / "config.json").stat().st_mode & 0o777 == 0o600, "config.json is not 0600")
         check(TOKEN not in server.log.read_text(), "the token is in the server log")
-        for path in ("/api/workspace", "/api/settings", "/api/meta", "/api/settings/health", "/api/import/status", "/api/git/status"):
+        for path in ("/api/workspace", "/api/settings", "/api/meta", "/api/settings/health", "/api/cv-repo", "/api/git/status"):
             check(TOKEN not in json.dumps(server.get(path)), f"{path} shows the token")
         step("the token: in config.json (0600) only — no other file, no log line, no answer")
 

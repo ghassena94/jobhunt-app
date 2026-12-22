@@ -66,12 +66,11 @@ def paths(tmp_path: Path, cv_repo: Path) -> Paths:
         reports_dir=tmp_path / "reports",
         port=8765,
     )
-    # T202: the store already holds the leads of the retired lists (job_leads.md, job_leads_remote.md) — the app
-    # itself no longer reads those files
+    # the jobs a user already has, in the database
     from jobhunt.clock import stamp
     from jobhunt.store import Store
-    from tests.legacy import import_every_list
-    import_every_list(cv_repo, Store(paths.db_path), NOW.date(), now=stamp(NOW))
+    from tests.seed import seed_leads
+    seed_leads(Store(paths.db_path), stamp(NOW))
     return paths
 
 

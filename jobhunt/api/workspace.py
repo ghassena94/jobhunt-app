@@ -57,8 +57,8 @@ def connect(body: Connection, request: Request):
         result = deps.workspaces.connect(body.kind, body.address, body.token)
     except WorkspaceError as exc:
         raise ApiError(409, "workspace_failed", str(exc)) from None
-    from ..sync import import_leads
-    state.import_error = import_leads(deps)                 # the lead lists of the new folder, at once
+    from ..cvrepo import read_cv_repo
+    state.repo_error = read_cv_repo(deps)                 # tracker.md of the new folder, at once
     return {**view(deps), "pull": result["pull"]}
 
 
@@ -166,8 +166,8 @@ def write(body: WriteBody, request: Request):
         raise ApiError(409, "import_refused", str(exc)) from None
     if source.kind == "tex":
         deps.workspaces.set_main_tex(source.name)
-    from ..sync import import_leads
-    state.import_error = import_leads(deps)
+    from ..cvrepo import read_cv_repo
+    state.repo_error = read_cv_repo(deps)
     return {"written": written, "workspace": view(deps)}
 
 

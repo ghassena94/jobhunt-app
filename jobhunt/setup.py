@@ -53,7 +53,7 @@ def _repo_step(cv_repo: Path, tectonic: dict[str, Any]) -> dict[str, Any]:
 def best_first_lead(store: Store, today: date) -> dict[str, Any] | None:
     """The job to try the app on: listed, not hidden, not applied to — best fit, then freshest."""
     leads = [present(lead, today) for lead in store.list_leads()]
-    open_ = [l for l in leads if not l["hidden"] and not l["gone"] and l["application_status"] is None and l["scopes"]]
+    open_ = [l for l in leads if not l["hidden"] and l["application_status"] is None and l["scopes"]]
     open_.sort(key=lambda l: (FIT_RANK.get(l["fit"], 5), FRESHNESS.index(l["freshness"]), l["id"]))
     return open_[0] if open_ else None
 

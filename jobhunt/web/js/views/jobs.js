@@ -16,7 +16,6 @@ export function filtered(list, { showDone = false, sort = state.F.sort } = {}) {
     (F.cat === 'all' || j.category === F.cat) &&
     (!F.age.size || F.age.has(j.freshness)) &&
     (F.fit === 'all' || (F.fit === 'high+' ? fitRank(j) <= 1 : j.fit === F.fit)) &&
-    (F.status === 'all' || j.listing_status === F.status) &&
     (F.remote === 'all' || j.remote === F.remote) &&
     (F.plat === 'all' || j.platforms.some(p => p.name === F.plat)) &&
     (!F.max20 || (j.posting_facts?.max_hours != null && j.posting_facts.max_hours <= 20)) &&
@@ -37,7 +36,7 @@ function chipGroup(key, opts, accent) {
 }
 
 const TITLES = { all: 'All jobs', berlin: '📍 Berlin jobs', remote: '🏠 Remote jobs across Germany',
-                 alerts: '📬 From email alerts (fit is keyword-based unless the job is also in a list)' };
+                 alerts: '📬 From email alerts (fit is keyword-based)' };
 
 export function renderJobs(main, { savedOnly = false } = {}) {
   const F = state.F;
@@ -54,7 +53,6 @@ export function renderJobs(main, { savedOnly = false } = {}) {
   </div>
   <div class="filters">
     ${chipGroup('fit', [['all', 'Any fit'], ['high', 'High'], ['high+', 'High + med-high']])}
-    ${chipGroup('status', [['all', 'Any status'], ['open', 'Open'], ['listed', 'Listed']])}
     ${F.scope !== 'berlin' ? chipGroup('remote', [['all', 'Any remote'], ['fully', '🏠 Fully'], ['remote-first', '🔀 Remote-first']]) : ''}
     <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
     <select class="sel" id="sort" aria-label="Sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest first</option><option value="fit" ${sort === 'fit' ? 'selected' : ''}>Best fit first</option><option value="score" ${sort === 'score' ? 'selected' : ''}>Best fit score (analysis)</option><option value="co" ${sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>

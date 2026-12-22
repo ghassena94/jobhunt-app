@@ -67,7 +67,7 @@ export async function fetchNewJobs(button) {
     state.justFetched = new Set(state.leads.filter(l => !before.has(l.id)).map(l => l.id));
     if (r.new) { state.F.sort = 'new'; if (!location.hash.startsWith('#/jobs')) location.hash = '#/jobs/all'; }
     document.dispatchEvent(new Event('jobhunt:leads'));
-    toast(summary(r) + (r.import_error ? ` — ${r.import_error}` : ''));
+    toast(summary(r));
   } finally {
     running = false;
     document.querySelectorAll('[data-fetch-jobs]').forEach(b => { b.disabled = false; if (b.dataset.label) b.innerHTML = b.dataset.label; });

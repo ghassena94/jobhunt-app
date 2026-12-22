@@ -3,7 +3,6 @@ import { archiveButton } from './archive.js';
 import { esc, initials, safeUrl } from './util.js';
 import { AGE_ICON, CATEGORY, isApplied, state } from './state.js';
 
-const LIST_NAME = { berlin: 'Berlin', remote: 'Remote', alerts: 'Alerts', app: 'Added', tracker: 'Tracker' };
 const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 
 // Chips for what the stored posting states (hours, pay, start); nothing when it does not say it.
@@ -30,7 +29,7 @@ export function card(j) {
   const where = j.remote
     ? `<span class="chip">${j.remote === 'fully' ? '🏠 fully remote' : '🔀 remote'}</span>`
     : '<span class="chip">📍 Berlin</span>';
-  const origins = j.origins.map(o => `${LIST_NAME[o.list] || o.list} #${o.num}`).join(' · ');
+  const cameIn = j.came_in === 'hand' ? 'added by hand' : 'from an alert';
   const plats = j.platforms.filter(p => safeUrl(p.url)).map(p =>
     `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a>`).join('');
   const applied = isApplied(j);
@@ -45,21 +44,18 @@ export function card(j) {
       <div class="chips">
         ${j.fit ? `<span class="chip fit-${esc(j.fit)}">fit: ${esc(j.fit)}</span>` : ''}
         ${j.fit_score != null ? `<a class="chip fitscore" href="#/lead/${j.id}/fit" title="Fit analysis of the posting against your bullet bank">fit ${esc(j.fit_score)}/100</a>` : ''}
-        <span class="chip ${esc(j.listing_status)}">${esc(j.listing_status)}</span>
         ${j.scopes.includes('alerts') ? '<span class="chip">📬 alert</span>' : ''}${where}
         ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}
         ${factChips(j.posting_facts)}
         ${deadlineChip(j)}
         ${j.reposts ? `<span class="chip repost" title="Posted again ${j.reposts === 1 ? 'once' : j.reposts + ' times'} since ${esc(j.first_posted)} — a job that is posted again is usually still open">🔁 reposted${j.reposts > 1 ? ' ×' + j.reposts : ''}</span>` : ''}
         ${state.justFetched?.has(j.id) ? '<span class="chip new" title="Added by your last “Fetch new jobs”">✦ new</span>' : ''}
-        ${j.relisted ? '<span class="chip repost" title="This job had left your lists and is back">↩ listed again</span>' : ''}
         ${j.also_applied ? `<a class="chip warn" href="#/lead/${j.also_applied.lead_id}/activity" title="You already have an application at this company: ${esc(j.also_applied.title)}${j.also_applied.applied_on ? ' · ' + esc(j.also_applied.applied_on) : ''}">✉ applied here: ${esc(j.also_applied.status)}</a>` : ''}
         ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
-        ${j.gone ? '<span class="chip">no longer listed</span>' : ''}
       </div>
-      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${esc(origins)}</span></div>
+      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
       <div class="plats">${plats}</div>
       <div class="acts">
         <a class="btn pri" href="#/lead/${j.id}/make" title="Opens the job: its posting first, then the CV">Make CV</a>

@@ -38,7 +38,7 @@ SUGGESTIONS = ("start", "best5", "next5")        # lists the app offers: nothing
 def seen_mark(store: Store) -> str | None:
     """Since when a lead counts as new: the last "seen", else the first import (so that a fresh
     install does not call every lead new)."""
-    return store.get_state(SEEN_KEY) or store.first_import_at()
+    return store.get_state(SEEN_KEY) or store.first_lead_at()
 
 
 def mark_seen(store: Store, now: str) -> None:
@@ -55,12 +55,11 @@ def _days(n: int) -> str:
 
 
 def _new_detail(lead: dict) -> str:
-    lists = {o["list"] for o in lead["origins"]}
+    by_hand = lead["came_in"] == "hand"
     parts = [f"fit: {lead['fit']}" if lead["fit"] else "", lead["location"],
-             "added by you" if "app" in lists else "from alert" if lists == {"alerts"} else "",
-             f"posted {lead['newest_posted']}" if lead["newest_posted"] and "app" not in lists else "",
+             "added by you" if by_hand else "from alert",
+             f"posted {lead['newest_posted']}" if lead["newest_posted"] and not by_hand else "",
              f"reposted ×{lead['reposts']} (first posted {lead['first_posted']})" if lead["reposts"] else "",
-             "listed again" if lead["relisted"] else "",
              f"you applied at this company ({lead['also_applied']['status']})" if lead.get("also_applied") else ""]
     return " · ".join(p for p in parts if p)
 
@@ -78,22 +77,19 @@ def _interview_detail(app: dict) -> str:
 
 def closed_saved(leads: list[dict]) -> list[tuple[dict, str]]:
     """Saved jobs that can no longer be applied to (T45): (lead as `present` gives it, why). Not
-    hidden, not applied to; the deadline has passed, or the lead is in no list any more."""
+    hidden, not applied to; the deadline has passed."""
     out = []
     for lead in leads:
         if not lead["saved"] or lead["hidden"] or lead["application_status"] not in (None, "to-apply"):
             continue
         if lead["closes_in_days"] is not None and lead["closes_in_days"] < 0:
             out.append((lead, f"applications closed on {lead['closes_on']}"))
-        elif lead["gone"]:
-            since = f" since {lead['gone_at'][:10]}" if lead.get("gone_at") else ""
-            out.append((lead, f"no longer in the job lists{since}"))
     return out
 
 
 def unsave_closed(store: Store, today: date) -> int:
     """Remove exactly the jobs of the `closed` section from Saved. Nothing is deleted: postings, CV
-    versions and an Application stay, and a lead that is still listed is still in the lists."""
+    versions and an Application stay."""
     closed = closed_saved([present(lead, today) for lead in store.list_leads()])
     for lead, _ in closed:
         store.set_lead_flags(lead["id"], saved=False)
@@ -193,8 +189,7 @@ class Twins:
 
     def stands_for(self, lead: dict) -> bool:
         """Is `lead` the one of its job that is shown?"""
-        best = min(self._all(lead), key=lambda l: (bool(l.get("gone")) or not l.get("scopes", True),      # a lead that left the lists stands for none that is listed
-                                                   l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
+        best = min(self._all(lead), key=lambda l: (l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
                                                    l.get("posting_facts") is None, l["id"]))
         return best["id"] == lead["id"]
 
@@ -282,7 +277,7 @@ def _ranked(store: Store, leads: list[dict], today: date, listed: set[int], skil
     for lead in leads:
         if not twins.stands_for(lead) or twins.put_away(lead):
             continue
-        if (lead["id"] in listed or lead["hidden"] or lead["gone"] or lead["application_status"] not in (None, "to-apply")
+        if (lead["id"] in listed or lead["hidden"] or lead["application_status"] not in (None, "to-apply")
                 or not lead["scopes"] or lead.get("also_applied")
                 or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
             continue
@@ -430,7 +425,7 @@ def weekly_pick(store: Store, leads: list[dict], today: date, listed: set[int],
             kept.append((lead, "sent"))
         elif is_ready(lead, kinds):
             kept.append((lead, "ready"))
-        elif not (lead["gone"] or not for_a_working_student(lead) or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
+        elif not (not for_a_working_student(lead) or (lead["closes_in_days"] is not None and lead["closes_in_days"] < 0)):
             kept.append((lead, "open"))
     mine = {lead["id"] for lead, _ in kept}
     ranked = [row for row in _ranked(store, leads, today, listed, skills, twins, busy, kinds) if row["lead"]["id"] not in mine]
@@ -655,7 +650,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
 
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
            and l["id"] not in listed and not l["hidden"]
-           and not l["gone"] and l["application_status"] is None and l["scopes"]]
+           and l["application_status"] is None and l["scopes"]]
     newest_best = lambda l: (FIT_RANK.get(l["fit"], 5), -(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0),
                              l["id"])
     new.sort(key=newest_best)
@@ -680,7 +675,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     # senior role, a place that is neither Berlin nor remote), and a job that came from two sources is one job — not
     # offered again when the user has a CV for it under its other lead.
     if store.get_state(SEEN_KEY) is None and not new:
-        start = [l for l in leads if l["id"] not in listed and l["id"] not in best and not l["hidden"] and not l["saved"] and not l["gone"]
+        start = [l for l in leads if l["id"] not in listed and l["id"] not in best and not l["hidden"] and not l["saved"]
                  and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]
                  and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l) and _place_points(l) > 0]
         start.sort(key=newest_best)

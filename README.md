@@ -14,7 +14,7 @@ first-time user before the first real session; what that found and what was chan
 [`docs/UX_WALKTHROUGH.md`](docs/UX_WALKTHROUGH.md).
 
 > **The CV repo was renamed** (29 November 2026): on GitHub `ghassena94/jobHunt`, on this Mac the folder
-> `../jobHunt` — the app's default, nothing to set. **Settings → CV workspace**, the **Sync** dialog and the
+> `../jobHunt` — the app's default, nothing to set. **Settings → CV workspace** and the
 > **Commit & push** dialog show where git goes (`github.com/ghassena94/jobHunt`). If one of them shows the old name:
 > `git -C ../jobHunt remote set-url origin https://github.com/ghassena94/jobHunt.git`.
 > **Overleaf** has its own link to GitHub and may need it made again (Menu → GitHub → unlink, then link the
@@ -79,11 +79,10 @@ Good to know:
 
 - **The app pulls your CV repo when it starts** (`git pull --ff-only` in the CV workspace — `../jobHunt`, or the app's copy of a connected Overleaf project, in the
   background, fast-forward only — it never merges, commits or pushes on its own, and a failed pull
-  changes nothing). Turn it off in **Settings → Sync → "Pull the CV repo from GitHub when JobHunt
-  starts"**; **Sync** at the bottom of the sidebar ("Sync · 4 min ago · 0 new") then pulls on demand and names the
-  repository it pulls from.
+  changes nothing). Turn it off in **Settings → Automatic steps → "Pull the CV repo from GitHub when JobHunt
+  starts"**; **Pull now** there pulls on demand.
 - **One AI request is made without a click on an AI button:** storing the posting of a job you have saved starts
-  its fit analysis. The Posting tab says so beforehand; **Settings → Sync** switches it off.
+  its fit analysis. The Posting tab says so beforehand; **Settings → Automatic steps** switches it off.
 - **LinkedIn postings** are never fetched by the app. Copy the text and use *Paste from clipboard*,
   or drag the **→ JobHunt** bookmark from **Settings → Posting from the browser** into your bookmarks
   bar: select the posting text on the job page, click the bookmark, and the text lands on that job.
@@ -91,16 +90,18 @@ Good to know:
   Settings lists the groups; overrule them in `master_cv.tex` with a comment line under a bullet:
   `% variant-of: <first words of the other bullet>` or `% not-a-variant`.
 - **Saved jobs** get their fit analysis by themselves once they have a posting (one AI call per posting;
-  switch it off in **Settings → Sync**), and the Saved view is sorted by that score. A deadline named in
+  switch it off in **Settings → Automatic steps**), and the Saved view is sorted by that score. A deadline named in
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
   **Closing soon** on Home.
 - **Read what the fact check flags.** A sentence with a number or a tool that is not in your bullet
   bank is removed. A sentence that presents a course or a skills-list word as project or work
   experience is kept and marked *flagged* (Answers, Cover letter, a CV's Fact check): only you know
   whether it is true.
-- **Chips worth a look:** *🔁 reposted* (the job was posted again — usually still open), *↩ listed
-  again*, and *✉ applied here* (you already have an application at that company). This history starts
-  with the first import after the update; nothing is reconstructed for older leads.
+- **Chips worth a look:** *🔁 reposted* (an alert announced the job again a week or more later — usually still
+  open) and *✉ applied here* (you already have an application at that company).
+- **Where jobs come from:** **📬 Fetch new jobs** reads your job-alert e-mails and puts their jobs straight into
+  the app's database; **＋ Add job** adds one you found yourself. **Settings → Which alert jobs to keep** sets the
+  places (and whether remote jobs in Germany count). No job list is kept in the CV repo.
 - **ATS-readable ✓** above a CV's PDF means: the app extracted the PDF's text the way a company's
   applicant-tracking system does and found every line, in order, with umlauts, ß and quotes intact, and
   your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
@@ -249,12 +250,11 @@ temp copy of the fixture CV repo, and removes all of it afterwards. Both need `t
 
 ```sh
 uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (put back, PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → a true sentence about time and roles kept
-uv run python scripts/screenshot.py   # the same in headless Chrome; PNGs land in data/screens/ (gitignored)
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
 inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
-the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Sync, Add job, CVs, Research,
+the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
 application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
 the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
@@ -310,7 +310,8 @@ mode 0600) or choose **Use my Claude subscription**, which runs your local Claud
 - **Commit & push…** (on the Activity checklist, above the Make CV box and in a saved CV's box) shows the files
   and the repository (`origin`, host and path — a token in the URL is never shown) first and publishes only after you confirm:
   `git pull --ff-only`, `add` of exactly those files, `commit`, `push`. Nothing else in the CV repo is touched.
-- **Sync** (bottom of the sidebar) re-imports the lead lists (`job_leads_app.md`, `job_leads_alerts.md`) and `tracker.md`, optionally after a pull. The hand-kept `job_leads.md` and `job_leads_remote.md` are no longer read (T202); the jobs they brought stay. With "pull on start"
-  (Settings) the CV repo is pulled in the background each time JobHunt starts.
+- **Pull now** (Settings → Automatic steps) pulls the CV repo and reads `tracker.md` again. With "pull on start"
+  the CV repo is pulled in the background each time JobHunt starts. Jobs are not in the CV repo: they live in the
+  app's database.
 - **Fetch from job link** reads a posting from the company's site when it allows it; LinkedIn is never
   requested — paste the text. `JOBHUNT_NO_FETCH=1` switches fetching off.

@@ -119,14 +119,14 @@ def test_files_outside_the_apps_own_paths_are_never_committed(app, cv_repo, remo
     lead = saved(client)
     (cv_repo / "master_cv.tex").write_text((cv_repo / "master_cv.tex").read_text() + "% my own edit\n")
     git(cv_repo, "add", "master_cv.tex")                          # even when the user staged it himself
-    leads = cv_repo / "application_cvs" / "job_leads.md"
-    leads.write_text(leads.read_text() + "\nedited by the other workflow\n")
+    style = cv_repo / "resume.cls"
+    style.write_text(style.read_text() + "\n% edited by the other workflow\n")
     (cv_repo / "application_cvs" / "hybrid" / "scratch.txt").write_text("not an application folder")
     assert publishable_changes(store=deps.store, cv_repo=cv_repo, git=deps.git) == SAVED_FILES
     do_publish(deps, lead["id"])
     assert sorted(git(remote, "show", "--name-only", "--format=", "HEAD").split()) == SAVED_FILES
     left = git(cv_repo, "status", "--porcelain", "--untracked-files=all").splitlines()
-    assert sorted(left) == sorted(["M  master_cv.tex", " M application_cvs/job_leads.md",
+    assert sorted(left) == sorted(["M  master_cv.tex", " M resume.cls",
                                    "?? application_cvs/hybrid/scratch.txt"])
 
 

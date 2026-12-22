@@ -71,7 +71,6 @@ h2 .more:hover{color:var(--text)}
 .chip{font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--panel2);color:#d6d6d6;white-space:nowrap}
 .chip.fit-high{background:#9cee6922;color:var(--accent)}
 .chip.fit-med-high{background:#6ec8ff1f;color:var(--hyb)}
-.chip.open{background:#9cee6915;color:#b9f293}
 .chip.listed,.chip.unverified{background:#ffb86b18;color:#ffcf9a}
 .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .plats{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
@@ -121,7 +120,6 @@ th{color:var(--muted);font-weight:500;font-size:12px}
 /* ---- additions for the app (not in the old dashboard) ---- */
 a.nav{text-decoration:none}
 .side .foot{padding:10px 0 0}
-.side .foot #sync-status{padding:0 10px 8px}
 .dot{width:9px;height:9px;border-radius:50%;background:#ffb86b;flex:none;margin:0 4px}
 .dot.on{background:var(--accent)}
 .chip.cv{background:#9cee6922;color:var(--accent)}
@@ -303,7 +301,6 @@ table.mini{margin:8px 0;background:#1a1a1a;border-radius:10px}
 table.mini th,table.mini td{padding:6px 10px;font-size:12.5px;border-bottom:1px solid #262626}
 table.mini td:not(:first-child),table.mini th:not(:first-child){text-align:right}
 .modal .form{margin-top:10px}
-.side .foot #sync-status{padding:0;text-align:left}
 .legend .kw{margin-left:8px;white-space:nowrap}
 .legend .in_cv,.legend .in_bank{color:var(--accent)}.legend .in_bank_not_in_cv{color:var(--hyb)}.legend .not_in_bank{color:#ffcf9a}
 .modal .mbody>.acts{justify-content:flex-start}

@@ -356,15 +356,15 @@ def test_this_is_the_job_stores_the_link_and_fetches_the_posting(app):
     assert client.post(f"/api/leads/{job['id']}/posting/fetch", json={}).json()["posting"]["url"] == url       # "Fetch from job link" works now
 
 
-def test_an_import_does_not_take_the_link_away(app):
+def test_a_new_alert_for_the_job_does_not_take_the_link_away(app):
     client, web, pages, deps = app
     job = linkedin_job(client)
     url = "https://contentbird.jobs.personio.de/job/2902984"
     client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": url})
     lead = deps.store.get_lead(job["id"])
-    deps.store.upsert_lead({**{f: lead[f] for f in ("company", "title", "url", "category", "fit", "label", "location", "remote", "posted_date",
-                                                   "date_approx", "listing_status", "origins")}, "platforms": [{"name": "LinkedIn", "url": lead["url"]}]},
-                           [f"url:{lead['url']}"], "2026-11-29T12:00:00+00:00")
+    deps.store.record_alert({**{f: lead[f] for f in ("company", "title", "url", "category", "fit", "label", "location", "remote", "posted_date",
+                                                    "date_approx", "came_in")}, "platforms": [{"name": "LinkedIn", "url": lead["url"]}]},
+                            [f"url:{lead['url']}"], "2026-11-29T12:00:00+00:00")
     assert [p["name"] for p in deps.store.get_lead(job["id"])["platforms"]][0] == "Company site"
 
 
@@ -434,13 +434,10 @@ def test_tests_never_reach_the_boards_by_default(client):
     assert found["candidates"] == [] and found["message"] == "The job boards did not answer — try again later."
 
 
-def test_the_import_seeds_the_sources(paths, clock):
-    """At start the leads are imported — and the companies whose leads link to their own board have it as their source."""
-    deps = make_deps(paths, clock)
-    client = make_client(deps)
-    add_job(client, "Komma Energy GmbH", title="Werkstudent Data", url="https://kommaenergy.jobs.personio.de/job/2376808")
+def test_a_new_job_seeds_the_sources(client, deps):
+    """A company whose job links to its own board has that board as its source as soon as the job comes in."""
     assert deps.store.get_company_source("kommaenergy") is None
-    assert client.post("/api/import", json={}).status_code == 200
+    add_job(client, "Komma Energy GmbH", title="Werkstudent Data", url="https://kommaenergy.jobs.personio.de/job/2376808")
     assert deps.store.get_company_source("kommaenergy")["kind"] == "personio"
 
 

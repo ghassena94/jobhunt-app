@@ -14,8 +14,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol
 
-from .leads.importer import CATEGORIES, STATUSES, export_tracker, import_tracker, one_at_a_time
-from .leads.markdown import strip_gender
+from .leads.jobs import CATEGORIES, STATUSES, one_at_a_time
+from .leads.keys import strip_gender
+from .leads.tracker import export_tracker, import_tracker
 from .leads.view import applied_companies, company_key
 from .posting.conflicts import fact_conflicts
 from .posting.documents import required_documents
@@ -232,10 +233,9 @@ def _highlights(version: dict) -> str:
 
 
 def found_via_of(lead: dict) -> str:
-    """`Found via:` of job.md — where the lists found the job. The page the user picked for the posting (T183,
+    """`Found via:` of job.md — the sites that announced the job. The page the user picked for the posting (T183,
     `own_url`) is no place the job was found."""
-    return ", ".join(_inline(p["name"]) for p in lead["platforms"] if p.get("url") != lead.get("own_url") or not lead.get("own_url")) or ", ".join(
-        sorted({o["list"] for o in lead["origins"]}))
+    return ", ".join(_inline(p["name"]) for p in lead["platforms"] if p.get("url") != lead.get("own_url") or not lead.get("own_url")) or ("added by hand" if lead["came_in"] == "hand" else "")
 
 
 def render_job_md(lead: dict, posting: dict | None, version: dict, application: dict | None, existing: str = "") -> str:
@@ -564,7 +564,7 @@ def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dic
 
 BANK_FILE, BANK_EDITED = "master_cv.tex", "bank_edited"      # as in `bank` (T104)
 OVERLEAF_REMINDER = "Now in Overleaf: Menu → GitHub → Pull GitHub changes"
-APP_FILES = ("application_cvs/tracker.md", "application_cvs/job_leads_app.md")
+APP_FILES = ("application_cvs/tracker.md",)
 
 
 @dataclass
@@ -576,8 +576,8 @@ class PublishResult:
 
 
 def _own_paths(store: Store, cv_repo: Path) -> dict[str, int | None]:
-    """The only paths the app may publish → the lead they belong to: tracker.md, job_leads_app.md
-    and every Application folder (a stored folder that is not `<category>/<name>` is left out)."""
+    """The only paths the app may publish → the lead they belong to: tracker.md and every
+    Application folder (a stored folder that is not `<category>/<name>` is left out)."""
     paths: dict[str, int | None] = dict.fromkeys(APP_FILES)
     from .bank import fingerprint
     written = store.get_state(BANK_EDITED)                # T104: the file as "Add to bank" left it — never an edit by hand
@@ -676,7 +676,7 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
     from .leads.view import closing
     last_event, last_news = store.last_event_times(), _last_news(store)
-    closes = {lead["id"]: closing(lead, today) for lead in store.list_leads(include_gone=True)}
+    closes = {lead["id"]: closing(lead, today) for lead in store.list_leads()}
     out = []
     for app in store.list_applications():
         app.pop("tracker_row", None)

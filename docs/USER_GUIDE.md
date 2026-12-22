@@ -60,7 +60,7 @@ What to know:
   written until you changed them — or ticked **These words are true and mine**. Only you may add to your CV.
 - **How the tailored CVs look.** They are typeset with the app's own one-column class (`resume.cls`), not with
   your original template. Your original stays in the project as it is.
-- **From then on:** the copy is pulled when the app starts (Settings → Sync), and **Commit & push** (§10) goes
+- **From then on:** the copy is pulled when the app starts (Settings → Automatic steps), and **Commit & push** (§10) goes
   straight into the Overleaf project — no GitHub in between, no "Pull GitHub changes".
 - **GitHub or a folder instead.** *GitHub repository* clones `owner/repository` with the access your Mac's git
   already has. *A folder on this Mac* uses a folder as it is (what the owner's setup does).
@@ -82,7 +82,7 @@ What to know:
 Each "Generate", "Apply pack", "Analyse fit" or letter is one or a few requests against your Claude
 plan. The app makes a request only when you press such a button — with **one exception it tells you about**:
 when you store the posting of a job you have **saved**, its fit analysis runs by itself (one request; the
-Posting tab says so before you save, and **Settings → Sync** switches it off). Nothing else: if you close the
+Posting tab says so before you save, and **Settings → Automatic steps** switches it off). Nothing else: if you close the
 app while it is preparing several jobs and come back later, Home asks **"Resume preparing 3 packs?"** and
 waits for **Resume** or **Don't**.
 
@@ -101,7 +101,7 @@ read · tectonic ready*. If it is not, it says what is wrong (folder not found, 
 repository the folder pulls from and pushes to.
 
 The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It only ever writes inside
-`application_cvs/` and to `tracker.md` / `job_leads_app.md` — with one exception you control: **Add to bank**
+`application_cvs/` and to `tracker.md` — with one exception you control: **Add to bank**
 writes one bullet into `master_cv.tex` when you click it (see *How comments work*).
 
 ## 4. Triage Today (5 minutes)
@@ -399,7 +399,7 @@ title and the facts you stated travel with it).
 
 The file changes on this Mac only. The next **Commit & push** lists `master_cv.tex` among the files and takes
 it to Overleaf. A *new project entry* is added with **Projects for this job** (next section); a new job or a
-new degree is still written in `master_cv.tex` by hand — in Overleaf, then **Sync**.
+new degree is still written in `master_cv.tex` by hand — in Overleaf, then **Settings → Pull now**.
 
 **Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
 header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
@@ -747,14 +747,13 @@ full.
 ### B. The first real push
 
 1. Before you confirm **Commit & push**, read the dialog: the file list must contain only your new
-   application folder and `tracker.md` / `job_leads_app.md`, and the repository must be
+   application folder and `tracker.md`, and the repository must be
    `github.com/ghassena94/jobHunt`.
 2. Confirm. Expect *pushed* and the reminder to pull in Overleaf.
 3. On GitHub: one new commit with exactly those files. In Overleaf: pull, open the new `cv.tex`,
    compile.
 4. If git refuses (for example because the remote has changes): nothing was pushed and nothing is lost —
-   the message shows git's own words. **Sync** (bottom of the sidebar: *Sync · 4 min ago · 0 new*) →
-   **Pull from GitHub & import** pulls; then try again.
+   the message shows git's own words. **Settings → Automatic steps → Pull now** pulls; then try again.
 
 Note: Overleaf compiles with pdfLaTeX, the app with tectonic. The page can differ by a line. If the
 Overleaf PDF is the one you send, look at it once before sending.
@@ -775,10 +774,10 @@ Overleaf PDF is the one you send, look at it once before sending.
   box in other words — and tell `docs/UX_WALKTHROUGH.md`.
 - **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (Overleaf, or any
   editor); the app only ever adds.
-- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the jobs you added
-  (`job_leads_app.md`), the job alerts (`job_leads_alerts.md`) and `tracker.md` from the CV repo. The two old
-  hand-kept lists `job_leads.md` and `job_leads_remote.md` are no longer read: the jobs they brought stay in the
-  app, but a row you add to them now does not appear — use **＋ Add job** or **📬 Fetch new jobs**.
+- **A job is missing** — jobs live in the app's database, not in the CV repo: **📬 Fetch new jobs** reads new
+  alert e-mails, **＋ Add job** adds one by hand. A job from an alert is only kept when its place is one of
+  **Settings → Which alert jobs to keep** (or it is remote, if ticked). Files like `job_leads*.md` in the CV repo
+  are no longer read; you can delete them.
 - **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read

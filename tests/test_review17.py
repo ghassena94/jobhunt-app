@@ -135,11 +135,6 @@ def test_the_same_title_in_another_city_is_another_job():
     assert not same.stands_for(lead(403)) and same.touched(lead(403))
 
 
-def test_a_lead_that_is_gone_does_not_stand_for_one_that_is_listed():
-    old, new = lead(1, gone=True, scopes=[]), lead(2)
-    twins = Twins([old, new])
-    assert twins.stands_for(new) and not twins.stands_for(old)
-
 
 # ---- 12, 14: the page's rules ----------------------------------------------------------------------------------------------
 

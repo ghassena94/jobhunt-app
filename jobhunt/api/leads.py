@@ -16,6 +16,7 @@ from .extras import with_bank_coverage
 from .settings import tool_checks
 from ..errors import ApiError, not_found
 from ..language import choices, view
+from ..mailalerts.service import load_state
 from ..posting import fetch_outlook
 from ..setup import first_run
 from ..leads.view import applied_companies, counts, present, shown
@@ -120,9 +121,9 @@ def meta(request: Request):
     return {
         "counts": counts(deps.store.list_leads()),
         "setup": first_run(provider=provider, cv_repo=repo, tectonic=tools["tectonic"], store=deps.store, today=deps.today()),
-        "last_import": deps.store.last_import(),
+        "last_fetch": load_state(deps.store, deps.paths.home).get("last"),
         "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
-                    "error": request.app.state.import_error},
+                    "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # where the CV repo comes from, and its state (T97)
         "provider": provider,
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)

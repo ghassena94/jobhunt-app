@@ -1,4 +1,4 @@
-"""T191: "Fetch new jobs" — job-alert e-mails of LinkedIn, Indeed and Glassdoor → the alerts list → the jobs page.
+""""Fetch new jobs" — job-alert e-mails of LinkedIn, Indeed, Glassdoor and StepStone → jobs in the database → the jobs page.
 No AI; Gmail is a fake here (never the real mailbox)."""
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from email.message import EmailMessage
 
 import pytest
 
-from jobhunt.mailalerts import leadlist
+from jobhunt.mailalerts import rules
+from jobhunt.store import Store
 from jobhunt.mailalerts.imap import MailError, fetch_alert_mails, imap_day
 from jobhunt.mailalerts.parse import parse_glassdoor, parse_indeed, parse_linkedin, parse_mail, source_of
 from jobhunt.mailalerts.service import fetch_new_jobs, load_state
@@ -92,28 +93,17 @@ def test_a_confirmation_mail_is_no_unreadable_alert():
     assert source_of("someone@example.com") is None
 
 
-def test_the_list_keeps_berlin_and_remote_student_jobs_and_merges_one_job_of_two_sites(cv_repo):
-    day = date(2026, 12, 4)
-    jobs = [(j, day) for j in parse_linkedin(LINKEDIN_TEXT) + parse_glassdoor(GLASSDOOR_HTML)]
-    seen, new = leadlist.merge({}, jobs)
-    titles = sorted(seen[k]["title"] for k in new)
-    assert titles == ["Werkstudent KI-Agenten (m/w/d)", "Werkstudent Product Management (m/w/d)",
-                      "Working Student Data Engineering (f/m/d)"]          # no senior job, no Munich job, the twin once
-    twin = next(r for r in seen.values() if r["company"] == "Contoso GmbH")
-    assert twin["links"] == [["Glassdoor alert", "https://www.glassdoor.de/job-listing/j?jl=1009876543211"]]
-    again, more = leadlist.merge(seen, jobs)
-    assert more == [] and again == seen
+PLACES = ["Berlin", "Potsdam", "Teltow"]
 
 
-def test_the_list_file_is_read_by_the_lead_import(cv_repo):
-    from jobhunt.leads.markdown import parse_lead_list
-    day = date(2026, 12, 4)
-    seen, new = leadlist.merge({}, [(j, day) for j in parse_indeed(INDEED_HTML)])
-    leadlist.write(cv_repo, seen, day, len(new))
-    rows = parse_lead_list((cv_repo / "application_cvs" / "job_leads_alerts.md").read_text(encoding="utf-8"), "alerts")
-    assert {(r.company, r.title, r.posted_date) for r in rows} == {
-        ("Litware GmbH", "Werkstudent Data Analytics (m/w/d)", "2026-12-04"), ("Contoso GmbH", "Werkstudent KI-Automatisierung", "2026-12-04")}
-    assert all(r.platforms and r.platforms[0]["name"] == "Indeed alert" for r in rows)
+def test_kept_are_student_jobs_in_the_places_or_remote():
+    jobs = parse_linkedin(LINKEDIN_TEXT) + parse_glassdoor(GLASSDOOR_HTML)
+    kept = sorted(j.title for j in jobs if rules.wanted(j, PLACES, True))
+    assert kept == ["Werkstudent KI-Agenten (m/w/d)", "Werkstudent Product Management (m/w/d)",
+                    "Working Student Data Engineering (f/m/d)", "Working Student Data Engineering (f/m/d)"]   # no senior, no Munich
+    assert sorted(j.title for j in jobs if rules.wanted(j, PLACES, False)) == [
+        "Werkstudent KI-Agenten (m/w/d)", "Werkstudent Product Management (m/w/d)"]          # "Deutschland" is remote
+    assert [j.company for j in jobs if rules.wanted(j, ["München"], False)] == ["Woodgrove"]
 
 
 # ---- the mailbox (a fake IMAP server) ------------------------------------------------------------------------------
@@ -185,7 +175,7 @@ def _mailbox() -> FakeImap:
 def test_the_mailbox_is_opened_read_only_and_only_alert_senders_are_asked_for():
     box = _mailbox()
     mails = fetch_alert_mails("me@gmail.com", "abcdabcdabcdabcd", date(2026, 11, 1), connect=box)
-    assert box.readonly is True and box.box == '"Job Alerts"'          # T192: only the label, never the inbox or All Mail
+    assert box.readonly is True and box.box == '"Job Alerts"'          # only the label, never the inbox or All Mail
     assert {c[1][-1] for c in box.calls if c[0] == "search"} == {'"jobalerts-noreply@linkedin.com"', '"jobs-noreply@linkedin.com"',
                                                                   '"indeed.com"', '"glassdoor.com"', '"jobagent.stepstone.de"'}
     assert all(c[1][:2] == ("SINCE", "01-Nov-2026") for c in box.calls if c[0] == "search")
@@ -212,26 +202,69 @@ def test_imap_days_are_english_whatever_the_locale():
     assert imap_day(date(2026, 3, 5)) == "05-Mar-2026"
 
 
-def test_fetching_twice_adds_nothing_twice(tmp_path, cv_repo):
-    imports = []
-    run = lambda: fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd",
-                                 today=date(2026, 12, 5), now="2026-12-05T08:00:00Z", import_leads=lambda: imports.append(1), connect=_mailbox())
-    first = run()
+def _fetch(store, box, *, home=None, places=PLACES, remote=True, today=date(2026, 12, 5), **kw):
+    return fetch_new_jobs(store=store, address="me@gmail.com", password="abcdabcdabcdabcd", today=today,
+                          now=f"{today.isoformat()}T08:00:00Z", places=places, remote=remote, home=home, connect=box, **kw)
+
+
+def test_fetching_twice_adds_nothing_twice_and_writes_no_file(tmp_path, cv_repo):
+    store = Store(tmp_path / "x.db")
+    before = sorted(p.relative_to(cv_repo) for p in cv_repo.rglob("*"))
+    first = _fetch(store, _mailbox())
     assert first["mails"] == 4 and first["new"] == 5 and first["unreadable"] == {}
-    assert first["by_source"] == {"LinkedIn": 1, "Indeed": 2, "Glassdoor": 2}   # Contoso: once, by the newer mail
-    assert first["since"] == "2026-11-05" and imports == [1]
-    second = run()
-    assert second["mails"] == 0 and second["new"] == 0 and imports == [1]   # nothing new: no rewrite, no import
-    state = load_state(tmp_path / "home")
-    assert state["last_day"] == "2026-12-05" and len(state["read"]) == 4
-    assert "SECRET" not in json.dumps(state) and "SECRET" not in (cv_repo / "alerts" / "seen.json").read_text()
+    assert first["by_source"] == {"LinkedIn": 2, "Indeed": 2, "Glassdoor": 1}    # Contoso: by its first (LinkedIn) alert
+    assert first["since"] == "2026-11-05"
+    second = _fetch(store, _mailbox())
+    assert second["mails"] == 0 and second["new"] == 0 and len(store.list_leads()) == 5
+    state = load_state(store)
+    assert state["last_day"] == "2026-12-05" and len(state["read"]) == 4 and "SECRET" not in json.dumps(state)
+    assert all("SECRET" not in json.dumps(l) for l in store.list_leads())
+    assert sorted(p.relative_to(cv_repo) for p in cv_repo.rglob("*")) == before        # the CV repo is never written
+    assert not (tmp_path / "home").exists()
 
 
-def test_an_alert_the_parser_can_not_read_is_reported(tmp_path, cv_repo):
+def test_one_job_from_two_sites_is_one_job_with_both_links(tmp_path):
+    store = Store(tmp_path / "x.db")
+    _fetch(store, _mailbox())
+    contoso = [l for l in store.list_leads() if l["company"] == "Contoso GmbH" and "Data Engineering" in l["title"]]
+    assert len(contoso) == 1 and contoso[0]["came_in"] == "alert"
+    assert [p["name"] for p in contoso[0]["platforms"]] == ["LinkedIn alert", "Glassdoor alert"]
+    assert all(l["came_in"] == "alert" for l in store.list_leads())
+
+
+def test_the_places_decide_which_jobs_are_kept(tmp_path):
+    store = Store(tmp_path / "x.db")
+    _fetch(store, _mailbox(), places=["München"], remote=False)
+    assert [l["company"] for l in store.list_leads()] == ["Woodgrove"]
+
+
+def test_a_state_of_an_older_jobhunt_is_read_once_from_home(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "alerts_state.json").write_text(json.dumps({"read": ["<old@x>"], "last_day": "2026-12-01"}))
+    store = Store(tmp_path / "x.db")
+    result = _fetch(store, _mailbox(), home=home)
+    assert result["since"] == "2026-11-29" and "<old@x>" in load_state(store)["read"]
+
+
+def test_a_job_announced_again_a_week_later_is_a_repost(tmp_path):
+    store = Store(tmp_path / "x.db")
+    _fetch(store, _mailbox())
+    box = _mailbox()
+    box.mails = [m.replace(b"<", b"<again-", 1) if b"Message-ID" in m else m for m in box.mails]
+    late = date(2026, 12, 20)
+    box2 = FakeImap([_raw("LinkedIn <jobalerts-noreply@linkedin.com>", "Neue Jobs", "Sun, 20 Dec 2026 08:00:00 +0100",
+                          text=LINKEDIN_TEXT, ident="<li-again@linkedin.com>")])
+    result = _fetch(store, box2, today=late)
+    assert result["new"] == 0
+    lead = next(l for l in store.list_leads() if l["company"] == "Northwind AG")
+    assert lead["reposts"] == 1 and lead["newest_posted"] == "2026-12-20"
+
+
+def test_an_alert_the_parser_can_not_read_is_reported(tmp_path):
     box = FakeImap([_raw("Glassdoor <noreply@glassdoor.com>", "Neue Jobs für dich", "Fri, 04 Dec 2026 08:00:00 +0100",
                          html="<p>A new layout with no job link</p>", ident="<gd-9@glassdoor.com>")])
-    result = fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd",
-                            today=date(2026, 12, 5), now="x", import_leads=lambda: None, connect=box)
+    result = _fetch(Store(tmp_path / "x.db"), box)
     assert result["unreadable"] == {"glassdoor": 1} and result["new"] == 0
 
 
@@ -250,7 +283,7 @@ def test_connect_fetch_and_the_jobs_appear(deps, client):
     assert ok.status_code == 200 and ok.json()["connected"] is True and "abcd" not in ok.text
 
     done = client.post("/api/alerts/fetch").json()
-    assert done["new"] == 5 and done["import_error"] is None
+    assert done["new"] == 5
     titles = {l["title"] for l in client.get("/api/leads").json()["leads"]}
     assert {"Werkstudent KI-Agenten (m/w/d)", "Werkstudent Data Analytics (m/w/d)", "Werkstudent Product Management (m/w/d)"} <= titles
     assert client.get("/api/alerts").json()["last"]["new"] == 5
@@ -258,7 +291,7 @@ def test_connect_fetch_and_the_jobs_appear(deps, client):
     assert client.delete("/api/alerts/account").json()["connected"] is False
 
 
-# ---- T203: StepStone ("Jobagent") alerts — cards carry a personal click link; the job id comes from one request ---------
+# ---- StepStone ("Jobagent") alerts — cards carry a personal click link; the job id comes from one request ---------
 # Synthetic mail: the structure of a real one (30 Nov 2026), invented tokens and names.
 
 SS = "https://click.stepstone.de/f/a/"
@@ -451,73 +484,77 @@ def _ss_mail(ident: str, day: str = "Mon, 30 Nov 2026 07:00:00 +0100", text: str
     return _raw(SS_SENDER, "Litware GmbH und 2 andere Firmen suchen Kandidaten wie Dich", day, text=text, html=html, ident=ident)
 
 
-def _ss_fetch(tmp_path, cv_repo, box, site, **kw):
-    return fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd", today=date(2026, 12, 5),
-                          now="2026-12-05T08:00:00Z", import_leads=lambda: None, connect=box, resolve=_resolver(site), **kw)
+def _ss_fetch(store, box, site, **kw):
+    return _fetch(store, box, resolve=_resolver(site), **kw)
 
 
-def test_stepstone_jobs_are_added_with_their_clean_address_and_nothing_personal_is_kept(tmp_path, cv_repo, caplog):
+def _ss_jobs(store) -> dict:
+    return {l["url"].split("----")[-1].split("-")[0]: l for l in store.list_leads() if "stepstone" in l["url"]}
+
+
+def test_stepstone_jobs_are_added_with_their_clean_address_and_nothing_personal_is_kept(tmp_path, caplog):
     import logging
     caplog.set_level(logging.DEBUG)
     site = FakeStepstone()
     # the same alert twice (a later mail repeats the jobs under new personal links)
     again = _ss_mail("<ss-2@stepstone.de>", "Tue, 01 Dec 2026 07:00:00 +0100", STEPSTONE_TEXT.replace("~/t", "~/later"), STEPSTONE_HTML.replace("~/t", "~/later"))
-    result = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-1@stepstone.de>"), again]), site)
+    store = Store(tmp_path / "x.db")
+    result = _ss_fetch(store, FakeImap([_ss_mail("<ss-1@stepstone.de>"), again]), site)
     assert result["mails"] == 2 and result["new"] == 2 and result["by_source"] == {"StepStone": 2} and result["unreadable"] == {}
     assert result["stepstone"] == {"resolved": 2, "unresolved": 0, "waiting": 0}
     # one request per job: the Munich job, the "other applicants" job, more-jobs, settings, unsubscribe and the footer are never asked
     assert sorted(site.tokens) == ["FAKEcard1", "FAKEcard2"]
-    seen = json.loads((cv_repo / "alerts" / "seen.json").read_text())
-    assert seen["ss:14812436"] == {"title": "Werkstudent KI-Automatisierung & Prozessdig…", "company": "Litware GmbH", "location": "Mitte Berlin",
-                                   "url": "https://www.stepstone.de/stellenangebote----14812436-inline.html", "key": "ss:14812436", "date": "2026-12-01",
-                                   "scope": "berlin", "category": "business", "fit": "high", "platform": "StepStone alert"}
-    assert "ss:14812437" in seen and "ss:14812438" not in seen
-    table = (cv_repo / "application_cvs" / "job_leads_alerts.md").read_text()
-    assert "[StepStone alert](https://www.stepstone.de/stellenangebote----14812437-inline.html)" in table and "StepStone" in table.splitlines()[2]
-    kept = json.dumps(seen) + table + json.dumps(load_state(tmp_path / "home")) + caplog.text
+    jobs = _ss_jobs(store)
+    litware = jobs["14812436"]
+    assert (litware["title"], litware["company"], litware["location"], litware["posted_date"], litware["category"], litware["fit"]) == (
+        "Werkstudent KI-Automatisierung & Prozessdig…", "Litware GmbH", "Mitte Berlin", "2026-12-01", "business", "high")
+    assert litware["url"] == "https://www.stepstone.de/stellenangebote----14812436-inline.html"
+    assert litware["platforms"] == [{"name": "StepStone alert", "url": litware["url"]}]
+    assert "14812437" in jobs and "14812438" not in jobs
+    kept = json.dumps(store.list_leads()) + json.dumps(load_state(store)) + caplog.text
     assert "click.stepstone" not in kept and "magic" not in kept.casefold() and "eyFAKE" not in kept and "FAKE" not in kept
 
     # a later mail with the same jobs: known by company and title — no request at all
     site.asked.clear()
-    later = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-3@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100", STEPSTONE_TEXT.replace("~/t", "~/third"), "")]), site)
+    later = _ss_fetch(store, FakeImap([_ss_mail("<ss-3@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100", STEPSTONE_TEXT.replace("~/t", "~/third"), "")]), site)
     assert later["new"] == 0 and site.asked == [] and later["stepstone"] == {"resolved": 0, "unresolved": 0, "waiting": 0}
 
 
-def test_a_stepstone_card_that_does_not_resolve_is_skipped_and_counted(tmp_path, cv_repo):
+def test_a_stepstone_card_that_does_not_resolve_is_skipped_and_counted(tmp_path):
     site = FakeStepstone(broken=("FAKEcard1",))
-    result = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-1@stepstone.de>")]), site)
+    store = Store(tmp_path / "x.db")
+    result = _ss_fetch(store, FakeImap([_ss_mail("<ss-1@stepstone.de>")]), site)
     assert result["new"] == 1 and result["stepstone"] == {"resolved": 1, "unresolved": 1, "waiting": 0}
-    seen = json.loads((cv_repo / "alerts" / "seen.json").read_text())
-    assert "ss:14812437" in seen and "ss:14812436" not in seen
-    state = load_state(tmp_path / "home")
+    assert set(_ss_jobs(store)) == {"14812437"}
+    state = load_state(store)
     assert state["read"] == ["<ss-1@stepstone.de>"] and len(state["stepstone_unresolved"]) == 1 and "FAKE" not in json.dumps(state)
     # the job comes again in a later mail: it did not resolve, so it is not asked a second time
     site.asked.clear()
-    later = _ss_fetch(tmp_path, cv_repo, FakeImap([_ss_mail("<ss-2@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100")]), site)
+    later = _ss_fetch(store, FakeImap([_ss_mail("<ss-2@stepstone.de>", "Wed, 02 Dec 2026 07:00:00 +0100")]), site)
     assert site.asked == [] and later["stepstone"] == {"resolved": 0, "unresolved": 0, "waiting": 0}
 
 
-def test_without_a_resolver_no_stepstone_link_is_requested_and_the_other_sites_still_work(tmp_path, cv_repo):
+def test_without_a_resolver_no_stepstone_link_is_requested_and_the_other_sites_still_work(tmp_path):
     box = _mailbox()
     box.mails.append(_ss_mail("<ss-1@stepstone.de>"))
-    result = fetch_new_jobs(home=tmp_path / "home", repo=cv_repo, address="me@gmail.com", password="abcdabcdabcdabcd", today=date(2026, 12, 5),
-                            now="x", import_leads=lambda: None, connect=box)
+    result = _fetch(Store(tmp_path / "x.db"), box)
     assert result["new"] == 5 and result["stepstone"] == {"resolved": 0, "unresolved": 2, "waiting": 0}
 
 
-def test_requests_to_stepstone_are_capped_and_the_rest_waits_for_the_next_fetch(tmp_path, cv_repo, monkeypatch):
+def test_requests_to_stepstone_are_capped_and_the_rest_waits_for_the_next_fetch(tmp_path, monkeypatch):
     from jobhunt.mailalerts import service
     monkeypatch.setattr(service, "MAX_RESOLVE", 1)
     site = FakeStepstone()
     box = FakeImap([_ss_mail("<ss-1@stepstone.de>")])
-    first = _ss_fetch(tmp_path, cv_repo, box, site)
+    store = Store(tmp_path / "x.db")
+    first = _ss_fetch(store, box, site)
     assert first["new"] == 1 and first["stepstone"] == {"resolved": 1, "unresolved": 0, "waiting": 1} and len(site.asked) == 1
-    state = load_state(tmp_path / "home")
+    state = load_state(store)
     assert state["read"] == [] and "last_day" not in state          # the mail is read again next time
-    second = _ss_fetch(tmp_path, cv_repo, box, site)
+    second = _ss_fetch(store, box, site)
     assert second["new"] == 1 and second["stepstone"] == {"resolved": 1, "unresolved": 0, "waiting": 0}
     assert sorted(site.tokens) == ["FAKEcard1", "FAKEcard2"]         # each job asked once
-    assert load_state(tmp_path / "home")["read"] == ["<ss-1@stepstone.de>"]
+    assert load_state(store)["read"] == ["<ss-1@stepstone.de>"]
 
 
 def test_stepstone_alerts_arrive_through_the_api_and_tests_never_reach_the_site(deps, client):

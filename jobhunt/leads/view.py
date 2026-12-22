@@ -23,15 +23,9 @@ def freshness(posted_date: str | None, today: date) -> str:
 
 
 def scopes(lead: dict[str, Any]) -> list[str]:
-    lists = {o["list"] for o in lead["origins"]}
-    out = []
-    if lists and lists <= {"tracker"}:        # known only from tracker.md: an application, not a listed job
-        return out
-    if lists & {"berlin", "app"} or not lead["remote"]:
-        out.append("berlin")
-    if lead["remote"]:
-        out.append("remote")
-    if "alerts" in lists:
+    """The sidebar lists a job is in: "berlin" (on site), "remote", and "alerts" when an alert brought it."""
+    out = ["remote" if lead["remote"] else "berlin"]
+    if lead["came_in"] == "alert":
         out.append("alerts")
     return out
 
@@ -46,7 +40,7 @@ def wants_deadline(lead: dict[str, Any]) -> bool:
 
 
 def closing(lead: dict[str, Any], today: date) -> dict[str, Any]:
-    """When applications close and whether that needs the user's attention (T31).
+    """When applications close and whether that needs the user's attention.
     `closes_on`: the deadline the posting text names, else the date the site gives (`validThrough`);
     `closing_soon`: 0–7 days left on a job the user means to apply to (saved, or waiting as `to-apply`)
     and has neither hidden nor applied to."""
@@ -72,11 +66,11 @@ def company_key(name: str) -> str:
 
 
 def job_key(lead: dict[str, Any]) -> tuple[str, str]:
-    """What makes two leads the same job when they came from two sources (T153): the company without its legal form
+    """What makes two leads the same job when they came from two sources: the company without its legal form
     and the title without its gender suffix, letters and digits only — "Siemens AG · Werkstudent (w/m/d) im Bereich
     Data Quality Management" from the Berlin list is "Siemens · Werkstudent (m/w/d) im Bereich Data Quality
     Management" from an alert. Read-time only: nothing is merged in the store."""
-    from .markdown import norm
+    from .keys import norm
     return company_key(lead["company"]), norm(lead["title"])
 
 
@@ -94,10 +88,10 @@ def applied_companies(applications: Iterable[dict[str, Any]]) -> dict[str, list[
 
 def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """The lead as the API returns it. `applied` (`applied_companies`): when given, `also_applied` is
-    the newest application to *another* job of the same company (T39) — the user should know before
+    the newest application to *another* job of the same company — the user should know before
     applying twice."""
     out = {**lead, **closing(lead, today)}
-    out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again (T42)
+    out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again
     out["scopes"] = scopes(lead)
     out["has_cv"] = lead["cv_versions"] > 0
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)

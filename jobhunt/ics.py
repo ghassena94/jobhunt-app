@@ -92,7 +92,7 @@ def calendar_file(store: Store, today: date, now: datetime, base_url: str) -> st
     app answers, for the link in the description."""
     stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines: list[str] = list(HEADER)
-    leads: list[dict[str, Any]] = [present(lead, today) for lead in store.list_leads(include_gone=True)]
+    leads: list[dict[str, Any]] = [present(lead, today) for lead in store.list_leads()]
     for lead in sorted((l for l in leads if wants_deadline(l) and (l["closes_in_days"] or 0) >= 0 and l["closes_on"]),
                        key=lambda l: (l["closes_on"], l["id"])):
         has_cv = lead["cv_versions"] > 0

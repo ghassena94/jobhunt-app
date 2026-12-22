@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .cv.compile import CompileError, Compiler
-from .leads.importer import CATEGORIES
+from .leads.jobs import CATEGORIES
 from .locks import named, write_whole
 from .store import Store
 from .clock import stamp
