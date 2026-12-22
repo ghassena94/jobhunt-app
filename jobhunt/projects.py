@@ -160,6 +160,53 @@ def about_projects(text: str) -> bool:
     return bool(_ABOUT_PROJECTS.search(_ROLE.sub(" ", text or "")))
 
 
+_PANEL = re.compile(r"projects\s+for\s+this\s+job", re.IGNORECASE)
+
+
+def project_note(item: dict) -> bool:
+    """Is this `not_done` item about projects the CV could not find or add? Its request asks for projects, or it
+    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it (T198). Such a
+    note leads to the Projects panel — and it ends when the user puts a project into the CV there."""
+    request = item.get("request") or ""
+    return about_projects(request) or bool(_PANEL.search(request)) \
+        or bool(_PANEL.search(item.get("how_to_fix") or "") and re.search(r"\bproje[ck]t", request, re.IGNORECASE))
+
+
+# ---- a project the chat turns down (T196) -----------------------------------------------------------------
+
+_TURNED_DOWN = re.compile(
+    r"\b(?:instead|rather\s+than|another|replace\w*|swap\w*|remove|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable)"
+    r"|(?:do|does)(?:n'?t|\s+not)\s+(?:think|fit|help|bring|add|make\s+sense)|brings?\s+(?:nothing|no)|worthless|useless|pointless"
+    r"|statt|anstatt|anstelle|ersetz\w*|lieber|besser\w*|bringt\s+nichts|kein\w*\s+(?:mehrwert|wert)|nicht\s+(?:gut|passend|relevant))\b",
+    re.IGNORECASE)
+_TITLE_WORD = re.compile(r"[^\W\d_]{4,}")
+_PLAIN_TITLE_WORDS = frozenset("project projekt system tool with from that this plugin".split())
+NAMED_BY = 2                    # a project is meant when the sentence has this many words of its title (or all of them)
+
+
+def _title_words(text: str) -> set[str]:
+    return {w.casefold() for w in _TITLE_WORD.findall(text or "")} - _PLAIN_TITLE_WORDS
+
+
+def rejected_projects(said: str, known: Sequence[tuple[str, str]], own: str = "") -> list[str]:
+    """Which of the `known` projects — (entry id, title) — does this text of the project chat turn down? ("does the
+    german public documents bring value, i dont think so … a better idea") — a sentence names the project by words
+    of its title, and that sentence or the one beside it says no / instead / another. Words of the new project's
+    `own` title name nothing. A hint for "Use in this CV, replacing …": deterministic, and the user clicks."""
+    sentences = [s for s in re.split(r"[.!?\n]+", said or "") if s.strip()]
+    mine = _title_words(own)
+    out = []
+    for entry_id, title in known:
+        words = _title_words(title) - mine
+        need = min(NAMED_BY, len(words))
+        for i, sentence in enumerate(sentences):
+            if need and len(words & _title_words(sentence)) >= need \
+                    and any(_TURNED_DOWN.search(s) for s in sentences[max(i - 1, 0):i + 2]):
+                out.append(entry_id)
+                break
+    return out
+
+
 # ---- ideas ------------------------------------------------------------------------------------------
 
 def suggest_ideas(lead: LeadInfo, posting_text: str | None, profile: Profile, provider: AIProvider, *,

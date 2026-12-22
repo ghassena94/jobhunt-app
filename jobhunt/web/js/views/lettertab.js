@@ -85,7 +85,7 @@ export function renderLetterTab(body, ctx) {
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
       </div>
-      ${letter ? `<div class="panel"><div class="tag">Fact check</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
+      ${letter ? `<div class="panel"><div class="tag">Checks</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
       <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank: a sentence with a number (also “ten years”), a tool, a title or a degree that is not in <code>master_cv.tex</code> is removed. What your dates give is fine without being written there: “in the last two years”, “two working-student roles”. The letter is plain text for an e-mail or a form; “Make PDF” sets the same text as a page in your CV’s design for the upload.</p></div>
     </div></div>`;
 }

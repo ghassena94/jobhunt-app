@@ -2,9 +2,25 @@
 import { esc, toast } from './util.js';
 import { act } from './api.js';
 import { dialog } from './dialog.js';
-import { patchLead } from './state.js';
+import { patchLead, state } from './state.js';
 
 export const REASON = { gone: 'No longer available', not_for_me: 'Not for me', other: 'Other reason' };
+
+// T188: one button that says the state — "Archive", or amber "🗄 Archived · <reason>" that turns into "↩ Restore" on hover.
+export function archiveButton(j, { short = false } = {}) {
+  if (!j.hidden) return `<button class="btn arch" data-hide="${j.id}" title="No longer available, or not for you">Archive</button>`;
+  const why = REASON[j.archive_reason];
+  const tip = [why ? `Archived: ${why}` : 'Archived', j.archived_on ? `since ${j.archived_on}` : '', j.archive_note ? `— ${j.archive_note}` : '', '· click to restore'].filter(Boolean).join(' ');
+  return `<button class="btn arch on" data-hide="${j.id}" aria-pressed="true" title="${esc(tip)}"><span class="arch-state">Archived${why && !short ? ` · ${esc(why)}` : ''}</span><span class="arch-undo">↩ Restore</span></button>`;
+}
+
+// Every button and card of this job on the page shows the new state at once — no re-render, the card stays where it is.
+export function showArchiveState(lead) {
+  document.querySelectorAll(`[data-hide="${lead.id}"]`).forEach(b => { b.outerHTML = archiveButton(lead, { short: !!b.closest('.card') }); });
+  const count = document.querySelector('[data-f="archived"]');
+  if (count) count.textContent = count.textContent.replace(/\(\d+\)/, `(${state.leads.filter(l => l.hidden).length})`);
+  document.querySelectorAll(`.card[data-lead="${lead.id}"]`).forEach(c => c.classList.toggle('is-hidden', !!lead.hidden));
+}
 
 export function archivedLine(j) {
   if (!j.hidden) return '';
@@ -32,6 +48,6 @@ export async function toggleArchive(lead) {
   } });
   if (ok !== true || !patch) return null;
   const r = await act(patchLead(lead.id, patch));
-  if (r) toast(`Archived — ${REASON[patch.archive_reason].toLowerCase()}`);
+  if (r) toast(`Archived — ${REASON[patch.archive_reason].toLowerCase()}. Click the button again to restore.`);
   return r;
 }

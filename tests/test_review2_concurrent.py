@@ -7,6 +7,7 @@ from datetime import date
 
 from jobhunt.applications import set_status
 from jobhunt.leads.importer import import_all
+from tests.legacy import import_every_list
 from jobhunt.leads.markdown import parse_tracker_line, split_tracker
 from jobhunt.store import Store
 
@@ -50,15 +51,15 @@ def test_the_same_job_upserted_from_several_threads_is_one_lead(tmp_path):
 
 def test_imports_at_the_same_time_leave_every_job_once(cv_repo, tmp_path):
     alone, shared = Store(tmp_path / "alone.db"), Store(tmp_path / "shared.db")
-    import_all(cv_repo, alone, TODAY)
-    assert together(lambda i: import_all(cv_repo, shared, TODAY)) == []
+    import_every_list(cv_repo, alone, TODAY)
+    assert together(lambda i: import_every_list(cv_repo, shared, TODAY)) == []
     assert sorted((l["company"], l["title"]) for l in shared.list_leads(include_gone=True)) == \
         sorted((l["company"], l["title"]) for l in alone.list_leads(include_gone=True))
 
 
 def test_status_changes_at_the_same_time_all_reach_tracker_md(cv_repo, tmp_path, clock):
     store = Store(tmp_path / "jobhunt.db")
-    import_all(cv_repo, store, TODAY)
+    import_every_list(cv_repo, store, TODAY)
     leads = [l for l in store.list_leads() if l["application_status"] is None][:THREADS]
     assert len(leads) == THREADS
     raised = together(lambda i: set_status(leads[i]["id"], "applied", confirm_duplicate=True, store=store,

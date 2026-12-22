@@ -13,10 +13,13 @@ from ..cv.ats import version_report
 from ..cv.commentfacts import MAX_TICK, MAX_TICKS, NotYourText, tickable
 from ..cv.compile import CompileError
 from ..cv.layout import Layout, view as layout_view
-from ..cv.pipeline import CannotFitOnePage
+from .. import bank
+from ..cv.edit import EditRefused, section_key
+from ..cv.render import printed_sections
+from ..cv.draft import CvDraft
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
-from ..profile import ProfileError, load_profile, normalise_text
-from ..projects import about_projects, duplicates
+from ..profile import ProfileError, load_profile, normalise_text, planned
+from ..projects import duplicates, project_note
 
 from ..analysis import HAND_OVER_GAP
 from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
@@ -154,10 +157,23 @@ def get_version(version_id: int, request: Request):
     for internal in ("tex", "pdf_path"):
         version.pop(internal)
     version["coverage"] = version_coverage(version, deps)
+    version["pages"] = version["outcome"].get("pages") or 1          # T199: a version made before was always one page
     _with_layout_and_bank(version, deps)
     # T135: the sentences of this CV's comments, each with whether it is ticked "I did this" — to tick afterwards
     version["said"] = request.app.state.runs.said(version)
     return version
+
+
+@router.post("/cv-versions/{version_id}/fit", status_code=202)
+def fit_one_page(version_id: int, request: Request):
+    """"Make it fit on one page" (T199): one AI request that shortens this version; the new version names every
+    bullet it took out or shortened. Nothing is cut without this request."""
+    try:
+        return JSONResponse({"run_id": request.app.state.runs.fit(version_id)}, status_code=202)
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
 
 
 class SentencesBody(BaseModel):
@@ -172,24 +188,66 @@ def split_sentences(body: SentencesBody):
     return {"sentences": tickable(body.text)}
 
 
+def _editor(version: dict, profile, deps) -> dict:
+    """T201: the CV as it is printed, piece by piece, for "Edit this CV" — every section with its key, every entry
+    with its heading, every bullet with its id. `local`: of this CV only (not in the bank); `in_bank`: the bank has
+    a bullet with this text in that entry / a project with this title by now."""
+    try:
+        bank_entries = {e["id"]: e for e in bank.entries(deps.cv_repo())}
+        bank_sections = bank.project_sections(deps.cv_repo())
+        bank_profile = load_profile(deps.cv_repo(), version["category"])
+    except (ProfileError, OSError):
+        bank_entries, bank_sections, bank_profile = {}, [], None
+    titles = {normalise_text(e["title"]) for e in bank_entries.values()}
+    known = {(b.entry_id, normalise_text(b.text)) for b in bank_profile.bullets.values()} if bank_profile else set()
+    draft = CvDraft.model_validate(version["draft"])
+    sections = []
+    for title, chosen in printed_sections(profile, draft, deps.default_layout().merged(_stored(version))):
+        first = chosen[0][0]
+        sections.append({"key": section_key(first), "kind": first.section, "title": title, "section_title": first.section_title,
+                         "entries": [{"entry_id": e.id, "title": e.title, "right": e.right, "line2_left": e.line2_left,
+                                      "line2_right": e.line2_right, "local": e.origin == "cv",
+                                      "in_bank": e.origin != "cv" or normalise_text(e.title) in titles,
+                                      "bullets": [{"id": b.source_id, "text": b.text, "local": b.source_id not in (bank_profile.bullets if bank_profile else {}),
+                                                   "in_bank": (e.id, normalise_text(b.text)) in known} for b in bullets]}
+                                     for e, bullets in chosen]})
+    return {"summary": draft.summary, "has_skills": bool(draft.skills), "sections": sections,
+            "project_sections": list(dict.fromkeys(bank_sections
+                                                   + [s["section_title"] for s in sections if s["kind"] == "projects"]))}
+
+
+def _stored(version: dict) -> Layout:
+    try:
+        return Layout.parse(version["layout"])
+    except ValueError:
+        return Layout()
+
+
 def _with_layout_and_bank(version: dict, deps) -> None:
     """T99 / T101: what the page prints for every link and section title and where that comes from; for
     every fact of a comment, its entry's name and whether the Bank has it by now."""
     for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
-        undone["projects"] = undone.get("kind") == "bank" and about_projects(undone.get("request", ""))
+        undone["projects"] = project_note(undone)
     try:
-        profile = load_profile(deps.cv_repo(), version["category"])
+        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
     except (ProfileError, OSError):
         version["layout_view"] = None
         for proposed in version["outcome"]["proposed"]:
             proposed.update(in_bank=False, entry=proposed["entry_id"])
         version["duplicates"] = []
+        version["project_entries"] = []
+        version["editor"] = None
         return
     try:
         own = Layout.parse(version["layout"])
     except ValueError:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
+    # T195: the project entries this version prints — each can be taken out with one click, no AI request
+    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
+                                  for e in version["draft"]["entries"]
+                                  if (entry := profile.entry(e["entry_id"])) is not None and entry.section == "projects"]
+    version["editor"] = _editor(version, profile, deps)
     once: dict[str, dict] = {}                                  # T129: one text, one line — whatever entry an older run put it under
     for proposed in version["outcome"]["proposed"]:
         first = once.setdefault(normalise_text(proposed["text"]).rstrip("."), proposed)
@@ -232,8 +290,6 @@ def set_layout(version_id: int, body: LayoutBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
-    except CannotFitOnePage as exc:
-        raise ApiError(409, "cannot_fit", f"{exc} Choose a shorter title.") from None
 
 
 class DuplicateBody(BaseModel):
@@ -257,8 +313,83 @@ def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
     except CompileError as exc:
         raise ApiError(409, "compile_failed", str(exc)) from None
-    except CannotFitOnePage as exc:
-        raise ApiError(409, "cannot_fit", str(exc)) from None
+
+
+class EditBody(BaseModel):
+    """One edit of a CV version by hand (T201). Which fields count depends on `op` (`cv.edit.apply_edit`)."""
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["delete_bullet", "delete_entry", "delete_section", "edit_bullet", "edit_summary", "rename_entry", "add_bullet",
+                "add_entry", "move_bullet", "move_entry"]
+    bullet_id: str | None = Field(default=None, max_length=400)
+    entry_id: str | None = Field(default=None, max_length=400)
+    section: str | None = Field(default=None, max_length=200)          # delete_section: its key; add_entry: education | work | projects
+    section_title: str | None = Field(default=None, max_length=200)    # add_entry: the project section it goes into
+    text: str | None = Field(default=None, max_length=4000)
+    title: str | None = Field(default=None, max_length=1000)
+    right: str | None = Field(default=None, max_length=1000)
+    line2_left: str | None = Field(default=None, max_length=1000)
+    line2_right: str | None = Field(default=None, max_length=1000)
+    bullets: list[Annotated[str, Field(max_length=4000)]] | None = Field(default=None, max_length=10)
+    direction: Literal["up", "down"] | None = None
+
+
+@router.post("/cv-versions/{version_id}/edit")
+def edit_version(version_id: int, body: EditBody, request: Request):
+    """The user edits their CV (T201): delete a bullet, an entry or a section, rewrite a bullet or the summary, change
+    a heading, add a bullet or an entry, move one — a new version made by the app at once. No AI request; the bullet
+    bank is not written (what is added is of this CV only, until "Save to bank")."""
+    try:
+        return {"version_id": request.app.state.runs.edit(version_id, body.model_dump(exclude_none=True))}
+    except UnknownVersion:
+        raise not_found("CV version") from None
+    except EditRefused as exc:
+        raise ApiError(409, "edit_refused", str(exc)) from None
+    except RunConflict:
+        raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    except CompileError as exc:
+        raise ApiError(409, "compile_failed", str(exc)) from None
+
+
+class EntryBankBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_id: str = Field(max_length=400)
+
+
+@router.post("/cv-versions/{version_id}/entries/bank")
+def save_entry_to_bank(version_id: int, body: EntryBankBody, request: Request):
+    """"Save to bank" of a project this CV has of its own (T201): the entry — its heading and its bullets as this
+    version prints them — is written into master_cv.tex, into the project section it stands in. The user's click;
+    not committed. (A bullet goes through `POST /bank/bullets`.)"""
+    deps = request.app.state.deps
+    version = _version(request, version_id)
+    printed = next((e for e in version["draft"]["entries"] if e["entry_id"] == body.entry_id), None)
+    try:
+        entry = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"]).entry(body.entry_id)
+    except (ProfileError, OSError) as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    if printed is None or entry is None:
+        raise not_found("Entry of this CV")
+    if entry.origin != "cv":
+        raise ApiError(409, "already_in_bank", "This entry is in your bullet bank already.")
+    if entry.section != "projects":
+        raise ApiError(409, "edit_refused", "Only a project can be saved as a new entry here — a degree or a job has dates and "
+                                            "places that belong into master_cv.tex by hand.")
+    try:
+        addition = bank.add_entry(deps.cv_repo(), section=entry.section_title, title=entry.title, subtitle=entry.right,
+                                  bullets=[b["text"] for b in printed["bullets"]], link=entry.line2_left)
+    except bank.UnknownEntry:
+        raise ApiError(409, "edit_refused", f"Your bullet bank has no section “{entry.section_title}” — add it to master_cv.tex first.") from None
+    except bank.AlreadyInBank:
+        raise ApiError(409, "already_in_bank", "Your bullet bank already has an entry with this title.") from None
+    except bank.InvalidBullet as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from None
+    except ProfileError as exc:
+        raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
+    deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
+    return {"entry_id": addition.entry_id, "entry": addition.entry, "section": addition.section, "bullet_ids": addition.bullet_ids,
+            "diff": addition.diff, "file": bank.BANK_FILE}
 
 
 @router.get("/cv-versions/{version_id}/pdf")

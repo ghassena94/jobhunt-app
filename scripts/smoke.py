@@ -78,11 +78,11 @@ def run() -> None:
         check(version["guard"]["ok"], "the stored version has standing fact-guard errors")
         reverted = [f for f in version["guard"]["findings"] if f["action"] == "reverted"]
         check(len(reverted) >= 1, "the invented bullet was not reported as reverted")
-        check(len(version["dropped"]) >= 1, "the over-long draft did not need Tighten")
+        check(version["dropped"] == [], "a bullet was cut to fit the page (T199: nothing is)")
         check(version["stages_seen"][-1] == "done", f"the run did not end in stage done: {version['stages_seen']}")
         check(version["draft"]["rationale"] == "fake (written after the CV was final)",
-              f"the rationale was not written again after the drops and the revert: {version['draft']['rationale']!r}")
-        step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {len(version['dropped'])} bullets dropped to fit")
+              f"the rationale was not written again after the revert: {version['draft']['rationale']!r}")
+        step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {version.get('pages', 1)} page(s), nothing cut")
 
         status, headers, pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the PDF route answered {status}")
@@ -372,16 +372,16 @@ def run() -> None:
 
         adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
         check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
-        leads_file = server.cv_repo / "application_cvs" / "job_leads.md"
-        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-27 | high | Northwind AG |", "| 2026-12-09 | high | Northwind AG |"),
+        leads_file = server.cv_repo / "application_cvs" / "job_leads_alerts.md"     # T202: the retired lists are not read
+        leads_file.write_text(leads_file.read_text(encoding="utf-8").replace("| 2026-11-24 | med | 📍 Berlin | Coho Winery |", "| 2026-12-09 | med | 📍 Berlin | Coho Winery |"),
                               encoding="utf-8")
         server.call("POST", "/api/import", {})
         server.call("POST", "/api/import", {})
-        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Northwind AG")
+        moved = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Coho Winery")
         history = [(h["kind"], h["detail"]) for h in server.get(f"/api/leads/{moved['id']}")["history"]]
-        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-27 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
+        check(moved["reposts"] == 1 and history == [("reposted", "2026-11-24 → 2026-12-09")], f"repost history: {moved['reposts']} {history}")
         check(adatum["newest_posted"] == "2026-11-22" and adatum["posted_date"] == "2026-11-05", f"newest posting date: {adatum['newest_posted']}")
-        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-27", f"newest posting date: {moved['newest_posted']}")
+        check(moved["newest_posted"] == "2026-12-09" and moved["first_posted"] == "2026-11-24", f"newest posting date: {moved['newest_posted']}")
         step("history: a job dated 17 days apart on two lists and a job whose date moved forward are 'reposted' (recorded once) "
              "and fresh from their newest date; a second application at one company is asked about first")
 
@@ -621,20 +621,6 @@ def run() -> None:
             status, _, raw = server.request("POST", "/api/applications/reveal", {"path": bad})
             check(status in (400, 404), f"reveal of {bad!r} answered {status}: {raw[:200]!r}")
         step("Show in Finder: the folder (the upload CV selected) and the letter's PDF; six paths outside it refused")
-
-        # T79: the LinkedIn kit — one request, fact-checked; the fake provider is told to invent
-        used = server.get("/api/meta")["ai_budget"]["used"]
-        kit = server.call("POST", "/api/linkedin", {"language": "en", "category": "business", "focus": "[fake:invent] consulting"})["kit"]
-        rules = sorted({f["rule"] for f in kit["findings"] if f["action"] == "removed"})
-        check("300%" not in kit["about"] and "Rust" not in kit["skills"] and all(r["organisation"] != "Globex" for r in kit["roles"]),
-              f"the kit kept an invention: {kit['about'][-200:]!r}")
-        check({"number", "attribution", "structure", "term"} <= set(rules), f"the kit's removed findings: {rules}")
-        check(len(kit["headline"]) <= 220 and len(kit["about"]) <= 2600 and kit["roles"] and kit["roles"][0]["dates"],
-              "the kit lacks a headline, an About text or the Bank's dates of a role")
-        check(server.get("/api/linkedin")["kits"] == {"en": kit, "de": None}, "the kit is not stored per language")
-        check(server.get("/api/meta")["ai_budget"]["used"] == used + 1, "the LinkedIn kit was not one counted AI request")
-        step(f"LinkedIn kit: headline {len(kit['headline'])} / 220, About {len(kit['about'])} / 2600, {len(kit['roles'])} roles with the "
-             f"Bank's titles and dates, {len(kit['skills'])} skills; invented sentence, foreign bullet, unknown role and new skill removed")
 
         # T76: a link no line can hold — real tectonic says so, the letter is still made
         text = server.get(f"/api/leads/{lead['id']}")["docs"]["cover_letter"]["text"]
@@ -1005,8 +991,7 @@ def iteration_16() -> None:
 def iteration_17() -> None:
     """Iteration 17 (T143–T154) against the real process and the real tectonic: the server takes exactly the pieces of
     the split (no stretch that leaves out its "not", no piece cut off at "and"); the user's part of a sentence that
-    also names Tom's can be ticked alone and licenses nothing of his; the LinkedIn kit's focus states nothing without
-    a tick; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
+    also names Tom's can be ticked alone and licenses nothing of his; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
     import concurrent.futures
     import shutil
     with Server(git=True) as server:
@@ -1036,13 +1021,6 @@ def iteration_17() -> None:
               and len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v1['id']}/pdf")[2])).pages) == 1, f"the facts of the ticked pieces: {facts!r}")
         step("the gate: the four pieces of the split with their places; three stretches that are no piece and a piece cut off at 'and' → 422, no request; "
              "the user's two parts ticked → their facts in the CV (1 page), nothing of Tom's part or of the 'not'")
-
-        focus = "ML roles. I want to learn Kubernetes and Kafka. I am available from March 2027"
-        refused = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I want to learn Kubernetes"]}, expect=422)
-        kit = server.call("POST", "/api/linkedin", {"language": "en", "focus": focus, "stated": ["I am available from March 2027"]})["kit"]
-        check(refused["error"]["code"] == "not_your_text" and kit["stated"] == ["I am available from March 2027"] and "Kubernetes" not in kit["about"] + kit["headline"],
-              f"the LinkedIn kit: {kit['stated']}")
-        step("LinkedIn kit: the focus line is an instruction; a stretch of it that is no piece → 422; the ticked sentence is stored with the kit")
 
         for round_ in range(3):
             shutil.rmtree(server.tmp / "data" / "cv" / "base", ignore_errors=True)

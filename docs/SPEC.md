@@ -21,7 +21,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 
 **Start and browse**
 1. As the candidate, I start the app with one command and it opens on my leads, so that I do not rebuild a static page.
-2. As the candidate, I see all leads from `job_leads.md`, `job_leads_remote.md` and `job_leads_alerts.md` as cards with the dashboard's look, so that nothing I already collected is lost.
+2. As the candidate, I see all leads from `job_leads_app.md` and `job_leads_alerts.md` — and those the retired `job_leads.md` / `job_leads_remote.md` brought before T202 — as cards with the dashboard's look, so that nothing I already collected is lost.
 3. As the candidate, I search and filter by scope, category, freshness, fit, listing status, remote type and platform, and sort by newest/fit/company, so that I find the right jobs fast.
 4. As the candidate, a job that appears in several lists is shown once with all its platform links, so that I do not apply twice.
 5. As the candidate, I save (bookmark) and hide jobs and this survives restarts and browsers, so that my triage is not tied to localStorage.
@@ -36,7 +36,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 **Make CV**
 11. As the candidate, I click "Make CV" on a job card, optionally write a comment, and get a tailored PDF, so that tailoring costs one click.
 12. As the candidate, I see progress stages while it runs and a clear, actionable message if it fails.
-13. As the candidate, the CV is always exactly 1 page; if the draft is too long the app drops the least important bullets itself and tells me which.
+13. As the candidate, one page is the goal, but the app never cuts my CV by itself (D-74): a CV that is longer says how many pages it has, and “Make it fit on one page” shortens it when I ask — telling me every bullet it took out or shortened.
 14. As the candidate, Education and every employer are always in the CV, with titles, dates and places exactly as in my bank.
 15. As the candidate, the CV never contains a number, tool, employer or date that is not in my bullet bank; anything the AI tried to add is removed and reported to me.
 16. As the candidate, I see what changed against the base CV (reworded bullets with a word diff, swapped-in, removed, dropped-to-fit) and the AI's short rationale, so that I can review in a minute.
@@ -141,7 +141,7 @@ MVP = stories 1–24. Enhancements = 25–42. Iteration 2 = 43–47. Iteration 3
 - **D-21** Upload files (T69): the two PDFs of an application are saved and downloaded under the names a recruiter files them by — `<Last>_<First>_CV_<Company>.pdf`, `<Last>_<First>_Anschreiben_<Company>.pdf` (German) / `_Cover_Letter_` (English). The name comes from the CV header, never from the app; parts are ASCII letters and digits only. `cv.pdf` / `cv.tex` stay beside them (Overleaf, tracker). One Save of the CV takes an existing letter along.
 - **D-22** Strict but not paranoid (iteration 9): a rule of the fact check is judged by what it removes that is **true** as well as by what it catches. `tests/test_true_facts_corpus.py` holds true and false sentences about a copy of the real bank (no personal data: person and companies renamed); no true sentence may be an error, and the numbers of `VERIFICATION.md` §12 are asserted. A new rule adds its true neighbours to that corpus first. False sentences the lexical check can not remove without removing true ones are listed there as known misses, not hidden.
 - **D-23** The app may open Finder and nothing else on the user's desktop: "Show in Finder" (T78) runs macOS `open -R` with one absolute path as an argument list, only for an Application folder of the CV repo or a file directly in it, never through a link. Tests, smoke and screenshots never run it (`Deps.reveal` is injected; `JOBHUNT_NO_REVEAL=1`).
-- **D-24** LinkedIn profile kit (T79): text to copy by hand — the app never talks to LinkedIn. The AI words it; title, organisation and dates of a role, and the list of skills, are the Bank's. Every sentence is fact-checked like a letter's, and a role text additionally against its own entry (`attribution`).
+- **D-24** *(retired, T204: the LinkedIn tab, its route and its stored kits are removed for now.)* LinkedIn profile kit (T79): text to copy by hand — the app never talks to LinkedIn. The AI words it; title, organisation and dates of a role, and the list of skills, are the Bank's. Every sentence is fact-checked like a letter's, and a role text additionally against its own entry (`attribution`).
 - **D-25** A request is not spent on a job title by accident (iteration 10, T82): without a posting, Generate and Apply pack first read the posting from the job's own link (no AI); when that is not possible the user chooses — paste it, or the title only. Nothing is refused: "Use the title only" stays one click away.
 - **D-26** The app says where git goes (T85): the repository `origin` points to is shown before every pull and push and in Settings, as host and path — a user name, password or token in the URL is never part of any answer. The app does not change the remote; after a rename the user runs one git command the app names. (The GitHub repository is `ghassena94/jobHunt` since 2026-11-29; the local folder stays `cv_auto_edit`.)
 - **D-27** "Connected" means a request went through (T86): a provider that is only chosen is shown as "chosen — not tested yet" until **Test connection** succeeded for it. The one AI request that follows no click on an AI button — the fit analysis of a saved job whose posting is stored (T32) — is announced on the Posting tab before the save.
@@ -226,10 +226,22 @@ Conventions: `uv run pytest` runs S1–S10 offline (< 30 s); `-m tectonic` tests
 - Automatic applying, filling a portal's form (the app writes answers to copy, T33), sending emails, LinkedIn automation or crawling job boards (D-71 reads one public listing of the company's own board on a click — no crawl, no portal, never LinkedIn).
 - Reading Gmail for alerts (the existing `alerts/ingest.py` routine keeps doing that; the app only imports its output and shows its status).
 - Editing `master_cv.tex` beyond **adding one bullet or one project entry on a click** (D-36, D-39), base CVs or `resume.cls` from the app; a new job or degree entry; editing or removing what the bank has; a bilingual bullet bank; translating entry titles; searching the web for projects or facts (the app suggests projects to build from the posting and the bank — it looks nothing up).
-- Rewriting `job_leads.md`, `job_leads_remote.md`, `job_leads_alerts.md`.
+- Reading or rewriting `job_leads.md`, `job_leads_remote.md` (retired, T202: filled once by hand, never updated; their leads stay in the store).
 - Automatic commit/push; force-push; Overleaf API.
 - Cover letters *written* as LaTeX (the text is the source; the PDF is made from it, D-20); salary data; company research scraping; calendar integration beyond the `.ics` download (T37: no subscription feed, no calendar API).
 - In-browser LaTeX editing of the generated CV (edit in Overleaf after pushing).
 
 **D-73 (T185, 30 Nov 2026).** The never-invent rule is a setting, `fact_check`, off by default at the user's explicit
 request in chat. It supersedes the "always" of D-40 / D-50 for the off state; with it on, those decisions stand.
+
+**D-74 (T199, 6 Dec 2026).** No automatic cutting — at the user's request after lead 584, where the bullet they had asked
+for by name was dropped to fit the page. A CV may be longer than one page; one page stays the goal of the prompt, the
+version shows its page count, and shortening is an explicit AI request whose result names what went. This withdraws
+the "always exactly one page" promise of story 13 / D-8 and the drop order of T197.
+
+**D-75 (T200).** The CV is the candidate's: the AI makes any change of structure the comment asks for — new entries and
+headings, a project split or merged, sections deleted, another order. What it makes belongs to that CV version only
+(`cv-…` ids) and is never written to the Bank. The outcome still says what was not done and what left the CV.
+
+**D-76 (T201).** The user can edit a CV version by hand; every edit is a new version made by the app without an AI
+request. Edits stay in that CV; "Save to bank" is a separate click. An AI revision starts from the edited version.

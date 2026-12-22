@@ -1,0 +1,28 @@
+name: Release
+
+# Delivery for a local app: push a version tag (git tag v0.2.0 && git push origin v0.2.0) and, once
+# CI is green on that commit, a GitHub Release is published with notes generated from the commits
+# and the source archive attached. Nothing is deployed anywhere — the app runs on your Mac.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build source archive
+        run: git archive --format=tar.gz --prefix="jobhunt-${GITHUB_REF_NAME}/" -o "jobhunt-${GITHUB_REF_NAME}.tar.gz" HEAD
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "jobhunt-${GITHUB_REF_NAME}.tar.gz" --generate-notes --verify-tag

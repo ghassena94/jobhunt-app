@@ -255,15 +255,27 @@ class Store:
         with self._tx() as db:
             db.executemany("DELETE FROM lead_keys WHERE key = ?", [(k,) for k in set(keys)])
 
-    def mark_gone(self, seen_ids: Iterable[int], lists: Iterable[str], now: str = "") -> list[dict[str, Any]]:
-        """Flag leads that came from one of `lists` but were not seen in this import. Returns the
-        leads that are newly gone."""
-        seen, lists = set(seen_ids), set(lists)
+    def imported_lead(self, keys: Iterable[str]) -> dict[str, Any] | None:
+        """The import-owned fields, as stored, of the lead `upsert_lead` would refresh for `keys` — None if it is new."""
+        keys = sorted(set(keys))
+        with self._tx() as db:
+            row = db.execute(f"SELECT * FROM leads WHERE id = (SELECT MIN(lead_id) FROM lead_keys WHERE key IN "
+                             f"({','.join('?' * len(keys))}))", keys).fetchone()
+        if row is None:
+            return None
+        return {f: json.loads(row[f]) if f in ("platforms", "origins") else row[f] for f in IMPORT_FIELDS}
+
+    def mark_gone(self, seen_ids: Iterable[int], lists: Iterable[str], now: str = "",
+                  keep: Iterable[str] = ()) -> list[dict[str, Any]]:
+        """Flag leads that came from one of `lists` but were not seen in this import — never one that (also) came
+        from a list in `keep` (a list that is no longer read, T202). Returns the leads that are newly gone."""
+        seen, lists, keep = set(seen_ids), set(lists), set(keep)
         newly_gone = []
         with self._tx() as db:
             for row in db.execute(LEAD_SELECT + " WHERE l.gone = 0").fetchall():
                 lead = self._lead(row)
-                if lead["id"] in seen or not any(o["list"] in lists for o in lead["origins"]):
+                came = {o["list"] for o in lead["origins"]}
+                if lead["id"] in seen or not came & lists or came & keep:
                     continue
                 db.execute("UPDATE leads SET gone=1 WHERE id=?", (lead["id"],))
                 db.execute("INSERT INTO lead_history(lead_id, at, kind) VALUES (?, ?, 'gone')", (lead["id"], now))

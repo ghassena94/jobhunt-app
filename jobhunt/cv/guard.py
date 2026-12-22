@@ -471,7 +471,7 @@ def check(draft: CvDraft, profile: Profile, posting_keywords: set[str] | frozens
     seen: set[tuple[str, str, str]] = set()
 
     def add(rule: str, severity: str, where: str, excerpt: str, message: str) -> None:
-        if (rule, where, excerpt.casefold()) not in seen:
+        if (rule, where, excerpt.casefold()) not in seen and factcheck.reported(rule):
             seen.add((rule, where, excerpt.casefold()))
             findings.append(Finding(rule=rule, severity=factcheck.severity(severity), where=where, excerpt=excerpt, message=message))
 
@@ -768,7 +768,7 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
     seen: set[tuple[str, str]] = set()
 
     def add(rule: str, excerpt: str, message: str, severity: str = "error") -> None:
-        if (rule, excerpt.casefold()) not in seen:
+        if (rule, excerpt.casefold()) not in seen and factcheck.reported(rule):
             seen.add((rule, excerpt.casefold()))
             findings.append(Finding(rule=rule, severity=factcheck.severity(severity), where=where, excerpt=excerpt, message=message))
 
@@ -842,7 +842,7 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
         add("new-capitalised", word, f"“{word}” looks like a name that is in neither your bullet bank nor the posting — "
                                      "an employer or a person nobody named?", "error" if strict_names else "warning")
     for word, message in facts.experience_claims(text, extra_words):
-        if ("experience", word.casefold()) not in seen:
+        if ("experience", word.casefold()) not in seen and factcheck.reported("experience"):
             seen.add(("experience", word.casefold()))
             findings.append(Finding(rule="experience", severity="warning", where=where, excerpt=word, message=message))
     return findings
@@ -850,7 +850,7 @@ def check_text(text: str, profile: Profile, where: str, *, language: str = "en",
 
 def misattributed(text: str, profile: Profile, entry_id: str, *, language: str = "en",
                   today: date | None = None) -> list[tuple[str, str]]:
-    """(excerpt, message) for what a text about ONE entry of the Bank (a role text of the LinkedIn kit, T79) takes
+    """(excerpt, message) for what a text about ONE entry of the Bank takes
     from another entry: a number the Bank has, but not there ("50 %" at the employer whose bullets say 90 %); a
     tool or a name the Bank has, but in no bullet or header of this entry. What the Bank does not have at all
     is `check_text`'s to find; spans and counts the Bank's dates give (`derived`) are no finding."""

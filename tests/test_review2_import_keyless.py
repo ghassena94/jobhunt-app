@@ -4,6 +4,7 @@ so a restart lost its saved flag, its notes and its CVs to a lead that is no lon
 from datetime import date
 
 from jobhunt.leads.importer import add_manual_lead, import_all
+from tests.legacy import import_every_list
 from jobhunt.leads.markdown import lead_keys
 from jobhunt.store import Store
 
@@ -21,13 +22,13 @@ def test_every_job_has_a_dedupe_key():
 
 def test_importing_again_keeps_the_one_lead_and_its_state(cv_repo, tmp_path):
     store = Store(tmp_path / "jobhunt.db")
-    import_all(cv_repo, store, TODAY)
+    import_every_list(cv_repo, store, TODAY)
     lead_id, created = add_manual_lead(cv_repo, store, company="???", title="!!!", category="technical", today=TODAY)
     assert created is True
     store.set_lead_flags(lead_id, saved=True, notes="ask Kim")
     before = len(store.list_leads(include_gone=True))
     for _ in range(3):
-        import_all(cv_repo, store, TODAY)
+        import_every_list(cv_repo, store, TODAY)
     mine = [l for l in store.list_leads(include_gone=True) if l["company"] == "???"]
     assert [(l["id"], l["saved"], l["gone"], l["notes"]) for l in mine] == [(lead_id, True, False, "ask Kim")]
     assert len(store.list_leads(include_gone=True)) == before

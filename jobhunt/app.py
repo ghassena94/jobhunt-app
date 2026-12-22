@@ -49,6 +49,9 @@ class Deps:
     budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
     workspaces: Any = None               # workspace.Workspaces — where the CV repo comes from (T89)
     reveal: Any = None                   # path → None: show it in Finder (reveal.FinderReveal; tests record, T78)
+    gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox (T191)
+    mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake, T191)
+    resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone, T203)
     import_on_start: bool = True
 
     def stamp(self) -> str:
@@ -92,7 +95,8 @@ class Deps:
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
                   executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
-                  fetch_posting: Any = None, reveal: Any = None, fetch_page: Any = None) -> "Deps":
+                  fetch_posting: Any = None, reveal: Any = None, fetch_page: Any = None,
+                  resolve_alert_link: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
         read for ANTHROPIC_API_KEY (the fallback when no key is saved)."""
         from .ai import provider_factory
@@ -112,16 +116,28 @@ class Deps:
             deps.git = deps.workspaces.git()            # pull and push with the workspace's token, when it has one (T92)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
         deps.fetch_page = fetch_page or (_no_fetch if paths.no_fetch else _page)
+        deps.resolve_alert_link = resolve_alert_link or (_no_alert_link if paths.no_fetch else _alert_link)
         from .reveal import FinderReveal, RecordingReveal
         deps.reveal = reveal or (RecordingReveal() if paths.no_reveal else FinderReveal())
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
+        from .secrets import gmail_passwords
+        deps.gmail = gmail_passwords(paths, config)
         return deps
 
 
 def _fetch(url: str):
     from .posting import fetch_posting
     return fetch_posting(url)
+
+
+def _alert_link(link: str):
+    from .mailalerts.stepstone import resolve_click
+    return resolve_click(link)
+
+
+def _no_alert_link(link: str):
+    return None                                             # JOBHUNT_NO_FETCH: no other site is requested
 
 
 def _page(url: str):
@@ -142,9 +158,6 @@ def create_app(deps: Deps) -> FastAPI:
     install_log_redaction()
     app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.deps = deps
-    from . import factcheck
-    if deps.config is not None:
-        factcheck.install(lambda: deps.config.load().fact_check)    # T185: read at every check, so a change in Settings counts at once
     port = deps.paths.port
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     origins = {f"http://{h}" for h in hosts}
@@ -169,6 +182,10 @@ def create_app(deps: Deps) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if not request.url.path.startswith("/api/"):
+            # T187: the page and its scripts are checked again on every load (a 304 when unchanged) — after a restart
+            # with new code the browser never keeps running the old modules
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     @app.exception_handler(ApiError)
@@ -219,9 +236,9 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
-    from .api import bank as bank_api, careers as careers_api, linkedin as linkedin_api, projects as projects_api, workspace as workspace_api
+    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
-                linkedin_api, workspace_api, bank_api, projects_api, careers_api):
+                workspace_api, bank_api, projects_api, careers_api, alerts_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts
@@ -242,5 +259,20 @@ def create_app(deps: Deps) -> FastAPI:
             else:
                 threading.Thread(target=pull_then_import, name="pull-on-start", daemon=True).start()
 
+    # T187: the page asks for its stylesheet and scripts under /v/<build>/ — a new address whenever the files change,
+    # so no browser cache can keep running old modules after an update (a hard reload did not always help).
+    import hashlib
+    from fastapi.responses import HTMLResponse
+    build = hashlib.sha256("".join(f"{f.relative_to(WEB_DIR)}:{f.stat().st_mtime_ns}" for f in sorted(WEB_DIR.rglob("*"))
+                                   if f.is_file()).encode()).hexdigest()[:12]
+    page = ((WEB_DIR / "index.html").read_text(encoding="utf-8")
+            .replace('href="/app.css"', f'href="/v/{build}/app.css"').replace('src="/js/app.js"', f'src="/v/{build}/js/app.js"'))
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
+    def index():
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+    app.mount(f"/v/{build}", StaticFiles(directory=WEB_DIR), name="web-build")
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from jobhunt.leads.importer import import_all
+from tests.legacy import import_every_list
 from jobhunt.store import Store
 from tests.test_api_leads import lead_of
 from tests.test_importer import by_company
@@ -28,8 +29,18 @@ def redate(repo: Path, old: str, new: str) -> None:
     path.write_text(text.replace(ROW.replace("≈2026-11-20", old), ROW.replace("≈2026-11-20", new)), encoding="utf-8")
 
 
+def redate_alert(repo: Path, old: str, new: str, company: str = "Coho Winery") -> None:
+    """The date of a job of the alerts list — the list the app still reads (T202)."""
+    path = repo / "application_cvs" / "job_leads_alerts.md"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    hit = [i for i, l in enumerate(lines) if f"| {company} |" in l and f"| {old} |" in l]
+    assert len(hit) == 1
+    lines[hit[0]] = lines[hit[0]].replace(f"| {old} |", f"| {new} |")
+    path.write_text("".join(lines), encoding="utf-8")
+
+
 def run(repo, store, day: int, month: int = 11) -> None:
-    import_all(repo, store, date(2026, month, day), now=f"2026-{month:02d}-{day:02d}T08:00:00+00:00")
+    import_every_list(repo, store, date(2026, month, day), now=f"2026-{month:02d}-{day:02d}T08:00:00+00:00")
 
 
 def history(store, company) -> list[tuple[str, str, str]]:
@@ -89,17 +100,17 @@ def test_job_that_leaves_the_lists_and_comes_back_is_relisted(cv_repo, store):  
 # ---- S2 -------------------------------------------------------------------------------------------
 
 def test_routes_show_the_repost_and_today_lists_it_as_news(client, clock, cv_repo):
-    assert lead_of(client, "Contoso Energy")["reposts"] == 0
-    redate(cv_repo, "≈2026-11-20", "≈2026-11-28")
-    clock.now = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
+    assert lead_of(client, "Coho Winery")["reposts"] == 0
+    redate_alert(cv_repo, "2026-11-24", "2026-12-01")
+    clock.now = datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
     assert client.post("/api/import", json={}).status_code == 200
-    lead = lead_of(client, "Contoso Energy")
-    assert (lead["reposts"], lead["first_posted"], lead["relisted"]) == (1, "2026-11-20", False)
+    lead = lead_of(client, "Coho Winery")
+    assert (lead["reposts"], lead["first_posted"], lead["relisted"]) == (1, "2026-11-24", False)
     detail = client.get(f"/api/leads/{lead['id']}").json()
-    assert [(h["kind"], h["detail"]) for h in detail["history"]] == [("reposted", "2026-11-20 → 2026-11-28")]
+    assert [(h["kind"], h["detail"]) for h in detail["history"]] == [("reposted", "2026-11-24 → 2026-12-01")]
     assert detail["lead"]["reposts"] == 1
-    news = [i for i in section(client, "new") if i["company"] == "Contoso Energy"]
-    assert [i["detail"] for i in news] == ["fit: med-high · Berlin · posted 2026-11-28 · reposted ×1 (first posted 2026-11-20)"]
+    news = [i for i in section(client, "new") if i["company"] == "Coho Winery"]
+    assert [i["detail"] for i in news] == ["fit: med · Berlin · from alert · posted 2026-12-01 · reposted ×1 (first posted 2026-11-24)"]
     client.post("/api/today/seen", json={})
     assert section(client, "new") == []
 

@@ -6,7 +6,7 @@ from tests.test_pipeline_board import at, put
 from tests.test_today import line, section, today
 
 A, B, C = "Northwind AG", MUELLER, "Contoso Energy"
-GONE = "Tailspin Toys"                    # in the Berlin list only: one removed row and it is in no list
+GONE = "Coho Winery"                      # in the alerts list only: one removed row and it is in no list
 
 
 def save(client, company, deadline: str | None = None) -> dict:
@@ -18,7 +18,7 @@ def save(client, company, deadline: str | None = None) -> dict:
 
 
 def leave_the_lists(client, cv_repo, company) -> None:
-    path = cv_repo / "application_cvs" / "job_leads.md"
+    path = cv_repo / "application_cvs" / "job_leads_alerts.md"
     kept = [l for l in path.read_text(encoding="utf-8").splitlines(keepends=True) if f"| {company} |" not in l]
     path.write_text("".join(kept), encoding="utf-8")
     assert client.post("/api/import", json={"pull": False}).status_code == 200
@@ -73,7 +73,7 @@ def test_remove_from_saved_unsaves_exactly_the_listed_jobs_and_deletes_nothing(c
     closed, gone, open_ = save(client, A, "27.11.2026"), save(client, GONE), save(client, B, "20.12.2026")
     client.post(f"/api/leads/{closed['id']}/cv-runs", json={})
     leave_the_lists(client, cv_repo, GONE)
-    assert sorted(i["company"] for i in section(client, "closed")) == [A, GONE]
+    assert sorted(i["company"] for i in section(client, "closed")) == sorted([A, GONE])
     r = client.post("/api/today/unsave-closed", json={})
     assert r.status_code == 200 and r.json()["removed"] == 2
     assert next(s for s in r.json()["sections"] if s["key"] == "closed")["items"] == []

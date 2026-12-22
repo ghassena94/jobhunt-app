@@ -2,7 +2,6 @@
 import { commentChanged, languageNote } from '../language.js';
 import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
 import { $, esc, revealButton, toast } from '../util.js';
-import { putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
@@ -11,11 +10,12 @@ import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
+import { bindEdit, editPanel } from './editcv.js';
 import { keywordChips } from './fittab.js';
 import { formQuestions } from './answerstab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking facts'],
-                ['compiling', 'Compiling'], ['fitting', 'Fitting to 1 page']];
+                ['compiling', 'Compiling'], ['fitting', 'Finishing']];
 const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
 const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
 const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings', budget_reached: 'settings' };
@@ -31,16 +31,24 @@ const lang = () => ctx.language || 'auto';
 
 // ---- pieces ---------------------------------------------------------------------------------
 
+// T199: nothing is cut to fit — a CV that is longer than a page says so, and shortening it is the user's click
+function pagesMark(v) {
+  const pages = v?.pages || 1;
+  if (pages === 1) return '<span class="ok1">1 page ✓</span>';
+  return `<span class="ok1 bad" id="cv-pages" title="Nothing was cut to make it fit. Shorten it with the button, or take out what you do not need under “Edit this CV”.">${pages} pages</span>
+    <button class="btn sm" id="cv-fit" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: bullets are shortened and the least important ones taken out until the CV is one page. The new version names every bullet it took out or shortened.">Make it fit on one page</button>`;
+}
+
 function pdfPane() {
   const versions = ctx.detail.versions;
   if (!versions.length) {
-    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored, 1-page, fact-checked PDF appears here.</span></div></div></div>`;
+    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored PDF appears here.</span></div></div></div>`;
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
-      <span class="ok1">1 page ✓</span>${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
+      ${pagesMark(ctx.version)}${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
       <span class="vacts">${ctx.version ? (ctx.version.saved_folder
-        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>`
+        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>${revealButton(ctx.version.saved_folder)}`
         : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf (also under its upload name), job.md — and the cover letter if the job has one — into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
       <a class="btn" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
@@ -186,6 +194,14 @@ function undoneAction(n, i, v) {
   return '';
 }
 
+// T195: the projects this version prints — each one can be taken out again, by the app, no AI request
+function projectsInCv(v) {
+  const list = v.project_entries || [];
+  if (!list.length) return '';
+  return `<div class="projline" id="cv-projects-in"><span class="note">Projects in this CV:</span>
+    ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
+}
+
 function outcomeBox(v) {
   const o = v.outcome || {};
   const undone = o.not_done || [], proposed = o.proposed || [], applied = o.applied || [];
@@ -241,7 +257,7 @@ function layoutPanel(v) {
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
-  const tabs = [['changes', 'What changed'], ['guard', `Fact check${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
+  const tabs = [['changes', 'What changed'], ['guard', `Checks${v.guard.findings.length ? ` (${v.guard.findings.length})` : ' ✓'}`], ['keywords', v.coverage ? `Keywords (${v.coverage.in_cv}/${v.coverage.items.length})` : 'Keywords'],
                 ['ats', !v.ats ? 'ATS' : v.ats.ok ? 'ATS ✓' : `ATS (${v.ats.findings.filter(f => f.severity === 'error').length})`]];
   const body = ctx.sub === 'guard' ? guardView(v)
     : ctx.sub === 'keywords' ? keywordsView(v)
@@ -249,15 +265,13 @@ function reviewPane() {
     : changesView(v);
   return `<div class="panel" id="cv-result">
       <div class="tag">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
+      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : (v.outcome?.applied || []).some(a => a.includes('no AI request')) ? 'Your own edit — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
       ${outcomeBox(v)}
+      ${projectsInCv(v)}
       <p class="rationale">${esc(v.draft.rationale)}</p>
-      ${v.dropped.length ? `<p class="note amber">${v.dropped.length} bullet${v.dropped.length > 1 ? 's were' : ' was'} dropped to keep the CV on one page.</p>` : ''}
     </div>
-    <div class="panel">
-      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
-      <div class="review">${body}</div>
-    </div>
+    ${editPanel(v)}
+    ${projectsPanel()}
     <div class="panel">
       <div class="tag">Not quite right?</div>
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
@@ -265,30 +279,14 @@ function reviewPane() {
       ${earlierBox(v)}
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button>
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
-      <p class="note">Everything you asked before still counts. The AI chooses and rewords bullets of your bank; a link text or a section title is changed by the app (below); something new about you — write it here (“I built …”) and tick it “I did this”: then it is used in this CV and offered for your bank. Without the tick it is not a fact.</p>
+      <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>
     </div>
-    ${projectsPanel()}
     ${layoutPanel(v)}
-    ${saveBox(v)}`;
-}
-
-function saveBox(v) {
-  const app = ctx.detail.application;
-  if (!v.saved_folder) {
-    return `<div class="panel"><div class="tag">Happy with it?</div>
-      <p class="note">Writes <code>cv.tex</code>, <code>cv.pdf</code> and <code>job.md</code> into your CV repo and adds the job to <code>tracker.md</code>. The PDF is also saved as <code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code> — the name a recruiter files it by${ctx.detail.docs?.cover_letter ? '; your cover letter goes along as text and PDF' : ''}. Nothing is committed.</p>
-      <div class="acts"><button class="btn pri" id="cv-save">Save to applications</button></div></div>`;
-  }
-  const applied = app && app.status !== 'to-apply';
-  return `<div class="panel"><div class="tag">Saved</div>
-    <div class="okbox">✓ v${v.n} is in <code>application_cvs/${esc(v.saved_folder)}</code> ${revealButton(v.saved_folder)}</div>
-    <p class="note">For the upload: <a href="/api/leads/${ctx.leadId}/upload/cv.pdf?version_id=${v.id}" download><code>${esc(ctx.detail.upload?.cv || 'CV.pdf')}</code></a>${ctx.detail.docs?.cover_letter ? ` · the letter’s PDF is on the <a href="#/lead/${ctx.leadId}/letter">Cover letter</a> tab` : ` · a <a href="#/lead/${ctx.leadId}/letter">cover letter</a> gets a PDF in the same design`}</p>
-    <p class="note">Tracker status: <span class="chip app">${esc(app ? app.status : 'to-apply')}</span>${app?.applied_on ? ` · applied on ${esc(app.applied_on)}` : ''}${app?.follow_up_on ? ` · follow up on ${esc(app.follow_up_on)}` : ''}</p>
-    <div class="acts">${applied ? `<a class="btn done" href="#/lead/${ctx.leadId}/activity">✓ ${esc(app.status)}</a>` : '<button class="btn pri" id="cv-applied">Mark applied</button>'}
-      <button class="btn" id="cv-save">Save again</button>
-      <button class="btn" id="cv-publish" title="Commits the saved files and pushes them to GitHub — after you confirm">Commit &amp; push…</button></div>
-    ${ctx.published ? `<div class="okbox" style="margin-top:10px">✓ Pushed “${esc(ctx.published.message || 'earlier commit')}”. ${esc(ctx.published.reminder)}</div>${ctx.published.output ? `<pre class="gitout">${esc(ctx.published.output)}</pre>` : ''}`
-      : '<p class="note">Nothing leaves this Mac until you press Commit &amp; push. Afterwards in Overleaf: Menu → GitHub → Pull GitHub changes.</p>'}</div>`;
+    <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
+      <summary><span class="tag">What changed</span> <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
+      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
+      <div class="review">${body}</div>
+    </details>`;
 }
 
 // T83: the shown version is saved — say what comes next where the eye is, not at the end of the column
@@ -366,7 +364,7 @@ function ticksOf(key) {
 const canTickLater = s => !s.ticked && s.tickable !== false;      // not what is ticked already, not a piece cut off at “not” / “and”
 function earlierBox(v) {
   const open = (v.said || []).filter(canTickLater);
-  if (!open.length) return '';
+  if (!open.length || state.meta?.fact_check === false) return '';   // T190: nothing to tick
   const on = ctx.earlier || [];
   return `<details class="ticks earlier" id="cv-earlier-ticks" ${on.length ? 'open' : ''}>
       <summary>Did you do something you wrote before? ${open.length} sentence${open.length === 1 ? ' is' : 's are'} not ticked “I did this”</summary>
@@ -463,6 +461,7 @@ export async function renderCvTab(body, drawerCtx) {
   ctx = drawerCtx;
   const versions = ctx.detail.versions;
   if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
+  bindEdit(ctx, { busy, render, show: async id => { await reloadDetail(); await selectVersion(id); } });
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
   if (ctx.openPanel) {                    // T132: #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
@@ -496,7 +495,7 @@ $('#drawer').addEventListener('change', e => {
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
   if (tickEvents(e)) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-save,[data-save],#cv-applied,#cv-publish,[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // T104: nothing is written before the second click
     const o = ctx.version.outcome;
@@ -509,6 +508,17 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.dataset.projectsOpen !== undefined) return openProjects();
+  if (t.dataset.removeEntry !== undefined) {            // T195: the app takes the project out — no AI request
+    const leadId = ctx.leadId, title = t.dataset.title;
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/edit`, { op: 'delete_entry', entry_id: t.dataset.removeEntry }));
+    if (ctx.leadId !== leadId) return;
+    if (!r) { t.disabled = false; return; }
+    await reloadDetail();
+    await selectVersion(r.version_id);
+    toast(`CV v${ctx.version.n} without “${title}” — still in your bullet bank`);
+    return render();
+  }
   if (t.dataset.dropDuplicate !== undefined) {            // T121: the app takes the comment's bullet out — no AI request
     const twice = ctx.version.duplicates[Number(t.dataset.dropDuplicate)], leadId = ctx.leadId;
     t.disabled = true;
@@ -548,7 +558,7 @@ $('#drawer').addEventListener('click', async e => {
     const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';
     return startRun({ comment: `Write this CV in ${name}.`, language: code, category: ctx.version.category, parent_version_id: ctx.versionId });
   }
-  if (t.id === 'cv-save' || t.dataset.save !== undefined) {      // the box at the end of the review, or the button above the PDF (T61)
+  if (t.dataset.save !== undefined) {      // the button above the PDF (T61); the box at the end of the column is gone (T196)
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/save`, {}));
     if (!r) return;
     await reloadDetail();
@@ -557,18 +567,12 @@ $('#drawer').addEventListener('click', async e => {
       : r.letter?.saved_pdf ? `CV and cover letter saved to application_cvs/${r.folder}` : `Saved to application_cvs/${r.folder}`);
     return render();
   }
-  if (t.id === 'cv-publish' || t.dataset.publish !== undefined) {
+  if (t.dataset.publish !== undefined) {
     const done = await publishDialog(ctx.leadId);
     if (!done) return;
     ctx.published = done;
     await reloadDetail();
-    return render();
-  }
-  if (t.id === 'cv-applied') {
-    const r = await putApplication(ctx.leadId, { status: 'applied' });
-    if (!r) return;
-    await reloadDetail();
-    toast(`Marked applied — follow up on ${r.application.follow_up_on}`);
+    toast(`✓ Pushed “${done.message || 'earlier commit'}”. ${done.reminder || ''}`);
     return render();
   }
   if (t.dataset.useKeyword) {                   // T67: no request — the feedback box gets the line, the user regenerates
@@ -579,9 +583,19 @@ $('#drawer').addEventListener('click', async e => {
     return toast(`“${t.dataset.useKeyword}” is in the feedback box — press Regenerate when you are ready`);
   }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
-  if (t.dataset.sub) { ctx.sub = t.dataset.sub; return render(); }
+  if (t.dataset.sub) {
+    ctx.sub = t.dataset.sub; ctx.reviewOpen = true; render();
+    if (!t.closest('#cv-review')) document.querySelector('#cv-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
   if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
+  if (t.id === 'cv-fit') {                               // T199: one AI request, asked for by this click
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/fit`));
+    if (r) watch(r.run_id, false); else t.disabled = false;
+    return;
+  }
   if (!['cv-generate', 'cv-pack', 'cv-retry', 'cv-regenerate'].includes(t.id)) return;
   // T135: only what is ticked "I did this" is sent as a fact — T151: of the text as it stands at this click
   const leadId = ctx.leadId;
@@ -599,3 +613,6 @@ $('#drawer').addEventListener('click', async e => {
                       category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });
+
+// the review (What changed / Checks / Keywords / ATS) stays open or closed across re-renders
+$('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-review') ctx.reviewOpen = e.target.open; }, true);

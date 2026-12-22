@@ -1,4 +1,4 @@
-// Sync panel (re-import the lead lists, optionally after a pull) and the "Add job" dialog.
+// Sync panel (re-import the lead lists — added jobs and job alerts — optionally after a pull) and the "Add job" dialog.
 import { $, ago, esc, toast } from './util.js';
 import { api } from './api.js';
 import { dialog } from './dialog.js';

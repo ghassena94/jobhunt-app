@@ -13,10 +13,13 @@ from .markdown import (TRACKER_HEADER, LeadRow, alerts_updated, clean_url, lead_
                        parse_tracker_line, render_app_list, split_tracker, tracker_cell, tracker_key, tracker_line)
 from ..clock import stamp
 
+# The lists the app reads. T202: `job_leads.md` ("berlin") and `job_leads_remote.md` ("remote") are retired — they
+# were filled once by a manual search and never updated, so they are no longer read. The leads they brought stay in
+# the store as they are (`_keep_unread`), and a lead that came from one of them is never marked gone for it.
+LIST_FILES = {"app": "job_leads_app.md", "alerts": "job_leads_alerts.md"}
+RETIRED_FILES = {"berlin": "job_leads.md", "remote": "job_leads_remote.md"}
 # Precedence order: scalar fields of a merged lead come from the first list that has the job.
-LIST_FILES = {"app": "job_leads_app.md", "berlin": "job_leads.md", "remote": "job_leads_remote.md",
-              "alerts": "job_leads_alerts.md"}
-PRECEDENCE = list(LIST_FILES)
+PRECEDENCE = ("app", "berlin", "remote", "alerts")
 
 
 # One at a time (review 2): an import reads the lists, decides what is new or gone and rewrites nothing
@@ -124,16 +127,37 @@ def _merge(group: list[LeadRow]) -> dict:
     }
 
 
+_FIRST_OF_GROUP = ("company", "title", "category", "posted_date", "date_approx")      # as `_merge`: the primary row's
+_FIRST_FILLED = ("url", "fit", "label", "location", "listing_status", "remote")      # as `_merge`: the first row that has it
+
+
+def _keep_unread(lead: dict, old: dict | None, lists) -> dict:
+    """`lead` (merged from the rows read now) with what the stored lead `old` got from a list this import does not
+    read (T202: the retired lists): those origins stay, and so do their fields and links wherever that list comes
+    before the lists read now — exactly what the merge gave while the list was still read."""
+    kept = [o for o in (old or {}).get("origins", []) if o["list"] in PRECEDENCE and o["list"] not in lists]
+    if not kept:
+        return lead
+    origins = sorted(kept + lead["origins"], key=lambda o: PRECEDENCE.index(o["list"]))
+    first, second = (old, lead) if origins[0] in kept else (lead, old)
+    platforms = list(first["platforms"])
+    platforms += [p for p in second["platforms"] if all(p["url"] != q["url"] for q in platforms)]
+    return {**lead, **{f: first[f] for f in _FIRST_OF_GROUP}, **{f: first[f] or second[f] for f in _FIRST_FILLED},
+            "origins": origins, "platforms": platforms}
+
+
 @one_at_a_time
 def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = None,
-               pulled: bool = False) -> ImportStats:
-    """Read every lead list of the CV repo into the store. Safe to run any number of times."""
+               pulled: bool = False, lists: dict[str, str] | None = None) -> ImportStats:
+    """Read the lead lists of the CV repo (`lists`: name → file, by default LIST_FILES) into the store. Safe to
+    run any number of times."""
     started = time.monotonic()
     now = now or stamp(datetime.combine(today, dtime(), tzinfo=timezone.utc))
-    stats = ImportStats(lists={name: ListStats() for name in PRECEDENCE if name != "app"})
+    lists = LIST_FILES if lists is None else lists
+    stats = ImportStats(lists={name: ListStats() for name in PRECEDENCE if name in lists and name != "app"})
     rows: list[LeadRow] = []
-    for name in PRECEDENCE:
-        path = Path(cv_repo) / "application_cvs" / LIST_FILES[name]
+    for name in (n for n in PRECEDENCE if n in lists):
+        path = Path(cv_repo) / "application_cvs" / lists[name]
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
@@ -146,14 +170,15 @@ def import_all(cv_repo: Path, store: Store, today: date, *, now: str | None = No
     store.forget_keys(_drop_ambiguous_keys(rows))
     seen_ids: list[int] = []
     for group in _group(rows):
-        lead_id, created = store.upsert_lead(_merge(group), set().union(*(r.keys for r in group)), now)
+        keys = set().union(*(r.keys for r in group))
+        lead_id, created = store.upsert_lead(_keep_unread(_merge(group), store.imported_lead(keys), lists), keys, now)
         seen_ids.append(lead_id)
         if created:
             stats.lists[group[0].list].new += 1
         for row in group[1:]:
             stats.lists[row.list].merged += 1
-    for lead in store.mark_gone(seen_ids, LIST_FILES, now):
-        first_list = next(o["list"] for o in lead["origins"] if o["list"] in LIST_FILES)
+    for lead in store.mark_gone(seen_ids, lists, now, keep=set(PRECEDENCE) - set(lists)):
+        first_list = next(o["list"] for o in lead["origins"] if o["list"] in lists)
         stats.lists.setdefault(first_list, ListStats()).gone += 1
 
     stats.tracker = import_tracker(cv_repo, store, now)

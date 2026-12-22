@@ -116,6 +116,24 @@ function draftTicks(draft) {
   return all[draft.id];
 }
 
+// "Use in this CV" of a project that is in the bank. T196: it can take the place of a project this CV prints — the one
+// the chat turned down (`draft.rejects`) is offered first; every other project of the CV is a choice too.
+function useButtons(draft, version) {
+  const own = draft.written?.entry_id, printed = version.project_entries || [];
+  if (printed.some(p => p.entry_id === own)) return `<p class="note">✓ In this CV (v${version.n}). Take it out again with ✕ under “Projects in this CV”.</p>`;
+  const others = printed.filter(p => p.entry_id !== own), turned = others.filter(p => (draft.rejects || []).includes(p.entry_id));
+  const tip = 'The app puts the entry into this CV, word for word, checks the facts and the one page. No AI request.';
+  const swapTip = t => `A new version of this CV with this project in the place of “${t}”. “${t}” stays in your bullet bank. No AI request.`;
+  const swap = (p, cls) => `<button class="btn ${cls}" data-proj="use" data-id="${draft.id}" data-replaces="${esc(p.entry_id)}" data-replaces-title="${esc(p.title)}" title="${esc(swapTip(p.title))}">${cls ? `Use in this CV (v${version.n}), replacing “${esc(p.title)}”` : `“${esc(p.title)}”${p.planned ? ' (planned)' : ''}`}</button>`;
+  const rest = others.filter(p => !turned.includes(p));
+  return `<div class="acts" data-use-choices>
+      ${turned.map(p => swap(p, 'pri')).join('')}
+      <button class="btn ${turned.length ? '' : 'pri'}" data-proj="use" data-id="${draft.id}" data-replaces="" title="${tip}">${turned.length ? 'Add next to it instead' : `Use in this CV (v${version.n}) — new version, no AI request`}</button>
+    </div>
+    ${turned.length ? `<p class="note">You wrote that ${turned.map(p => `“${esc(p.title)}”`).join(' and ')} should make way — so this project takes its place. It stays in your bullet bank.</p>` : ''}
+    ${rest.length ? `<div class="acts swapline"><span class="note">…or in the place of:</span>${rest.map(p => swap(p, '')).join('')}</div>` : ''}`;
+}
+
 function draftCard(draft) {
   const added = draft.added || [], w = draft.written, typed = ctx.proj.edits[draft.id];
   const p = typed && !w ? typed : draft.project, said = typed && !w ? typed.said : draft.said;       // what was typed since the last check stays
@@ -128,8 +146,7 @@ function draftCard(draft) {
           <span class="note">Commit &amp; push offers <code>master_cv.tex</code> the next time.</span></div>
         <ul class="plain">${p.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
         ${draft.used_in ? `<p class="note">In this job’s CV since the version made from it.</p>` : ''}
-        ${version ? `<div class="acts"><button class="btn pri" data-proj="use" data-id="${draft.id}" title="The app puts the entry into this CV, word for word, checks the facts and the one page. No AI request.">Use in this CV (v${version.n}) — new version, no AI request</button></div>`
-          : '<p class="note">Every CV you generate from now on can use it.</p>'}
+        ${version ? useButtons(draft, version) : '<p class="note">Every CV you generate from now on can use it.</p>'}
       </li>`;
   }
   const status = !added.length
@@ -348,14 +365,16 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'use') {
     t.disabled = true;
-    const r = await act(api('POST', `/projects/drafts/${id}/use`, { version_id: ctx.versionId }));
+    const replaced = t.dataset.replaces ? [t.dataset.replaces] : [];          // T196: the project it takes the place of — the click says it
+    const r = await act(api('POST', `/projects/drafts/${id}/use`, { version_id: ctx.versionId, replaces: replaced }));
     if (!same()) return;
     if (!r) { t.disabled = false; return; }
     const fresh = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
     if (!same()) return;
     if (fresh) ctx.projects = fresh;
     await hooks.showVersion(r.version_id, true);
-    toast(`CV v${ctx.version.n} is ready — your project is in, no AI request`);
+    toast(replaced.length ? `CV v${ctx.version.n} is ready — your project replaced “${t.dataset.replacesTitle}”, no AI request`
+      : `CV v${ctx.version.n} is ready — your project is in, no AI request`);
     return hooks.render();
   }
 });

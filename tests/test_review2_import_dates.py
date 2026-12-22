@@ -4,6 +4,7 @@ read. S3 and S2."""
 from datetime import date
 
 from jobhunt.leads.importer import import_all
+from tests.legacy import import_every_list
 from jobhunt.leads.markdown import parse_date
 from jobhunt.store import Store
 
@@ -30,9 +31,9 @@ def test_a_date_that_is_no_day_of_the_calendar_is_no_date():
 
 def test_an_impossible_date_in_a_list_does_not_stop_the_import(cv_repo, tmp_path):
     clean, typo = Store(tmp_path / "clean.db"), Store(tmp_path / "typo.db")
-    expected = import_all(cv_repo, clean, TODAY)
+    expected = import_every_list(cv_repo, clean, TODAY)
     company = with_typo(cv_repo)
-    stats = import_all(cv_repo, typo, TODAY)
+    stats = import_every_list(cv_repo, typo, TODAY)
     assert stats.to_dict()["lists"] == expected.to_dict()["lists"]
     assert len(typo.list_leads()) == len(clean.list_leads()) > 5
     lead = next(l for l in typo.list_leads() if l["company"] == company)

@@ -79,7 +79,7 @@ def test_schema_is_strict_at_every_level_and_has_no_length_or_range_keywords():
 
 def test_cv_draft_schema_is_strict_for_all_nested_objects():
     schema = strict_schema(CvDraft)
-    assert schema["required"] == ["language", "summary", "entries", "skills", "rationale",
+    assert schema["required"] == ["language", "summary", "entries", "skills", "rationale", "cv_entries",
                                   "layout_requests", "proposed_bank_bullets", "not_done"]
     entry = schema["properties"]["entries"]["items"]
     bullet = entry["properties"]["bullets"]["items"]

@@ -3,6 +3,7 @@
 // (POST /api/sentences: deterministic, no AI) and checks every tick again when it is sent; a hint ("looks like a
 // plan") only warns. Nothing is ever ticked for the user.
 import { $, esc, toast } from './util.js';
+import { state } from './state.js';
 import { api } from './api.js';
 import { allDone, leftNote, needsSplit, reword, settle, stated, tickAll } from './tickcore.js';
 
@@ -22,7 +23,8 @@ const WORDS = {
 
 export function tickBox(id, ticks, kind = 'cv') {
   const [title, note, label] = WORDS[kind];
-  if (!ticks || !ticks.items.length) return `<div class="ticks" id="${id}" data-ticks="${kind}" hidden></div>`;
+  // T190: no fact check — everything the user writes counts, so there is nothing to tick
+  if (!ticks || !ticks.items.length || state.meta?.fact_check === false) return `<div class="ticks" id="${id}" data-ticks="${kind}" hidden></div>`;
   const all = allDone(ticks), left = leftNote(ticks);
   const row = (item, n) => (ticks.editing === n
     ? `<li class="tick editing"><input class="inp" data-tick-text="${n}" value="${esc(item.text)}" maxlength="2000" aria-label="Reword this sentence">

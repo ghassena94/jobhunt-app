@@ -1728,3 +1728,89 @@ it on (conftest) except tests/test_factcheck_off.py; smoke sections switch it on
 Other reason — with an optional note (migration 14: `archive_reason`, `archive_note`, `archived_on`; `hidden` is the
 archived flag, so Today, the five and the lists leave it out as before). Jobs → "🗄 Archived (n)" shows only archived
 jobs with their reason and day; Restore brings one back and clears the reason. Nothing is deleted. tests/test_archive.py.
+
+## T188 — The archive button shows its state (1 Dec 2026, the user's idea)
+One button per job: "Archive", or amber "🗄 Archived · <reason>" (on a card "🗄 Archived", reason in the tooltip) that
+reads "↩ Restore" on hover and restores on click. The change shows in place — button, faded card, the "Archived (n)"
+count — without re-rendering; the card leaves the list the next time it is opened, so a misclick is undone where it happened.
+
+## T189 — The archive button in the app's own colours (done)
+User: "the button does not align with the theme and colors of the design". The amber #f0b442 outline + bold + emoji was a colour the app uses nowhere. Archived now uses the warm tint of the "listed"/warning chips (#ffb86b18 fill, #ffcf9a text, faint border — the .btn.done recipe), normal weight, no emoji; hover "↩ Restore" looks like any plain button. In the job header it has the ✕ button's shape (32 px, panel fill, no border).
+
+## T190 — No fact rules at all: the AI writes the best CV (done)
+User (1 Dec 2026): "please delete all these rule that are strict or these fact check, the main idea is to help the job seeker to create the best cv". Supersedes the setting of T185 (SPEC D-73):
+- `factcheck.strict()` is always False in the app (no setting; the Settings "Fact check" panel and the strict-names switch are gone). Only tests (`force`) and the smoke harness (`JOBHUNT_TEST_STRICT_FACTS=1`) turn it on.
+- The CV prompt uses `OPEN_RULES`: rules 1–3 ("only the bank", "never add facts", "keep the meaning") and 12–13 (ticks, not_done for missing facts) replaced by "the strongest possible CV": reword and strengthen freely, everything the candidate writes is true, carry out every request; `not_done` only for what is truly impossible. Every other AI prompt starts with the OPEN goal paragraph.
+- The guards no longer report fact rules (`factcheck.FACT_RULES`: number, term, seniority, new-capitalised, attribution, experience, comment-fact, drift, contact) — no reverts, no notes. Format, length and layout checks stay.
+- A bullet from the comment is accepted with only the structural checks (entry exists, one line); no tick needed.
+- The "I did this" tick boxes are hidden; "Fact check" tabs are now "Checks".
+
+## T191 — "📬 Fetch new jobs": job alerts of LinkedIn, Indeed and Glassdoor on a click (done)
+User (5 Dec 2026): a button in the app that fetches the new jobs from the alerts and adds them to the dashboard, newest first; no cloud task. No AI (the cards are parsed deterministically).
+- `jobhunt/mailalerts/`: `imap.py` reads Gmail over IMAP — EXAMINE (read-only) of "All Mail", BODY.PEEK, only the alert senders, SINCE the last fetch − 2 days (first: 30 days); `parse.py` LinkedIn (plain text) and Indeed / Glassdoor (HTML cards, job id from `jk=` / `jl=` / `jobListingId=`), only clean job links kept (no login tokens); `leadlist.py` writes `alerts/seen.json` + `application_cvs/job_leads_alerts.md` in the format of the repo's `alerts/ingest.py` (Berlin / remote, student roles; one job of two sites = one row with both links); `service.py` remembers the Message-IDs read (~/.jobhunt/alerts_state.json, 0600), then runs the lead import.
+- Login: Gmail address (config) + Google app password (Keychain, else config 0600 — `secrets.gmail_passwords`), checked on connect; never sent back or logged.
+- API: GET /api/alerts, PUT/DELETE /api/alerts/account, POST /api/alerts/fetch. UI: "📬 Fetch new jobs" in the top bar (connect dialog when not connected), "✦ new" on the jobs it added, list switched to "Newest first"; Settings → Job alerts card.
+- To check against the first real Indeed and Glassdoor alert e-mails (their HTML is parsed by card heuristics; an alert that yields no job is reported as "could not be read").
+
+## T192 — Fetch new jobs opens only the Gmail label "Job Alerts" (done)
+User (5 Dec 2026): "for safety reasons, make it only search the Job Alerts". `imap._alerts_folder` selects the label "Job Alerts" (EXAMINE, read-only) and nothing else — never the inbox or "All Mail"; without that label nothing is read and the user is told to create the Gmail filter. The sender search stays inside the label as a second guard.
+
+## T196 — "Use in this CV" can replace a project (done)
+Found in the user's data (6 Dec 2026, lead 584): a planned project was added to the CV; in the project chat the user wrote that this idea brings no value and asked for another one instead — the new project was added and the rejected one stayed.
+- `RunService.add_bullets(…, replace_entries=[entry ids])`: those project entries leave the CV in the same step (never education / work, never the bank); `outcome.applied`: “Replaced “A” with “B” … “A” stays in your bullet bank; no AI request.”
+- `POST /projects/drafts/{id}/use {version_id, replaces?}`: a list = exactly those; `[]` = next to them; left out = the draft's `rejects` that this CV prints.
+- `rejects` of a draft (`projects.rejected_projects`, deterministic): the bank's projects that “You said” turns down — a sentence names the project by two words of its title, and that sentence or its neighbour says no / instead / another / better / replace. A default for the button, never a silent guess: the UI always sends `replaces`.
+- UI (Projects for this job, a written project): “Use in this CV (vN), replacing “A”” is the main button when the chat turned A down, with “Add next to it instead”; “…or in the place of:” offers every other project of the CV. A project that is in the CV says so instead of offering the button again. tests/test_replace_project.py.
+
+## T197 — A full page: planned projects go first, real content is never cut for a plan (withdrawn by T199)
+Lead 584: to fit projects that say “Planned … not yet built”, a built project, two lines of the working-student job and a line of the degree were dropped, and the note said only “2 other bullets were dropped”.
+- `profile.planned(entry)`: a project whose header says “(Planned)” / “geplant” or one of whose bullets says “not yet built”. Version view: `project_entries[].planned` (the chip says “· planned”).
+- `_tighten_once` (AI runs and “Use in this CV”): a bullet of a planned project goes before any real bullet, whatever its priority.
+- “Use in this CV” of a project that is itself planned costs no real bullet: other planned bullets go first, then its own last bullets (“Only 1 of the 2 bullets of “B” fit on the page — left out: “…”. … nothing else was cut”); when not even one bullet fits: `409 cannot_fit` (`PlanDoesNotFit`) naming the bullet it would have cost and pointing to “in the place of”. A built project makes room as before (lowest priority first).
+- `outcome.applied` names what went: “Dropped to keep the CV on one page: “first words …” (entry)”. tests/test_drop_priority.py.
+- Not done: a version made by replace / remove does not put back what an earlier step dropped for the project that left (regenerate does).
+
+## T198 — No stale "no project could be added" note (done)
+Lead 584: v5 and v6 (made by “Use in this CV”) still carried the run's note “Projects for this job … none could be added to the CV truthfully”. The filter looked for `kind == "bank"`; the AI had said `other`. `projects.project_note` recognises the note by what it says; a version that adds a project drops it (other notes stay; taking a project out does not drop it), and the note gets its “Projects for this job…” button. tests/test_stale_project_note.py.
+
+## T199 — Nothing is cut to fit a page (done)
+Lead 584, runs 23/24: the user pasted two bullets of a planned project and asked for exactly them; the AI filled the page, it overflowed, and T197's planned-first Tighten dropped the bullet the user had asked for — and the run's result did not name it.
+- The Tighten loop is gone from `generate_cv`, `add_bullets` (use / replace) and `relayout`; `_tighten_once`, `CannotFitOnePage`, `PlanDoesNotFit`, `MAX_FIT_ROUNDS` and every `409 cannot_fit` with them. tests/test_drop_priority.py is deleted; the Tighten tests of test_pipeline.py now say that nothing is cut.
+- `outcome.pages`; a version longer than a page says so in `outcome.applied`; the CV tab shows “2 pages” and **Make it fit on one page** (`POST /cv-versions/{id}/fit`, one AI request = a revision with `FIT_REQUEST`).
+- Every AI revision names what it took out or shortened against the version it revised (`runs._since`).
+- Prompt rule 6: aim for one page; the app cuts nothing, so what the candidate asks for by name is always in. tests/test_no_cutting.py.
+
+## T200 — The AI can build the CV the comment asks for (done)
+Lead 584: “separate these into two independent projects” was answered with “Project headings come from the bank”.
+- `CvDraft.cv_entries` (`CvEntry`): entries a CV has of its own (`cv-<slug>`) and headings it prints for Bank entries; CV-local bullets `<entry>#cv-<hash>`. `Profile.with_cv(draft)` overlays them (origin "cv"); `RunService._profile_of`, the version view, coverage and CV prep use it.
+- `cv.local.localise`: ids for what the AI made; ids are stable through later revisions. `normalise_free` (the app's path): the draft as built — no restoring of entries, no forced order, no variant swap; an empty summary or skills list removes that section; skills may get a keyword. The strict `normalise` stays for the tests that force the fact check.
+- Prompt (open rules 1, 4, 8, 12): structure is the candidate's; `cv_entries` is how an entry is made or re-titled; a revision starts from `<previous_draft>` “with everything they changed by hand”.
+- Render: no summary section when the summary is empty; a degree or job without bullets is a heading. tests/test_free_cv.py (the lead-584 comment → exactly two project entries, one bullet each, two pages, nothing dropped, bank untouched).
+
+## T201 — Edit this CV by hand (done)
+- `cv.edit.apply_edit` (pure) + `RunService.edit` + `POST /cv-versions/{id}/edit`: delete a bullet / entry / section, rewrite a bullet or the summary, rename a heading, add a bullet or an entry (also in a new section), move a bullet or an entry. A new version each time, no AI request, bank untouched. T195's `entries/remove` route and `remove_entry` are folded into it (the ✕ chip calls `delete_entry`; a degree or a job can be deleted too).
+- “Save to bank”: a bullet of a Bank entry through the existing Add-to-bank dialog; a CV-local project through `POST /cv-versions/{id}/entries/bank` (`bank.add_entry`).
+- UI: `views/editcv.js`, the panel “Edit this CV”. Checked in headless Chrome against a throwaway server (add / edit / rename / move / delete entry / new section / delete section / 2 pages → Make it fit). tests/test_edit_cv.py.
+- Not done: editing skill items by hand; saving a CV-local degree or job to the bank; after “Save to bank” the CV keeps its own ids (the editor shows it as saved by text / title).
+
+## T202 — The static lead lists are retired (done)
+User (6 Dec 2026): `job_leads.md` and `job_leads_remote.md` were filled once by a manual search (28 Nov 2026) and are never updated — stop importing them.
+- `importer.LIST_FILES` = `job_leads_app.md` + `job_leads_alerts.md` (and `tracker.md`, as before); the two retired files are `RETIRED_FILES` — never read, never written, not deleted.
+- Their leads stay: a lead with an origin in a list the import does not read keeps that origin and what that list gave it — curated fit, label, links, dates — where it precedes the lists read now (`_keep_unread`; `Store.imported_lead`), and is never marked gone, also when it leaves the alerts (`Store.mark_gone(keep=…)`). A row added to a retired file is no lead; a row removed there closes nothing.
+- "Fetch new jobs" no longer opens the two files to mark an alert `in lists` (`leadlist.known_keys` is gone; rows that have the mark keep it).
+- Sync reports `alerts` only. The Berlin / Remote filters are places, not lists — unchanged.
+- Tests start where the user is: `tests/legacy.py` (`import_every_list`, through `import_all(lists=…)`) puts the leads of all four fixture lists in the store before the app starts (conftest `paths`; `scripts/_harness.py` does the same for smoke / screenshots). tests/test_importer.py (the five T202 tests), test_sync.py.
+
+## T203 — StepStone job alerts in "Fetch new jobs" (done)
+User (6 Dec 2026): add the StepStone alert e-mails (`info@jobagent.stepstone.de`) the way of T191 / T192. Their cards link through personal click-tracking links (`https://click.stepstone.de/f/a/…`) that name no job.
+- `parse.parse_stepstone` (pure): the cards of the user's matches — title, company, place, click link (`AlertJob.link`, no `url` / `key` yet). Text part first (title line, link line, company, place; it cuts long titles later than the HTML), HTML part otherwise (a click link with a text, then two texts; the logo link has none). Everything from "Andere Bewerber interessierten sich auch für diese Jobs", "Weitere passende Jobs anzeigen", "E-Mail-Einstellungen", "abbestellen" or the footer on is no card; and whatever the layout becomes, a link whose text says unsubscribe / abmelden / Einstellungen / pausieren / löschen is never a card. A cut title ends in "…".
+- `mailalerts/stepstone.py`: `resolve_click(link, get=…)` — one GET, redirects not followed, only `https://click.stepstone.de`, the posting fetcher's SSRF-safe client, 8 s, no cookies, body not read; `job_id_of(Location)` takes the number of `/stellenangebote--…-<id>-inline.html` from `returnUrl` (host stepstone.de). The Location's `magicLink` login token and the click link are never followed, stored, logged or put in an error. Job: `https://www.stepstone.de/stellenangebote----<id>-inline.html`, key `ss:<id>`, label "StepStone alert". The HTTP library logs every request address at INFO (the app's log level): a filter on its loggers drops any record with a click link or `magicLink`.
+- `service._stepstone_jobs`: a request only for a card the list would keep (`leadlist.wanted`: Berlin area / remote Germany, student titles) whose job the list does not have from StepStone yet (same company and title — a later mail repeats a job under a new link), once per fetch; at most `MAX_RESOLVE` = 25 — cards beyond wait: their mail is not marked read and the next fetch looks as far back. A card that does not resolve is skipped, counted and not asked again (`alerts_state.json` keeps its company and title, never the link). Result: `stepstone: {resolved, unresolved, waiting}`; the toast says both.
+- `imap.SENDERS` + `jobagent.stepstone.de` (inside the label "Job Alerts" only, as T192). `Deps.resolve_alert_link` (none with `JOBHUNT_NO_FETCH`; the tests' default asks nothing).
+- UI: the button, the connect dialog and the Settings card name StepStone, say that its sender must be added to the Gmail filter of "Job Alerts", and what is asked of StepStone. USER_GUIDE: "New jobs from your alert e-mails". tests/test_mailalerts.py — synthetic mail (invented tokens and names).
+- Not done: the full title of a cut one (the posting has it); a real request was not made by the tests or by this ticket — the answer's shape is the one seen on 30 Nov 2026 (docs: 302 + `returnUrl`).
+
+## T204 — the LinkedIn profile kit is removed (done)
+User (10 Dec 2026): remove the LinkedIn tab completely for now.
+- Gone: the sidebar tab and its view (`web/js/views/linkedin.js`, its CSS), `GET/POST /api/linkedin` (`api/linkedin.py`), `jobhunt/linkedin.py`, the fake provider's `linkedin_kit` task, `tests/test_linkedin.py`, the T149 kit tests of `test_iteration17.py`, and the kit steps of `scripts/smoke.py` / `scripts/screenshot.py`. README, USER_GUIDE and SPEC D-24 (retired) say so.
+- Kept: `guard.misattributed` (the comment facts use it; its test moved to `test_guard_experience.py`). Kits stored before (`state` keys `linkedin_kit:en|de`) are left in the database, unread. Everything else named LinkedIn — alert e-mails, the company's own posting of a LinkedIn-only job, contacts' profile links, CV link labels, never reading linkedin.com — is unchanged.

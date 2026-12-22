@@ -173,6 +173,35 @@ through, press **Seen — clear the list**; from then on this place lists the le
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
 
+## New jobs from your alert e-mails: 📬 Fetch new jobs (1 minute, no AI)
+
+**📬 Fetch new jobs** (top bar) reads the job-alert e-mails of **LinkedIn, Indeed, Glassdoor and StepStone** and adds
+their jobs, newest first, marked **✦ new**. Only Berlin-area and remote (Germany) jobs are kept, and no senior /
+full-time / internship titles. Nothing in your mailbox is changed: the app opens only the Gmail label
+**Job Alerts**, read-only — never the inbox.
+
+Set up once:
+
+1. **Gmail filter** (Gmail → Settings → Filters → Create a new filter). *From:*
+   `jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR indeed.com OR glassdoor.com OR info@jobagent.stepstone.de`
+   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **StepStone was added later (T203): if
+   your filter is older, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
+   not under the label. To bring in StepStone mails you already have, tick "Also apply filter to matching
+   conversations" when you save the filter.
+2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
+   "JobHunt", paste the 16 letters into the dialog the button opens. It is kept in the Keychain.
+
+**StepStone is the one site the app has to ask.** A StepStone e-mail does not name the job: each card links
+through a personal tracking link. For every new card that fits (place and title), the app requests that link
+**once**, does not follow it, and reads from the answer only the job's number — the job is stored as
+`https://www.stepstone.de/stellenangebote----<number>-inline.html`. StepStone counts this as a click on the job.
+The tracking link and the login token in its answer are never followed, stored or logged; "Diese E-Mail
+abbestellen", "E-Mail-Einstellungen verwalten", "Weitere passende Jobs anzeigen" and the footer links are never
+opened; the block "Andere Bewerber interessierten sich auch für diese Jobs" is left out (those are not your
+search). A job StepStone does not resolve is skipped and the message says how many; at most 25 are asked per
+click — the message says when more wait ("fetch again"). StepStone cuts long titles in its e-mails
+("Werkstudentin Supply Chain & Logistics Ope…"): the card shows it that way until you open the posting.
+
 ## A job from LinkedIn: find the company's own posting (1 minute, no AI)
 
 LinkedIn is never read by the app, so a job that came from a LinkedIn alert has no posting — and a CV made from
@@ -338,10 +367,6 @@ box lists it: *You ticked no sentence … Tick what you did … and run it again
 - **Projects for this job → You said** — **All of this is done** ticks every sentence **without a hint**. A row with
   a hint (a plan, somebody else's work, a "not", a question, the text of an idea) is left out, and the list says so:
   *2 rows left out — tick them yourself if true.*
-- **LinkedIn profile → "What should the profile be found for?"** — that line is an instruction too. "I want to learn
-  Kubernetes" does not make Kubernetes a skill of yours; tick **This is a fact** only for a sentence that is one
-  ("I am available from March 2027"). Without a tick no AI request is spent, nothing is
-  saved, and **Add to bank** stays closed.
 - **"Done? Write what you built"** (the to-do of an idea in Today) — it is done when you have written what you built
   **and ticked it**.
 
@@ -458,9 +483,36 @@ change…**. You see the lines that will be added to `master_cv.tex`, as a diff.
 them; **Commit & push** offers the file the next time.
 
 **Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
-the entry into that CV word for word, runs the fact check and keeps the page at one page — if it is full, the
-bullets with the lowest priority are dropped and *What changed* lists them. No request is spent. Every CV you
+the entry into that CV word for word. Nothing is dropped to make room: if the CV gets longer than a page, the
+version says so (**2 pages**) and you decide what goes — see *Length* below. No request is spent. Every CV you
 generate afterwards can choose the project like any entry of your bank.
+
+**Length: nothing is cut for you.** One page is what the AI aims for, but the app never removes a bullet by itself.
+When a version is longer, **2 pages** stands beside the version buttons with **Make it fit on one page**: one AI
+request that shortens bullets and takes out the least important ones. The new version lists every bullet it took
+out or shortened ("Taken out in this version: …"). Or take out what you do not need yourself under *Edit this CV*.
+
+**Edit this CV.** Below the result, *Edit this CV* shows the CV piece by piece. Every click makes a new version at
+once — no AI request, and your bullet bank is not changed:
+- **✕ / Delete / Delete section** — a bullet, an entry (also a degree or a job), or a whole section (summary and
+  skills too);
+- **Edit** — rewrite a bullet or the summary by hand (`**two asterisks**` make bold);
+- **Rename** — the heading this CV prints for an entry (title, the text beside it, the second line);
+- **+ Bullet**, **+ Entry**, **+ Entry in a new section** — your own text; a project needs at least one bullet;
+- **↑ ↓** — move a bullet inside its entry, or an entry inside its section.
+What you add is marked *this CV only*. **Save to bank…** writes a bullet (into its entry) or a whole project you
+added into `master_cv.tex` — only then can other CVs use it. *Regenerate* starts from the version you see, with
+your edits.
+
+**Ask for any change.** In the feedback box you can ask for more than wording: "delete everything in projects and
+add these two as separate projects", "merge the two agent projects", "put projects before work", "drop the summary".
+The AI builds that CV; entries it creates are in this CV only, like your own edits.
+
+**…replacing another project.** When the CV already prints projects, the same place offers **…or in the place of:**
+with one small button per project: the new version has your project *instead of* that one (it stays in your bullet
+bank). If you wrote in "You said" that an earlier project should make way ("the German documents idea brings no
+value — a better one instead"), the main button already reads **Use in this CV (vN), replacing "…"** and **Add next
+to it instead** is the other choice. No AI request either way.
 
 **The same thing twice.** If you stated a fact in a comment (it is a bullet under a degree or a job) and then
 wrote the same thing as a project, the CV has both after *Use in this CV*. The result says **⚠ This CV says one
@@ -653,22 +705,6 @@ document (or "du / dein / euch" in a formal one) the yellow box lists it — "se
 sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
 "3 December 2026"), never "2026-12-03".
 
-## LinkedIn profile (once, 10 minutes)
-
-**LinkedIn** in the sidebar writes the texts of your profile from the same bullet bank: a **headline**, the
-**About** text and a **description per role**, in English or German (LinkedIn can keep both). Type what the
-profile should be found for ("business / consulting roles"), choose the category whose summary fits, press
-**Write kit** (one AI request). What you type there steers the AI and states nothing about you: a sentence of it
-is a fact only when you tick **This is a fact** in the list under the line (see *How facts from your comments
-work*) — what you want to learn or what a friend uses never reaches the profile. Each block shows its length against LinkedIn's limit and has a **Copy** button;
-you paste the texts into LinkedIn yourself — the app sends nothing there.
-
-The fact check is the letter's, and one step stricter for the roles: a description may only say what *that*
-job's bullets say — "90 %" under the other employer is removed and listed. Title, company and dates beside
-each description are your bank's; enter them in LinkedIn as they stand. Skills are your bank's skills list,
-most relevant first. Read every text once before you paste it: the list under the skills says what was
-removed and why.
-
 ## 10. Commit & push to Overleaf
 
 Press **Commit & push…** — on the Activity checklist, in the green strip above the Make CV box or in the
@@ -739,8 +775,10 @@ Overleaf PDF is the one you send, look at it once before sending.
   box in other words — and tell `docs/UX_WALKTHROUGH.md`.
 - **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (Overleaf, or any
   editor); the app only ever adds.
-- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the lists from
-  the CV repo.
+- **A lead is missing** — **Sync** at the bottom of the sidebar → **Import again** re-reads the jobs you added
+  (`job_leads_app.md`), the job alerts (`job_leads_alerts.md`) and `tracker.md` from the CV repo. The two old
+  hand-kept lists `job_leads.md` and `job_leads_remote.md` are no longer read: the jobs they brought stay in the
+  app, but a row you add to them now does not appear — use **＋ Add job** or **📬 Fetch new jobs**.
 - **A push or pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read

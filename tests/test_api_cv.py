@@ -114,15 +114,16 @@ def test_refusal_fails_the_run_with_provider_refused(client):
     assert client.get(f"/api/leads/{lead_id}").json()["versions"] == []
 
 
-def test_compile_failure_and_overflow_are_mapped(paths, clock):
+def test_compile_failure_is_mapped_and_a_cv_that_is_too_long_is_kept_with_its_page_count(paths, clock):
     from jobhunt.cv.compile import FakeCompiler
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(fail_with="! Undefined control sequence.")))
     lead_id = lead_of(client, "Northwind AG")["id"]
     run = client.get(f"/api/cv-runs/{start(client, lead_id)}").json()
     assert run["error"]["code"] == "compile_failed" and "Undefined control sequence" in run["error"]["message"]
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(lines_per_page=3)))
-    run = client.get(f"/api/cv-runs/{start(client, lead_id)}").json()
-    assert run["error"]["code"] == "cannot_fit"
+    version = make_cv(client, lead_id)                                 # T199: nothing is cut, nothing fails
+    assert version["pages"] == 5 and version["dropped"] == []
+    assert any("5 pages long" in line and "nothing was cut" in line for line in version["outcome"]["applied"])
 
 
 def test_broken_bank_fails_the_run_with_profile_error(client, cv_repo):

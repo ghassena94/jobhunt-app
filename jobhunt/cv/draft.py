@@ -21,6 +21,29 @@ class EntryDraft(BaseModel):
     bullets: list[BulletDraft]
 
 
+class CvEntry(BaseModel):
+    """An entry as THIS CV prints it (T200). Either an entry the CV has of its own — its id starts with "cv-"; the AI
+    made it because the comment asked (a project split in two, a new heading) or the user added it by hand — or the
+    heading this CV prints for a Bank entry (the Bank entry's id). It lives in the CV version only: the Bank is not
+    written. `section_title` matters for a project: the section it stands in."""
+
+    entry_id: str
+    section: Literal["education", "work", "projects"]
+    section_title: str
+    title: str
+    right: str              # beside the title: dates (education, work) or the type line (a project)
+    line2_left: str
+    line2_right: str
+
+
+LOCAL_ENTRY = "cv-"         # the id of an entry that only a CV version has
+LOCAL_BULLET = "#cv-"       # … and of a bullet that only a CV version has: "<entry id>#cv-<hash>"
+
+
+def is_local(some_id: str) -> bool:
+    return some_id.startswith(LOCAL_ENTRY) or LOCAL_BULLET in some_id
+
+
 class SkillGroupDraft(BaseModel):
     group_id: str
     items: list[str]
@@ -55,13 +78,17 @@ class CvDraft(BaseModel):
     entries: list[EntryDraft]
     skills: list[SkillGroupDraft]
     rationale: str
+    cv_entries: list[CvEntry] = []                      # T200: entries and headings of this CV only — content, stored
     layout_requests: list[LayoutRequest] = []           # T99: link texts and section titles — the app applies them
     proposed_bank_bullets: list[ProposedBullet] = []    # T101: facts of the comment, offered for the Bank
     not_done: list[NotDone] = []                        # T102: what was asked and not done
 
     def content(self) -> dict:
         """The draft as it is stored and shown in a prompt: the CV's content, without the requests."""
-        return self.model_dump(exclude=set(REQUEST_FIELDS))
+        out = self.model_dump(exclude=set(REQUEST_FIELDS))
+        if not out["cv_entries"]:             # a CV with nothing of its own is stored as it always was
+            del out["cv_entries"]
+        return out
 
 
 class Finding(BaseModel):
@@ -154,6 +181,53 @@ def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profi
     if best is None or -best[0][0] < _informative(profile, mine, posting_words) + VARIANT_MARGIN:
         return None
     return best[1], best[2]
+
+
+def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
+    """T200 — what the app runs (no fact rules, T190): the draft is taken as the AI wrote it, in its order. Only what
+    can not be printed is fixed, each fix one `structure` Finding: an entry the Profile of this CV does not have, a
+    bullet without a text or without a home, an id used twice. An education or work entry may stand without a
+    bullet (a heading); a project without a bullet is left out. Nothing is restored, reordered or swapped: the
+    candidate may have asked for exactly this CV. The input is not modified."""
+    findings: list[Finding] = []
+
+    def note(where: str, excerpt: str, message: str) -> None:
+        findings.append(Finding(rule="structure", severity="warning", where=where, excerpt=excerpt[:120], message=message,
+                                action="removed"))
+
+    entries: list[EntryDraft] = []
+    seen: set[str] = set()
+    for entry_draft in draft.entries:
+        entry = profile.entry(entry_draft.entry_id)
+        if entry is None:
+            note(entry_draft.entry_id, entry_draft.entry_id, "This entry has no heading — it was left out.")
+            continue
+        home = next((e for e in entries if e.entry_id == entry.id), None)
+        if home is None:
+            home = EntryDraft(entry_id=entry.id, bullets=[])
+            entries.append(home)
+        for bullet in entry_draft.bullets:
+            source, text = profile.bullets.get(bullet.source_id), bullet.text.strip()
+            if not text:
+                note(bullet.source_id, "", "A bullet without a text was left out.")
+            elif source is None or source.entry_id != entry.id or bullet.source_id in seen:
+                note(bullet.source_id, text, "This bullet could not be placed — it was left out.")
+            else:
+                seen.add(bullet.source_id)
+                home.bullets.append(BulletDraft(source_id=bullet.source_id, text=text, priority=min(5, max(1, bullet.priority))))
+    for entry_draft in [e for e in entries if not e.bullets and profile.entry(e.entry_id).section == "projects"]:
+        note(entry_draft.entry_id, profile.entry(entry_draft.entry_id).title, "Project entry had no bullets — left out.")
+    entries = [e for e in entries if e.bullets or profile.entry(e.entry_id).section != "projects"]
+    skills: list[SkillGroupDraft] = []
+    for group_draft in draft.skills:
+        items = list(dict.fromkeys(i.strip() for i in group_draft.items if i.strip()))
+        if profile.group(group_draft.group_id) is None or any(g.group_id == group_draft.group_id for g in skills):
+            note(f"skills:{group_draft.group_id}", group_draft.group_id, "This skill group is not in your bullet bank — left out.")
+        elif items:
+            skills.append(SkillGroupDraft(group_id=group_draft.group_id, items=items))
+    present = {e.entry_id for e in entries}
+    return CvDraft(language=draft.language, summary=draft.summary.strip(), entries=entries, skills=skills,
+                   rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present]), findings
 
 
 def normalise(draft: CvDraft, profile, posting: str = "") -> tuple[CvDraft, list[Finding]]:

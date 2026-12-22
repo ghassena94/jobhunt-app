@@ -185,7 +185,7 @@ def earlier_contact(text: str, where: str, stated: tuple[str, ...] = (), intervi
     has taken place — unless one of the `stated` texts (the user's comment) speaks of one. `interview`: the
     application had its interview (a thank-you, a follow-up after it) — a phrase that names the interview itself is
     fine, one that says what was agreed, promised or recommended is not."""
-    if any(_CONTACT_STATED.search(own or "") for own in stated):
+    if any(_CONTACT_STATED.search(own or "") for own in stated) or not factcheck.reported("contact"):
         return []
     fine = lambda phrase: interview and _INTERVIEW_ITSELF.search(phrase) and not _SAID_IN_IT.search(phrase)
     return [Finding(rule="contact", severity=factcheck.severity("error"), where=where, excerpt=one_line(m.group(0)),

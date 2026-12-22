@@ -82,6 +82,7 @@ class Server:
     def __enter__(self) -> "Server":
         if not self.fresh:
             shutil.copytree(FIXTURE_REPO, self.cv_repo)
+            self._leads_of_the_retired_lists()
         shutil.copytree(FIXTURE_REPORTS, self.tmp / "reports")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
         env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")       # the user's git config plays no part
@@ -114,8 +115,8 @@ class Server:
         if self.now:
             env.update(JOBHUNT_NOW=self.now)
         saved = {} if self.budget is None else {"ai_daily_budget": self.budget}
-        if self.fact_check is not None:
-            saved["fact_check"] = self.fact_check
+        if self.fact_check:               # T190: the app never checks facts — only the strict-mode smoke sections turn it on
+            env.update(JOBHUNT_TEST_STRICT_FACTS="1")
         if self.fresh:                    # the default folder (../jobHunt beside the app) must not be what a fresh start finds
             saved["cv_repo"] = str(self.tmp / "no-cv-yet")
         if saved:
@@ -129,6 +130,19 @@ class Server:
             self.__exit__(None, None, None)
             raise
         return self
+
+    def _leads_of_the_retired_lists(self) -> None:
+        """T202: the app no longer reads job_leads.md / job_leads_remote.md; their leads are in the store already —
+        as on the user's Mac — before the server starts."""
+        sys.path.insert(0, str(ROOT))
+        from jobhunt.clock import stamp
+        from jobhunt.leads.importer import LIST_FILES, RETIRED_FILES, import_all
+        from jobhunt.store import Store
+        now = datetime.fromisoformat(self.now) if self.now else datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        import_all(self.cv_repo, Store(self.tmp / "data" / "jobhunt.db"), now.date(), now=stamp(now),
+                   lists={**LIST_FILES, **RETIRED_FILES})
 
     def _start(self) -> None:
         with open(self.log, "a") as log:
