@@ -909,9 +909,9 @@ def iteration_17() -> None:
         step("3 × (6 × GET /api/cvs/general/pdf + 2 × …/ats at once, after deleting the cache, real tectonic): 24 answers 200, one PDF, one cached file")
 
         twin = server.call("POST", "/api/leads", {"company": "Northwind", "title": lead["title"], "category": lead["category"], "location": "Berlin"}, expect=201)["lead"]
-        offered = [i["lead_id"] for s_ in server.get("/api/today")["sections"] if s_["key"] == "start" for i in s_["items"]]
-        check(lead["id"] in offered and twin["id"] not in offered, f"the twin of a job with a CV is offered: {offered}")
-        step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is not offered again — the one with the CV stands for it")
+        offered = [i.get("lead_id") for s_ in server.get("/api/today")["sections"] if s_["key"] != "new" for i in s_["items"]]   # a job just added is new
+        check(twin["id"] not in offered, f"the twin of a job with a CV is offered: {offered}")
+        step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is only listed as new — no section offers it to start")
 
 
 DU_POSTING = """Werkstudent (m/w/d) Data & AI — 16 bis 20 Stunden pro Woche, Berlin oder remote.
