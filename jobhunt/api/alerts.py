@@ -74,6 +74,5 @@ def fetch(request: Request):
         raise ApiError(409, "not_connected", str(exc)) from None
     except MailError as exc:
         raise ApiError(502, "mail_failed", str(exc)) from None
-    if result["new"]:
-        seed_sources(deps.store, deps.stamp())               # a link to the company's own board makes it the company's source
+    seed_sources(deps.store, deps.stamp())                   # a link to the company's own board makes it the company's source
     return result

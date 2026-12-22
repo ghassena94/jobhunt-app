@@ -47,8 +47,20 @@ def load_state(store: Store, home: Path | None = None) -> dict:
     return state if isinstance(state, dict) else {}
 
 
-def save_state(store: Store, state: dict) -> None:
+def save_state(store: Store, state: dict, home: Path | None = None) -> None:
     store.set_state(STATE_KEY, json.dumps(state))
+    old = home / "alerts_state.json" if home is not None else None
+    if old is not None and old.exists():
+        old.replace(old.with_name("alerts_state.json.moved-to-database"))     # read once; the database has it now
+
+
+def forget_read_mails(store: Store) -> None:
+    """The next fetch reads the last FIRST_DAYS of alert mail again — after the places changed, so jobs skipped
+    before can come in. Jobs already in the database are not added twice."""
+    state = load_state(store)
+    state.pop("read", None)
+    state.pop("last_day", None)
+    save_state(store, state)
 
 
 def since_day(state: dict, today: date) -> date:
@@ -150,5 +162,5 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
     result = {"mails": len(mails), "new": sum(by_source.values()), "by_source": {k: v for k, v in by_source.items() if v},
               "unreadable": dict(unreadable), "found": len(jobs), "stepstone": stepstone, "since": since.isoformat(), "at": now}
     state["last"] = result
-    save_state(store, state)
+    save_state(store, state, home)
     return result

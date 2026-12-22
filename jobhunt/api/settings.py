@@ -55,10 +55,14 @@ async def put_settings(request: Request):
         changes["workspace"] = None                                     # a path typed here is a local folder again (T92)
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
+    before = deps.config.load()
     try:
-        deps.config.update(**changes)
+        after = deps.config.update(**changes)
     except (ValueError, TypeError) as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
+    if (before.alert_places, before.alert_remote) != (after.alert_places, after.alert_remote):
+        from ..mailalerts.service import forget_read_mails
+        forget_read_mails(deps.store)                                   # jobs the old places skipped can come in now
     if repo_changed:
         from ..cvrepo import read_cv_repo
         request.app.state.repo_error = read_cv_repo(deps)

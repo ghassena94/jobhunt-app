@@ -58,7 +58,7 @@ def connect(body: Connection, request: Request):
     except WorkspaceError as exc:
         raise ApiError(409, "workspace_failed", str(exc)) from None
     from ..cvrepo import read_cv_repo
-    state.repo_error = read_cv_repo(deps)                 # the lead lists of the new folder, at once
+    state.repo_error = read_cv_repo(deps)                 # tracker.md of the new folder, at once
     return {**view(deps), "pull": result["pull"]}
 
 

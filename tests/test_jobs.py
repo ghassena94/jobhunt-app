@@ -89,3 +89,53 @@ def test_an_older_database_keeps_its_jobs_and_learns_how_they_came_in(tmp_path):
     assert {c: l["came_in"] for c, l in leads.items()} == {"A": "alert", "B": "hand", "C": "alert", "D": "hand"}
     assert leads["B"]["saved"] is True and leads["B"]["notes"] == "mine" and leads["B"]["application_status"] == "applied"
     assert not {"origins", "listing_status", "gone"} & set(leads["A"])
+
+
+def test_an_update_backs_the_database_up_first_and_a_failed_one_changes_nothing(tmp_path, monkeypatch):
+    import jobhunt.store as store_module
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    for sql in MIGRATIONS[:-1]:
+        db.executescript(sql)
+    db.execute(f"PRAGMA user_version = {len(MIGRATIONS) - 1}")
+    db.execute("INSERT INTO leads(company, title, category, first_seen_at, last_seen_at) VALUES ('A', 'B', 'technical', 'x', 'x')")
+    db.commit()
+    db.close()
+    broken = MIGRATIONS[-1].replace("DROP TABLE imports;", "DROP TABLE imports; SELECT no_such_function();")
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*MIGRATIONS[:-1], broken])
+    try:
+        Store(path)
+    except sqlite3.OperationalError:
+        pass
+    db = sqlite3.connect(path)
+    assert db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) - 1
+    assert "came_in" not in [c[1] for c in db.execute("PRAGMA table_info(leads)")]           # nothing half-done
+    db.close()
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    assert [l["company"] for l in Store(path).list_leads()] == ["A"]                         # and the next start succeeds
+    backup = tmp_path / f"old.db.bak-v{len(MIGRATIONS) - 1}"
+    assert backup.exists() and sqlite3.connect(backup).execute("SELECT company FROM leads").fetchall() == [("A",)]
+
+
+def test_changing_the_places_reads_the_last_alerts_again(deps, client):
+    from tests.test_mailalerts import _mailbox
+    deps.mail_connect = _mailbox()
+    client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
+    client.put("/api/settings", json={"alert_places": ["Hamburg"], "alert_remote": False})
+    assert client.post("/api/alerts/fetch").json()["new"] == 0
+    assert client.post("/api/alerts/fetch").json()["mails"] == 0                # read: not read again
+    client.put("/api/settings", json={"alert_places": ["Berlin"]})
+    again = client.post("/api/alerts/fetch").json()
+    assert again["mails"] == 4 and again["new"] >= 3
+
+
+def test_a_job_from_linkedin_and_stepstone_is_one_job_with_both_links(tmp_path):
+    from jobhunt.store import Store as S
+    from tests.test_mailalerts import FakeImap, FakeStepstone, _fetch, _raw, _resolver, _ss_mail
+    text = "Werkstudent:in Data Engineering (m/w/d)\nProseware AG\nBerlin-Mitte\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000077/\n"
+    store = S(tmp_path / "x.db")
+    box = FakeImap([_raw("LinkedIn <jobalerts-noreply@linkedin.com>", "Neue Jobs", "Sun, 29 Nov 2026 08:00:00 +0100", text=text,
+                         ident="<li-77@linkedin.com>"), _ss_mail("<ss-1@stepstone.de>")])
+    _fetch(store, box, resolve=_resolver(FakeStepstone()))
+    proseware = [l for l in store.list_leads() if l["company"] == "Proseware AG"]
+    assert len(proseware) == 1 and [p["name"] for p in proseware[0]["platforms"]] == ["LinkedIn alert", "StepStone alert"]

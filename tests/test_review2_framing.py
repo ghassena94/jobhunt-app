@@ -14,7 +14,7 @@ def test_no_response_may_be_shown_inside_another_sites_frame(client, path):
 
 def test_refused_requests_carry_the_headers_too(client):
     bad_host = client.get("/api/health", headers={"Host": "evil.example"})
-    csrf = client.post("/api/import", json={}, headers={"X-JobHunt": "0"})
+    csrf = client.post("/api/leads", json={}, headers={"X-JobHunt": "0"})
     assert (bad_host.status_code, csrf.status_code) == (400, 403)
     for response in (bad_host, csrf):
         assert response.headers["X-Frame-Options"] == "SAMEORIGIN"

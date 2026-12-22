@@ -131,7 +131,11 @@ MIGRATIONS: list[str] = [
     # the old search's listing status and the "dropped out of its list" flag are gone.
     """
     ALTER TABLE leads ADD COLUMN came_in TEXT NOT NULL DEFAULT 'alert';
+    ALTER TABLE leads ADD COLUMN last_alert TEXT;
     UPDATE leads SET came_in = 'hand' WHERE origins LIKE '%"list": "app"%' OR origins LIKE '%"list": "tracker"%';
+    UPDATE leads SET last_alert = COALESCE((SELECT MAX(substr(h.detail, -10)) FROM lead_history h
+                                            WHERE h.lead_id = leads.id AND h.kind = 'reposted'), posted_date)
+        WHERE came_in = 'alert';
     ALTER TABLE leads DROP COLUMN listing_status;
     ALTER TABLE leads DROP COLUMN origins;
     ALTER TABLE leads DROP COLUMN gone;
@@ -144,7 +148,7 @@ REPOST_AFTER_DAYS = 7           # a posting date this much later than the last k
 
 # The columns a new lead is created with; user state (saved, hidden, notes, category_override) is never in here.
 LEAD_FIELDS = ("company", "title", "url", "category", "fit", "label", "location", "remote",
-               "posted_date", "date_approx", "platforms", "came_in")
+               "posted_date", "date_approx", "platforms", "came_in", "last_alert")
 CAME_IN = ("alert", "hand")
 LEAD_SELECT = """
     SELECT l.*, a.status AS application_status,
@@ -171,9 +175,32 @@ class Store:
         with self._tx() as db:
             db.execute("PRAGMA journal_mode=WAL")
             version = db.execute("PRAGMA user_version").fetchone()[0]
+        if 0 < version < len(MIGRATIONS):
+            self._back_up(version)
+        db = sqlite3.connect(self.db_path, timeout=10)
+        try:
             for i, sql in enumerate(MIGRATIONS[version:], start=version + 1):
-                db.executescript(sql)
-                db.execute(f"PRAGMA user_version = {i}")
+                # one migration and its version number as one transaction: a migration that fails half-way leaves
+                # the database as it was, and the next start tries it again
+                db.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {i};\nCOMMIT;")
+        except Exception:
+            if db.in_transaction:
+                db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def _back_up(self, version: int) -> None:
+        """A copy of the database as it was before an update changes it: `jobhunt.db.bak-v<version>` beside it."""
+        target = self.db_path.with_name(f"{self.db_path.name}.bak-v{version}")
+        if target.exists():
+            return
+        source, copy = sqlite3.connect(self.db_path, timeout=10), sqlite3.connect(target)
+        try:
+            source.backup(copy)
+        finally:
+            copy.close()
+            source.close()
 
     @contextmanager
     def _tx(self) -> Iterator[sqlite3.Connection]:
@@ -221,27 +248,29 @@ class Store:
 
     def record_alert(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
         """A job an alert announced (`lead`: LEAD_FIELDS, `posted_date` = the day of the alert). A new job becomes a
-        lead. A known one gets the alert's links it lacks and its keys, and a `reposted` entry in its history when
-        the alert is REPOST_AFTER_DAYS or more after the last day it was announced. → (lead id, created)."""
+        lead. A known one gets the alert's links it lacks and its keys; its last alert moves to this day, and when
+        this day is REPOST_AFTER_DAYS or more after the last alert, its history gets a `reposted` entry. A job added
+        by hand has no last alert to compare with: its first alert only sets it. → (lead id, created)."""
+        from .leads.keys import url_key
         keys = sorted(set(keys))
+        day = lead.get("posted_date")
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
             lead_id = self._lead_of_keys(db, keys)
             if lead_id is None:
-                return self._insert_lead(db, lead, keys, now), True
-            old = db.execute("SELECT posted_date, platforms FROM leads WHERE id=?", (lead_id,)).fetchone()
+                return self._insert_lead(db, {**lead, "last_alert": day}, keys, now), True
+            old = db.execute("SELECT platforms, last_alert FROM leads WHERE id=?", (lead_id,)).fetchone()
             platforms = json.loads(old["platforms"])
-            platforms += [p for p in lead["platforms"] if all(p["url"] != q["url"] for q in platforms)]
-            db.execute("UPDATE leads SET platforms=?, last_seen_at=? WHERE id=?",
-                       (json.dumps(platforms, ensure_ascii=False), now, lead_id))
+            have = {url_key(p["url"]) or p["url"] for p in platforms}
+            platforms += [p for p in lead["platforms"] if (url_key(p["url"]) or p["url"]) not in have]
+            last = old["last_alert"]
+            db.execute("UPDATE leads SET platforms=?, last_seen_at=?, last_alert=? WHERE id=?",
+                       (json.dumps(platforms, ensure_ascii=False), now, max(d for d in (last, day) if d) if (last or day) else None,
+                        lead_id))
             db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
-            known = [old["posted_date"]] if old["posted_date"] else []
-            for h in db.execute("SELECT detail FROM lead_history WHERE lead_id=? AND kind='reposted'", (lead_id,)):
-                known += h["detail"].split(" → ")
-            day = lead.get("posted_date")
-            if day and known and (_date.fromisoformat(day) - _date.fromisoformat(max(known))).days >= REPOST_AFTER_DAYS:
+            if day and last and (_date.fromisoformat(day) - _date.fromisoformat(last)).days >= REPOST_AFTER_DAYS:
                 db.execute("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, 'reposted', ?)",
-                           (lead_id, now, f"{max(known)} → {day}"))
+                           (lead_id, now, f"{last} → {day}"))
             return lead_id, False
 
     @staticmethod

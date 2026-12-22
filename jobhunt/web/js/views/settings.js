@@ -117,7 +117,7 @@ function alertRuleCard() {
     <label class="wide">Places (comma-separated)<input class="inp" id="set-places" maxlength="600" value="${esc((S.alert_places || []).join(', '))}"></label>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-remote" ${S.alert_remote ? 'checked' : ''}> <span>Also keep remote jobs in Germany</span></label>
     <div class="acts"><button class="btn" id="set-places-save">Save</button></div>
-    <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. Jobs already fetched stay.</p></div>`;
+    <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. After a change, the next fetch reads the last 30 days of alerts again, so jobs skipped before can come in; jobs you already have stay.</p></div>`;
 }
 
 // T63: what "Auto" means for the language of a CV, a letter, the answers, the prep sheet and the follow-up

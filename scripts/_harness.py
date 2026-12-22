@@ -1,4 +1,4 @@
-"""Shared by smoke.py and screenshot.py: boot the real server on throwaway state, talk to it, read PNGs.
+"""Used by smoke.py: boot the real server on throwaway state, talk to it, read PNGs.
 
 The server is `./run.sh` on a free port with the fake provider, a temp data dir, a temp home and a
 temp copy of the fixture CV repo — nothing of the user's is read or written.

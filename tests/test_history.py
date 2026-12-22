@@ -104,3 +104,28 @@ def test_today_says_that_a_new_lead_is_at_a_company_already_applied_to(client, c
     clock.now = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
     add_job(client, "Wingtip Consulting GmbH")
     assert [i["detail"] for i in section(client, "new")] == ["added by you · you applied at this company (applied)"]
+
+
+def test_a_job_mailed_again_day_after_day_is_no_repost(store):
+    lead_id = announce(store, "2026-12-01")
+    for day in ("2026-12-02", "2026-12-07", "2026-12-12"):                  # never a week after the last alert
+        announce(store, day)
+    lead = store.get_lead(lead_id)
+    assert lead["reposts"] == 0 and lead["last_alert"] == "2026-12-12"
+
+
+def test_the_first_alert_of_a_job_added_by_hand_is_no_repost(store):
+    from jobhunt.leads.jobs import add_job_by_hand
+    from datetime import date
+    lead_id, _ = add_job_by_hand(store, company="Contoso Energy", title="Werkstudent Softwareentwicklung", category="technical",
+                                 url="https://example.com/jobs/1", today=date(2026, 11, 1), now="2026-11-01T08:00:00+00:00")
+    assert announce(store, "2026-11-20") == lead_id
+    assert store.get_lead(lead_id)["reposts"] == 0 and store.get_lead(lead_id)["last_alert"] == "2026-11-20"
+    announce(store, "2026-11-28")
+    assert store.get_lead(lead_id)["reposts"] == 1
+
+
+def test_the_same_posting_under_another_linkedin_address_is_no_second_link(store):
+    lead_id = announce(store, "2026-11-20", url="https://de.linkedin.com/jobs/view/werkstudent-4300000001")
+    announce(store, "2026-11-21", url="https://www.linkedin.com/jobs/view/4300000001/")
+    assert len(store.get_lead(lead_id)["platforms"]) == 1

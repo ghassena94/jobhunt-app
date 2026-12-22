@@ -189,8 +189,7 @@ class Twins:
 
     def stands_for(self, lead: dict) -> bool:
         """Is `lead` the one of its job that is shown?"""
-        best = min(self._all(lead), key=lambda l: (bool(l.get("gone")) or not l.get("scopes", True),      # a lead that left the lists stands for none that is listed
-                                                   l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
+        best = min(self._all(lead), key=lambda l: (l["application_status"] in (None, "to-apply"), -l["cv_versions"], not l["saved"],
                                                    l.get("posting_facts") is None, l["id"]))
         return best["id"] == lead["id"]
 
