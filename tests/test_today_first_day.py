@@ -8,7 +8,7 @@ from tests.test_today import add_job, section, today
 def test_first_day_offers_the_newest_leads_to_start_with(client):
     view = today(client)
     start = next(s for s in view["sections"] if s["key"] == "start")
-    assert start["title"] == "Start here — the best of your leads"
+    assert start["title"] == "Start here — your newest leads"
     assert 1 <= len(start["items"]) <= 8
     first = start["items"][0]
     assert first["action"] == {"label": "Review", "href": f"#/lead/{first['lead_id']}/posting"}

@@ -1,6 +1,5 @@
 """S4 — CV draft → cv.tex → PDF. Tests marked `tectonic` run the real binary."""
 import io
-from pathlib import Path
 
 import pypdf
 import pytest
@@ -10,7 +9,7 @@ from jobhunt.cv.draft import BulletDraft
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile, parse_cv_tex
 from tests.conftest import FIXTURE_REPO, TECTONIC
-from tests.test_profile import ACME, HABIT, INITECH, TRIAGE
+from tests.test_profile import ACME, HABIT, TRIAGE
 from tests.test_richtext import HOSTILE
 
 

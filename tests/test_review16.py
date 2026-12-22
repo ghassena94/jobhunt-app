@@ -14,7 +14,6 @@ from jobhunt.profile import load_profile
 from jobhunt.prompts import LeadInfo
 from jobhunt.today import berlin_or_remote
 from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
 from tests.test_api_projects import counted, northwind
 from tests.test_profile import ACME
 

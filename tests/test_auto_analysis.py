@@ -161,7 +161,7 @@ def test_text_handed_over_from_the_browser_is_analysed_at_most_once_in_ten_minut
     """The token is readable by the page the bookmarklet runs on (SEC-5); a page that kept it can open
     the app's inbox link again and again with new text. Each hand-over stores the text — but only the
     first one in ten minutes costs an AI request. The user's own "Save posting" is not slowed down."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import timedelta
     _, client, provider = app
     lead = lead_of(client, "Blue Yonder Labs")
     url = "https://www.linkedin.com/jobs/view/4000000021/"

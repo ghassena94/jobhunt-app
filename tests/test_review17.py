@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt.cv.commentfacts import NotYourText, hint, refusal, sentences, tickable, ticked
+from jobhunt.cv.commentfacts import hint, refusal, sentences, tickable
 from jobhunt.profile import load_profile
 from jobhunt.today import Twins
 

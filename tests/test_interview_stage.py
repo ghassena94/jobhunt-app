@@ -14,7 +14,7 @@ from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
 from tests.test_calendar import events as ics_events, ics
 from tests.test_pipeline_board import at, board, events, put
-from tests.test_today import line, section, today
+from tests.test_today import line, today
 
 WHEN = {"at": "2026-12-03T14:00", "place": "Zoom — https://zoom.example/j/1", "interviewer": "Frau Weber"}
 

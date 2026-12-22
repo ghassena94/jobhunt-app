@@ -12,7 +12,7 @@ import pytest
 from jobhunt import careers
 from jobhunt.posting import Page, PostingBlocked, PostingText, fetch_page
 from tests.conftest import make_client, make_deps
-from tests.test_posting import PUBLIC_IP, Web as MockWeb
+from tests.test_posting import Web as MockWeb
 from tests.test_today import add_job
 
 ATS = Path(__file__).parent / "fixtures" / "ats"

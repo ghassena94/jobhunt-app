@@ -1,6 +1,5 @@
 """Jobs come in by alert or by hand, straight into the database: the dedupe keys, adding a job by hand, the settings
 that decide which alert jobs are kept, "Pull now", and the move of an older database."""
-import json
 import sqlite3
 
 from jobhunt.leads.keys import lead_keys

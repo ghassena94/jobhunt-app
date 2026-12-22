@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import pypdf
-import pytest
 
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.library import cv_pdf

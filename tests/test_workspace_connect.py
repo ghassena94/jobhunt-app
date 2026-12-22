@@ -1,11 +1,9 @@
 """T92 — connect a CV workspace: validate → check → clone → remember. Overleaf is a local bare repository
 (and, for the token, the Basic-auth server of tests/git_http.py); nothing leaves the machine."""
 import json
-import subprocess
 
 import pytest
 
-from jobhunt.config import ConfigStore
 from tests.conftest import make_client, make_deps
 from tests.git_http import GitHttpServer, http_backend_available
 from tests.test_git_publish import git

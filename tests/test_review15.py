@@ -3,11 +3,11 @@ import pytest
 
 from jobhunt.language import asked_in_comment, resolve
 from jobhunt.profile import load_profile
-from jobhunt.projects import added_words, duplicates
+from jobhunt.projects import duplicates
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
 from tests.test_api_projects import bank_bytes, counted, northwind
-from tests.test_pipeline_board import at, put
+from tests.test_pipeline_board import put
 from tests.test_profile import ACME  # noqa: F401
 from tests.test_today import add_job, section
 

@@ -352,7 +352,7 @@ def test_an_iso_date_is_written_as_the_language_writes_it(text, language, said):
 def test_letters_answers_and_mails_write_dates_naturally_and_the_prompts_say_so(cv_repo):
     from datetime import date
     from jobhunt.ai.fake import FakeProvider
-    from jobhunt.letters import FOLLOW_UP_SYSTEM, KIND_SYSTEM, write_cover_letter, write_follow_up
+    from jobhunt.letters import FOLLOW_UP_SYSTEM, KIND_SYSTEM, write_follow_up
     from jobhunt.letters import system_prompt
     from jobhunt.pack import SYSTEM
     from jobhunt.profile import load_profile

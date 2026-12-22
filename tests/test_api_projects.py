@@ -7,7 +7,7 @@ from jobhunt.ai import AIUnavailable
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import load_profile
 from jobhunt.store import MIGRATIONS, Store
-from tests.conftest import make_client, make_deps
+from tests.conftest import make_client
 from tests.test_api_cv import make_cv, with_provider
 from tests.test_api_leads import lead_of
 from tests.test_git_publish import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository

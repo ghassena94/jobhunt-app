@@ -7,7 +7,6 @@ from jobhunt.config import ConfigStore
 from jobhunt.letters import system_prompt, write_cover_letter
 from jobhunt.pack import write_form_answers
 from jobhunt.profile import load_profile
-from jobhunt.prompts import LeadInfo
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER

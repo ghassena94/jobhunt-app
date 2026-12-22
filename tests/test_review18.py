@@ -13,13 +13,12 @@ from jobhunt.pack import fact_asked, write_form_answers
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import start_day
 from jobhunt.profile import load_profile
-from jobhunt.prompts import LeadInfo
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
 from tests.test_letters import AGENTS, ODOO
 from tests.test_pack import EN, LEAD, POSTING, WHY, pairs
 from tests.test_pipeline_board import at, board, events, put
-from tests.test_today import line, section
+from tests.test_today import line
 
 
 @pytest.fixture

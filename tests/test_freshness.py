@@ -1,7 +1,6 @@
 """Freshness follows the newest date an alert announced a job. Today is 2026-11-28."""
 from tests.test_api_leads import lead_of
 from tests.test_history import announce
-from tests.conftest import make_client
 
 
 def test_a_job_announced_again_is_fresh_from_its_newest_date(client):

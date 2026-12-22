@@ -1,21 +1,20 @@
 """The independent review of iteration 19 (VERIFICATION §22.2) — each finding that was fixed, with the reviewer's
 inputs. Red before the fix. No test uses the network."""
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pytest
 
 from jobhunt import careers
 from jobhunt.contacts import match_contact, surname_greeting
 from jobhunt.language import natural_dates
-from jobhunt.posting import Page, PostingBlocked, fetch_page, fetch_posting
+from jobhunt.posting import PostingBlocked, fetch_page, fetch_posting
 from jobhunt.posting.conflicts import fact_conflicts
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import posting_facts
 from jobhunt.posting.sentences import sentences, spans
-from tests.test_careers import Boards, CONTENTBIRD, LINKEDIN, NOW, PERSONIO, lead, linkedin_job
+from tests.test_careers import Boards, NOW, PERSONIO, lead, linkedin_job
 from tests.test_posting import Web as MockWeb
-from tests.test_today import today
 
 
 # 1 — a greeting is repaired with a person's name only, and never into another person's
@@ -204,7 +203,6 @@ def test_sentence_ends_after_a_single_capital_and_before_a_word_that_begins_like
 # suspected by the review, confirmed here
 def test_the_link_the_user_picked_is_not_where_the_job_was_found(paths, clock):
     """`job.md` says "Found via:" — the lists' platforms, not the page the user picked for the posting."""
-    from jobhunt.applications import render_job_md
     from tests.conftest import make_client, make_deps
     deps = make_deps(paths, clock)
     client = make_client(deps)

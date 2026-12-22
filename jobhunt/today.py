@@ -1,9 +1,9 @@
-"""Today — what to do today, from everything the app already knows (T36).
+"""Today — what to do today, from everything the app already knows.
 
-Five sections in the order of urgency (and on the first day a sixth, "Start here", T84), each line with exactly one next action:
+Five sections in the order of urgency (and on the first day a sixth, "Start here"), each line with exactly one next action:
 follow-ups that are due, saved jobs that close this week, applications whose documents are ready to
 send, leads that are new since the user last said "seen" — and, last, saved jobs that can no longer
-be applied to (T45: the deadline has passed, or the job left the lists), with one step that removes
+be applied to (the deadline has passed, or the job left the lists), with one step that removes
 them from Saved. A job is listed once. Nothing here is stored except the mark of the last visit.
 """
 from __future__ import annotations
@@ -21,11 +21,11 @@ from .store import Store
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
-MAX_START = 8           # the first day's "Start here" (T84)
+MAX_START = 8           # the first day's "Start here"
 READY_DOCS = {"cover_letter", "form_answers"}
 TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
-          ("start", "Start here — the best of your leads"), ("closed", "Closed or gone"))
+          ("start", "Start here — your newest leads"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}        # the one section-wide action
 SUGGESTIONS = ("start",)        # a list the app offers: nothing in it waits for the user
 
@@ -71,7 +71,7 @@ def _interview_detail(app: dict) -> str:
 
 
 def closed_saved(leads: list[dict]) -> list[tuple[dict, str]]:
-    """Saved jobs that can no longer be applied to (T45): (lead as `present` gives it, why). Not
+    """Saved jobs that can no longer be applied to: (lead as `present` gives it, why). Not
     hidden, not applied to; the deadline has passed."""
     out = []
     for lead in leads:
@@ -95,7 +95,7 @@ BUILD_SOON_DAYS = 7
 
 
 def planned_builds(store: Store, leads: dict[int, dict], today: date) -> list[dict[str, Any]]:
-    """T132: the ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
+    """Uthe ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
     line opens the idea; from the day on it asks "Done? Write what you built" — the Projects panel with an empty "You
     said" — or moves the plan a week. A plan is a date on an idea: nothing of it is a fact. Soonest first."""
     out = []
@@ -138,7 +138,7 @@ def for_a_working_student(lead: dict) -> bool:
 
 
 class Twins:
-    """T153 — one job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
+    """Uone job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
     Today suggests they are one job: the lead the user has done most with stands for it (applied, then a CV, saved, a
     posting, the older one), and what they did with one counts for the other."""
 
@@ -198,7 +198,7 @@ def companies_busy(leads: list[dict], kinds: dict[int, set[str]]) -> dict[str, s
 
 
 def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
-    """T141: the applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
+    """Uthe applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
     became of them since), beside the goal of Settings (0: none)."""
     monday = today - timedelta(days=today.weekday())
     sunday = monday + timedelta(days=6)
@@ -239,7 +239,7 @@ def weekly_review(store: Store, today: date, goal: int, sections: dict[str, list
 
 
 def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
-    """One line when today's AI budget is used up (T59) — every AI button would answer with the same message."""
+    """One line when today's AI budget is used up — every AI button would answer with the same message."""
     if not budget or budget.get("left") != 0:
         return None
     return {"key": "ai_budget", "href": "#/settings",
@@ -248,7 +248,7 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
 
 
 def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
-    """T159: the application facts every form asks for and only the user knows — start, hours a week, remote or
+    """Uthe application facts every form asks for and only the user knows — start, hours a week, remote or
     on-site. Until the three are stated Today says so, prominently: a question about them would stay empty and a
     letter would say nothing about availability. None when they are set, or when there are no settings to read."""
     if facts is None:
@@ -276,7 +276,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     twins = Twins(leads)
 
     board = pipeline_view(store, today)
-    # T156: the interviews ahead, the soonest first — the one line of Today that is about getting the job
+    # the interviews ahead, the soonest first — the one line of Today that is about getting the job
     for app in sorted((a for a in board if a["interview_in_days"] is not None and a["interview_in_days"] >= 0),
                       key=lambda a: a["interview"]["at"]):
         sections["interviews"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
@@ -294,7 +294,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                                             or app["interview_follow_up_due"]):
             continue
         sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
-        if app["thank_you_due"] or app["interview_follow_up_due"]:      # T156: after an interview
+        if app["thank_you_due"] or app["interview_follow_up_due"]:      # after an interview
             day = app["interview"]["at"][:10]
             after = -app["interview_in_days"]
             if app["thank_you_due"]:
@@ -311,13 +311,13 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         if app["follow_up_due"]:
             due_today = app["follow_up_on"] == today.isoformat()
             detail, label = ("follow-up is due today" if due_today else f"follow-up was due on {app['follow_up_on']}"), "Draft e-mail"
-        elif app["nudge"]:                                    # T123: one / two weeks without a reply, nothing planned
+        elif app["nudge"]:                                    # one / two weeks without a reply, nothing planned
             advice = "one week: a short follow-up is fine now" if app["nudge"] < 14 else "two weeks: follow up once more, or move on"
             detail, label = f"{app['days_since_applied']} days ago, no reply — {advice}", "Draft e-mail"
         else:
             detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         item = _item(app["lead_id"], app["company"], app["title"], app["category"], " · ".join(p for p in (sent, detail) if p), label, "activity")
-        if label == "Draft e-mail":                           # T130: sent it? One click plans the next one in a week
+        if label == "Draft e-mail":                           # sent it? One click plans the next one in a week
             item["second"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
         sections["follow_ups"].append(item)
         listed.add(app["lead_id"])
@@ -338,7 +338,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     kinds = store.doc_kinds()
     sections["builds"] = planned_builds(store, by_id, today)
 
-    new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back (T39)
+    new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back
            and l["id"] not in listed and not l["hidden"]
            and l["application_status"] is None and l["scopes"]]
     newest = lambda l: (-(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0), l["id"])

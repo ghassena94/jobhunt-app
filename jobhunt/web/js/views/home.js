@@ -14,7 +14,7 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
-// ---- First run (T49): connect an AI → check the CV repo → make your first CV ---------------------------
+// ---- First run: connect an AI → check the CV repo → make your first CV ---------------------------
 function setupHtml() {
   const S = state.meta?.setup;
   if (!S || !S.needed) return '';
@@ -28,7 +28,7 @@ function setupHtml() {
     <p class="note">What the app does by itself: it reads your CV repo, and when it starts it pulls the repo from ${state.meta?.workspace?.kind === 'overleaf' ? 'Overleaf' : 'GitHub'} (fast-forward only — off in <a href="#/settings">Settings → Sync</a>). It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and never commits or pushes without a click.</p></section>`;
 }
 
-// ---- Today (T36): what to do today, each line with its one next action -----------------------------
+// ---- Today: what to do today, each line with its one next action -----------------------------
 const TODAY_ICON = { interviews: '🎤', follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -44,14 +44,14 @@ function todayRow(i, key) {
     <span class="tacts"><a class="btn pri" href="${esc(i.action.href)}">${esc(i.action.label)}</a>${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : i.second.label === 'Sent' ? 'You sent the thank-you: this line is done' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
 }
 
-// T141: the applications sent this week beside the goal of Settings — a count, nothing else.
+// the applications sent this week beside the goal of Settings — a count, nothing else.
 function weekChip(week) {
   if (!week || (!week.goal && !week.sent)) return '';
   const reached = week.goal && week.sent >= week.goal;
   return `<a class="chip week ${reached ? 'good' : ''}" id="today-week" href="#/settings" title="Applications you marked as sent from ${esc(week.from)} to ${esc(week.to)}. The goal is yours — change it in Settings.">${esc(week.sent)} sent this week${week.goal ? ` / goal ${esc(week.goal)}${reached ? ' ✓' : ''}` : ''}</a>`;
 }
 
-// T159: the application facts every form asks for — until start, hours and remote are set, the first thing Today says.
+// the application facts every form asks for — until start, hours and remote are set, the first thing Today says.
 function factsCard(f) {
   if (!f) return '';
   return `<a class="tfacts" id="today-facts" href="${esc(f.href)}"><span class="twho"><b>✍️ ${esc(f.text)}</b><span>${esc(f.detail)}</span></span>
@@ -103,7 +103,7 @@ function paintToday() {
 }
 
 document.addEventListener('click', async e => {
-  if (e.target.matches?.('[data-today-second]')) {  // T130 / T132: "Done · +7", "Not yet · +7" — a date moves, nothing else
+  if (e.target.matches?.('[data-today-second]')) {  // "Done · +7", "Not yet · +7" — a date moves, nothing else
     e.target.disabled = true;
     const r = await act(api('POST', e.target.dataset.path, {}));
     if (!r) { e.target.disabled = false; return; }

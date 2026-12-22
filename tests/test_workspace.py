@@ -1,7 +1,6 @@
 """T89 — the CV workspace: one seam for where the CV repo comes from (Overleaf Git, GitHub, a local folder).
 
 A config without a workspace is the folder it always was — the owner's `../jobHunt` needs no migration."""
-from pathlib import Path
 
 import pytest
 

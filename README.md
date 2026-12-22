@@ -247,10 +247,10 @@ uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → sa
 inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
-application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
-the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
+application facts, a flagged experience claim, Today, the repost chips,
+the ATS tab, the "apply twice" question, "Closed or gone" on Today,
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
-sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
+sheet's "Not in your bullet bank" line, the language line of the CV and
 letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
 link past its margin, "Show in Finder" (answered, not opened), Settings — and a
 first start without an AI (its own server) for the setup card, and — on a third server — **the first session as

@@ -3,11 +3,9 @@
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import NothingToPutBack, put_back, write_cover_letter
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
 from tests.test_letters import AGENTS, LEAD, MOTIVE, ODOO, OPENING, POSTING, letter
