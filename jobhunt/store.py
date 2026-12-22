@@ -142,12 +142,18 @@ MIGRATIONS: list[str] = [
     DELETE FROM lead_history WHERE kind IN ('gone', 'relisted');
     DROP TABLE imports;
     """,
+    # The keyword fit label and the week's best five are gone: the label is dropped, and the state of the best-five
+    # pick and of the pack queue is deleted. The AI analysis and its score stay.
+    """
+    ALTER TABLE leads DROP COLUMN fit;
+    DELETE FROM app_state WHERE key IN ('best5_pick', 'best5_seen_week', 'pack_queue');
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
 
 # The columns a new lead is created with; user state (saved, hidden, notes, category_override) is never in here.
-LEAD_FIELDS = ("company", "title", "url", "category", "fit", "label", "location", "remote",
+LEAD_FIELDS = ("company", "title", "url", "category", "label", "location", "remote",
                "posted_date", "date_approx", "platforms", "came_in", "last_alert")
 CAME_IN = ("alert", "hand")
 LEAD_SELECT = """
@@ -287,7 +293,7 @@ class Store:
             raise ValueError(f"unknown came_in {values['came_in']!r}")
         values["platforms"] = json.dumps(values["platforms"] or [], ensure_ascii=False)
         values["date_approx"] = int(bool(values["date_approx"]))
-        for f in ("url", "fit", "label", "location", "remote"):
+        for f in ("url", "label", "location", "remote"):
             values[f] = values[f] or ""
         cols = list(values) + ["first_seen_at", "last_seen_at"]
         cur = db.execute(f"INSERT INTO leads({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",

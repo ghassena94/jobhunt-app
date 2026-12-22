@@ -5,7 +5,7 @@ import secrets
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,7 +23,6 @@ from ..profile import ProfileError, load_profile, normalise_text, planned
 from ..projects import duplicates, project_note
 
 from ..analysis import HAND_OVER_GAP
-from ..cv.shortlist import DEFAULT_JOBS, MAX_JOBS, NoBudget, NothingToPrepare, NotPaused, QueueBusy
 from ..errors import ApiError, not_found
 from .extras import version_coverage
 from ..leads.view import shown
@@ -89,49 +88,6 @@ def start_pack(lead_id: int, body: PackBody, request: Request):
     except RunConflict:
         raise ApiError(409, "run_conflict", "A CV is already being made for this job") from None
     return JSONResponse({"run_id": run_id}, status_code=202)
-
-
-# ---- apply packs for the shortlist (T38) ----------------------------------------------------------
-
-class QueueBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    n: int = Field(default=DEFAULT_JOBS, ge=1, le=MAX_JOBS)
-
-
-@router.get("/pack-queue")
-def get_queue(request: Request, n: Annotated[int, Query(ge=1, le=MAX_JOBS)] = DEFAULT_JOBS):
-    """The shortlist queue as it stands, and the saved jobs a new one would take."""
-    shortlist = request.app.state.shortlist
-    return {"queue": shortlist.view(), "candidates": shortlist.candidates(n)}
-
-
-@router.post("/pack-queue", status_code=202)
-def start_queue(body: QueueBody, request: Request):
-    """Apply packs for the best `n` saved jobs, one after another."""
-    try:
-        view = request.app.state.shortlist.start(body.n)
-    except QueueBusy:
-        raise ApiError(409, "queue_busy", "Your shortlist is already being prepared (or waiting for you to resume it) — wait for it or cancel it.") from None
-    except NothingToPrepare:
-        raise ApiError(409, "nothing_to_prepare", "No saved job is waiting for its documents — bookmark a few jobs first.") from None
-    return JSONResponse({"queue": view}, status_code=202)
-
-
-@router.post("/pack-queue/resume", status_code=202)
-def resume_queue(request: Request):
-    """Go on with a queue that was found unfinished at start and is waiting for this click (T51)."""
-    try:
-        return JSONResponse({"queue": request.app.state.shortlist.go_on()}, status_code=202)
-    except NotPaused:
-        raise ApiError(409, "not_paused", "There is no paused shortlist to go on with.") from None
-    except NoBudget as exc:
-        raise ApiError(409, "budget_reached", str(exc)) from None
-
-
-@router.delete("/pack-queue")
-def cancel_queue(request: Request):
-    """Stop after the job that is running; what was made stays."""
-    return {"queue": request.app.state.shortlist.cancel()}
 
 
 @router.get("/cv-runs/{run_id}")

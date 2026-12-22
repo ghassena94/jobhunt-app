@@ -111,7 +111,7 @@ def _stepstone_known(store: Store) -> set[str]:
 
 def _add(store: Store, job: AlertJob, day: date, now: str) -> tuple[int, bool]:
     lead = {"company": job.company, "title": job.title, "url": job.url, "category": rules.classify(job.title),
-            "fit": rules.fit(job.title), "label": "", "location": job.location,
+            "label": "", "location": job.location,
             "remote": "fully" if rules.is_remote(job.location) else "", "posted_date": day.isoformat(),
             "date_approx": False, "platforms": [{"name": LABEL[job.source], "url": job.url}], "came_in": "alert"}
     return store.record_alert(lead, lead_keys(job.company, job.title, [job.url]) | {job.key}, now)

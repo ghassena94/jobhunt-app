@@ -82,7 +82,7 @@ def test_routes_show_the_repost_and_today_lists_it_as_news(client, deps, clock):
     assert [(h["kind"], h["detail"]) for h in detail["history"]] == [("reposted", "2026-11-24 → 2026-12-01")]
     assert detail["lead"]["reposts"] == 1
     news = [i for i in section(client, "new") if i["company"] == "Coho Winery"]
-    assert [i["detail"] for i in news] == ["fit: med · Berlin · from alert · posted 2026-12-01 · reposted ×1 (first posted 2026-11-24)"]
+    assert [i["detail"] for i in news] == ["Berlin · from alert · posted 2026-12-01 · reposted ×1 (first posted 2026-11-24)"]
     client.post("/api/today/seen", json={})
     assert section(client, "new") == []
 

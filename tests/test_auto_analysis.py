@@ -1,5 +1,7 @@
 """T32 — saved jobs get their fit analysis without a click. S2: the routes that store a Posting or
 bookmark a job, with the fake provider and the inline executor (the background job runs at once)."""
+from datetime import datetime, timezone
+
 import pytest
 
 from jobhunt.ai import AIRateLimited
@@ -176,3 +178,26 @@ def test_text_handed_over_from_the_browser_is_analysed_at_most_once_in_ten_minut
     clock.now = clock.now + timedelta(minutes=11)
     assert hand(POSTING + " — later")["auto_analysis"] is True
     assert len(provider.requests) == 3
+
+
+def test_starting_the_app_never_starts_an_automatic_fit_analysis(paths, clock):
+    """A saved job is analysed when it is saved or gets its posting — a click. What was not analysed then (no AI
+    connected, a failed request) is not caught up on at the next start."""
+    deps = make_deps(paths, clock)
+    failing = FakeProvider({"fit_analysis": [AIRateLimited(retry_after=5)]})
+    deps.provider_factory = lambda: failing
+    client = make_client(deps)
+    lead = lead_of(client, "Northwind AG")
+    client.put(f"/api/leads/{lead['id']}/posting", json={"text": "Werkstudent, 20 h/Woche."})
+    client.patch(f"/api/leads/{lead['id']}", json={"saved": True})
+    assert client.get(f"/api/leads/{lead['id']}").json()["analysis"] is None
+    clock.now = datetime(2026, 11, 28, 12, 5, 0, tzinfo=timezone.utc)
+    executor = HeldExecutor()
+    deps = make_deps(paths, clock, executor=executor)
+    provider = FakeProvider({})
+    deps.provider_factory = lambda: provider
+    client = make_client(deps)
+    executor.run_all()
+    client.get("/api/today"), client.get("/api/leads"), client.get(f"/api/leads/{lead['id']}"), client.get("/api/meta")
+    executor.run_all()
+    assert provider.requests == []

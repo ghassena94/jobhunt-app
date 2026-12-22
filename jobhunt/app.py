@@ -229,13 +229,9 @@ def create_app(deps: Deps) -> FastAPI:
                                   clock=deps.clock, executor=executor,
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
                                   and (deps.budget is None or deps.budget.left() != 0))
-    from .cv.shortlist import PackQueue
-    app.state.shortlist = PackQueue(store=deps.store, runs=app.state.runs, executor=executor, clock=deps.clock,
-                                    budget=deps.budget)
     from .cvimport.service import ImportService
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
     app.state.runs.recover()
-    app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
     from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, cvrepo_api, today_api,
                 workspace_api, bank_api, projects_api, careers_api, alerts_api):

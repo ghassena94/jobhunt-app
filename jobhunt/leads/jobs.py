@@ -29,7 +29,7 @@ def one_at_a_time(fn):
 
 @one_at_a_time
 def add_job_by_hand(store: Store, *, company: str, title: str, category: str, url: str = "", location: str = "",
-                    label: str = "", fit: str = "", today: date, now: str) -> tuple[int, bool]:
+                    label: str = "", today: date, now: str) -> tuple[int, bool]:
     """A job the candidate adds themselves. One already known (same link, or same company and title) is not added
     twice. → (lead id, created). ValueError for an empty company/title, an unknown category or a link that is not
     http(s)."""
@@ -40,7 +40,7 @@ def add_job_by_hand(store: Store, *, company: str, title: str, category: str, ur
         raise ValueError(f"unknown category '{category}'")
     url = clean_url(url)
     return store.add_lead({"company": company, "title": title, "url": url, "category": category,
-                           "fit": tracker_cell(fit), "label": tracker_cell(label), "location": tracker_cell(location),
+                           "label": tracker_cell(label), "location": tracker_cell(location),
                            "remote": "", "posted_date": today.isoformat(), "date_approx": True,
                            "platforms": [{"name": "Link", "url": url}] if url else [], "came_in": "hand"},
                           lead_keys(company, title, [url]), now)

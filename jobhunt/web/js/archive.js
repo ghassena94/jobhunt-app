@@ -40,7 +40,7 @@ export async function toggleArchive(lead) {
       ${Object.entries(REASON).map(([k, label], i) => `<label class="ctlrow" style="cursor:pointer"><input type="radio" name="arch-why" value="${k}" ${i === 0 ? 'checked' : ''}> <span>${label}</span></label>`).join('')}
     </div>
     <input id="arch-note" class="inp" maxlength="300" placeholder="Note (optional) — e.g. “sales role”, “posting removed”" style="width:100%">
-    <p class="note">Archived jobs leave Today, the five and the lists. Nothing is deleted: “Archived” in Jobs shows them, and Restore brings one back.</p>`;
+    <p class="note">Archived jobs leave Today and the lists. Nothing is deleted: “Archived” in Jobs shows them, and Restore brings one back.</p>`;
   let patch = null;
   const ok = await dialog({ title: 'Archive this job', body, ok: 'Archive', onOk: back => {
     patch = { hidden: true, archive_reason: back.querySelector('input[name="arch-why"]:checked')?.value || 'other',

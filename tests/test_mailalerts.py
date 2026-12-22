@@ -506,8 +506,9 @@ def test_stepstone_jobs_are_added_with_their_clean_address_and_nothing_personal_
     assert sorted(site.tokens) == ["FAKEcard1", "FAKEcard2"]
     jobs = _ss_jobs(store)
     litware = jobs["14812436"]
-    assert (litware["title"], litware["company"], litware["location"], litware["posted_date"], litware["category"], litware["fit"]) == (
-        "Werkstudent KI-Automatisierung & Prozessdig…", "Litware GmbH", "Mitte Berlin", "2026-12-01", "business", "high")
+    assert (litware["title"], litware["company"], litware["location"], litware["posted_date"], litware["category"]) == (
+        "Werkstudent KI-Automatisierung & Prozessdig…", "Litware GmbH", "Mitte Berlin", "2026-12-01", "business")
+    assert "fit" not in litware
     assert litware["url"] == "https://www.stepstone.de/stellenangebote----14812436-inline.html"
     assert litware["platforms"] == [{"name": "StepStone alert", "url": litware["url"]}]
     assert "14812437" in jobs and "14812438" not in jobs

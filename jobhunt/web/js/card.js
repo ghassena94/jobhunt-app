@@ -42,7 +42,6 @@ export function card(j) {
     <div class="body">
       ${title}
       <div class="chips">
-        ${j.fit ? `<span class="chip fit-${esc(j.fit)}">fit: ${esc(j.fit)}</span>` : ''}
         ${j.fit_score != null ? `<a class="chip fitscore" href="#/lead/${j.id}/fit" title="Fit analysis of the posting against your bullet bank">fit ${esc(j.fit_score)}/100</a>` : ''}
         ${j.scopes.includes('alerts') ? '<span class="chip">📬 alert</span>' : ''}${where}
         ${j.label ? `<span class="chip">${esc(j.label)}</span>` : ''}

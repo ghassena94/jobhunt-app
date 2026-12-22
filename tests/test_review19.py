@@ -13,9 +13,7 @@ from jobhunt.posting.conflicts import fact_conflicts
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import posting_facts
 from jobhunt.posting.sentences import sentences, spans
-from tests.test_best_five import best, clear, names
 from tests.test_careers import Boards, CONTENTBIRD, LINKEDIN, NOW, PERSONIO, lead, linkedin_job
-from tests.test_pipeline_board import put
 from tests.test_posting import Web as MockWeb
 from tests.test_today import today
 
@@ -127,16 +125,6 @@ def test_a_conflict_that_is_one_is_still_said():
 ])
 def test_optional_and_later_belong_to_the_document(text, status):
     assert {d["key"]: d["status"] for d in required_documents(text)} == status
-
-
-# 9 — the five do not change between two looks
-def test_the_five_are_the_same_on_the_second_look(client):
-    from tests.test_iteration19 import two_of_one_company
-    a, b, _ = two_of_one_company(client)
-    put(client, b, status="applied")
-    client.patch(f"/api/leads/{b['id']}", json={"hidden": True})
-    first = names(client)
-    assert names(client) == first and names(client) == first
 
 
 # 10 — what the search says is what happened

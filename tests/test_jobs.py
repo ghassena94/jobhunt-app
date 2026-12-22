@@ -5,6 +5,8 @@ import sqlite3
 
 from jobhunt.leads.keys import lead_keys
 from jobhunt.store import MIGRATIONS, Store
+
+CAME_IN = next(i for i, sql in enumerate(MIGRATIONS) if "ADD COLUMN came_in" in sql)      # the migration of these tests
 from tests.test_api_leads import lead_of
 
 
@@ -73,9 +75,9 @@ def test_the_sidebar_has_no_sync_and_settings_can_pull_now(client, deps):
 def test_an_older_database_keeps_its_jobs_and_learns_how_they_came_in(tmp_path):
     path = tmp_path / "old.db"
     db = sqlite3.connect(path)
-    for sql in MIGRATIONS[:-1]:
+    for sql in MIGRATIONS[:CAME_IN]:
         db.executescript(sql)
-    db.execute(f"PRAGMA user_version = {len(MIGRATIONS) - 1}")
+    db.execute(f"PRAGMA user_version = {CAME_IN}")
     rows = [("A", '[{"list": "alerts", "num": 1}]', 0), ("B", '[{"list": "app", "num": 1}]', 1),
             ("C", '[{"list": "berlin", "num": 2}, {"list": "remote", "num": 3}]', 0), ("D", '[{"list": "tracker", "num": 1}]', 0)]
     for company, origins, saved in rows:
@@ -95,25 +97,25 @@ def test_an_update_backs_the_database_up_first_and_a_failed_one_changes_nothing(
     import jobhunt.store as store_module
     path = tmp_path / "old.db"
     db = sqlite3.connect(path)
-    for sql in MIGRATIONS[:-1]:
+    for sql in MIGRATIONS[:CAME_IN]:
         db.executescript(sql)
-    db.execute(f"PRAGMA user_version = {len(MIGRATIONS) - 1}")
+    db.execute(f"PRAGMA user_version = {CAME_IN}")
     db.execute("INSERT INTO leads(company, title, category, first_seen_at, last_seen_at) VALUES ('A', 'B', 'technical', 'x', 'x')")
     db.commit()
     db.close()
-    broken = MIGRATIONS[-1].replace("DROP TABLE imports;", "DROP TABLE imports; SELECT no_such_function();")
-    monkeypatch.setattr(store_module, "MIGRATIONS", [*MIGRATIONS[:-1], broken])
+    broken = MIGRATIONS[CAME_IN].replace("DROP TABLE imports;", "DROP TABLE imports; SELECT no_such_function();")
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*MIGRATIONS[:CAME_IN], broken])
     try:
         Store(path)
     except sqlite3.OperationalError:
         pass
     db = sqlite3.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) - 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == CAME_IN
     assert "came_in" not in [c[1] for c in db.execute("PRAGMA table_info(leads)")]           # nothing half-done
     db.close()
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     assert [l["company"] for l in Store(path).list_leads()] == ["A"]                         # and the next start succeeds
-    backup = tmp_path / f"old.db.bak-v{len(MIGRATIONS) - 1}"
+    backup = tmp_path / f"old.db.bak-v{CAME_IN}"
     assert backup.exists() and sqlite3.connect(backup).execute("SELECT company FROM leads").fetchall() == [("A",)]
 
 

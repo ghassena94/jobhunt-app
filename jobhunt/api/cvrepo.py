@@ -26,7 +26,6 @@ class NewLead(BaseModel):
     url: str = Field(default="", max_length=2000)
     location: str = Field(default="", max_length=200)
     label: str = Field(default="", max_length=100)
-    fit: Literal["", "high", "med-high", "med", "med-low", "low"] = ""
 
 
 def _status(request: Request) -> dict:

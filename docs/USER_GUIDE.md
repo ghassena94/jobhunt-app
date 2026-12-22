@@ -90,8 +90,7 @@ waits for **Resume** or **Don't**.
 their packs. **Settings → AI budget** shows "N of 40 used today" and lets you change the number (0 = no
 limit); the sidebar shows the same counter beside *Settings*. At the limit nothing more is sent: the button
 you pressed answers *"You have used 40 of 40 AI requests today — raise the limit in Settings or go on
-tomorrow"*, and a shortlist that is being prepared **pauses** (nothing fails, what was made is kept) until
-you press **Resume** the next day or after raising the limit.
+tomorrow"*. It goes on the next day or after you raise the limit.
 
 ## 3. Check your CV repo (1 minute)
 
@@ -120,48 +119,16 @@ Home → **Today** lists what needs you, most urgent first:
 - **Ready to send** — jobs that already have CV, letter and answers.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
   line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
-- **New since your last visit** — fresh leads, best fit first.
-- **⭐ This week's best 5 to apply to** — picked by the app every Monday from the leads you have not applied to:
-  the lists' fit, how fresh the posting is, **where the job is** (Berlin counts most, remote work nearly as much),
-  **what it is about** (AI / ML first, then data, then business / product engineering — read from the title and the
-  label, in German or English: "KI-Agenten" is "AI agents") and the skills of your bullet bank that the title or the
-  posting names, also in the other language; no internships, no full-time jobs, nothing above 20 h a week, one job
-  per company (a second one only when it is clearly ahead of the job it would push out — at least 4 points — and
-  never a third), no company you already applied to **or have a pack or an application waiting for**. A posting
-  whose **start date has passed** ("zum 1. Juli 2026") comes last and says so — check that it is still open.
-  "AI / ML" is said only where the title or the posting says it, not because a list labelled the job so.
-  **The five stay the same five all week**: one you prepared stays in the list as **ready** (Review & send), one you
-  sent as **sent ✓**; only a job you hid or that closed gives its place to the next — and preparing or sending one of
-  the five never moves another of them out, also not the second job of the same company. When fewer than five
-  rows are shown, a line under the list says why (one of the five is shown further up, e.g. under "Closing this
-  week"; or no other lead qualifies). **➕ Next up** lists five more
-  by the same rules. A job that is in two of your lists (the Berlin list and an
-  alert, "Siemens AG" and "Siemens") is one job here when it is in the same place: the one you have a CV for is shown, the copy is not. Of two jobs with the same score the one that closes first comes
-  first, then the newer posting. The line of each job says why it is there ("fit: high · posted this week · Berlin ·
-  AI / ML · your bank has: AI Agents"). Nothing is sent to the AI for this list. **Make CV** opens the job where the
-  work starts (its posting); when the posting is already stored the button says **Make CV — 1 AI request** and that
-  one click makes the CV. **Prepare all 5 — about 15 AI requests (N left today)** asks once, then saves the five and
-  makes CV, cover letter and form answers for each in the background (the same queue as "Prepare my top 5" under
-  Saved; it pauses when today's budget is used up). When two of the five are at one company, the question says so
-  ("2 of them are at Siemens Energy — each gets its own CV, letter and answers") — prepare one from its own page
-  instead if you only want one. **🔎 Find the company's posting for N LinkedIn-only jobs** looks for the postings
-  LinkedIn does not give the app — see "A job from LinkedIn" below; do that first. **When some of the five have no posting** the button says so
-  ("2 of 5 have no posting · about 9–15 AI requests"). After you confirm, the app first tries to read those
-  postings from the job pages (LinkedIn is never read; no AI request). If one is still missing, nothing is
-  prepared yet — a window lists the jobs without a posting, each with **Paste its posting →**, and you choose:
-  **Prepare the 3 with a posting** (the green button; the others are left out, not saved; paste their posting and prepare them from
-  their own page), or **Prepare all 5 — 2 from the title only** (your explicit choice: CV, letter and answers for
-  those two are then tailored to the job title alone), or **Cancel**. Until you choose, no AI request is sent. A job whose posting, read just now, turns out to be full-time or an internship is left out and named. **Seen — until next Monday** puts the list away. The list is
-  there from your first day on, beside *Start here* (a job is in one of the two lists only).
+- **New since your last visit** — fresh leads, newest first.
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
 **On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
-**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, best fit first — only jobs a
+**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, newest first — only jobs a
 working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
 remote, each job once even when it is in two of your lists (a job you already have a CV for does not come
-back under its second source), each company once (its best lead), and no company you already have an
+back under its second source), each company once (its newest lead), and no company you already have an
 application or a waiting pack at. Work through
 them the same way as through new leads on any later day:
 
@@ -228,10 +195,6 @@ link**; the posting text stays until you replace or empty it.
 
 If the company's board is known and does **not** list the job, the panel says **possibly gone** — LinkedIn shows a
 posting longer than the company does. It is a hint: check before you spend an afternoon on the application.
-
-**For the week's five at once:** the button **🔎 Find the company's posting for N LinkedIn-only jobs** under "This
-week's best 5" asks once ("Search — no AI request"), then lists each job with its candidates; press **This is the
-job** per job. Then **Prepare** has the postings it needs.
 
 Where the app already knows a company's board — because another of your leads links to it — the search goes there
 directly (Settings shows nothing for this; the panel names the source and where it came from).
@@ -692,7 +655,7 @@ when it has a card.
 
 From Friday to Sunday Today shows **Your week**: sent beside your goal, the answers of this week, open
 follow-ups, interviews ahead, the answers per CV category (applications the app made no CV for have a row of
-their own — they say nothing about which CV works) and next week's five as they look today.
+their own — they say nothing about which CV works).
 
 ### A posting that says "du"
 

@@ -48,7 +48,7 @@ def test_connecting_an_ai_finishes_step_one_and_step_three_points_at_the_best_fr
     done = steps(client)
     assert done["ai"]["done"] is True and done["ai"]["action"] is None
     assert done["ai"]["detail"] == "Connected: Anthropic API key · claude-fable-5-2"
-    best = lead_of(client, "Northwind AG")                         # fit high, posted this week
+    best = lead_of(client, "Northwind AG")                         # posted this week, the first of the list
     assert done["first_cv"]["action"] == {"label": "Make your first CV", "href": f"#/lead/{best['id']}/make"}
     assert done["first_cv"]["detail"] == "Start with Northwind AG — AI Platform Working Student (German speaking): paste its posting, press Generate — about a minute."
     assert setup(client)["needed"] is True and setup(client)["done"] == 2

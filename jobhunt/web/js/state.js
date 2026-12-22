@@ -3,9 +3,7 @@ import { api } from './api.js';
 
 export const AGE = ['this week', '1–2 weeks', '2–4 weeks', 'older', 'unknown'];
 export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };
-export const FIT = { 'high': 0, 'med-high': 1, 'med': 2, 'med-low': 3, 'low': 4 };
 export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business / IS' };
-export const fitRank = j => FIT[j.fit] ?? 5;
 
 export const state = {
   leads: [],
@@ -14,7 +12,7 @@ export const state = {
   meta: null,
   today: null,          // GET /today — what to do today (T36)
   // Jobs filters (same set as the old dashboard, plus hideDone)
-  F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', remote: 'all',
+  F: { scope: 'all', q: '', cat: 'all', age: new Set(), remote: 'all',
        plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, archived: false, max20: false, hasPay: false },
 };
 

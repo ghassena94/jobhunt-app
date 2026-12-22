@@ -2,51 +2,19 @@
 2026-11-28 12:00 UTC. Red before each fix."""
 import pytest
 
-from tests.test_best_five import best, clear, names
-from tests.test_pipeline_board import at, put
-from tests.test_today import add_job, section, today
-from tests.test_weekly_pick import job, pack, posting
+from tests.test_pipeline_board import put
+from tests.test_today import add_job
+
+WS = "Werkstudent (m/w/d), 16–20 Stunden pro Woche, Berlin. Python, SQL und Datenanalyse. "
 
 
-# ---- T173: preparing the week's five never changes the five ----------------------------------------------------
-
-def two_of_one_company(client):
-    """The five hold two jobs of one company (the second-posting rule, T154): [Twice A, Twice B, Company 0..2]."""
-    clear(client)
-    a = job(client, "Twice Energy GmbH", title="Werkstudent Data Engineering")
-    b = job(client, "Twice Energy", title="Werkstudent BI")
-    rest = [job(client, f"Company {n}", fit="med") for n in range(4)]
-    client.post("/api/today/seen", json={})
-    assert names(client) == ["Twice Energy GmbH", "Twice Energy", "Company 0", "Company 1", "Company 2"]
-    return a, b, rest
+def job(client, company, **more):
+    return add_job(client, company, **{"location": "Berlin", **more})
 
 
-def test_preparing_two_jobs_of_one_company_keeps_both_in_the_five(client):
-    a, b, _ = two_of_one_company(client)
-    pack(client, a)
-    pack(client, b)
-    assert [(i["company"], i["state"]) for i in best(client)] == [
-        ("Twice Energy GmbH", "ready"), ("Twice Energy", "ready"), ("Company 0", "open"), ("Company 1", "open"), ("Company 2", "open")]
-    put(client, a, status="applied")                                             # … and sending one does not throw the other out
-    assert [(i["company"], i["state"]) for i in best(client)][:2] == [("Twice Energy GmbH", "sent"), ("Twice Energy", "ready")]
-
-
-def test_a_job_outside_the_five_still_frees_the_place(client):
-    a, b, _ = two_of_one_company(client)
-    other = job(client, "Twice Energy AG", title="Werkstudent Controlling", fit="low")
-    put(client, other, status="applied")                                         # the user is at the company with a third job
-    assert "Twice Energy GmbH" not in names(client) and "Twice Energy" not in names(client)
-
-
-def test_prepare_all_says_when_two_jobs_are_at_one_company(client):
-    two_of_one_company(client)
-    offer = next(s for s in today(client)["sections"] if s["key"] == "best5")["prepare"]
-    assert offer["same_company"] == [{"company": "Twice Energy GmbH", "jobs": 2}]
-    clear(client)
-    for n in range(3):
-        job(client, f"Single {n}")
-    client.post("/api/today/seen", json={})
-    assert next(s for s in today(client)["sections"] if s["key"] == "best5")["prepare"]["same_company"] == []
+def posting(client, lead, text):
+    r = client.put(f"/api/leads/{lead['id']}/posting", json={"text": WS + text})
+    assert r.status_code == 200, r.text
 
 
 # ---- T174: sentences of a posting — an abbreviation ends none ---------------------------------------------------
@@ -121,12 +89,10 @@ def test_start_dates_as_postings_write_them(text, day, shown):
     assert (facts["start_date"], facts["start"]) == (day, shown)
 
 
-def test_a_posting_that_starts_now_is_not_stale(client):
-    from jobhunt.today import stale_start
-    from datetime import date
+def test_a_posting_that_starts_now_has_no_start_date():
     from jobhunt.posting.facts import posting_facts
-    assert stale_start({"posting_facts": posting_facts("Start: ab sofort. Wir wurden zum 1. Januar 2020 gegründet.")}, date(2026, 11, 28)) is None
-    assert stale_start({"posting_facts": posting_facts("Start date: as of 01.03.2026")}, date(2026, 11, 28)) == "2026-03-01"
+    assert posting_facts("Start: ab sofort. Wir wurden zum 1. Januar 2020 gegründet.")["start_date"] is None
+    assert posting_facts("Start date: as of 01.03.2026")["start_date"] == "2026-03-01"
 
 
 # ---- T176: the people of a posting — names as people write them --------------------------------------------------
@@ -294,56 +260,13 @@ def test_the_whole_file_is_one_a_parser_accepts(client, clock):
 def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):
     from tests.test_iteration17 import fresh, start
     fresh(client)
-    for n in range(5):                                           # the best five take these; the rest is "Start here"
-        add_job(client, f"Company {n}", title="Werkstudent AI Agents", fit="high", location="Berlin")
     applied = add_job(client, "Busy GmbH", title="Werkstudent BI", location="Berlin")
     put(client, applied, status="applied")
     add_job(client, "Busy", title="Werkstudent Data Engineering", location="Berlin")             # the user is at this company already
-    add_job(client, "Twice AG", title="Werkstudent Data", fit="high", location="Berlin")
-    add_job(client, "Twice", title="Werkstudent Softwareentwicklung", fit="med", location="Berlin")
+    add_job(client, "Twice AG", title="Werkstudent Data", location="Berlin")
+    add_job(client, "Twice", title="Werkstudent Softwareentwicklung", location="Berlin")
     add_job(client, "Once Ltd", location="Berlin")
     assert sorted(start(client)) == ["Once Ltd | Werkstudent Data", "Twice AG | Werkstudent Data"]
-
-
-def test_the_note_of_a_finished_shortlist_goes_after_two_days(paths, clock):
-    from datetime import datetime, timezone
-    from tests.test_shortlist_restart import notes, started
-    client, provider, ids, run_next = started(paths, clock, n=1)
-    clock.now = datetime(2026, 11, 28, 12, 5, tzinfo=timezone.utc)
-    run_next()
-    assert notes(client) == ["Your shortlist finished: 1 pack is ready to review."]
-    clock.now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)          # two days later it is still said …
-    assert len(notes(client)) == 1
-    clock.now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)            # … on the third it is old news
-    assert notes(client) == []
-
-
-def best_note(client):
-    return next(s for s in today(client)["sections"] if s["key"] == "best5").get("short")
-
-
-def test_fewer_than_five_rows_say_why(client, clock):
-    clear(client)
-    for n in range(3):
-        job(client, f"Company {n}")
-    client.post("/api/today/seen", json={})
-    assert len(best(client)) == 3
-    assert best_note(client) == "3 jobs, not 5: no other lead qualifies right now (a working-student job in Berlin or remote you have not applied to)."
-    for n in range(3, 6):
-        job(client, f"Company {n}")
-    client.post("/api/today/seen", json={})
-    assert len(best(client)) == 5 and best_note(client) is None
-
-
-def test_a_job_of_the_five_that_is_shown_further_up_is_named(client, clock):
-    clear(client)
-    leads = [job(client, f"Company {n}") for n in range(6)]
-    client.post("/api/today/seen", json={})
-    assert len(best(client)) == 5
-    client.patch(f"/api/leads/{leads[0]['id']}", json={"saved": True})
-    posting(client, leads[0], "Bewerbungsfrist: 02.12.2026")                # it closes this week: listed under "Closing this week"
-    assert [i["company"] for i in section(client, "deadlines")] == ["Company 0"] and len(best(client)) == 4
-    assert best_note(client) == "4 rows, not 5: Company 0 is one of this week's five and is shown further up (Closing this week)."
 
 
 # ---- T181: one form of address per document; dates as the language writes them --------------------------------------

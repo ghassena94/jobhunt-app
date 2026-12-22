@@ -82,16 +82,13 @@ def test_not_yet_never_moves_a_plan_to_an_earlier_day(client, deps):
     assert r.status_code == 200 and r.json()["idea"]["todo"]["build_by"] == "2027-03-08"
 
 
-def test_the_best_five_leave_out_what_the_title_rules_out_and_count_real_skills(client):
+def test_start_here_leaves_out_what_the_title_rules_out(client):
     for lead in client.get("/api/leads").json()["leads"]:
         client.patch(f"/api/leads/{lead['id']}", json={"hidden": True})
     for n, title in enumerate(["Senior Data Engineer", "Ausbildung Fachinformatiker", "Master Thesis Data Quality",
                                "Data Engineer, Teilzeit 30 Stunden", "Data Engineer 32 hours", "Werkstudent Git Go German go-to-market"]):
-        add_job(client, f"Company {n}", fit="high", title=title)
-    client.post("/api/today/seen", json={})
-    best = section(client, "best5")
-    assert [i["title"] for i in best] == ["Werkstudent Git Go German go-to-market"]
-    assert "German" not in best[0]["detail"] and best[0]["detail"].endswith("your bank has: Git")
+        add_job(client, f"Company {n}", title=title, location="Berlin")
+    assert [i["title"] for i in section(client, "start")] == ["Werkstudent Git Go German go-to-market"]
 
 
 def test_one_text_listed_once_keeps_that_it_is_in_the_bank(client, deps):

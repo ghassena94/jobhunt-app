@@ -107,9 +107,8 @@ function renderSidebar() {
 
 function go(target) {
   const F = state.F;
-  F.age = new Set(); F.fit = 'all'; F.max20 = false; F.hasPay = false;
-  if (target === 'fresh') { F.age = new Set(['this week']); F.fit = 'high+'; target = 'jobs/all'; }
-  else if (target === 'high') { F.fit = 'high'; target = 'jobs/all'; }
+  F.age = new Set(); F.max20 = false; F.hasPay = false;
+  if (target === 'fresh') { F.age = new Set(['this week']); target = 'jobs/all'; }
   else if (['berlin', 'remote', 'alerts'].includes(target)) target = 'jobs/' + target;
   const hash = '#/' + target;
   if (location.hash === hash) route(); else location.hash = hash;

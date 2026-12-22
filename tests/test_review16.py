@@ -12,7 +12,7 @@ from jobhunt.language import asked_in_comment, language_ish
 from jobhunt.letters import write_cover_letter
 from jobhunt.profile import load_profile
 from jobhunt.prompts import LeadInfo
-from jobhunt.today import _focus, _place_points
+from jobhunt.today import berlin_or_remote
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
 from tests.test_api_projects import counted, northwind
@@ -148,17 +148,11 @@ def test_every_piece_of_an_odd_text_can_still_be_ticked(text):
     assert ticked(sentences(text), [text]) == sentences(text)
 
 
-# ---- 10: the best five -----------------------------------------------------------------------------------------------------
+# ---- 10: where a job is ---------------------------------------------------------------------------------------------------
 
-def test_what_a_title_is_about_is_read_more_carefully():
-    assert _focus("Travel Agents support")[0] != "AI / ML" and _focus("Werkstudent Mail-Agent")[0] != "AI / ML"
-    assert _focus("Working Student - AI agent development")[0] == "AI / ML" and _focus("Werkstudent KI-Agenten")[0] == "AI / ML"
-    assert _focus("Working Student Data Entry")[0] != "data"
-    assert _focus("Working Student Sales Development")[0] == "" and _focus("Real Estate Developer Assistant")[0] == ""
-    assert _focus("Werkstudent Softwareentwicklung")[0] == "business / product engineering"
-    assert _focus("Werkstudent Automatisierungstechnik")[0] == "AI / ML"
-    assert _place_points({"location": "No remote work, Munich", "scopes": []}) == 0
-    assert _place_points({"location": "Remote (Germany)", "scopes": []}) == 8 and _place_points({"location": "kein Homeoffice, Köln"}) == 0
+def test_a_location_that_says_no_remote_is_not_remote():
+    assert not berlin_or_remote({"location": "No remote work, Munich", "scopes": []})
+    assert berlin_or_remote({"location": "Remote (Germany)", "scopes": []}) and not berlin_or_remote({"location": "kein Homeoffice, Köln"})
 
 
 # ---- 11: a moved bullet ends no to-do ----------------------------------------------------------------------------------------

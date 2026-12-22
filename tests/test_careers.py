@@ -12,9 +12,8 @@ import pytest
 from jobhunt import careers
 from jobhunt.posting import Page, PostingBlocked, PostingText, fetch_page
 from tests.conftest import make_client, make_deps
-from tests.test_best_five import best, clear
 from tests.test_posting import PUBLIC_IP, Web as MockWeb
-from tests.test_today import add_job, today
+from tests.test_today import add_job
 
 ATS = Path(__file__).parent / "fixtures" / "ats"
 read = lambda name: (ATS / name).read_text(encoding="utf-8")
@@ -362,7 +361,7 @@ def test_a_new_alert_for_the_job_does_not_take_the_link_away(app):
     url = "https://contentbird.jobs.personio.de/job/2902984"
     client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": url})
     lead = deps.store.get_lead(job["id"])
-    deps.store.record_alert({**{f: lead[f] for f in ("company", "title", "url", "category", "fit", "label", "location", "remote", "posted_date",
+    deps.store.record_alert({**{f: lead[f] for f in ("company", "title", "url", "category", "label", "location", "remote", "posted_date",
                                                     "date_approx", "came_in")}, "platforms": [{"name": "LinkedIn", "url": lead["url"]}]},
                             [f"url:{lead['url']}"], "2026-11-29T12:00:00+00:00")
     assert [p["name"] for p in deps.store.get_lead(job["id"])["platforms"]][0] == "Company site"
@@ -402,30 +401,6 @@ def test_a_pasted_careers_page_is_remembered_for_the_company(app):
     assert client.put(f"/api/leads/{one['id']}/company-posting/source", json={"url": LINKEDIN}).status_code == 422
     site = client.put(f"/api/leads/{one['id']}/company-posting/source", json={"url": "https://birdlabs.example/karriere"}).json()
     assert site["source"]["kind"] == "site" and site["state"] in ("site", "unknown")
-
-
-def test_the_weeks_five_are_searched_with_one_click(app):
-    client, web, pages, deps = app
-    clear(client)
-    a = linkedin_job(client, fit="high")
-    b = linkedin_job(client, company="Nowhere GmbH", title="Werkstudent Data Science (m/w/d)", n=1, fit="high")
-    c = add_job(client, "Own Page Ltd", url="https://ownpage.example/jobs/1", location="Berlin", fit="high")       # has a link the app may read
-    client.post("/api/today/seen", json={})
-    offer = next(s for s in today(client)["sections"] if s["key"] == "best5")["company_postings"]
-    assert offer == {"jobs": 2, "path": "/today/best5/company-postings", "label": "Find the company's posting for 2 LinkedIn-only jobs"}
-    assert web.asked == []
-    r = client.post("/api/today/best5/company-postings", json={})
-    assert r.status_code == 200, r.text
-    results = {x["lead_id"]: x for x in r.json()["results"]}
-    assert set(results) == {a["id"], b["id"]} and results[a["id"]]["state"] == "found" and results[b["id"]]["state"] == "none"
-    assert results[a["id"]]["title"] == CONTENTBIRD and r.json()["requests"] == len(web.asked) > 2
-    assert all("linkedin" not in u and "ownpage" not in u for u in web.asked)
-    assert all(client.get(f"/api/leads/{i}").json()["posting"] is None for i in (a["id"], b["id"]))        # nothing is stored without "this is the job"
-    add_job(client, "No Link GmbH", location="Berlin", fit="high")                                           # a job without any link is searched for too — and is not called "LinkedIn-only"
-    client.post("/api/today/seen", json={})
-    client.app.state.deps.store.set_state("best5_pick", "{}")
-    assert next(s for s in today(client)["sections"] if s["key"] == "best5")["company_postings"]["label"] == \
-        "Find the company's posting for 3 jobs without a link the app can read"
 
 
 def test_tests_never_reach_the_boards_by_default(client):
