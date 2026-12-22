@@ -1,6 +1,6 @@
 # JobHunt
 
-JobHunt helps one candidate reach a first interview: it collects jobs from job-platform alerts, says where the chances of an interview are best, tailors the CV for each job and tracks every application. What happens after the first interview is out of scope for now.
+JobHunt helps one candidate reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
 
 ## Jobs and where they come from
 
