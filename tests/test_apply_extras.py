@@ -194,7 +194,7 @@ def test_from_friday_on_today_has_the_review_of_the_week(client, clock):
     lead = lead_of(client, MUELLER)
     put(client, lead, status="applied")
     put(client, lead, status="interview")
-    other = add_job(client, "Sent Ltd", location="Berlin", fit="high")
+    other = add_job(client, "Sent Ltd", location="Berlin")
     put(client, other, status="applied")
     at(clock, 2026, 12, 4)                                                  # Friday
     review = today(client)["review"]
@@ -205,7 +205,7 @@ def test_from_friday_on_today_has_the_review_of_the_week(client, clock):
     assert {r["category"] for r in review["by_category"]} >= {"no_cv", "all"}
     assert review["open_follow_ups"] == len(next(s for s in today(client)["sections"] if s["key"] == "follow_ups")["items"])
     assert review["interviews_ahead"] == 1                                  # the interview stage, no date yet: counted
-    assert review["next_five"] and set(review["next_five"][0]) == {"lead_id", "company", "title"}
+    assert "next_five" not in review
     at(clock, 2026, 12, 7)                                                  # Monday: a new week
     assert today(client)["review"] is None
 

@@ -11,14 +11,12 @@ from jobhunt.pack import fact_asked, write_form_answers
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import start_day
 from jobhunt.profile import load_profile
-from jobhunt.prompts import LeadInfo
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
-from tests.test_best_five import best, clear
 from tests.test_letters import AGENTS, ODOO
 from tests.test_pack import EN, LEAD, POSTING, WHY, pairs
 from tests.test_pipeline_board import at, board, events, put
-from tests.test_today import add_job, line, section, today
+from tests.test_today import line
 
 
 @pytest.fixture
@@ -71,23 +69,6 @@ def test_an_unrelated_question_drops_no_standard_question(profile, question):
 def test_the_forms_own_version_of_a_standard_question_still_replaces_it(profile, question, left):
     result, _ = answers(profile, [question], [WHY, AGENTS, ODOO])
     assert [q for q, _ in pairs(result)] == [*left, question]
-
-
-# 6 — a pinned job whose company (or twin) the user dealt with elsewhere leaves the five
-def test_a_pinned_job_leaves_the_five_when_the_user_applied_elsewhere_at_the_company(client):
-    clear(client)
-    job = lambda company, **more: add_job(client, company, **{"location": "Berlin", "fit": "high", **more})
-    job("Xco GmbH")
-    for n in range(4):
-        job(f"Company {n}", fit="med")
-    client.post("/api/today/seen", json={})
-    assert "Xco GmbH" in [i["company"] for i in best(client)]
-    other = job("Xco", title="Werkstudent BI")
-    client.post("/api/today/seen", json={})
-    put(client, other, status="applied")
-    assert "Xco GmbH" not in [i["company"] for i in best(client)]
-    offer = next(s for s in today(client)["sections"] if s["key"] == "best5")["prepare"]
-    assert offer["jobs"] == 4
 
 
 # 7 — a start date needs a word that says it is one
@@ -159,12 +140,6 @@ def test_a_year_no_calendar_has_is_refused(client):
     for bad in ("9999-12-31T23:30", "9999-12-31", "0001-01-01"):
         assert client.put(f"/api/leads/{lead['id']}/application", json={"interview": {"at": bad}}).status_code == 422, bad
     assert client.get("/api/calendar.ics").status_code == 200
-
-
-@pytest.mark.parametrize("state", ["[1,2]", "null", '{"week": "2026-W48", "leads": 5}', "7", '"x"'])
-def test_garbage_in_the_stored_pick_is_a_new_pick(client, deps, state):
-    deps.store.set_state("best5_pick", state)
-    assert client.get("/api/today").status_code == 200
 
 
 # 15–18 — words

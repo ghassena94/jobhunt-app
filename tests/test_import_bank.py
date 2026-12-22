@@ -1,5 +1,4 @@
 """T94 — propose a bullet bank from a CV that was read, prove nothing was added, write it in the app's format."""
-from pathlib import Path
 
 import pytest
 

@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .leads.view import FIT_RANK, FRESHNESS, present
+from .leads.view import FRESHNESS, present
 from .profile import CATEGORIES, ProfileError, load_profile
 from .store import Store
 
@@ -51,10 +51,10 @@ def _repo_step(cv_repo: Path, tectonic: dict[str, Any]) -> dict[str, Any]:
 
 
 def best_first_lead(store: Store, today: date) -> dict[str, Any] | None:
-    """The job to try the app on: listed, not hidden, not applied to — best fit, then freshest."""
+    """The job to try the app on: listed, not hidden, not applied to — the freshest."""
     leads = [present(lead, today) for lead in store.list_leads()]
     open_ = [l for l in leads if not l["hidden"] and l["application_status"] is None and l["scopes"]]
-    open_.sort(key=lambda l: (FIT_RANK.get(l["fit"], 5), FRESHNESS.index(l["freshness"]), l["id"]))
+    open_.sort(key=lambda l: (FRESHNESS.index(l["freshness"]), l["id"]))
     return open_[0] if open_ else None
 
 

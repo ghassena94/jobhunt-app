@@ -107,15 +107,6 @@ class RunService:
         self.executor.submit(self._execute, run_id)
         return run_id
 
-    def run_now(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None, *,
-                pack: bool = False, questions: list[str] | None = None) -> int:
-        """The same run, done in the caller's thread: returns its id when it has finished (done or
-        failed — read it with `get`). For work that is already in the background and must stay in
-        order (the shortlist queue, T38). Raises UnknownLead, RunConflict."""
-        run_id = self._create(lead_id, comment, language, category, None, pack=pack, questions=questions)
-        self._execute(run_id)
-        return run_id
-
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None, *,
                 pack: bool, questions: list[str] | None) -> int:
         if self.store.get_lead(lead_id) is None:

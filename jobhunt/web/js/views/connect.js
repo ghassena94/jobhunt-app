@@ -33,7 +33,7 @@ function stepsBar() {
 function chooseHtml() {
   return `<p class="note">JobHunt needs your CV: it reads your experience from it, and never writes a fact into a CV that is not in there. Where is it?</p>
     <div class="wsources">${Object.entries(SOURCES).map(([k, s]) => `<button class="wsource ${k === kind ? 'on' : ''}" data-kind="${k}">
-      <b>${esc(s.name)}</b>${s.badge ? ` <span class="chip fit-high">${s.badge}</span>` : ''}<span>${esc(s.line)}</span></button>`).join('')}</div>
+      <b>${esc(s.name)}</b>${s.badge ? ` <span class="chip good">${s.badge}</span>` : ''}<span>${esc(s.line)}</span></button>`).join('')}</div>
     <div class="ctlrow"><button class="btn pri big" id="w-next">Continue with ${esc(SOURCES[kind].name)}</button></div>
     ${W && W.state === 'ready' ? `<p class="note">Connected now: <b>${esc(W.remote || W.folder)}</b> — a bullet bank is there. <a href="#/home">Back to JobHunt</a></p>` : ''}`;
 }
@@ -41,7 +41,7 @@ function chooseHtml() {
 function tokenLine() {
   const t = W?.token;
   if (!t?.stored) return '';
-  return `<p class="note" id="w-token-kept">A token is kept: <span class="chip fit-high">${esc(t.hint)}</span> ${t.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'} — leave the field empty to go on using it.</p>`;
+  return `<p class="note" id="w-token-kept">A token is kept: <span class="chip good">${esc(t.hint)}</span> ${t.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'} — leave the field empty to go on using it.</p>`;
 }
 
 function connectHtml() {
@@ -77,11 +77,11 @@ function checkHtml() {
   const ready = W.state === 'ready';
   const where = W.kind === 'local' ? `the folder <b>${esc(W.folder)}</b>` : `<b>${esc(W.remote)}</b>`;
   const files = W.tex_files.length ? `<ul class="note wfiles">${W.tex_files.slice(0, 8).map(f => `<li><code>${esc(f)}</code></li>`).join('')}${W.tex_files.length > 8 ? `<li>… and ${W.tex_files.length - 8} more</li>` : ''}</ul>` : '<p class="note">No .tex file was found — you can upload your CV as a PDF or a Word document in the next step.</p>';
-  return `<p><span class="chip fit-high">connected</span> ${SOURCES[W.kind].name}: ${where}</p>
+  return `<p><span class="chip good">connected</span> ${SOURCES[W.kind].name}: ${where}</p>
     ${W.kind === 'local' ? '' : `<p class="note">JobHunt’s copy is in <code>${esc(W.folder)}</code>. It is pulled when the app starts; <b>Commit &amp; push</b> sends your applications ${W.kind === 'overleaf' ? 'straight to Overleaf' : 'to GitHub'} — only when you click it.</p>`}
-    ${W.token?.stored ? `<p class="note">Token <span class="chip fit-high">${esc(W.token.hint)}</span> kept ${W.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'}.</p>` : ''}
+    ${W.token?.stored ? `<p class="note">Token <span class="chip good">${esc(W.token.hint)}</span> kept ${W.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json (readable only by you)'}.</p>` : ''}
     <div class="tag" style="margin-top:12px">What was found</div>${files}
-    ${ready ? `<p><span class="chip fit-high">bullet bank found</span> <span class="note"><code>master_cv.tex</code> and the three base CVs are there — nothing to import.</span></p>
+    ${ready ? `<p><span class="chip good">bullet bank found</span> <span class="note"><code>master_cv.tex</code> and the three base CVs are there — nothing to import.</span></p>
         <div class="ctlrow"><button class="btn" id="w-change">Change source</button><a class="btn pri big" href="#/home" id="w-done">Open JobHunt</a></div>`
       : `<p><span class="chip listed">no bullet bank yet</span> <span class="note">JobHunt works from a <i>bullet bank</i>: your CV as a list of entries, bullets and skills it can pick from. The next step reads your CV and proposes one — you review it before anything is written, and your own file is not changed.</span></p>
         <div class="ctlrow"><button class="btn" id="w-change">Change source</button><button class="btn pri big" id="w-import">Import your CV</button></div>`}`;
@@ -104,7 +104,7 @@ function readHtml() {
     ? `JobHunt can read the structure of this file itself — <b>no AI request is needed</b>.`
     : ai ? `This file has no structure the app can read alone: the AI sorts your text into entries, bullets and skills — <b>one request</b>. It is told to copy, not to write, and every word is checked against your file afterwards.`
       : `<span class="amber">This file has no structure the app can read alone, and no AI is connected. <a href="#/settings">Connect one in Settings</a>, then come back — your connection is kept.</span>`;
-  return `<p><span class="chip fit-high">read</span> <b>${esc(s.name)}</b> <span class="note">${esc(s.described)} · ${s.chars.toLocaleString('en')} characters</span></p>
+  return `<p><span class="chip good">read</span> <b>${esc(s.name)}</b> <span class="note">${esc(s.described)} · ${s.chars.toLocaleString('en')} characters</span></p>
     <details class="wsource-text"><summary>What was read from your CV <span class="note">— the source of truth for the import</span></summary><pre>${esc(s.text)}</pre></details>
     <p class="note">${how}</p>
     ${s.has_outline && ai ? `<label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="w-use-ai" ${I.useAi ? 'checked' : ''}> <span>Ask the AI to sort it instead (one request)</span></label>` : ''}
@@ -137,7 +137,7 @@ function findingsHtml() {
     ${added.length ? `<p><b>${added.length} item${added.length === 1 ? ' says' : 's say'} something your CV does not.</b> <span class="note">The marked words stand nowhere in the file that was read. Change or remove them below — or keep them if they are true: only you may add to your CV.</span></p>
         <ul class="plain">${added.map(f => `<li><span class="note">${esc(where(f.path))}</span><br>${marked(f.text, f.words)}</li>`).join('')}</ul>
         <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="w-allow" ${I.allow ? 'checked' : ''}> <span>These words are true and mine — keep them</span></label>`
-      : `<p><span class="chip fit-high">nothing added</span> <span class="note">Every word and number of the proposal stands in the file that was read.</span></p>`}
+      : `<p><span class="chip good">nothing added</span> <span class="note">Every word and number of the proposal stands in the file that was read.</span></p>`}
     ${reworded.length ? `<details ${added.length ? '' : 'open'}><summary>${reworded.length} item${reworded.length === 1 ? ' is' : 's are'} not word for word <span class="note">— your words, put together differently. Read them.</span></summary>
         <ul class="plain">${reworded.map(f => `<li><span class="note">${esc(where(f.path))}</span><br>${esc(f.text)}</li>`).join('')}</ul></details>` : ''}
     ${R.left_out.length ? `<details><summary>${R.left_out.length} line${R.left_out.length === 1 ? '' : 's'} of your CV ${R.left_out.length === 1 ? 'is' : 'are'} not in the proposal <span class="note">— add what you miss</span></summary>
@@ -177,10 +177,10 @@ function reviewHtml() {
 function writtenHtml() {
   const git = W.kind !== 'local' || W.remote;
   const target = W.kind === 'overleaf' ? 'Overleaf' : W.kind === 'github' ? 'GitHub' : 'the remote';
-  return `<p><span class="chip fit-high">written</span> Your bullet bank is in <code>${esc(W.folder)}</code>. Your own CV file was not changed.</p>
+  return `<p><span class="chip good">written</span> Your bullet bank is in <code>${esc(W.folder)}</code>. Your own CV file was not changed.</p>
     <ul class="note wfiles">${I.written.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
     <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now — trim them later, in Overleaf or any editor).</p>
-    ${I.pushed ? `<p id="w-pushed"><span class="chip fit-high">pushed</span> <span class="note">${esc(I.pushed.message)}</span></p>`
+    ${I.pushed ? `<p id="w-pushed"><span class="chip good">pushed</span> <span class="note">${esc(I.pushed.message)}</span></p>`
       : git ? `<div class="ctlrow"><button class="btn" id="w-publish" ${busy ? 'disabled' : ''}>${busy === 'publish' ? 'Pushing…' : `Commit & push these files to ${target}`}</button>
           <span class="note">So ${target} has the bullet bank too. Nothing is pushed without this click.</span></div>` : ''}
     <div class="ctlrow"><a class="btn pri big" href="#/home" id="w-done">${state.meta?.provider?.connected ? 'Open JobHunt' : 'Next: connect an AI'}</a></div>`;
@@ -188,7 +188,7 @@ function writtenHtml() {
 
 function importHtml() {
   if (I.written) return writtenHtml();
-  if (W.state === 'ready') return `<p><span class="chip fit-high">bullet bank found</span> <span class="note">Nothing to import — <code>master_cv.tex</code> is there. The import never overwrites a bullet bank.</span></p>
+  if (W.state === 'ready') return `<p><span class="chip good">bullet bank found</span> <span class="note">Nothing to import — <code>master_cv.tex</code> is there. The import never overwrites a bullet bank.</span></p>
     <div class="ctlrow"><a class="btn pri big" href="#/home">Open JobHunt</a></div>`;
   if (I.proposal) return reviewHtml();
   if (I.source) return readHtml();

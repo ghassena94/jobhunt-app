@@ -11,7 +11,7 @@ from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_projects import bank_bytes, northwind
 from tests.test_profile import ACME, BSC, HABIT, MSC, TRIAGE
-from tests.test_replace_project import ASKED, CAR, CAR_ID, project_from_chat
+from tests.test_replace_project import ASKED, CAR, project_from_chat
 
 SPLIT = ("in the section project delete everything and only add these two, separate them into two different projects\n"
          + "\n".join(CAR["bullets"]))

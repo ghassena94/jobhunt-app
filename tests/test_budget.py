@@ -1,5 +1,5 @@
 """T59 — a daily budget for AI requests (IDEAS #66). S6 at `budget.AiBudget` / `BudgetedProvider`, S2 for
-Settings, meta, Today, a CV run and the shortlist queue (which pauses instead of failing)."""
+Settings, meta, Today and a CV run."""
 from datetime import datetime, timezone
 
 import pytest
@@ -12,7 +12,6 @@ from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_shortlist import A, B, C, build, docs, queue, statuses
 
 TOMORROW = datetime(2026, 11, 29, 9, 0, 0, tzinfo=timezone.utc)
 
@@ -146,68 +145,6 @@ def test_an_automatic_analysis_is_not_started_without_budget(paths, clock):
         client.put(f"/api/leads/{lead['id']}/posting", json={"text": "Werkstudent, 20 h/Woche, Python."})
         assert client.patch(f"/api/leads/{lead['id']}", json={"saved": True}).json()["auto_analysis"] is False
         assert [r.task for r in provider.requests] == ["ping"]
-
-
-# ---- the shortlist queue pauses ---------------------------------------------------------------------------
-
-def test_a_queue_pauses_when_the_budget_is_used_up_and_nothing_fails(paths, clock):
-    client, provider, ids = build(paths, clock)
-    used = client.get("/api/meta").json()["ai_budget"]["used"]
-    client.put("/api/settings", json={"ai_daily_budget": used + 3})           # enough for one pack: CV, letter, answers
-    assert client.post("/api/pack-queue", json={"n": 3}).status_code == 202
-    view = queue(client)["queue"]
-    assert statuses(client) == [(A, "done"), (B, "queued"), (C, "queued")]
-    assert view["status"] == "paused" and view["paused_for"] == "budget"
-    assert [r.task for r in provider.requests] == ["cv_draft", "cover_letter", "form_answers"]
-    note = next(n for n in client.get("/api/today").json()["notes"] if n["key"] == "shortlist_paused")
-    assert "2 packs" in note["text"] and "budget" in note["detail"]
-
-    r = client.post("/api/pack-queue/resume", json={})                        # still no budget: nothing is sent
-    assert r.status_code == 409 and r.json()["error"]["code"] == "budget_reached"
-    assert len(provider.requests) == 3 and queue(client)["queue"]["status"] == "paused"
-
-    client.put("/api/settings", json={"ai_daily_budget": 0})                  # no limit
-    assert client.post("/api/pack-queue/resume", json={}).status_code == 202
-    assert statuses(client) == [(A, "done"), (B, "done"), (C, "done")]
-    assert queue(client)["queue"]["status"] == "done" and queue(client)["queue"]["paused_for"] is None
-    assert docs(client, ids[A]) == docs(client, ids[B]) == docs(client, ids[C]) == (1, True, True)
-
-
-def test_a_pack_that_runs_out_in_the_middle_is_queued_again_and_finished_later(paths, clock):
-    client, provider, ids = build(paths, clock)
-    used = client.get("/api/meta").json()["ai_budget"]["used"]
-    client.put("/api/settings", json={"ai_daily_budget": used + 4})           # A whole, B only its CV
-    client.post("/api/pack-queue", json={"n": 2})
-    assert statuses(client) == [(A, "done"), (B, "queued")]
-    assert queue(client)["queue"]["status"] == "paused"
-    assert docs(client, ids[B]) == (1, False, False)
-    clock.now = TOMORROW                                                       # a new day, a new budget
-    assert client.post("/api/pack-queue/resume", json={}).status_code == 202
-    assert statuses(client) == [(A, "done"), (B, "done")]
-    assert docs(client, ids[B]) == (1, True, True)                             # the CV was not made twice
-    assert [r.task for r in provider.requests].count("cv_draft") == 2
-
-
-def test_cancel_answers_a_queue_paused_for_the_budget(paths, clock):
-    client, provider, ids = build(paths, clock)
-    used = client.get("/api/meta").json()["ai_budget"]["used"]
-    client.put("/api/settings", json={"ai_daily_budget": used + 3})
-    client.post("/api/pack-queue", json={"n": 3})
-    assert client.delete("/api/pack-queue").json()["queue"]["status"] == "cancelled"
-    assert statuses(client) == [(A, "done"), (B, "cancelled"), (C, "cancelled")]
-
-
-def test_a_queue_paused_for_the_budget_stays_paused_over_a_restart(paths, clock):
-    client, provider, ids = build(paths, clock)
-    used = client.get("/api/meta").json()["ai_budget"]["used"]
-    client.put("/api/settings", json={"ai_daily_budget": used + 3})
-    client.post("/api/pack-queue", json={"n": 3})
-    deps = make_deps(paths, clock)
-    again = FakeProvider()
-    deps.provider_factory = lambda: again
-    with make_client(deps) as restarted:
-        view = queue(restarted)["queue"]
-        assert view["status"] == "paused" and view["paused_for"] == "budget" and again.requests == []
 
 
 def test_a_failure_that_may_have_reached_a_model_is_counted(tmp_path, clock):

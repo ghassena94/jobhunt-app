@@ -69,8 +69,7 @@ h2 .more:hover{color:var(--text)}
 .title:hover{color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chip{font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--panel2);color:#d6d6d6;white-space:nowrap}
-.chip.fit-high{background:#9cee6922;color:var(--accent)}
-.chip.fit-med-high{background:#6ec8ff1f;color:var(--hyb)}
+.chip.good{background:#9cee6922;color:var(--accent)}
 .chip.listed,.chip.unverified{background:#ffb86b18;color:#ffcf9a}
 .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .plats{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
@@ -405,19 +404,6 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 h2 a.btn.more{margin-left:auto;color:#ddd;font-size:12px;border:1px solid #3a3a3a;padding:6px 10px;border-radius:9px;white-space:nowrap}
 h2 a.btn.more:hover{border-color:var(--accent)}
 
-/* T38 — shortlist queue */
-.shortlist{margin:0 0 14px}
-.shead{display:flex;gap:14px;align-items:center;justify-content:space-between}
-.shead .note{margin:4px 0 0}
-.shead .btn{white-space:nowrap;padding:9px 14px;font-size:13px}
-.qlist{list-style:none;margin:10px 0 0;padding:0}
-.qrow{display:grid;grid-template-columns:18px minmax(0,1.2fr) minmax(0,1.3fr) auto;gap:12px;align-items:center;padding:8px 4px;border-top:1px solid #2b2b2b}
-.qicon{color:var(--muted);text-align:center}
-.qrow.done .qicon{color:var(--accent)}.qrow.failed .qicon{color:#ff8f8f}.qrow.running .qicon{color:#ffcf9a}
-.qrow.cancelled,.qrow.skipped{opacity:.6}
-.qpick{margin:0 0 10px;padding-left:20px}.qpick li{margin:4px 0}.qpick .note{display:block}
-@media (max-width:820px){.shead{flex-direction:column;align-items:flex-start}.qrow{grid-template-columns:18px minmax(0,1fr) auto}.qrow .tdetail{grid-column:2 / 4;grid-row:2;white-space:normal}}
-
 /* T39 — repost chips */
 .chip.repost{background:#6ec8ff22;color:#a9dcff}
 
@@ -436,15 +422,10 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 .atstext pre{white-space:pre-wrap;font-size:11.5px;line-height:1.45;background:#1c1c1c;border-radius:8px;padding:10px;max-height:340px;overflow:auto;margin:8px 0 0}
 .review .findings+.note,.review .okbox+.findings,.review .errbox+.findings{margin-top:10px}
 
-/* Today: what the shortlist queue made (T41) */
+/* Today: a note */
 .tnote{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px;padding:9px 12px;border-radius:10px;border:1px solid #9cee6955;background:#9cee6914;color:#b9f293;font-size:13px;text-decoration:none}
 .tnote span{color:var(--accent);white-space:nowrap;font-weight:600}
-/* T51: a note that asks (a shortlist found unfinished at start) */
-.tnote.ask{flex-wrap:wrap}
-.tnote.ask .twho{display:flex;flex-direction:column;gap:2px;flex:1 1 320px;min-width:0;white-space:normal}
-.tnote.ask .twho span{color:var(--muted);font-weight:400;white-space:normal}
 .tacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.urgent{color:#ffcf9a;font-weight:600}
 .trow.quiet{opacity:.78}.trow.quiet b{font-weight:500}
 
 /* First run (T49) */
@@ -578,15 +559,12 @@ pre.diff .dat{color:var(--dim)}
 .projects .chip.plan-tag{color:#ffd479;border-color:#ffd47966}
 
 .chip.week{font-size:12.5px;padding:5px 11px;text-decoration:none}
-/* T140 / T141: two buttons in a heading of Today, the week's chip — they wrap on a narrow page */
+/* buttons in a heading of Today, the week's chip — they wrap on a narrow page */
 .today h3{flex-wrap:wrap}
 .today h3 .btn+.btn{margin-left:0}
 .today-head{flex-wrap:wrap}
 @media (max-width:820px){.today h3 .btn{white-space:normal;text-align:left}}
 
-/* T152: the jobs of the best five that have no posting */
-.pmissing{margin:8px 0;padding-left:18px;display:flex;flex-direction:column;gap:10px}
-.pmissing .btn{margin-top:4px}
 .modal .acts{flex-wrap:wrap}
 
 /* ---- iteration 18: the interview stage, the facts card, the week's review, the pipeline on a phone ---- */
@@ -609,13 +587,12 @@ pre.diff .dat{color:var(--dim)}
 .tfacts .twho{display:flex;flex-direction:column;gap:3px;min-width:0}
 .tfacts .twho span{color:var(--muted);font-size:12.5px}
 .tfacts .btn{white-space:nowrap}
-.tstate{margin-left:auto;white-space:nowrap}
 .treview .rgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0}
 .treview .rgrid div{background:#1d1d1d;border:1px solid #2a2a2a;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .treview .rgrid b{font-size:20px}
 .treview .rgrid span{color:var(--muted);font-size:12px}
 .treview .note a,.people a{color:var(--accent)}
-@media (max-width:820px){.tfacts{flex-direction:column;align-items:stretch}.treview .rgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.tstate{margin-left:0}}
+@media (max-width:820px){.tfacts{flex-direction:column;align-items:stretch}.treview .rgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .docs-asked{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid #2a2a2a;display:flex;flex-direction:column;gap:7px}
 .docs-asked li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;font-size:13px}
 .docs-asked li.no{color:var(--muted)}
@@ -639,11 +616,7 @@ pre.diff .dat{color:var(--dim)}
 .cp-what b{overflow-wrap:anywhere}
 .cp-paste{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #2a2a2a}
 .cp-paste .inp{flex:1 1 260px;min-width:0}
-.cp-lead{border-top:1px solid #2a2a2a;padding-top:10px;margin-top:10px}
-.cp-lead:first-child{border-top:0;padding-top:0;margin-top:0}
-.cp-lead .cp-done{color:#b9f293}
 .docs-asked li.opt{color:var(--dim)}
-.tshort{margin:8px 0 0}
 #checklist .conflict{margin-top:8px}
 /* T188/T189: the archive button shows its state in the app's own colours — the warm "set aside" tint the
    listed/warning chips use (same recipe as .btn.done: soft fill + faint border), "Restore" on hover looks like any other button */

@@ -290,7 +290,7 @@ def run() -> None:
               f"second apply pack: {second['pack_result']}")
         step("apply pack: CV v1 + cover letter + 4 form answers in one run; saved next to cv.pdf; a second run keeps CV and letter")
 
-        # ---- iteration 3: facts (T34), experience claims (T35), Today (T36), calendar (T37), shortlist (T38), history (T39)
+        # ---- iteration 3: facts, experience claims, Today, calendar, apply pack of a saved job, history
         stated = {"earliest_start": "1 February 2027", "hours_per_week": "16"}
         server.call("PUT", "/api/settings", {"application_facts": stated})
         written = server.call("POST", f"/api/leads/{blue}/form-answers", {
@@ -309,25 +309,13 @@ def run() -> None:
                 server.call("PUT", f"/api/leads/{other}/posting", {"text": "Werkstudent Softwareentwicklung, 20 h/Woche. Python, Docker, REST APIs."})
             server.call("PATCH", f"/api/leads/{other}", {"saved": True})
             server.wait_for(f"the fit analysis of {company}", lambda: not server.get(f"/api/leads/{other}")["auto_analysis"]["pending"])
-        offered = [c["company"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
-        check(offered == ["Contoso Energy", "Fabrikam", "Litware"], f"shortlist candidates (scored first, the complete job left out): {offered}")
-        started = server.call("POST", "/api/pack-queue", {"n": 3}, expect=202)["queue"]
-        check(started["status"] == "running" and len(started["items"]) == 3, f"shortlist queue: {started}")
-        status, _, raw = server.request("POST", "/api/pack-queue", {"n": 1})
-        check(status == 409 and b"queue_busy" in raw, f"a second shortlist queue was accepted ({status})")
-        server.wait_for("the first pack of the shortlist", lambda: server.get("/api/pack-queue")["queue"]["items"][0]["status"] == "done", timeout=180)
-        cancelled = server.call("DELETE", "/api/pack-queue")["queue"]
-        final = server.wait_for("the shortlist queue to stop", lambda: (
-            lambda q: q if not any(i["status"] in ("queued", "running") for i in q["items"]) else None)(server.get("/api/pack-queue")["queue"]),
-            timeout=180)
-        states = [i["status"] for i in final["items"]]
-        check(cancelled["status"] == "cancelled" and states[0] == "done" and states[2] == "cancelled" and states[1] in ("done", "cancelled"),
-              f"cancelled shortlist: {states}")
-        check(server.get(f"/api/leads/{others['Litware']}")["versions"] == [], "a cancelled job got a CV")
-        step(f"shortlist: 3 saved jobs queued by fit score, one at a time, second start refused; cancelled after the first → {states}")
+        packed = server.apply_pack(others["Contoso Energy"])
+        check(packed["status"] == "done" and packed["pack_result"]["errors"] == {}, f"the apply pack of a saved job: {packed['pack_result']}")
+        check(server.get(f"/api/leads/{others['Litware']}")["versions"] == [], "a job nobody prepared got a CV")
+        step("apply pack: a saved job gets its CV, cover letter and form answers in one run; the other saved jobs are left alone")
 
         added = server.call("POST", "/api/leads", {"company": "Wingtip Consulting GmbH", "title": "Werkstudent Data Engineering",
-                                                   "category": "technical", "fit": "high"}, expect=201)["lead"]
+                                                   "category": "technical"}, expect=201)["lead"]
         check(added["also_applied"] and added["also_applied"]["title"] == "Working Student Solutions Engineering",
               f"the second job of a company applied to: {added['also_applied']}")
         status, _, raw = server.request("PUT", f"/api/leads/{added['id']}/application", {"status": "applied"})   # T43
@@ -338,8 +326,7 @@ def run() -> None:
         view = server.get("/api/today")
         lines = {s["key"]: [(i["company"], i["action"]["label"]) for i in s["items"]] for s in view["sections"]}
         check(("Blue Yonder Labs", "Apply") in lines["deadlines"], f"Today, closing this week: {lines['deadlines']}")
-        # T164: a prepared job that is one of the week's five stays there, as "ready" — it is not listed a second time
-        check(("Contoso Energy", "Review & send") in lines["ready"] + lines["best5"], f"Today, ready to send: {lines['ready']} {lines['best5']}")
+        check(("Contoso Energy", "Review & send") in lines["ready"], f"Today, ready to send: {lines['ready']}")
         check(("Wingtip Consulting GmbH", "Review") in lines["new"], f"Today, new: {lines['new']}")
         seen = {s["key"]: s["items"] for s in server.call("POST", "/api/today/seen", {})["sections"]}
         check(seen["new"] == [], "'Seen' did not clear the new leads")
@@ -361,34 +348,8 @@ def run() -> None:
         step("history: a job announced again 17 days later is 'reposted' (recorded once) "
              "and fresh from their newest date; a second application at one company is asked about first")
 
-        # ---- iteration 4: urgency (T44), a queue that survives the process (T41), closed saved jobs (T45)
-        soon, gone_by = date.today() + timedelta(days=2), date.today() - timedelta(days=1)
-        waiting = [c["company"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
-        check("Litware" in waiting, f"Litware should still wait for its pack: {waiting}")
-        server.call("PUT", f"/api/leads/{others['Litware']}/posting",
-                    {"text": f"Werkstudent Backend, 20 h/Woche, Python. Bewerbungsfrist: {soon:%d.%m.%Y}"})
-        server.wait_for("the fit analysis of Litware", lambda: not server.get(f"/api/leads/{others['Litware']}")["auto_analysis"]["pending"])
-        northwind = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Coho Winery")["id"]
-        server.call("PUT", f"/api/leads/{northwind}/posting", {"text": "Werkstudent AI Platform, 20 h/Woche. Python, Docker, Kubernetes."})
-        server.call("PATCH", f"/api/leads/{northwind}", {"saved": True})
-        server.wait_for("the fit analysis of Northwind", lambda: not server.get(f"/api/leads/{northwind}")["auto_analysis"]["pending"])
-        first = server.get("/api/pack-queue?n=5")["candidates"]
-        check(first[0]["company"] == "Litware" and first[0]["closes_in_days"] == 2 and len(first) >= 2,
-              f"the job that closes in two days is not first: {[(c['company'], c['closes_in_days']) for c in first]}")
-        queued = server.call("POST", "/api/pack-queue", {"n": len(first)}, expect=202)["queue"]
-        server.restart(hard=True)                                   # the process dies while the first pack is being written
-        resumed = server.get("/api/pack-queue")["queue"]
-        check(resumed["resumed_at"] and [i["lead_id"] for i in resumed["items"]] == [i["lead_id"] for i in queued["items"]],
-              f"the queue was not picked up after the restart: {resumed}")
-        final = server.wait_for("the resumed shortlist queue", lambda: (
-            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
-        check(all(i["status"] == "done" for i in final["items"]), f"resumed queue: {[(i['company'], i['status'], i['error']) for i in final['items']]}")
-        check(all(len(server.get(f"/api/leads/{i['lead_id']}")["versions"]) == 1 for i in final["items"]), "a resumed job has two CVs")
-        notes = [n["text"] for n in server.get("/api/today")["notes"]]
-        check(notes and notes[0].startswith("Your shortlist finished after a restart:"), f"Today does not say what the queue made: {notes}")
-        step(f"shortlist: the job closing in 2 days goes first; the server was killed mid-queue and went on after the restart "
-             f"({len(final['items'])} packs, no CV made twice) — “{notes[0]}”")
-
+        # ---- iteration 4: closed saved jobs
+        gone_by = date.today() - timedelta(days=1)
         server.call("PUT", f"/api/leads/{others['Fabrikam']}/posting",
                     {"text": f"Werkstudent Softwareentwicklung, 20 h/Woche. Bewerbungsfrist: {gone_by:%d.%m.%Y}"})
         closed = next(s for s in server.get("/api/today")["sections"] if s["key"] == "closed")
@@ -401,41 +362,14 @@ def run() -> None:
               "removing a closed job from Saved deleted something")
         step("Today: a saved job whose deadline passed yesterday is under 'Closed or gone'; one click removes it from Saved, nothing is deleted")
 
-        # ---- iteration 5: no AI request after a restart without a click (T51), the margin (T52), German word forms (T53)
+        # ---- iteration 5: the margin, German word forms
         free = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
                 and l["cv_versions"] == 0 and l["scopes"]][:2]
-        check(len(free) == 2, f"two untouched leads are needed for the paused queue: {len(free)}")
+        check(len(free) == 2, f"two untouched leads are needed: {len(free)}")
         for l in free:
             server.call("PUT", f"/api/leads/{l['id']}/posting", {"text": "Werkstudent Data, 20 h/Woche. Python, SQL."})
             server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
             server.wait_for("its fit analysis", lambda l=l: not server.get(f"/api/leads/{l['id']}")["auto_analysis"]["pending"])
-        picked = server.get("/api/pack-queue?n=5")["candidates"]
-        check({l["id"] for l in free} <= {c["lead_id"] for c in picked}, f"the two saved jobs are not candidates: {picked}")
-        server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
-        runs_before = {}
-        server.restart(hard=True, while_down=lambda: runs_before.update(server.age_pack_queue(hours=20)))    # closed last night, opened this morning
-        paused = server.get("/api/pack-queue")["queue"]
-        waiting = [i for i in paused["items"] if i["status"] == "queued"]
-        check(paused["status"] == "paused" and len(waiting) >= 1 and paused["resumed_at"] is None, f"an old queue was not paused: {paused}")
-        note = server.get("/api/today")["notes"][0]
-        check(note["text"] == f"Resume preparing {len(waiting)} pack{'s' if len(waiting) != 1 else ''}?" and [a["label"] for a in note["actions"]] == ["Resume", "Don't"],
-              f"Today does not ask about the paused queue: {note}")
-        import time
-        time.sleep(4)                                               # long enough for a pack to start if anything had been submitted
-        still = server.get("/api/pack-queue")["queue"]
-        check([i["status"] for i in still["items"]] == [i["status"] for i in paused["items"]] and still["status"] == "paused",
-              f"a paused queue moved without a click: {still}")
-        check(all(server.get(f"/api/leads/{i['lead_id']}")["docs"]["form_answers"] is None for i in waiting), "a paused job got its documents")
-        status, _, raw = server.request("POST", "/api/pack-queue", {"n": 1})
-        check(status == 409 and b"queue_busy" in raw, f"a new queue was accepted over a paused one ({status})")
-        server.call("POST", "/api/pack-queue/resume", {}, expect=202)
-        final = server.wait_for("the resumed shortlist queue", lambda: (
-            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
-        check(all(i["status"] == "done" for i in final["items"]), f"queue after Resume: {[(i['company'], i['status'], i['error']) for i in final['items']]}")
-        check(all(len(server.get(f"/api/leads/{i['lead_id']}")["versions"]) == 1 for i in final["items"]), "a job resumed by click has two CVs")
-        step(f"consent: a queue found unfinished 20 h later is paused, Today asks “{note['text']}”, nothing moves in 4 s, "
-             f"a second queue is refused; Resume made {len(final['items'])} packs, no CV twice")
-
         wide = server.make_cv(free[0]["id"], comment="[fake:wide]")
         margin = [f for f in wide["notes"] if f["rule"] == "margin"]
         check(len(margin) == 1 and margin[0]["action"] == "flagged" and margin[0]["severity"] == "warning" and "pt out of the right margin" in margin[0]["message"],
@@ -472,9 +406,9 @@ def run() -> None:
               f"a fact-check switch is still offered: {sorted(settings)}")
         step("no fact-check switch in Settings or meta")
 
-        # T59: the daily budget — counted, a hard stop before anything is sent, the queue pauses, raising the limit goes on
+        # the daily budget — counted, a hard stop before anything is sent, raising the limit goes on
         before = server.get("/api/meta")["ai_budget"]
-        check(before["limit"] == 0 and before["left"] is None and before["used"] > 40, f"the session's requests were not counted: {before}")
+        check(before["limit"] == 0 and before["left"] is None and before["used"] > 20, f"the session's requests were not counted: {before}")
         fresh = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
                  and l["cv_versions"] == 0 and l["scopes"]][:2]
         check(len(fresh) == 2, f"two untouched leads are needed for the budget check: {len(fresh)}")
@@ -483,15 +417,8 @@ def run() -> None:
             server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
         used = server.get("/api/meta")["ai_budget"]["used"]
         server.call("PUT", "/api/settings", {"ai_daily_budget": used + 3})                  # one pack: CV, letter, answers
-        picked = [c["lead_id"] for c in server.get("/api/pack-queue?n=5")["candidates"]]
-        check(set(picked) >= {l["id"] for l in fresh}, f"the saved jobs are not candidates: {picked}")
-        server.call("POST", "/api/pack-queue", {"n": len(picked)}, expect=202)
-        paused = server.wait_for("the queue to pause at the budget", lambda: (
-            lambda q: q if q["status"] == "paused" else None)(server.get("/api/pack-queue")["queue"]), timeout=180)
-        states = [i["status"] for i in paused["items"]]
-        check(paused["paused_for"] == "budget" and "failed" not in states and states.count("queued") >= 1
-              and states.count("queued") + states.count("done") == len(picked),
-              f"the queue did not pause cleanly at the budget: {paused['paused_for']} {states}")
+        packed = server.apply_pack(fresh[0]["id"])
+        check(packed["status"] == "done" and packed["pack_result"]["errors"] == {}, f"the pack within the budget: {packed['pack_result']}")
         meta = server.get("/api/meta")["ai_budget"]
         check(meta["left"] == 0 and meta["used"] == meta["limit"] == used + 3, f"the counter at the limit: {meta}")
         status, _, raw = server.request("POST", f"/api/leads/{fresh[0]['id']}/interview-prep", {})
@@ -500,18 +427,13 @@ def run() -> None:
               f"a request over the budget answered {status}: {refused}")
         check(server.get("/api/meta")["ai_budget"]["used"] == used + 3, "a refused request was counted")
         notes = {n["key"]: n for n in server.get("/api/today")["notes"]}
-        check("ai_budget" in notes and "shortlist_paused" in notes and "budget" in notes["shortlist_paused"]["detail"],
-              f"Today does not say the budget is used up: {list(notes)}")
-        status, _, raw = server.request("POST", "/api/pack-queue/resume", {})
-        check(status == 409 and json.loads(raw)["error"]["code"] == "budget_reached", f"Resume without budget answered {status}")
+        check("ai_budget" in notes, f"Today does not say the budget is used up: {list(notes)}")
         server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
-        server.call("POST", "/api/pack-queue/resume", {}, expect=202)
-        final = server.wait_for("the resumed queue to finish", lambda: (
-            lambda q: q if q["status"] == "done" else None)(server.get("/api/pack-queue")["queue"]), timeout=240)
-        check(all(i["status"] == "done" for i in final["items"]), f"after raising the limit: {[i['status'] for i in final['items']]}")
+        packed = server.apply_pack(fresh[1]["id"])
+        check(packed["status"] == "done", f"after raising the limit: {packed['pack_result']}")
         server.call("PUT", "/api/settings", {"auto_analyse": True})
-        step(f"AI budget: {before['used']} requests counted; at the limit the queue paused with {states.count('queued')} job(s) waiting and none failed, "
-             f"request {used + 4} was refused before it was sent (“{refused['message'][:44]}…”), Resume was refused, and after raising the limit the queue finished")
+        step(f"AI budget: {before['used']} requests counted; one pack used the rest of the day's budget, request {used + 4} was refused "
+             f"before it was sent (“{refused['message'][:44]}…”), Today said so, and after raising the limit the next pack was made")
 
         # T63: one language for everything of one application — decided by the app and said before a request is spent
         german = fresh[0]["id"]
@@ -782,8 +704,9 @@ def job_projects() -> None:
 
 
 def iteration_15() -> None:
-    """Iteration 15 against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language; one fact of two comments twice → keep one; the follow-up a week after the day sent,
-    "Done · +7"; an idea as a to-do that never becomes a fact; this week's best five without an AI request."""
+    """Iteration 15 against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language;
+    one fact of two comments twice → keep one; the follow-up a week after the day sent, "Done · +7"; an idea as a to-do
+    that never becomes a fact."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
@@ -837,20 +760,11 @@ def iteration_15() -> None:
               "what the user built did not end the to-do")
         step("an idea as a to-do: Today asks on the day; an entry from the idea alone is marked; the user's own text ends it")
 
-        server.call("POST", "/api/today/seen", {})
-        spent = budget()
-        best = next(s for s in server.get("/api/today")["sections"] if s["key"] == "best5")
-        check(1 <= len(best["items"]) <= 5 and len({i["company"] for i in best["items"]}) == len(best["items"]) and budget() == spent
-              and all(i["action"]["label"].startswith(("Make CV", "Open CV")) for i in best["items"]), f"the best five: {best['items']}")
-        check(mueller["id"] not in [i["lead_id"] for i in best["items"]], "an applied job is among the best five")
-        put_away = next(s for s in server.call("POST", "/api/today/best5/seen", {})["sections"] if s["key"] == "best5")
-        check(put_away["items"] == [], "'Seen' did not put the best five away")
-        step(f"this week's best {len(best['items'])}: one company once, nothing applied to, no AI request; 'Seen' puts them away")
 
 
 def iteration_16() -> None:
-    """Iteration 16 against the real process and the real tectonic: a language asked for in other words, and one the app could not read said as "not done"; the best five with
-    "Prepare all"; the week's goal."""
+    """Iteration 16 against the real process and the real tectonic: a language asked for in other words, and one the
+    app could not read said as "not done"; the week's goal."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
@@ -872,36 +786,7 @@ def iteration_16() -> None:
         server.call("PUT", f"/api/leads/{leads[COMPANY]['id']}/application", {"status": "applied", "confirm_duplicate": True})
         server.call("PUT", "/api/settings", {"weekly_goal": 3})
         check(server.get("/api/today")["week"]["sent"] == 1 and server.get("/api/today")["week"]["goal"] == 3, "the week's count or goal")
-        for l in server.get("/api/leads")["leads"]:                              # two jobs are enough to see the queue work
-            if l["company"] not in ("Fabrikam", "Northwind AG"):
-                server.call("PATCH", f"/api/leads/{l['id']}", {"hidden": True})
-        server.call("POST", "/api/today/seen", {})
-        best = next(s_ for s_ in server.get("/api/today")["sections"] if s_["key"] == "best5")
-        spent = budget()
-        offer = best["prepare"]
-        check(offer and offer["jobs"] == len(best["items"]) == 2 and offer["no_posting"] == 1 and offer["requests"] == 3 and offer["requests_max"] == 6
-              and budget() == spent, f"'Prepare all' before the click: {best.get('prepare')}")
-        # T152: one of the two has no posting and its page can not be read here — the click asks, nothing is spent or saved
-        asked = server.call("POST", "/api/today/best5/prepare", {}, expect=200)["ask"]
-        saved = {l["id"]: l["saved"] for l in server.get("/api/leads")["leads"]}
-        check(asked["with_posting"] == 1 and len(asked["missing"]) == 1 and asked["requests"] == 3 and asked["requests_title_only"] == 3
-              and budget() == spent and server.get("/api/pack-queue")["queue"]["status"] != "running"
-              and not any(saved[i["lead_id"]] for i in best["items"] if i["lead_id"] == asked["missing"][0]["lead_id"]), f"the question about the posting: {asked}")
-        skipped = server.call("POST", "/api/today/best5/prepare", {"without_posting": "skip"}, expect=202)["skipped"]
-        import time as _time
-        deadline = _time.monotonic() + 400
-        while _time.monotonic() < deadline:
-            queue = server.get("/api/pack-queue")["queue"]
-            if queue["status"] not in ("running",):
-                break
-            _time.sleep(1)
-        with_posting = [i["lead_id"] for i in best["items"] if i["lead_id"] != asked["missing"][0]["lead_id"]]
-        check(queue["status"] == "done" and [i["lead_id"] for i in queue["items"]] == with_posting and [m["lead_id"] for m in skipped] == [asked["missing"][0]["lead_id"]]
-              and all(i["status"] in ("done", "skipped") for i in queue["items"]) and budget() > spent, f"the queue of the best five: {queue}")
-        saved = {l["id"]: l["saved"] for l in server.get("/api/leads")["leads"]}
-        check(all(saved[i] for i in with_posting) and not saved[asked["missing"][0]["lead_id"]], "the prepared job is not saved, or the one without a posting is")
-        step(f"the week: 1 sent / goal 3; 'Prepare all 2': 1 of 2 without a posting said before the click; the click asked ({asked['missing'][0]['company']}: "
-             f"“{asked['missing'][0]['why'][:60]}…”) and spent nothing; 'skip' made the pack of the job with its posting ({budget() - spent} requests), the other is not saved")
+        step("the week: 1 sent / goal 3")
 
 
 def iteration_17() -> None:
@@ -923,10 +808,10 @@ def iteration_17() -> None:
         check(len(left) == 1 and left[0].endswith(".pdf"), f"the cache after the parallel requests: {left}")
         step("3 × (6 × GET /api/cvs/general/pdf + 2 × …/ats at once, after deleting the cache, real tectonic): 24 answers 200, one PDF, one cached file")
 
-        twin = server.call("POST", "/api/leads", {"company": "Northwind", "title": lead["title"], "category": lead["category"], "fit": "high", "location": "Berlin"}, expect=201)["lead"]
-        offered = [i["lead_id"] for s_ in server.get("/api/today")["sections"] if s_["key"] in ("start", "best5") for i in s_["items"]]
-        check(lead["id"] in offered and twin["id"] not in offered, f"the twin of a job with a CV is offered: {offered}")
-        step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is not offered again — the one with the CV stands for it")
+        twin = server.call("POST", "/api/leads", {"company": "Northwind", "title": lead["title"], "category": lead["category"], "location": "Berlin"}, expect=201)["lead"]
+        offered = [i.get("lead_id") for s_ in server.get("/api/today")["sections"] if s_["key"] != "new" for i in s_["items"]]   # a job just added is new
+        check(twin["id"] not in offered, f"the twin of a job with a CV is offered: {offered}")
+        step("Today: the same job added from a second source (“Northwind” / “Northwind AG”) is only listed as new — no section offers it to start")
 
 
 DU_POSTING = """Werkstudent (m/w/d) Data & AI — 16 bis 20 Stunden pro Woche, Berlin oder remote.
@@ -945,8 +830,8 @@ def iteration_18() -> None:
     """Iteration 18 (T156–T171) against the real process, the clock standing at Friday 2026-12-04 (`JOBHUNT_NOW`): the
     application facts are asked for until they are set; an interview has its date, is in Today and in the calendar
     file and is not chased like silence; the e-mail is the stage's; a du posting is answered with du and a question
-    about the start from the facts; the documents and the people of the posting; the week's five stay; the bank's
-    report changes no byte of the bank; Friday's review."""
+    about the start from the facts; the documents and the people of the posting; the bank's report changes no byte
+    of the bank; Friday's review."""
     with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
@@ -959,15 +844,6 @@ def iteration_18() -> None:
         server.call("PUT", "/api/settings", {"application_facts": {"earliest_start": "1. Februar 2027", "hours_per_week": "16–20", "remote": "hybrid in Berlin"}})
         check(today()["setup_facts"] is None, "the facts card stays after the facts are set")
         step("Today asks for start, hours and remote until they are set in Settings — then the card is gone")
-
-        server.call("POST", "/api/today/seen", {})                      # the first day's "Start here" is done
-        five = [i["lead_id"] for i in section("best5")]
-        added = server.call("POST", "/api/leads", {"company": "Better Ltd", "title": "Werkstudent KI-Agenten", "category": "technical", "fit": "high",
-                                                   "location": "Berlin"}, expect=201)["lead"]
-        server.call("POST", "/api/today/seen", {})                      # … and the new lead has been looked at
-        check(len(five) == 5 and [i["lead_id"] for i in section("best5")] == five and added["id"] in [i["lead_id"] for i in section("next5")],
-              f"the five moved when a better lead arrived: {five} → {[i['lead_id'] for i in section('best5')]}")
-        step("the week's five stay the same five when a better lead arrives — it is first under 'Next up'")
 
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DU_POSTING})
         detail = server.get(f"/api/leads/{lead['id']}")
@@ -1017,10 +893,10 @@ def iteration_18() -> None:
         report = server.get("/api/bank/hygiene")
         check(report["bullets"] > 0 and bank.read_bytes() == before and all(n["count"] >= 2 for n in report["numbers"]), f"the bank's report: {report['numbers'][:2]}")
         review = today()["review"]
-        check(review and review["title"] == "Your week — 30 November to 6 December" and review["interviews_ahead"] == 0 and review["replies"]["interviews"] == 1
-              and len(review["next_five"]) == 5, f"Friday's review: {review}")
+        check(review and review["title"] == "Your week — 30 November to 6 December" and review["interviews_ahead"] == 0 and review["replies"]["interviews"] == 1,
+              f"Friday's review: {review}")
         step(f"the bank's report ({report['bullets']} bullets, {len(report['numbers'])} repeated numbers) changes no byte of master_cv.tex; "
-             f"Friday's review: {review['text']}, {review['replies']['replied']} answer this week, next week's five")
+             f"Friday's review: {review['text']}, {review['replies']['replied']} answer this week")
 
 
 I19_POSTING = """Werkstudent (m/w/d) Data & AI — 20 Stunden pro Woche, Berlin.
@@ -1037,8 +913,8 @@ LINKEDIN_JOB = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deploym
 
 
 def iteration_19() -> None:
-    """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two prepared jobs of
-    one company stay in the week's five; a posting's documents are needed / optional / for later, its start is read
+    """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two jobs of one
+    company each get their pack; a posting's documents are needed / optional / for later, its start is read
     as postings write it and compared with the facts; a name in its own letters, the thank-you with the interviewer's
     address, nothing to send before an interview, the calendar in Berlin's time; and the company's own posting for a
     LinkedIn-only job — searched on a click (the board's listing is a recorded one put into the day cache: the
@@ -1046,23 +922,19 @@ def iteration_19() -> None:
     with Server(git=True, now="2026-12-04T10:00:00+00:00") as server:
         today = lambda: server.get("/api/today")
         sec = lambda key: next(s_ for s_ in today()["sections"] if s_["key"] == key)
-        add = lambda company, title, **more: server.call("POST", "/api/leads", {"company": company, "title": title, "category": "technical", "fit": "high",
+        add = lambda company, title, **more: server.call("POST", "/api/leads", {"company": company, "title": title, "category": "technical",
                                                                              "location": "Berlin", **more}, expect=201)["lead"]
         server.call("PUT", "/api/settings", {"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "10", "remote": "hybrid in Berlin"}})
         one = add("Twice Energy GmbH", "Werkstudent KI-Agenten und Automatisierung")
         two = add("Twice Energy", "Werkstudent Machine Learning und Daten")
         bird = add("contentbird GmbH", "Werkstudent*in Forward Deployment Content Agents (m/w/d)", url=LINKEDIN_JOB)
-        server.call("POST", "/api/today/seen", {})
-        five = [i["lead_id"] for i in sec("best5")["items"]]
-        check(one["id"] in five and two["id"] in five and len(five) == 5, f"the five do not hold both jobs of Twice Energy: {sec('best5')['items']}")
-        check(sec("best5")["prepare"]["same_company"] == [{"company": "Twice Energy GmbH", "jobs": 2}], f"'Prepare all' does not say that two jobs are at one company: {sec('best5')['prepare']}")
         for lead in (one, two):
             server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
             run = server.apply_pack(lead["id"])
             check(run["status"] == "done", f"the pack of {lead['company']} failed: {run.get('error')}")
-        after = {i["lead_id"]: i["state"] for i in sec("best5")["items"]}
-        check(list(after) == five and after[one["id"]] == after[two["id"]] == "ready", f"preparing both changed the five: {five} → {after}")
-        step("the week's five hold two jobs of one company ('Prepare all' says so); both prepared: the same five, both 'ready'")
+        ready = [i["lead_id"] for i in sec("ready")["items"]]
+        check(one["id"] in ready and two["id"] in ready, f"two prepared jobs of one company are not both ready to send: {sec('ready')['items']}")
+        step("two jobs of one company, both prepared: both are under 'Ready to send'")
 
         lead = {l["company"]: l for l in server.get("/api/leads")["leads"]}["Northwind AG"]
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
@@ -1097,7 +969,6 @@ def iteration_19() -> None:
 
         shown = server.get(f"/api/leads/{bird['id']}")["company_posting"]
         check(shown["eligible"] and shown["state"] == "unknown" and shown["candidates"] == [], f"before the click: {shown}")
-        offer = sec("best5").get("company_postings")
         asked = server.call("POST", f"/api/leads/{bird['id']}/company-posting/search", {})
         check(asked["candidates"] == [] and asked["requests"] == 0 and "JOBHUNT_NO_FETCH" in asked["message"], f"a search with fetching switched off: {asked}")
         server.remember_board("personio", "contentbird", "personio_contentbird.xml")
@@ -1115,7 +986,7 @@ def iteration_19() -> None:
               f"the pasted careers page is not the company's: {remembered['source']}")
         log = server.log.read_text()
         check("linkedin.com" not in log.replace(LINKEDIN_JOB, ""), "the server log shows a request to LinkedIn")
-        step(f"a LinkedIn-only job: nothing asked before the click{' (Today offers the search for the five)' if offer else ''}; the company's board lists it "
+        step(f"a LinkedIn-only job: nothing asked before the click; the company's board lists it "
              f"({len(found['candidates'])} candidates, the student job first); 'This is the job' stores the link as the job's first and the posting "
              f"({len(done['posting']['text'])} characters, from the listing — the page itself is not fetched here); a pasted careers page is remembered per company")
 

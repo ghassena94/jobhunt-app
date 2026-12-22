@@ -22,10 +22,10 @@ function aiCard() {
   // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the two cards: nothing to test here.
   const proven = S.ai_tested || testResult?.ok === true || (p.connected && p.name !== S.provider);
   const keyState = S.has_key
-    ? `<span class="chip fit-high">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved on this Mac'}</span>`
+    ? `<span class="chip good">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved on this Mac'}</span>`
     : '<span class="note">No key saved.</span>';
   return `<div class="panel">
-    <div class="tag">AI connection <span class="chip ${p.connected && proven ? 'fit-high' : 'listed'}" id="ai-badge" style="margin-left:6px">${!p.connected ? 'not connected' : proven ? 'connected' : 'chosen — not tested yet'}</span></div>
+    <div class="tag">AI connection <span class="chip ${p.connected && proven ? 'good' : 'listed'}" id="ai-badge" style="margin-left:6px">${!p.connected ? 'not connected' : proven ? 'connected' : 'chosen — not tested yet'}</span></div>
     <p class="note" id="ai-detail">${!S.provider && !p.connected ? 'No AI connected yet — choose one of the two below, then press Test connection.'
       : `${esc(p.detail || '')}${p.connected && !proven ? ' — press <b>Test connection</b> once: it sends one small request and shows whether your login works.' : ''}`}</p>
     <div class="radios">
@@ -42,7 +42,7 @@ function aiCard() {
         <input type="radio" name="provider" value="claude_cli" ${S.provider === 'claude_cli' ? 'checked' : ''}>
         <div><b>Use my Claude subscription</b> <span class="note">(Claude Code on this Mac)</span>
           <p class="note">No API key: CVs are generated through your local Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
-          <p><span class="chip ${cli.ok ? 'fit-high' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
+          <p><span class="chip ${cli.ok ? 'good' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
           ${cli.ok ? '<p class="note">If a test says you are not logged in: open a terminal, run <code>claude</code>, then <code>/login</code>.</p>' : ''}
         </div></label>
     </div>
@@ -67,7 +67,7 @@ function testBox() {
 function variantsHtml(p) {
   const groups = p.variant_groups || [];
   return `<details class="variants"><summary>${groups.length} variant group${groups.length === 1 ? '' : 's'} <span class="note">— bullets treated as the same point</span></summary>
-    ${groups.map(g => `<div class="vg"><span class="note">${esc(g.entry)}</span> <span class="chip ${g.source === 'marked' ? 'fit-high' : ''}">${g.source === 'marked' ? 'marked by you' : 'detected'}</span>
+    ${groups.map(g => `<div class="vg"><span class="note">${esc(g.entry)}</span> <span class="chip ${g.source === 'marked' ? 'good' : ''}">${g.source === 'marked' ? 'marked by you' : 'detected'}</span>
       <ul class="plain">${g.texts.map(t => `<li>${esc(t.replaceAll('**', ''))}</li>`).join('')}</ul></div>`).join('') || '<p class="note">None found.</p>'}
     <p class="note">A CV shows one bullet of a group. To overrule the detection, add a comment line under a bullet in <code>master_cv.tex</code>:
       <code>% variant-of: first words of the other bullet</code> or <code>% not-a-variant</code>.</p></details>`;
@@ -78,27 +78,27 @@ function repoCard() {
   return `<div class="panel">
     <div class="tag">CV workspace</div>
     <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and <code>tracker.md</code>. JobHunt writes only application folders and <code>tracker.md</code> there — a bullet bank when you import one, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>.</p>
-    <p id="set-source"><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
+    <p id="set-source"><span class="chip ${repo.ok ? 'good' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
       ${WS && WS.kind !== 'local' ? `<b>${esc(WS.remote || '')}</b> <span class="note">· copy in <code>${esc(WS.folder)}</code></span>` : ''}
-      ${WS?.token?.stored ? `<span class="note">· token <span class="chip fit-high">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}
+      ${WS?.token?.stored ? `<span class="note">· token <span class="chip good">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}
       <a class="btn small" href="#/connect/source" id="set-source-change">${repo.pinned ? 'Show' : 'Change source'}</a>
       ${WS?.state === 'needs_import' ? '<a class="btn small pri" href="#/connect/import">Import your CV</a>' : ''}</p>
     ${!WS || WS.kind === 'local' ? `<div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
       <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button></div>` : ''}
-    <p><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'connected — no bullet bank yet' : 'not found'}</span>
+    <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'connected — no bullet bank yet' : 'not found'}</span>
        ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
     <p class="note" id="set-remote">${repo.remote ? `Pulls from and pushes to <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). ${WS?.kind === 'overleaf' ? 'That is Overleaf itself: a push is in the project at once.' : 'Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code> — and in Overleaf link the project to the GitHub repository again if “Pull GitHub changes” stops working.'}`
       : repo.ok ? 'This folder has no git remote — “Commit &amp; push” and “Pull from GitHub” have nowhere to go.' : ''}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
-        <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'fit-high' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
+        <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'good' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
         ${p.ok ? `<p class="note">${p.bullets} bullets in the bank (${p.alternatives} alternatives) · ${p.base_bullets} in this base CV</p>
           <ul class="note">${p.entries.map(e => `<li>${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''} — ${e.bullets}</li>`).join('')}</ul>
           ${variantsHtml(p)}`
           : `<pre class="amber">${esc(p.error)}</pre>`}
       </div>`).join('')}</div>
     <div class="tag" style="margin-top:14px">PDF compiler</div>
-    <p><span class="chip ${tec.ok ? 'fit-high' : 'listed'}">${tec.ok ? 'tectonic found' : 'tectonic missing'}</span> <span class="note">${esc(tec.detail)}</span></p>
+    <p><span class="chip ${tec.ok ? 'good' : 'listed'}">${tec.ok ? 'tectonic found' : 'tectonic missing'}</span> <span class="note">${esc(tec.detail)}</span></p>
   </div>`;
 }
 
@@ -135,7 +135,7 @@ function budgetCard() {
   const full = u.left === 0;
   return `<div class="panel" id="budget"><div class="tag">AI budget</div>
     <label class="ctlrow">At most <input class="inp num" type="number" id="set-budget" min="0" max="500" step="1" value="${esc(S.ai_daily_budget)}" aria-label="AI requests per day"> AI requests per day <button class="btn" id="save-budget">Save</button></label>
-    <p class="note ${full ? 'amber' : ''}"><b>${esc(u.used)}${u.limit ? ` of ${esc(u.limit)}` : ''}</b> used today${full ? ' — the limit is reached: nothing more is sent to the AI today, and a shortlist that is being prepared pauses. Raise the number to go on.' : '.'}</p>
+    <p class="note ${full ? 'amber' : ''}"><b>${esc(u.used)}${u.limit ? ` of ${esc(u.limit)}` : ''}</b> used today${full ? ' — the limit is reached: nothing more is sent to the AI today. Raise the number to go on.' : '.'}</p>
     <p class="note">Every request counts: a CV is 1–3, an apply pack up to 5, a fit analysis, a letter, the answers, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>
     <div class="panel" id="goal"><div class="tag">Weekly goal</div>
     <label class="ctlrow">I want to send <input class="inp num" type="number" id="set-goal" min="0" max="50" step="1" value="${esc(S.weekly_goal)}" aria-label="Applications per week"> applications per week <button class="btn" id="save-goal">Save</button></label>

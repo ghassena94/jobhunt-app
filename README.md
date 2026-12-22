@@ -57,22 +57,19 @@ It disappears after your first CV.
    Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
    and short answers to the usual form questions; paste the form's own questions into the **Answers**
    tab first. Start date, hours and pay are written only as your Application facts (or the comment) state them.
-4. **Prepare several at once.** Save the jobs you like (the bookmark on a card). Under **Saved**, **Prepare my top 5** makes
-   the apply packs of your best saved jobs (by fit score) one after another in the background — up to
-   three AI requests per job; **Cancel the rest** stops after the job that is being written.
-5. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
+4. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
    jobs closing this week, applications ready to send, leads that are new since you last pressed
    **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — the best
    of your leads** instead. **Calendar file** (there and on the Pipeline) downloads your
    deadlines and follow-up dates as `jobhunt.ics` for your calendar app; download it again after
    changes, the events are updated, not doubled.
-6. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
+5. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
    design (your header, the date, a subject line), and **Download both** gives you
    `Aicha_Ghassen_CV_<Company>.pdf` and `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` in
    English) — your name as the CV's header has it. **Save** puts the same files into the application folder.
-7. **Find the files.** **Show in Finder** beside every "Saved: …" opens the application folder with the PDF
+6. **Find the files.** **Show in Finder** beside every "Saved: …" opens the application folder with the PDF
    selected (macOS).
-8. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
+7. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
    cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
 
 Good to know:
@@ -105,11 +102,6 @@ Good to know:
   your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
   sending. The **CVs** view shows the same per document; your own Base CVs carry a note "ligature signs"
   (their PDF text says "workﬂow"): harmless for most systems, and the CVs the app makes do not have it.
-- **No AI request without a click — also after a restart.** If JobHunt is restarted within ten minutes,
-  "Prepare my top 5" goes on where it stopped (nothing is made twice). If it was closed for longer, the
-  queue waits: Today asks **"Resume preparing 3 packs?"** with **Resume** and **Don't**, and nothing is
-  sent to the AI until you answer. A job you applied to, unsaved or hid in the meantime is skipped.
-  Jobs that close within a week are prepared first.
 - **⚠ 1 line too wide** beside *1 page ✓* means a line of the PDF sticks out of the right margin (usually
   one very long word). The app first tries looser word spacing by itself; what is left is named in
   *What changed* with its bullet — ask for a shorter wording in the feedback box and regenerate.
@@ -130,8 +122,7 @@ Good to know:
   "work in: …" into the feedback box.
 - **AI budget.** The app counts its AI requests and stops at a daily limit (40 by default; Settings → AI
   budget, 0 = no limit). The sidebar shows "12 / 40 today". At the limit nothing more is sent — the button
-  says so — and a shortlist that is being prepared pauses instead of failing; **Resume** goes on the next
-  day or after you raise the limit.
+  says so; it goes on the next day or after you raise the limit.
 - **A letter greets a person only if the posting names them**; otherwise the plain greeting is used and the
   Notes under the letter say so.
 - **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
@@ -234,17 +225,17 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → a claim the bank does not support kept and shown in What changed
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → a claim the bank does not support kept and shown in What changed
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
 inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs, Research,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
-application facts, a flagged experience claim, the shortlist queue, Today, the repost chips,
-the ATS tab, the "apply twice" question, "Closed or gone" on Today, a paused shortlist (Today and Saved),
+application facts, a flagged experience claim, Today, the repost chips,
+the ATS tab, the "apply twice" question, "Closed or gone" on Today,
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
-sheet's "Not in your bullet bank" line, a shortlist paused for the AI budget, the language line of the CV and
+sheet's "Not in your bullet bank" line, the language line of the CV and
 letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
 link past its margin, "Show in Finder" (answered, not opened), Settings — and a
 first start without an AI (its own server) for the setup card, and — on a third server — **the first session as

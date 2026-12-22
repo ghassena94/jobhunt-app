@@ -271,3 +271,23 @@ def test_postings_stored_before_this_version_get_their_deadline_on_start(paths, 
     again = make_client(make_deps(paths, clock))
     assert lead_of(again, "Northwind AG")["closes_on"] == "2026-12-04"
     assert lead_of(again, "Northwind AG")["posting_facts"]["pay"] == "15 €/h"               # what was stored stays
+
+
+# ---- the start date ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, day", [
+    ("Wir suchen dich zum 1. Juli 2026 als Werkstudent.", "2026-07-01"),
+    ("Start: ab dem 01.03.2027 in Berlin.", "2027-03-01"),
+    ("Eintrittstermin: 15. Januar 2027", "2027-01-15"),
+    ("Beginn ab Oktober 2026, 20 h pro Woche.", "2026-10-01"),
+    ("Starting July 1, 2026 you will join our data team.", "2026-07-01"),
+    ("Start date: 1 February 2027", "2027-02-01"),
+    ("We are hiring a working student as of March 2027.", "2027-03-01"),
+    ("Bewirb dich bis zum 1. Juli 2026 bei uns.", None),                    # a deadline, not a start
+    ("Please apply by July 1, 2026.", None),
+    ("Start ab sofort, befristet bis zum 31. Dezember 2027.", None),
+    ("Seit Juli 2020 bauen wir KI-Agenten. Gegründet zum 1. Januar 2019.", None),       # history, not a start
+    ("Zum 31.02.2027 suchen wir dich.", None),                             # no day of the calendar
+])
+def test_the_start_date_of_a_posting_is_read_in_german_and_english(text, day):
+    assert posting_facts(text)["start_date"] == day

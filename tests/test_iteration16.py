@@ -1,4 +1,4 @@
-"""Iteration 16, the verified findings: language requests, this week's best five, one fact twice."""
+"""Iteration 16, the verified findings: language requests, one fact twice, the week's goal."""
 import pytest
 
 from jobhunt.language import asked_in_comment, language_ish, resolve, unclear_request
@@ -59,73 +59,6 @@ def test_a_concession_about_the_posting_decides_nothing_by_itself():
     assert resolve("auto", comment="even though the posting is german", posting_language="de").reason == "posting"
 
 
-# ---- T138: this week's best five — where the job is, what it is about, the bank's words in both languages ---------------
-
-from tests.test_best_five import best, clear, names                # noqa: E402
-from tests.test_today import add_job, section                    # noqa: E402
-
-
-def test_the_jobs_the_owner_looks_for_rank_above_an_erp_support_job_somewhere_and_an_audit_internship(client):
-    """The owner's real five, rebuilt: equal fit and freshness — the place and the subject decide."""
-    clear(client)
-    add_job(client, "Proalpha", fit="high", title="Werkstudent ERP Support m/w/d", location="Deutschland", category="business")
-    add_job(client, "Deloitte", fit="med-high", title="Praktikant / Werkstudent Audit - Center of Competence Data Analytics (m/w/d)",
-            label="Data analytics (Python/SQL/Power BI)", location="Berlin + 6 other cities")
-    add_job(client, "IFA Berlin", fit="high", title="Werkstudent (m/w/d) AI & Automation – Customer Experience", label="AI Engineering",
-            location="Berlin; up to 20 h/week", category="hybrid")
-    add_job(client, "Siemens Energy", fit="high", title="Working Student (f/m/d) - AI agent development", location="Berlin")
-    add_job(client, "contentbird GmbH", fit="high", title="Werkstudent*in Forward Deployment Content Agents (m/w/d)",
-            label="Forward-Deployed Engineer", location="Berlin, hybrid; 16-20 h/week", category="hybrid")
-    client.post("/api/today/seen", json={})
-    ranked = names(client)
-    assert set(ranked[:3]) == {"IFA Berlin", "Siemens Energy", "contentbird GmbH"}, ranked
-    assert ranked[3:] == ["Deloitte", "Proalpha"], ranked
-    siemens = next(i for i in best(client) if i["company"] == "Siemens Energy")
-    assert "Berlin" in siemens["detail"] and "AI / ML" in siemens["detail"] and "your bank has: AI Agents" in siemens["detail"]
-
-
-def test_a_german_title_counts_for_the_english_words_of_the_bank(client):
-    clear(client)
-    add_job(client, "Plain Ltd", fit="high", title="Werkstudent Vertrieb", location="Berlin")
-    add_job(client, "KI Ltd", fit="high", title="Werkstudent (m/w/d) KI-Agenten und Datenanalyse", location="Berlin")
-    client.post("/api/today/seen", json={})
-    first = best(client)[0]
-    assert first["company"] == "KI Ltd" and "AI / ML" in first["detail"]
-    assert "AI Agents" in first["detail"] and "Data Analytics" in first["detail"]          # the bank's words, found in German
-
-
-def test_berlin_and_remote_in_germany_count_and_another_city_does_not(client):
-    clear(client)
-    add_job(client, "Munich Ltd", fit="high", location="München")
-    add_job(client, "Remote Ltd", fit="high", location="Remote (Germany)")
-    add_job(client, "Berlin Ltd", fit="high", location="Berlin, hybrid")
-    add_job(client, "Nowhere Ltd", fit="high")
-    client.post("/api/today/seen", json={})
-    assert names(client) == ["Berlin Ltd", "Remote Ltd", "Munich Ltd", "Nowhere Ltd"]
-
-
-def test_equal_scores_are_ordered_by_the_closing_day_then_the_newest_posting(client, deps):
-    clear(client)
-    text = "Werkstudent, 20 h/Woche. Wir freuen uns auf dich."
-    jobs = (("Old Ltd", "2026-11-23", ""), ("New Ltd", "2026-11-27", ""), ("Later Ltd", "2026-11-26", "20.12.2026"), ("Sooner Ltd", "2026-11-22", "10.12.2026"))
-    ids = {}
-    for company, _, closes in jobs:
-        ids[company] = add_job(client, company, fit="high", location="Berlin")["id"]
-        client.put(f"/api/leads/{ids[company]}/posting", json={"text": text + (f" Bewerbungsfrist: {closes}" if closes else "")})
-    with deps.store._tx() as db:                               # the day a list gives for the posting (no route sets it)
-        for company, posted, _ in jobs:
-            db.execute("UPDATE leads SET posted_date=? WHERE id=?", (posted, ids[company]))
-    client.post("/api/today/seen", json={})
-    assert names(client) == ["Sooner Ltd", "Later Ltd", "New Ltd", "Old Ltd"], best(client)          # all four posted "this week": the same score
-
-
-def test_the_best_five_are_there_on_the_first_day_beside_start_here(client):
-    """A fresh install: "Start here" is not dismissed yet — the best five are offered all the same, each lead once."""
-    start, five = section(client, "start"), best(client)
-    assert five and start
-    assert not {i["lead_id"] for i in start} & {i["lead_id"] for i in five}
-
-
 # ---- T139: one fact twice — other content words are another fact; the same fact in German is the same fact ---------------
 
 from jobhunt.projects import same_fact                          # noqa: E402
@@ -164,55 +97,11 @@ def test_a_german_fact_about_something_else_is_not_the_english_bullet():
     assert not same_fact("Entwicklung von KI-Agenten zur Automatisierung von Arbeitsabläufen.", "Built a dashboard for sales KPIs with Power BI.")
 
 
-# ---- T140: "Prepare all five" — the best five into the pack queue on one click; nothing is sent before it ---------------
+# ---- the week's goal -----------------------------------------------------------------------------------------------
 
-from tests.test_api_projects import counted, used               # noqa: E402
 from tests.test_pipeline_board import put                        # noqa: E402
 from tests.test_today import today                                # noqa: E402
 
-
-def five_jobs(client) -> list[int]:
-    clear(client)
-    ids = [add_job(client, f"Company {n}", fit="high", location="Berlin", title="Werkstudent AI Agents")["id"] for n in range(6)]
-    client.post("/api/today/seen", json={})
-    return ids
-
-
-def test_prepare_all_five_says_what_it_costs_and_sends_nothing_before_the_click(client, deps):
-    counted(deps)
-    five_jobs(client)
-    spent = used(deps)
-    view = next(s for s in today(client)["sections"] if s["key"] == "best5")
-    assert view["prepare"] == {"label": "Prepare all 5", "path": "/today/best5/prepare", "jobs": 5, "requests": 0, "requests_max": 15, "same_company": [],
-                               "no_posting": 5, "left": deps.budget.usage()["left"]}        # T152: none of them has a posting yet
-    assert used(deps) == spent and client.get("/api/pack-queue").json()["queue"]["status"] == "idle"
-
-
-def test_prepare_all_five_queues_exactly_the_five_and_saves_them(client, deps):
-    counted(deps)
-    ids = five_jobs(client)
-    for lead_id in ids:                                      # T152: a job is prepared from its posting, not from its title
-        client.put(f"/api/leads/{lead_id}/posting", json={"text": "Werkstudent AI Agents (m/w/d) in Berlin, 20 hours per week. You build agents."})
-    five = [i["lead_id"] for i in best(client)]
-    r = client.post("/api/today/best5/prepare", json={})
-    assert r.status_code == 202, r.text
-    queue = client.get("/api/pack-queue").json()["queue"]
-    assert [i["lead_id"] for i in queue["items"]] == five and {i["status"] for i in queue["items"]} == {"done"}
-    leads = {l["id"]: l for l in client.get("/api/leads").json()["leads"]}
-    assert all(leads[i]["saved"] and leads[i]["cv_versions"] == 1 for i in five)
-    sixth = next(i for i in ids if i not in five)
-    assert not leads[sixth]["saved"] and leads[sixth]["cv_versions"] == 0
-    assert used(deps) >= 15
-
-
-def test_prepare_all_five_is_refused_while_a_queue_runs_and_when_there_is_nothing(client, deps):
-    counted(deps)
-    clear(client)
-    r = client.post("/api/today/best5/prepare", json={})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_prepare"
-
-
-# ---- T141: the week's goal -------------------------------------------------------------------------------------------
 
 def test_today_counts_the_applications_sent_this_week_against_the_goal(client, clock):
     assert today(client)["week"] == {"sent": 0, "goal": 5, "from": "2026-11-23", "to": "2026-11-29"}       # 28 Nov 2026 is a Saturday

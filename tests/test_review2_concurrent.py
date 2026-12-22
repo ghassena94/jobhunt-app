@@ -32,7 +32,7 @@ def together(work) -> list[BaseException]:
 
 
 def lead(n: int) -> dict:
-    return {"company": f"Company {n}", "title": "Working Student", "url": "", "category": "technical", "fit": "",
+    return {"company": f"Company {n}", "title": "Working Student", "url": "", "category": "technical",
             "label": "", "location": "", "remote": "", "posted_date": "2026-11-28", "date_approx": False,
             "platforms": [], "came_in": "alert"}
 

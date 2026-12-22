@@ -78,7 +78,7 @@ const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return i
 // "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
 function planLine(idea) {
   const todo = idea.todo;
-  if (todo?.done_on) return `<div class="plan note"><span class="chip fit-high">built ✓</span> You wrote what you built on ${esc(todo.done_on)} — it is the draft below, checked like any text of yours.</div>`;
+  if (todo?.done_on) return `<div class="plan note"><span class="chip good">built ✓</span> You wrote what you built on ${esc(todo.done_on)} — it is the draft below, checked like any text of yours.</div>`;
   if (todo) return `<div class="plan"><span class="chip plan-tag" title="A plan, not a fact: it is in no CV and not in your bank">🛠 you plan to build this by ${esc(todo.build_by)}</span>
       <button class="btn sm pri" data-proj="built" data-id="${idea.id}" title="Opens “Your own project” with this idea as the starting point and an empty text: you write what you built.">Done? Write what you built</button>
       <button class="btn sm" data-proj="unplan" data-id="${idea.id}">Drop the plan</button></div>`;

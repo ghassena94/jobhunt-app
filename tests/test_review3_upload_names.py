@@ -3,10 +3,8 @@
 `is_upload_name` took every `…_CV_….pdf` for an older name of the CV: the letter of a company with "CV" in
 its name (`Example_Alex_Cover_Letter_CV_Library.pdf`) and a PDF the user had put into the folder
 (`My_CV_old.pdf`, `CV_English.pdf`) were deleted by the next Save of the CV."""
-import pytest
 
 from jobhunt.uploadnames import replaces, upload_names
-from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
 from tests.test_applications import FOLDER, MUELLER

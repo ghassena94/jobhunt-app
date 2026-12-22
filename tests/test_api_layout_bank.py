@@ -1,6 +1,5 @@
 """T103–T104 over HTTP — the layout of a CV version (per CV and the default of Settings), what a version
 tells about the requests of its comment, and "Add to my bullet bank"."""
-import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import bullet_id, load_profile

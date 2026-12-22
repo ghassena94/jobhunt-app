@@ -104,22 +104,3 @@ def remove_link(lead_id: int, request: Request):
     deps.store.delete_lead_link(lead_id)
     lead = deps.store.get_lead(lead_id)
     return {"lead": shown(deps.store, lead, deps.today()), "company_posting": _search(deps, lead, network=False)}
-
-
-@router.post("/today/best5/company-postings")
-def search_best_five(request: Request):
-    """One click for the week's five: every open one of them that has no posting and no link the app may read is
-    searched for (as the server computes the five now — never a list the page sends). Nothing is stored about a job:
-    the user says "this is the job" for each."""
-    from .today import _view
-    deps = request.app.state.deps
-    items = [i for s in _view(deps)["sections"] if s["key"] == "best5" for i in s["items"]]
-    results, requests = [], 0
-    for item in items:
-        lead = deps.store.get_lead(item["lead_id"])
-        if lead is None or item.get("state", "open") != "open" or deps.store.get_posting(lead["id"]) or not careers.eligible(lead):
-            continue
-        found = _search(deps, lead, network=True)
-        requests += found["requests"]
-        results.append({"lead_id": lead["id"], "title": lead["title"], **found})
-    return {"results": results, "requests": requests}

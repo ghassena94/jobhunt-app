@@ -4,7 +4,8 @@ for the route."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.letters import NothingToPutBack, put_back, sentences
+from jobhunt.letters import NothingToPutBack, put_back
+from jobhunt.letters import sentences
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER

@@ -18,11 +18,11 @@ def save(client, company, deadline: str | None = None) -> dict:
 
 def test_the_section_is_the_last_one_and_empty_on_a_fresh_install(client):
     view = today(client)
-    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "best5", "next5", "closed"]
+    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "closed"]
     last = view["sections"][-1]
     assert (last["title"], last["items"], last["total"]) == ("Closed or gone", [], 0)
     assert last["bulk"] == {"label": "Remove from Saved", "path": "/today/unsave-closed"}
-    assert all(s["bulk"] is None for s in view["sections"][:-1] if s["key"] != "best5")
+    assert all(s["bulk"] is None for s in view["sections"][:-1])
 
 
 def test_a_saved_job_whose_deadline_has_passed_is_listed_and_one_closing_today_is_not(client, clock):
