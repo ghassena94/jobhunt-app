@@ -1,5 +1,5 @@
 """T112 — "Use in this CV": a project the user added to the bank becomes part of a CV version without an AI
-request — put in by the app, checked by the fact-guard, fitted to one page — and a bullet from a comment can be
+request — put in by the app, fitted to one page — and a bullet from a comment can be
 moved into a project of its own."""
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
@@ -44,7 +44,7 @@ def test_the_new_entry_is_put_into_the_cv_by_the_app_without_an_ai_request(clien
     tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
     assert "\\begin{rSubsection}{End-to-end pipeline}{}{}{}" in tex and "\\item " + draft["project"]["bullets"][0] in tex
     assert "\\begin{rSection}{Projects}" in tex and v2["layout"] == v1["layout"]       # the job's layout stays
-    assert v2["guard"]["ok"] and client.get(f"/api/cv-versions/{v2['id']}/pdf").status_code == 200
+    assert client.get(f"/api/cv-versions/{v2['id']}/pdf").status_code == 200
     change = next(e for e in v2["changes"]["entries"] if e["entry_id"] == NEW)
     assert [b["status"] for b in change["bullets"]] == ["added"] and change["in_cv"] is True
     assert any("End-to-end pipeline" in line and "no AI" in line for line in v2["outcome"]["applied"])
@@ -89,7 +89,7 @@ def test_a_german_cv_gets_the_project_with_a_note_that_it_is_english(client, dep
     v1 = make_cv(client, lead_id, language="de")
     v2 = use(client, written(client, lead_id, said=SAID), v1)
     assert v2["language"] == "de" and bullets_of(v2, NEW)
-    notes = [f for f in v2["guard"]["findings"] if f["rule"] == "language" and f["where"].startswith(NEW)]
+    notes = [f for f in v2["notes"] if f["rule"] == "language" and f["where"].startswith(NEW)]
     assert len(notes) == 1 and notes[0]["severity"] == "warning" and "English" in notes[0]["message"]
 
 
@@ -111,4 +111,4 @@ def test_a_bullet_from_a_comment_is_moved_into_a_project_of_its_own(client, deps
     assert len(provider.requests) == asked
     assert fact["text"] not in bullets_of(v2, BSC) and bullets_of(v2, BSC)             # moved, and the degree keeps a bullet
     assert bullets_of(v2, entry_id) == done["project"]["bullets"]
-    assert v2["guard"]["ok"] and v2["outcome"]["proposed"][0]["used"] is False
+    assert v2["outcome"]["proposed"][0]["used"] is False

@@ -77,17 +77,10 @@ def test_a_plan_never_becomes_a_fact(client, deps, cv_repo, clock):
     tex = client.get(f"/api/cv-versions/{version['id']}/tex").text
     for text in (idea["title"], idea["what_to_build"]):
         assert text not in tex and text not in request.system and text not in request.user
-    # "Done?" opens the panel with nothing written: the entry of the idea alone is still no fact …
+    # "Done?" opens the panel with nothing written: the entry of the idea alone is marked as such, not written …
     from_idea = draft_of(client, lead_id, idea_id=idea["id"])
     assert from_idea["source"] == "idea" and from_idea["added"]
-    assert client.post(f"/api/projects/drafts/{from_idea['id']}/write", json=T).status_code == 409
-    assert builds(client)                                                             # … and the to-do is still open
-    # … and a plan written into "You said" is refused like any plan
-    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "TODO: " + idea["title"], "idea_id": idea["id"]})
-    assert r.status_code == 422 and "what you did" in r.json()["error"]["message"], r.text
-    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "TODO: a dbt pipeline, not started yet", "idea_id": idea["id"]})
-    assert r.status_code == 422 and "what you did" in r.json()["error"]["message"], r.text
-    assert bank_bytes(cv_repo) == before and builds(client)
+    assert bank_bytes(cv_repo) == before and builds(client)                         # … and the to-do is still open
     # what the user built, in their words, is theirs — and ends the to-do
     own = draft_of(client, lead_id, said="I built a small Airflow project on public data and published the repository.", idea_id=idea["id"])
     assert own["source"] == "said"

@@ -41,10 +41,10 @@ def test_every_line_of_the_cv_gets_its_question_and_its_story(profile):
     assert first.question == "How did you build it?" and first.text == LINES[0].text and first.entry == "Acme Motors"
     assert (first.situation, first.task, first.action, first.result) == (
         "Support repeated the same steps by hand.", "Automate them.", "Say what you built yourself.", "Have ready: what changed afterwards.")
-    assert first.from_comment is False and first.unverified == []
+    assert first.from_comment is False
     assert second.from_comment is True and second.question                              # no usable answer: the app's own question
     assert "situation" in second.situation.lower() or second.situation
-    assert set(third.unverified) >= {"73%", "4000"}                                      # what the bank does not state is shown as such
+    assert "73%" in third.result                                                      # the story as the AI wrote it
     [req] = provider.requests
     assert req.task == "cv_prep" and "<bank>" in req.system and "<language>en</language>" in req.user
     for line in LINES:

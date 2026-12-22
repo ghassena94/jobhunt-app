@@ -138,21 +138,21 @@ def test_the_default_layout_is_a_setting_and_is_checked(client):
 # ---- not done, as data --------------------------------------------------------------------------------
 
 def test_what_was_not_done_is_part_of_the_version(client, deps):
-    scripted(deps, not_done=[{"request": "search the web", "reason": "I can only use your bank.",
-                              "how_to_fix": "Add the project to your bank.", "kind": "bank"}],
+    scripted(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
+                              "how_to_fix": "Change the class file.", "kind": "layout"}],
              layout_requests=[{"kind": "link_label", "target": "xing", "label": "Xing"}])
-    version = make_cv(client, northwind(client), comment="search the web, and a Xing link")
+    version = make_cv(client, northwind(client), comment="two columns, and a Xing link")
     assert [(n["request"], n["kind"], n["source"]) for n in version["outcome"]["not_done"]] == [
-        ("search the web", "bank", "ai"), ("Link text: “Xing”", "layout", "app")]
+        ("a two-column layout", "layout", "ai"), ("Link text: “Xing”", "layout", "app")]
 
 
 def test_a_revision_is_told_what_the_version_before_left_undone(client, deps):
-    provider = scripted(deps, not_done=[{"request": "search the web", "reason": "I can only use your bank.",
-                                         "how_to_fix": "Add it.", "kind": "bank"}])
+    provider = scripted(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
+                                         "how_to_fix": "Change the class file.", "kind": "layout"}])
     lead_id = northwind(client)
-    v1 = make_cv(client, lead_id, comment="search the web")
+    v1 = make_cv(client, lead_id, comment="two columns")
     make_cv(client, lead_id, comment="i told you", parent_version_id=v1["id"])
-    assert "<previous_not_done>\n- search the web — I can only use your bank.\n</previous_not_done>" in provider.requests[-1].user
+    assert "<previous_not_done>\n- a two-column layout — The template has one column.\n</previous_not_done>" in provider.requests[-1].user
 
 
 # ---- add to my bullet bank ----------------------------------------------------------------------------

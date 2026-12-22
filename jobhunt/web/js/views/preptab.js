@@ -40,7 +40,6 @@ function cvPrepPanel(body, ctx, connected) {
       <p><b>${esc(s.question)}</b></p>
       ${s.follow_up ? `<p class="note">Then: ${esc(s.follow_up)}</p>` : ''}
       <ul class="plain star">${star('S', s.situation)}${star('T', s.task)}${star('A', s.action)}${star('R', s.result)}</ul>
-      ${s.unverified?.length ? `<p class="note amber">⚠ Not in your bullet bank: ${s.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')} — the AI wrote this; say it only if it is true.</p>` : ''}
     </li>`;
   return `<div class="panel" id="cvprep"><div class="tag">Your CV v${p.version_n}, line by line (${p.stories.length})</div>${pick}
       ${explain ? `<p class="note amber">${explain} bullet${explain === 1 ? ' is' : 's are'} from a comment, not from your bullet bank — be ready to explain ${explain === 1 ? 'it' : 'them'} in detail.</p>` : ''}
@@ -66,7 +65,6 @@ export function renderPrepTab(body, ctx) {
       <div class="q"><span class="n">${i + 1}</span><b>${esc(q.question)}</b></div>
       ${q.why ? `<p class="note">Why they ask: ${esc(q.why)}</p>` : ''}
       ${q.talking_points ? `<p>${esc(q.talking_points)}</p>` : ''}
-      ${q.unverified?.length ? `<p class="note amber">⚠ Not in your bullet bank: ${q.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')} — the AI wrote this; say it only if it is true.</p>` : ''}
       ${q.bullets.length ? `<ul class="plain yes">${q.bullets.map(b => `<li>${rich(b.text)} <span class="note">— ${esc(b.entry)}</span></li>`).join('')}</ul>`
         : '<p class="note amber">No bullet of your bank answers this one directly — think of an example before the interview.</p>'}
     </li>`;
@@ -78,7 +76,7 @@ export function renderPrepTab(body, ctx) {
       <div class="panel"><div class="tag">Questions you can ask</div>
         ${p.questions_to_ask.length ? `<ul class="plain">${p.questions_to_ask.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : '<p class="note">None.</p>'}</div>
       <div class="panel"><div class="tag">Gaps to prepare (${p.gaps.length})</div>
-        ${p.gaps.length ? `<ul class="plain no">${p.gaps.map(g => `<li><b>${esc(g.topic)}</b> — ${esc(g.how_to_prepare)}${g.unverified?.length ? ` <span class="note amber">⚠ Not in your bullet bank: ${g.unverified.map(u => `<b>${esc(u)}</b>`).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="note">The posting asks for nothing your bank does not show.</p>'}</div>
+        ${p.gaps.length ? `<ul class="plain no">${p.gaps.map(g => `<li><b>${esc(g.topic)}</b> — ${esc(g.how_to_prepare)}</li>`).join('')}</ul>` : '<p class="note">The posting asks for nothing your bank does not show.</p>'}</div>
     </div>
     <div class="panel">${hint}${error}
       <div class="acts" style="align-items:center">${button}<span class="note">${esc(p.model || '')} · ${esc((p.created_at || '').slice(0, 10))} · ${p.language === 'de' ? 'German' : 'English'} · green bullets are quoted from your bullet bank</span></div>${p.language && p.language !== ctx.detail.language?.choices?.auto?.language ? languageNote(ctx, 'prepLanguageView') : ''}</div>

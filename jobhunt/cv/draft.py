@@ -1,12 +1,11 @@
-"""CV draft — the structured content the AI returns (never LaTeX). Field limits are enforced in
-code (`normalise`), not in the JSON schema."""
+"""CV draft — the structured content the AI returns (never LaTeX). What can not be printed is fixed in code
+(`normalise_free`), not in the JSON schema."""
 from __future__ import annotations
 
 from typing import Literal
 
 from pydantic import BaseModel
 
-from ..words import content_words, informativeness, same_point
 from .layout import LayoutRequest
 
 
@@ -92,7 +91,8 @@ class CvDraft(BaseModel):
 
 
 class Finding(BaseModel):
-    """One result of `normalise` (rule "structure") or of the fact-guard."""
+    """A note on a text: what the app did to it ("structure", "language", a removed sentence of a letter), or what to
+    read before sending it (a line too wide for the margin, a form of address)."""
 
     rule: str
     severity: Literal["error", "warning"]
@@ -100,10 +100,8 @@ class Finding(BaseModel):
     excerpt: str
     message: str
     action: Literal["flagged", "repaired", "reverted", "removed"] = "flagged"
-    better: str = ""                # rule "variant": the Bank bullet that says more than the one at `where`
 
 
-MAX_SUMMARY = 700
 MAX_BULLET = 300
 
 
@@ -116,75 +114,8 @@ def source_text(profile, source_id: str) -> str:
     return profile.bullets[source_id].text
 
 
-# A wording of the same point that the AI did not use replaces the one it used only when it is
-# clearly more informative: the AI read the posting, so a small difference is its call.
-VARIANT_MARGIN = 2
-
-
-def _informative(profile, text: str, posting_words) -> int:
-    """`informativeness` for this Profile: in a business CV a tool's name counts only when the posting asks for it."""
-    return informativeness(text, posting_words, any_name=profile.category != "business")
-
-
-def _same(profile, a: BulletDraft, b: BulletDraft) -> bool:
-    """Do two bullets of a draft make the same point? A marker in the Bank decides (T27); without
-    one, their wording in the draft or in the Bank does."""
-    declared = profile.declared(a.source_id, b.source_id)
-    if declared is not None:
-        return declared
-    # T101: what the candidate stated in a comment is no "other wording" of a Bank bullet — they asked for it
-    # to be added (found in a real run: the stated thesis fact fell out against the thesis bullet). Two
-    # statements of the same fact, from two comments, are still one point.
-    if (profile.bullets[a.source_id].origin == "comment") != (profile.bullets[b.source_id].origin == "comment"):
-        return False
-    return same_point(a.text, b.text) or same_point(profile.bullets[a.source_id].text, profile.bullets[b.source_id].text)
-
-
-def _one_per_point(bullets: list[BulletDraft], profile, posting_words) -> tuple[list[BulletDraft], list[BulletDraft]]:
-    """(kept, removed): of the bullets of one entry that make the same point — by their wording in the
-    draft or by their Bank wording (a bullet and its alternative) — only the best one stays: the one
-    the AI ranked higher (lowest `priority` number), then the more informative one for this posting,
-    then the Bank's primary bullet before an alternative, then the earlier one. The order of the kept
-    bullets is unchanged."""
-    def rank(i: int):
-        bullet = bullets[i]
-        return (bullet.priority, -_informative(profile, bullet.text, posting_words),
-                profile.bullets[bullet.source_id].alternative, i)
-
-    kept: list[int] = []
-    for i in sorted(range(len(bullets)), key=rank):
-        if not any(_same(profile, bullets[i], bullets[k]) for k in kept):
-            kept.append(i)
-    return ([b for i, b in enumerate(bullets) if i in kept], [b for i, b in enumerate(bullets) if i not in kept])
-
-
-def _better_variant(bullet: BulletDraft, others: list[BulletDraft], entry, profile, used: set[str], posting_words,
-                    english: bool = True):
-    """The Bank bullet of this entry that makes the same point as `bullet`, is not in the CV, and is
-    clearly more informative for this posting — or None. A bullet of the Base CV is the user's own
-    choice and is never replaced. A German bullet is scored by the (English) Bank wording it comes
-    from: its own words can not be compared with the Bank's."""
-    if any(b.source_id == bullet.source_id for e in profile.base_draft.entries for b in e.bullets):
-        return None
-    source = profile.bullets[bullet.source_id].text
-    best = None
-    for position, candidate in enumerate(entry.bullets):
-        if candidate.id in used or not profile.same_point(bullet.source_id, candidate.id):
-            continue
-        text = source_text(profile, candidate.id)
-        if any(_same(profile, BulletDraft(source_id=candidate.id, text=text, priority=3), other) for other in others):
-            continue
-        key = (-_informative(profile, text, posting_words), candidate.alternative, position)
-        if best is None or key < best[0]:
-            best = (key, candidate.id, text)
-    mine = bullet.text if english else source
-    if best is None or -best[0][0] < _informative(profile, mine, posting_words) + VARIANT_MARGIN:
-        return None
-    return best[1], best[2]
-
-
 def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
-    """T200 — what the app runs (no fact rules, T190): the draft is taken as the AI wrote it, in its order. Only what
+    """The draft is taken as the AI wrote it, in its order. Only what
     can not be printed is fixed, each fix one `structure` Finding: an entry the Profile of this CV does not have, a
     bullet without a text or without a home, an id used twice. An education or work entry may stand without a
     bullet (a heading); a project without a bullet is left out. Nothing is restored, reordered or swapped: the
@@ -219,7 +150,7 @@ def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
         note(entry_draft.entry_id, profile.entry(entry_draft.entry_id).title, "Project entry had no bullets — left out.")
     entries = [e for e in entries if e.bullets or profile.entry(e.entry_id).section != "projects"]
     skills: list[SkillGroupDraft] = []
-    homeless: list[str] = []                  # the user, 15 Dec 2026: a skill is never dropped for its group
+    homeless: list[str] = []                  # the owner, 15 Dec 2026: a skill is never dropped for its group
     for group_draft in draft.skills:
         items = list(dict.fromkeys(i.strip() for i in group_draft.items if i.strip()))
         same = next((g for g in skills if g.group_id == group_draft.group_id), None)
@@ -246,125 +177,3 @@ def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
     present = {e.entry_id for e in entries}
     return CvDraft(language=draft.language, summary=draft.summary.strip(), entries=entries, skills=skills,
                    rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present]), findings
-
-
-def normalise(draft: CvDraft, profile, posting: str = "") -> tuple[CvDraft, list[Finding]]:
-    """Make the draft structurally legal, deterministically. Every fix is one `structure` Finding.
-    The input is not modified. `posting` (posting text, keywords, job title) only decides which of
-    two wordings of the same point is the more informative one. In a German draft a more informative
-    Bank wording is not swapped in (the Bank is English): it is named in a `variant` Finding
-    (`better` = its id) and `generate_cv` asks the AI for it in German."""
-    posting_words = set(content_words(posting))
-    findings: list[Finding] = []
-
-    def note(where: str, excerpt: str, message: str, action: str) -> None:
-        findings.append(Finding(rule="structure", severity="warning", where=where, excerpt=excerpt[:120],
-                                message=message, action=action))
-
-    base_entries = {e.entry_id: e for e in profile.base_draft.entries}
-    seen_sources: set[str] = set()
-    kept: dict[str, list[BulletDraft]] = {}
-    for entry_draft in draft.entries:
-        entry = profile.entry(entry_draft.entry_id)
-        if entry is None:
-            note(entry_draft.entry_id, entry_draft.entry_id, "Entry is not in your bullet bank — removed.", "removed")
-            continue
-        bullets = kept.setdefault(entry.id, [])
-        for bullet in entry_draft.bullets:
-            source = profile.bullets.get(bullet.source_id)
-            if source is None:
-                note(bullet.source_id, bullet.text, "Bullet does not come from your bullet bank — removed.", "removed")
-            elif source.entry_id != entry.id:
-                note(bullet.source_id, bullet.text, "Bullet belongs to a different entry — removed.", "removed")
-            elif bullet.source_id in seen_sources:
-                note(bullet.source_id, bullet.text, "Bank bullet used twice — the second one was removed.", "removed")
-            else:
-                seen_sources.add(bullet.source_id)
-                text, priority = bullet.text.strip(), min(5, max(1, bullet.priority))
-                if not text or len(text) > MAX_BULLET:
-                    note(bullet.source_id, text, "Bullet text was empty or too long — your own wording is used.",
-                         "reverted")
-                    text = source_text(profile, bullet.source_id)
-                if priority != bullet.priority:
-                    note(bullet.source_id, str(bullet.priority), "Priority was outside 1–5.", "repaired")
-                bullets.append(BulletDraft(source_id=bullet.source_id, text=text, priority=priority))
-    for entry_id, bullets in kept.items():
-        kept[entry_id], doubles = _one_per_point(bullets, profile, posting_words)
-        for bullet in doubles:
-            seen_sources.discard(bullet.source_id)
-            note(bullet.source_id, bullet.text, "Says the same as another bullet of this entry — only the "
-                 "better-ranked one was kept.", "removed")
-        english = draft.language == "en"
-        singles = kept[entry_id]
-        for i, bullet in enumerate(singles):
-            # a wording the AI had in the draft and ranked lower stays out: that was its choice
-            better = _better_variant(bullet, singles[:i] + singles[i + 1:], profile.entry(entry_id), profile,
-                                     seen_sources | {d.source_id for d in doubles}, posting_words, english)
-            if better is not None and not english:
-                seen_sources.add(better[0])                    # one better wording is offered to one bullet only
-                findings.append(Finding(
-                    rule="variant", severity="warning", where=bullet.source_id, excerpt=bullet.text[:120],
-                    better=better[0], message="Your bank has a more informative wording of this point, in English: "
-                    f"“{better[1][:160]}”. Regenerate with feedback to use it."))
-            elif better is not None:
-                seen_sources.discard(bullet.source_id)
-                seen_sources.add(better[0])
-                singles[i] = BulletDraft(source_id=better[0], text=better[1], priority=bullet.priority)
-                note(bullet.source_id, bullet.text, "Your bank has a more informative wording of this point — "
-                     f"it is used instead: “{better[1][:160]}”", "repaired")
-
-    entries: list[EntryDraft] = []
-    for entry in profile.entries:                              # Profile order
-        bullets = kept.get(entry.id)
-        required = entry.section in ("education", "work")
-        if bullets:
-            entries.append(EntryDraft(entry_id=entry.id, bullets=bullets))
-        elif required and (entry.id in base_entries or bullets is not None):
-            # Education and every employer of the Base CV are always in the CV.
-            if entry.id in base_entries:
-                restored = [b.model_copy() for b in base_entries[entry.id].bullets if b.source_id not in seen_sources]
-            else:
-                restored = [BulletDraft(source_id=b.id, text=b.text, priority=3) for b in entry.bullets[:1]]
-            seen_sources.update(b.source_id for b in restored)
-            entries.append(EntryDraft(entry_id=entry.id, bullets=restored))
-            note(entry.id, entry.title, "Entry was missing or empty — restored from your base CV.", "repaired")
-        elif bullets is not None:
-            note(entry.id, entry.title, "Project entry had no bullets — removed.", "removed")
-    drafted_order = [e.entry_id for e in draft.entries if e.entry_id in kept and any(x.entry_id == e.entry_id for x in entries)]
-    final_order = [e.entry_id for e in entries if e.entry_id in drafted_order]
-    if list(dict.fromkeys(drafted_order)) != final_order:
-        note("entries", "", "Entries were put back into the order of your CV.", "repaired")
-
-    skills: list[SkillGroupDraft] = []
-    seen_groups: set[str] = set()
-    for group_draft in draft.skills:
-        group = profile.group(group_draft.group_id)
-        if group is None or group.id in seen_groups:
-            note(f"skills:{group_draft.group_id}", group_draft.group_id, "Skill group is not in your bullet bank — removed.",
-                 "removed")
-            continue
-        seen_groups.add(group.id)
-        canonical = {item.casefold(): item for item in group.items}
-        items: list[str] = []
-        for item in group_draft.items:
-            real = canonical.get(item.strip().casefold())
-            if real is None or real in items:
-                note(f"skills:{group.id}", item, "Skill is not in this group of your bullet bank (or listed twice) — removed.",
-                     "removed")
-            else:
-                items.append(real)
-        if items:
-            skills.append(SkillGroupDraft(group_id=group.id, items=items))
-    if not any(g.group_id == "languages" for g in skills) and profile.group("languages") is not None:
-        base_languages = next((g.items for g in profile.base_draft.skills if g.group_id == "languages"),
-                              profile.group("languages").items)
-        skills.append(SkillGroupDraft(group_id="languages", items=list(base_languages)))
-        note("skills:languages", "Languages", "The languages line is always kept.", "repaired")
-
-    summary = draft.summary.strip()
-    if not summary or len(summary) > MAX_SUMMARY:
-        note("summary", summary, "Summary was empty or too long — your base summary is used.", "reverted")
-        summary = profile.base_summary
-
-    return CvDraft(language=draft.language, summary=summary, entries=entries, skills=skills,
-                   rationale=draft.rationale), findings

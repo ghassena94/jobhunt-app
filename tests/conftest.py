@@ -26,15 +26,6 @@ class FixedClock:
         return self.now
 
 
-@pytest.fixture(autouse=True)
-def fact_check_on():
-    """The tests of the never-invent rule run with the check on (T185); a test of the off switch calls force(False)."""
-    from jobhunt import factcheck
-    factcheck.force(True)
-    yield
-    factcheck.force(None)
-
-
 def pytest_collection_modifyitems(config, items):
     if TECTONIC:
         return
@@ -111,3 +102,22 @@ def make_client(deps: Deps) -> TestClient:
 @pytest.fixture
 def client(deps: Deps) -> TestClient:
     return make_client(deps)
+
+
+# ---- helpers for tests that change a CV draft ------------------------------------------------------------
+
+AGENTS = "Built AI agents with **Claude Code** to automate repetitive support workflows, reducing manual effort by **50%**."
+
+
+def entry_of(draft, entry_id):
+    return next(e for e in draft.entries if e.entry_id == entry_id)
+
+
+def bank_id(profile, entry_id, starts_with) -> str:
+    return next(b.id for b in profile.entry(entry_id).bullets if b.text.startswith(starts_with))
+
+
+def reword(draft, entry_id, index, text) -> str:
+    bullet = entry_of(draft, entry_id).bullets[index]
+    bullet.text = text
+    return bullet.source_id

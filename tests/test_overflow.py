@@ -10,7 +10,7 @@ from jobhunt.cv.pipeline import generate_cv, CvRequest
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
-from tests.test_guard_normalise import entry_of
+from tests.conftest import entry_of
 from tests.test_pipeline import LEAD, run, scripted
 from tests.test_profile import ACME
 
@@ -75,7 +75,7 @@ def with_word(profile, word):
 
 def test_a_cv_without_a_wide_line_is_exactly_what_it_was(profile):
     result, _ = run(profile, compiler=FakeCompiler(max_word=40))
-    assert result.tex == render_cv(profile, profile.base_draft) and result.guard.findings == []
+    assert result.tex == render_cv(profile, profile.base_draft) and result.notes == []
 
 
 def test_a_line_that_only_needs_looser_spacing_is_repaired_and_said_so(profile):
@@ -84,19 +84,19 @@ def test_a_line_that_only_needs_looser_spacing_is_repaired_and_said_so(profile):
     result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), compiler)
     assert LOOSE in result.tex and result.pages == 1
     assert compiler.compile(result.tex, profile.cv_repo).overfull == []
-    [finding] = [f for f in result.guard.findings if f.rule == "margin"]
+    [finding] = [f for f in result.notes if f.rule == "margin"]
     assert (finding.action, finding.severity, finding.where) == ("repaired", "warning", mutate.where)
-    assert "loosened" in finding.message and result.guard.ok is True
+    assert "loosened" in finding.message
 
 
 def test_a_word_no_spacing_can_save_is_flagged_on_its_bullet_and_the_cv_is_still_made(profile):
     mutate = with_word(profile, LONG)
     result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), FakeCompiler(max_word=40))
-    [finding] = [f for f in result.guard.findings if f.rule == "margin"]
+    [finding] = [f for f in result.notes if f.rule == "margin"]
     assert (finding.action, finding.severity, finding.where) == ("flagged", "warning", mutate.where)
     assert "pt out of the right margin" in finding.message and LONG[:40] in finding.excerpt
     assert LOOSE not in result.tex                      # the loosened version was no better: the plain one is kept
-    assert result.pages == 1 and result.guard.ok is True and result.pdf
+    assert result.pages == 1 and result.pdf
 
 
 def test_the_next_regenerate_tells_the_ai_which_bullet_is_too_wide(profile):
@@ -104,7 +104,7 @@ def test_the_next_regenerate_tells_the_ai_which_bullet_is_too_wide(profile):
     mutate = with_word(profile, LONG)
     first, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), FakeCompiler(max_word=40))
     _, provider = run(profile, compiler=FakeCompiler(max_word=40),
-                      previous=Previous(draft=first.draft, feedback=["shorter"], findings=first.guard.findings))
+                      previous=Previous(draft=first.draft, feedback=["shorter"], findings=first.notes))
     assert f"[margin] at {mutate.where}" in provider.requests[0].user
 
 
@@ -117,7 +117,7 @@ def test_tectonic_reports_the_unbreakable_word_and_the_version_names_its_bullet(
     result = generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted(profile, mutate)}),
                          compiler=compiler)
     assert result.pages == 1
-    [finding] = [f for f in result.guard.findings if f.rule == "margin"]
+    [finding] = [f for f in result.notes if f.rule == "margin"]
     assert (finding.action, finding.where) == ("flagged", mutate.where) and LONG[:40] in finding.excerpt
     wide = body_overfull(result.tex, compiler.compile(result.tex, cv_repo).overfull)
     assert len(wide) == 1 and wide[0].points > 20
@@ -142,7 +142,7 @@ def test_tectonic_three_long_words_in_a_row_fit_once_the_spacing_is_loosened(pro
     compiler = TectonicCompiler(TECTONIC, tmp_path / "build")
     result = generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted(profile, mutate)}),
                          compiler=compiler)
-    assert [(f.action, f.where) for f in result.guard.findings if f.rule == "margin"] == [("repaired", mutate.where)]
+    assert [(f.action, f.where) for f in result.notes if f.rule == "margin"] == [("repaired", mutate.where)]
     assert LOOSE in result.tex and result.pages == 1
     assert body_overfull(result.tex, compiler.compile(result.tex, cv_repo).overfull) == []
     plain = result.tex.replace(LOOSE, "")

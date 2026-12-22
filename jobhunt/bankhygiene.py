@@ -1,7 +1,6 @@
-"""Bank hygiene (T168) — a read-only report on `master_cv.tex`: numbers that more than one bullet states ("50 %" three
+"""Bank hygiene — a read-only report on `master_cv.tex`: numbers that more than one bullet states ("50 %" three
 times reads like one number told three times), and pairs of bullets that say nearly the same — with the numbers in
-which they differ, if they do. The owner decides what to do with it: nothing here writes the bank, and nothing here is
-a rule of the fact check."""
+which they differ, if they do. The owner decides what to do with it: nothing here writes the bank."""
 from __future__ import annotations
 
 import re

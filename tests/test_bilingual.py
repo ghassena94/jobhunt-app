@@ -1,10 +1,9 @@
 """T58 — S10, pure: a German posting keyword against an English CV (and the other way round). A small
-fixed table, no model: the same input gives the same answer. The fact-guard never sees the table."""
+fixed table, no model: the same input gives the same answer."""
 from pathlib import Path
 
 import pytest
 
-import jobhunt.cv.guard as guard
 from jobhunt.analysis import bank_coverage, keyword_coverage
 from jobhunt.bilingual import PAIRS, match, translations
 from jobhunt.cv.ats import read_back
@@ -73,9 +72,7 @@ def test_the_table_is_fixed_and_the_answer_is_always_the_same():
     assert translations("Datenanalyse")[0] == "data analysis"
 
 
-def test_the_fact_guard_does_not_know_the_table():
-    source = Path(guard.__file__).read_text(encoding="utf-8")
-    assert "bilingual" not in source
+def test_the_writers_do_not_know_the_table():
     import jobhunt.letters, jobhunt.pack, jobhunt.cv.pipeline, jobhunt.cv.draft
     for module in (jobhunt.letters, jobhunt.pack, jobhunt.cv.pipeline, jobhunt.cv.draft):
         assert "bilingual" not in Path(module.__file__).read_text(encoding="utf-8")

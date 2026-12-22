@@ -228,21 +228,16 @@ it has no posting, on the **CV** tab once it has one.
 Want everything at once? **Apply pack** makes the CV, a cover letter and answers to the usual form
 questions in one run (up to three requests).
 
-## 6. Review the fact check and the ATS check (5 minutes — do not skip)
+## 6. Review what changed and the ATS check (5 minutes — do not skip)
 
-To the right of the PDF, below the Generate box, there are four tabs:
+To the right of the PDF, below the Generate box, there are three tabs:
 
-- **What changed** — every bullet compared with your base CV: kept, reworded, added, dropped.
-- **Fact check** — everything in the CV must trace to your bullet bank. What the AI invented was
-  reverted or removed before you saw it; the list says what and where. Read the entries marked
-  *flagged*: only you know whether they are true.
-  A **company or person name that is not in your bank** ("for Globex and Siemens") is such a flagged entry
-  — a warning, the sentence stays. If you would rather have it rejected, switch on **Settings → Fact check
-  → Strict: treat new company names as errors**: the bullet then goes back to your own wording (in a letter
-  the sentence is removed). In German the check looks only where a name stands (after bei / für / von,
-  before GmbH / AG) — read German bullets yourself all the same.
+- **What changed** — every change of this CV: bullets kept, reworded, added, dropped, what came from your comment,
+  and what the app itself did (a bullet it could not place, a skill moved to another group). The app does not check
+  your CV against your bullet bank: a request is carried out also when your bank has nothing on it, and this tab is
+  where you see it. Read it — only you know whether it is true.
   If a line of the PDF sticks out of the right margin you see **⚠ 1 line too wide** beside *1 page ✓*
-  and a `margin` entry naming the bullet. Type "shorten the bullet about …" in the feedback box and
+  and the bullet under *Too wide for the page*. Type "shorten the bullet about …" in the feedback box and
   **Regenerate**.
 - **Keywords** — which of the posting's keywords are in this CV, in your bank but not used, or not in
   your bank (never claimed). A chip with **≈** is there in another word form ("automatisiert" for
@@ -263,8 +258,8 @@ To the right of the PDF, below the Generate box, there are four tabs:
 Not happy? Write what to change in the feedback box → **Regenerate from v1** makes v2; v1 stays.
 What a comment can and cannot change — and what to do when it cannot — is the next section.
 
-Read the PDF itself once, top to bottom. The checks catch invented facts and broken text; they do not
-judge whether the CV is the one you want to send.
+Read the PDF itself once, top to bottom. The ATS check catches broken text; nothing judges whether the CV is the
+one you want to send but you.
 
 ## How comments work (read once — it saves you three regenerates)
 
@@ -275,70 +270,15 @@ can happen to what you ask, and the result tells you which, **on top, before any
 |---|---|---|
 | **Emphasis and wording** — "lead with the thesis", "shorter summary", "drop the plugin project", "German CV" | The AI. It chooses, orders and rewords bullets **of your bullet bank**, writes the summary, orders the skills. | The CV, and *What changed*. |
 | **The page itself** — the text of a link in the header ("show only LinkedIn and GitHub, keep the link"), the title of a section ("call AI Projects just Projects") | **The app**, exactly as asked. The AI only passes the request on; it never writes your header. The address a link opens is never changed, and a renamed section **keeps its entries**. | Green: **✓ Changed by the app (no AI — exact)**. |
-| **Something new about you** — "I extended the REIN benchmark and built an end-to-end pipeline …", **ticked "I did this"** under the comment | It is **your statement**, so this CV may say it. The app checks that the bullet says only what you ticked (no number, tool or claim added) and marks it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
+| **Something new about you** — "I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV says it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
 | Anything that could not be done — a project that is not in your bank, "search the web", a fact you did not state | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
 
-### How facts from your comments work: tick "I did this"
+### How facts from your comments work
 
-**The app does not guess what you did. You tell it — with a tick.** Whatever you write in a comment is an
-*instruction* to the AI ("shorter summary", "emphasize SAP"). A sentence of it becomes a **fact about you** — something
-this CV may say and your bullet bank is offered — only when you tick **I did this** for it. No tick, no fact: however
-the sentence is worded, and whatever the AI makes of it.
-
-Why: for three iterations the app tried to read from the wording whether a sentence says something you did. It let
-plans through ("Next step is to deploy it on AWS" became a bullet), and a colleague's part ("… das Frontend hat mein
-Kollege mit Svelte gemacht"), and what a company uses ("The startup I applied to uses dbt and Snowflake"). Only you
-know which of your sentences is your work. One click is cheaper than a wrong line on a CV.
-
-**How it goes — CV comment and feedback.**
-1. Type the comment. Under the box a list appears: your text, sentence by sentence (a long sentence is split where
-   one part may be yours and the next not — "I built the API | but my colleague did the frontend", "I built the
-   API with FastAPI | and Tom built the React frontend", "I helped, | but Tom built the Kafka pipeline"). Parts that
-   say nothing by themselves ("in this case", "and you can") are not listed; "add …" stays with what it adds
-   ("add what I did in my thesis").
-2. Tick what you did. Each row ends in a small grey **I did this?** — a question, not a claim; it turns into a green
-   **I did this ✓** when you tick it. **Nothing is ticked for you.** An orange hint — *looks like a plan or a
-   what-if*, *may be someone else's work*, *says "not"*, *a question* — only warns; it never decides. You may tick
-   a hinted sentence, and a sentence without a hint is no fact either until you tick it. One kind of row cannot be
-   ticked: a sentence **cut off at "not" or "and"** ("I built the API but not", "I shipped the export and") — it is
-   greyed, and says *finish the sentence (✎) before you tick it*.
-3. A sentence is not quite what you mean? Press **✎**, reword it, **Save** — your comment above changes with it (it
-   is your text), then tick it.
-4. **Generate** (or **Regenerate**). Only the ticked sentences are handed to the AI as your facts, and only their
-   words — plus your bank's — may appear in the new bullet. The blue box **New from your comment** shows it, with
-   **Add to bank…**.
-
-**Only the rows of the list can be ticked** — a whole row, as it stands. The app accepts no part of a row and no two
-rows as one, so "I built the API with FastAPI but not the Grafana dashboards" can never become "I built the API with
-FastAPI … Grafana": you tick "I built the API with FastAPI", and the row "but not the Grafana dashboards" stays
-unticked. If a row is cut in the wrong place, reword it with ✎ — the list is made again from your edited text.
-
-**Generate right after typing.** The list follows your text a moment after the last key. If you press Generate in
-that moment and a sentence you ticked is no longer in the text, nothing is sent: the app says *Your text changed
-after you ticked — look at the list again, then press once more*.
-
-**Forgot to tick?** Nothing is lost and nothing was invented. Under the feedback box of the CV:
-*Did you do something you wrote before? N sentences are not ticked "I did this"* — open it, tick, **Regenerate**
-(one AI request; you need not type anything). If the AI tried to add something from an unticked sentence, the yellow
-box lists it: *You ticked no sentence … Tick what you did … and run it again.*
-
-**The same tick in three more places.**
-- **Cover letter and form answers** — the list under their comment says **This is a fact**: tick "I can start on
-  1 March", "I know the team from a meetup", "I used SAP every day at Flavity". Unticked, the comment only tells the AI
-  *how* to write; a sentence of the letter that states something from an unticked line is removed and reported. (Start
-  date, hours and pay are better kept in **Settings → Application facts** — those need no tick.)
-- **Projects for this job → You said** — **All of this is done** ticks every sentence **without a hint**. A row with
-  a hint (a plan, somebody else's work, a "not", a question, the text of an idea) is left out, and the list says so:
-  *2 rows left out — tick them yourself if true.*
-- **"Done? Write what you built"** (the to-do of an idea in Today) — it is done when you have written what you built
-  **and ticked it**.
-
-**What a tick can never be on:** text that is not yours. The app checks every tick against your own text before
-anything runs; the words of the posting, of an idea and of the AI cannot be ticked into a fact (the lines the
-"+ keyword" chip writes — "work in: Spark" — are not offered at all).
-
-**CVs you made before this change** keep their facts: what a comment of yours added then is on those CVs and in
-their blue box as before. Only new runs ask for the tick.
+What you write in a comment is yours: a sentence about something you did becomes a bullet of this CV and is offered
+for your bullet bank (**New from your comment**, with **Add to bank…**). Nothing is ticked and nothing is checked
+against your bank — read *What changed* before you send the CV. The same holds for the comment of a cover letter and
+of the form answers, and for **You said** in *Projects for this job*.
 
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
@@ -385,9 +325,7 @@ not read it as a request* — with **Switch to …**. Each version says its own 
 the line under the **Generate** button is about the *next* CV (*A new CV would be in: German — the posting is
 German*), and **Regenerate** says that it keeps the version's language. To never get German by itself: **Settings → Language → Always English**.
 
-What the AI still cannot do in a CV run, by design: state anything about you that is neither in your bank nor
-written by you in a comment **and ticked "I did this"** — also when the posting asks for it — and look anything up on the internet. What
-you want to add beyond that, you add yourself: **Projects for this job**.
+What the AI still cannot do in a CV run: look anything up on the internet.
 
 ## Projects for this job (when the posting wants something your bank does not show)
 
@@ -408,7 +346,7 @@ it in the last week before the day, and on the day asks **Done? Write what you b
 panel with the idea as the starting point and an **empty** "what you built" box — you write it; the app does not
 fill it in from the idea. **Not yet · +7** moves the date a week; **Drop the plan** removes it. A plan is never a
 fact: it is in no CV, no AI request and not in your bank, and the to-do ends only when you write, in your own
-words, what you built — and tick it **I did this**.
+words, what you built.
 
 **2 · Your own project.** Write in the box what you actually built — a sentence is enough:
 
@@ -416,17 +354,10 @@ words, what you built — and tick it **I did this**.
 > Python, scikit-learn
 
 (If one of the ideas is what you built, press **Start from this idea** first: the AI then knows what
-the project is for. The idea stays an idea — only your own text counts as what you did.) Under the box the app
-lists your sentences: tick **All of this is done**, or sentence by sentence **I did this** — leave a plan, the pasted
-text of an idea or a colleague's part unticked (see *How facts from your comments work*). Without a tick the button
-answers "Tick what you did first" and nothing is sent. **Write it professionally — 1 AI request**
+the project is for. The idea stays an idea — only your own text counts as what you did.) **Write it professionally — 1 AI request**
 gives you a card with two sides:
 
-- **You said** — your text, editable, with its tick list. Only what stands here **and is ticked** counts as your
-  statement; only the ticked sentences were sent to the AI. The app no longer reads from the wording whether a
-  sentence is a plan — you say so by not ticking it. If you untick everything (or change the text so that a tick no
-  longer fits), every word of the entry is marked, the card says *Nothing of your text is ticked "I did this"*, and
-  it can not be saved. Press **Check again** after changing text or ticks — no AI request.
+- **You said** — your text, editable. Press **Check again** after changing it — no AI request.
 - **Professional version** — a title, a type line (the words beside the title, like "Applied AI / Operations
   Automation"), one to three bullets and an optional link — all editable.
 
@@ -435,10 +366,8 @@ Below it the app tells you, exactly, what the professional version says **beyond
 - **✓ Every word of the professional version is from your text** — nothing was added. (A corrected typo, "ML"
   written out as "Machine Learning" and "Extension" for your "extended" count as your words.)
 - **⚠ N words are not from your text** — each one is marked in orange under its field ("Kubernetes", "40",
-  "senior"). Two ways on: **remove** the word on the right, or — if it is true — **write it into your
-  text** on the left. Then **Check again** (no AI request). While a word is marked the entry can not be added
-  to your bank: the app never puts a fact on your CV that you did not write yourself. There is no tick that
-  overrides this.
+  "senior"). Read them: **remove** what is not true on the right, or **write it into your text** on the left,
+  then **Check again** (no AI request). The marks never stop you — you decide what goes into your bank.
 
 **Add it to your bank.** Choose where it goes — *New entry in "Projects"* (your project section, under the
 title this job's CV prints), or *As bullets under* one of your degrees or jobs — and press **Preview the
@@ -493,10 +422,8 @@ After *Add to bank*, **Use in this CV** takes the bullet out of its old place an
 
 **An entry straight from an idea.** With an idea picked and nothing typed, **Write the entry from the idea**
 writes the idea as an entry. It is then marked *This entry comes from a suggestion — you have not written
-that you built it*, every word is orange, and it **can not be added to your bank** like that: an idea is
-not a fact. When you have built the project, write under **You said** what you built, in your own words, tick it
-**I did this**, and press **Check again** — the entry can be saved once every word of it is backed by your text. A CV line is
-something you can talk about in the interview.
+that you built it*, and every word is orange. When you have built the project, write under **You said** what you
+built, in your own words, and press **Check again**. A CV line is something you can talk about in the interview.
 
 What it costs: ideas 1 request, the professional version 1 request, everything else none. The counter in the
 sidebar counts them.
@@ -556,21 +483,11 @@ request; a comment like "mention I can start in January" is optional) — or typ
 The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
 upload it.
 
-**Read the letter and the answers before you save them.** Their fact check works sentence by sentence: a
-sentence with a number (also "ten years", "doubled"), a tool, a title or a degree that your bank does not
-state is **removed** and quoted in the list beside the text. If it was true, press **Put back** on it: the
-sentence returns to where it stood and stays marked "You put this sentence back" (the letter is yours from
-then on; no AI request).
-What is **not** removed, although no bullet says it in so many words: what your dates and lists give ("in
-the last two years", "two working-student roles", "I speak four languages", "in my first Master's
-semester"), a count of what the sentence itself lists ("two reasons: …"), "IT" and "CV", and a sentence
-about the **company** in the posting's words ("you introduce ERP and CRM systems") — as long as it does not
-say *you* have used the tool. "Recommended by …" is removed unless your comment says so.
-A sentence marked *read* was kept but may say more than your bank does. A greeting names a person only if
-the posting (or your comment) does. In the **Prep** tab, "⚠ Not in your bullet bank: …" under a talking
-point means the AI wrote something about you that your bank does not show — do not repeat it in the
-interview unless it is true. Advice about the answer itself ("in three sentences", "name two examples") is
-not listed.
+**Read the letter and the answers before you save them.** The app does not check them against your bank: what
+the AI wrote stays, and only you know whether it is true. A greeting names a person only if the posting (or your
+comment) does — otherwise the plain greeting is used and the **Notes** beside the text say so. A letter written
+before the app stopped checking may list sentences it took out: **Put back** returns one where it stood (no AI
+request).
 
 ## 8. Apply, then mark applied (the application itself)
 

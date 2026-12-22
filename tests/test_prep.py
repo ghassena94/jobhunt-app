@@ -8,7 +8,7 @@ from jobhunt.prep import interview_prep
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
-from tests.test_guard_normalise import bank_id
+from tests.conftest import bank_id
 from tests.test_profile import ACME, INITECH
 
 LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation")

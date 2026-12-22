@@ -5,7 +5,7 @@ of "automation" (T53 stops there), it is a translation. `match(keyword, wordset)
 keyword as it stands (`WordSet.match`: exact / form), then for one of its translations.
 
 Used by keyword coverage and the ATS check only. It can make a keyword count as *there in the other
-language* — never a claim allowed: the fact-guard does not import this module (a test pins that).
+language*.
 Deterministic: a table, T53's stems, no model, no network.
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Projects for this job (T109, T110; ticks: T135) — two things a comment like "search for projects that fit and add them"
+"""Projects for this job — two things a comment like "search for projects that fit and add them"
 really asks for, kept apart:
 
 - **Ideas** (`suggest_ideas`): 2–3 small projects the candidate could BUILD to close the gaps between the posting
@@ -6,13 +6,12 @@ really asks for, kept apart:
 - **A project of their own** (`reformulate`): what the candidate writes about a project becomes one entry —
   title, type line, 1–3 bullets, an optional link. `check_project` then says, deterministically, which words of
   the entry are NOT in the candidate's own text (`added_words`: every content word, number, short tool name and
-  the link; spelling and case may be corrected). Their own text is what they ticked "I did this" in "You said" —
-  a sentence without a tick states nothing (SPEC D-50). The Bank is not a source here: a tool or a number of
-  another entry is no statement about this project.
+  the link; spelling and case may be corrected). Their own text is "You said". The Bank is not a source here: a
+  tool or a number of another entry is no statement about this project.
 
-This check forbids (SPEC D-40, "never invent CV facts"): the routes write no entry that says more than the
-candidate's own text — also not one written from a suggestion alone (`reformulate("", idea=…)`), where every word
-is "added". A relaxation of iteration 13 (a confirmation tick) is withdrawn; the owner may decide otherwise later.
+The check marks; it does not refuse. The page shows the words for the candidate to read, and the entry is theirs to
+edit and add to the Bank — also one written from a suggestion alone (`reformulate("", idea=…)`), where every word is
+"added".
 """
 from __future__ import annotations
 
@@ -23,12 +22,12 @@ from typing import Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from . import bilingual, factcheck
+from . import bilingual
 from .cv.commentfacts import _FUNCTION, NEUTRAL_VERBS, _stems, neutral_verb, shouted, told_tokens
 from .cv.draft import MAX_BULLET
-from .cv.guard import _PURE_NUMBER, number_words, numbers, visible, words
+from .cv.plaintext import _PURE_NUMBER, number_words, numbers, visible, words
 from .profile import Profile, normalise_text
-from .prompts import LeadInfo, dump, job_block, posting_block, untrusted, with_bank
+from .prompts import LeadInfo, dump, job_block, open_prompt, posting_block, untrusted, with_bank
 
 MAX_IDEAS = 3                   # of one request
 MAX_BULLETS = 3
@@ -165,14 +164,14 @@ _PANEL = re.compile(r"projects\s+for\s+this\s+job", re.IGNORECASE)
 
 def project_note(item: dict) -> bool:
     """Is this `not_done` item about projects the CV could not find or add? Its request asks for projects, or it
-    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it (T198). Such a
+    is the AI's own “Projects for this job” note ("none could be added"), whatever kind it gave it. Such a
     note leads to the Projects panel — and it ends when the user puts a project into the CV there."""
     request = item.get("request") or ""
     return about_projects(request) or bool(_PANEL.search(request)) \
         or bool(_PANEL.search(item.get("how_to_fix") or "") and re.search(r"\bproje[ck]t", request, re.IGNORECASE))
 
 
-# ---- a project the chat turns down (T196) -----------------------------------------------------------------
+# ---- a project the chat turns down -----------------------------------------------------------------
 
 _TURNED_DOWN = re.compile(
     r"\b(?:instead|rather\s+than|another|replace\w*|swap\w*|remove|get\s+rid|better|no\s+value|not\s+(?:good|useful|relevant|valuable)"
@@ -234,17 +233,6 @@ def suggest_ideas(lead: LeadInfo, posting_text: str | None, profile: Profile, pr
     return ideas[:MAX_IDEAS], result
 
 
-def idea_text(idea: Idea) -> str:
-    return " ".join([idea.title, idea.what_to_build, *idea.tools, *idea.shows, idea.why_it_fits])
-
-
-def from_suggestion(sentence: str, suggestions: Sequence[str]) -> bool:
-    """Is every content word of `sentence` in a suggestion's text (an idea of the job, an entry the AI wrote from one)?
-    A hint for the page ("this is the idea's text") — the tick decides, as everywhere (T135)."""
-    words = _stems(sentence or "")
-    return bool(words) and words <= _stems(" ".join(suggestions))
-
-
 # ---- the candidate's own project ---------------------------------------------------------------------
 
 def clean_project(raw: AskedProject | Project) -> Project:
@@ -273,7 +261,7 @@ def reformulate(said: str, profile: Profile, provider: AIProvider, *, lead: Lead
         parts.append(f"<idea>\n{untrusted(dump(idea.model_dump()))}\n</idea>")
     parts.append(f"<said>\n{untrusted(said)}\n</said>")
     parts.append("Write the project entry.")
-    raw, result = ask(provider, "project_entry", factcheck.relaxed(with_bank(PROJECT_SYSTEM, profile)), "\n\n".join(parts), AskedProject, max_tokens=3000)
+    raw, result = ask(provider, "project_entry", open_prompt(with_bank(PROJECT_SYSTEM, profile)), "\n\n".join(parts), AskedProject, max_tokens=3000)
     return clean_project(raw), result
 
 
@@ -348,7 +336,7 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     """The words of `text`, as written and in its order of kinds, that the candidate's own text (`said`) does not
     have: content words (a corrected spelling, the noun of an action they wrote — "extension" for "extended" — and
     an abbreviation written out are the same word), numbers in digits and in words, and short or technical tokens
-    ("AI", "C#", "S3"). `said`: the sentences the user ticked "I did this" (T135) — nothing else is their statement."""
+    ("AI", "C#", "S3"). `said`: the sentences of the candidate's own text."""
     clauses = [text for text in said if text and text.strip()]
     if clauses:
         clauses = [*clauses, _written_out(clauses)]
@@ -356,7 +344,7 @@ def added_words(text: str, said: Sequence[str], profile: Profile) -> list[str]:
     told, verbs = told_tokens(clauses), _verbs(clauses)
     neutral = lambda raw: neutral_verb(raw, said)
     said_shouted = {w for clause in clauses for w in re.findall(r"[^\W\d_]+", clause) if shouted(w)}
-    counted = _listed(clauses)                                    # "three tools" for the three they listed is their count (T131)
+    counted = _listed(clauses)                                    # "three tools" for the three they listed is their count
     their_count = {excerpt.casefold() for excerpt, value in number_words(text) if value in counted}
     out: list[str] = []
     for raw in re.findall(r"[^\W\d_]+", visible(text).replace("**", "")):
@@ -393,11 +381,9 @@ def _address(link: str) -> str:
 
 
 def check_project(project: Project, said: str | Sequence[str], profile: Profile) -> list[dict]:
-    """What the entry says beyond what the candidate ticked "I did this" (`said`: the ticked sentences, or one
-    text that is ticked as a whole): `[{field, text, words}]` for the title, the type line, each bullet
-    ("bullets.0") and the link — empty when every word is theirs."""
-    if not factcheck.strict():                          # T185: the check is off
-        return []
+    """What the entry says beyond the candidate's own text (`said`: its sentences, or one text as a whole):
+    `[{field, text, words}]` for the title, the type line, each bullet ("bullets.0") and the link — empty when every
+    word is theirs."""
     told = [said or ""] if isinstance(said, str) else [text for text in said if text]
     said = " ".join(told)
     found = []
@@ -411,7 +397,7 @@ def check_project(project: Project, said: str | Sequence[str], profile: Profile)
     return found
 
 
-# ---- a fact printed twice (T121) ------------------------------------------------------------------------
+# ---- a fact printed twice ------------------------------------------------------------------------
 
 SAME_WORDS = 3                  # two bullets say the same thing when they share at least this many content words …
 SAME_SHARE = 0.6                # … and those are this share of the shorter one's
@@ -477,9 +463,9 @@ def _said_by(stem: str, raw: str, said: set[str]) -> bool:
 def same_fact(one: str, other: str) -> bool:
     """Does `other` (a bullet of a project) say what `one` (the bullet of a comment) says? By the words alone:
     - enough content words of each are said by the other (an abbreviation and what it stands for are one word; a word
-      and its translation are one word — a German comment and an English bank bullet, T139);
+      and its translation are one word — a German comment and an English bank bullet);
     - one of the two says nothing the other does not: "for the sales team" adds to "for sales", but "for sales" and
-      "for HR", "the pricing team" and "the marketing team" each say something the other does not — two facts (T139);
+      "for HR", "the pricing team" and "the marketing team" each say something the other does not — two facts;
     - every number, tool and name of `one` is in `other` too — "with Spark for 30 customers" is not "with Kafka for 500".
     No AI, no guess about meaning: a hint the user decides on."""
     a, b = _fact_words(one or ""), _fact_words(other or "")

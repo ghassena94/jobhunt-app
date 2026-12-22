@@ -1,8 +1,8 @@
 """Fit analysis (AI, structured) and keyword coverage (deterministic) — DESIGN §4.4.
 
 `analyse_fit` reads a Posting against the Bank. Its answer is advice for the user and is never a
-source of facts for a CV: the keywords it returns only make the fact-guard stricter
-(`posting_keywords`) and feed `keyword_coverage`, which checks words against the CV and the Bank.
+source of facts for a CV: the keywords it returns feed `keyword_coverage`, which checks words against the CV
+and the Bank.
 """
 from __future__ import annotations
 

@@ -1,79 +1,21 @@
-"""Iteration 17 (T143–T152) — what the independent tester found on iteration 16.
-
-The tick contract (SPEC D-50) stands; this file pins what was loose around it: the server accepts exactly the pieces
-of the split (not any stretch of the text), the split keeps the user's work apart from a named person's, pieces that
-say nothing are not offered, hints for what-ifs and denials in other words, the LinkedIn kit's focus is ticked like
-any other text, and the page's rules (tick-all, reword, the race at Generate)."""
+"""Iteration 17 — what the independent tester found on iteration 16: how a comment is split into sentences (the
+user's work apart from a named person's, pieces that say nothing left out, each piece with its place), and Today
+(one job from two sources is one job)."""
 import pytest
 
-from jobhunt.cv.commentfacts import NotYourText, hint, pieces, refusal, sentences, tickable, ticked
-from jobhunt.profile import load_profile
+from jobhunt.cv.commentfacts import _cut_off, pieces, sentences
 
 
-@pytest.fixture
-def profile(cv_repo):
-    return load_profile(cv_repo, "technical")
-
-
-# ---- T143: the server accepts the pieces of the split, nothing else ------------------------------------------------
+# ---- the pieces of the split --------------------------------------------------------------------------------------
 
 TESTER = "I built the ingestion API with FastAPI but not the Grafana dashboards. I wrote the tests."
 
 
-def test_the_pieces_of_the_split_are_accepted():
+def test_the_pieces_of_the_split():
     assert sentences(TESTER) == ["I built the ingestion API with FastAPI", "but not the Grafana dashboards.", "I wrote the tests."]
-    assert ticked(["I built the ingestion API with FastAPI", "I wrote the tests."], [TESTER]) == [
-        "I built the ingestion API with FastAPI", "I wrote the tests."]
 
 
-@pytest.mark.parametrize("tick", [
-    "I built the ingestion API with FastAPI but not",           # a piece and the start of the next: the denial cut off
-    "FastAPI but not", "Grafana", "the Grafana dashboards",       # a stretch inside a piece
-    "I built the ingestion API with FastAPI but not the Grafana dashboards.",       # two pieces as one
-    "but not the Grafana dashboards. I wrote the tests.",
-])
-def test_a_stretch_that_is_no_piece_is_refused(tick):
-    with pytest.raises(NotYourText):
-        ticked([tick], [TESTER])
-    assert ticked([tick], [TESTER], stored=True) == []
-
-
-def test_a_reworded_piece_is_a_piece_of_the_edited_text():
-    edited = "I built the ingestion API with FastAPI and Pydantic. I wrote the tests."        # the page sends the user's edited text
-    assert ticked(["I built the ingestion API with FastAPI and Pydantic."], [edited]) == ["I built the ingestion API with FastAPI and Pydantic."]
-    with pytest.raises(NotYourText):
-        ticked(["I built the ingestion API with FastAPI and Pydantic."], [TESTER])                # … and it is no piece of the old one
-
-
-@pytest.mark.parametrize("text", [
-    "I built the ingestion API with FastAPI but not", "I built the API and", "I built the API, but",
-    "Ich habe die API gebaut, das Frontend nicht.", "I used Kafka, Spark or", "Ich habe die API gebaut aber",
-])
-def test_a_piece_that_ends_in_a_dangling_not_or_and_is_never_a_fact(text):
-    for piece in tickable(text):
-        if piece["hint"] == "dangling":
-            assert piece["tickable"] is False
-            with pytest.raises(NotYourText):
-                ticked([piece["text"]], [text])
-    with pytest.raises(NotYourText):
-        ticked([text], [text])
-    assert ticked([text], [text], stored=True) == []
-
-
-def test_the_dangling_tail_is_not_part_of_the_piece_before_it():
-    # review 17: a "not" is never dropped — the tail goes back to what it denies, and the whole is no fact
-    assert [(p["text"], p["tickable"]) for p in tickable("I built the ingestion API with FastAPI but not.")] == [
-        ("I built the ingestion API with FastAPI but not.", False)]
-    assert [p["hint"] for p in tickable("Ich habe die API gebaut, das Frontend nicht.")] == ["dangling"]
-
-
-def test_the_refusal_says_what_to_do():
-    with pytest.raises(NotYourText) as error:
-        ticked(["I built the API and"], ["I built the API and"])
-    assert "ends" in str(error.value) and "and" in str(error.value)
-
-
-# ---- T144: the user's work and a named person's are two pieces ------------------------------------------------------
+# ---- the user's work and a named person's are two pieces ------------------------------------------------------------
 
 @pytest.mark.parametrize("text, mine, theirs, tools", [
     ("I built the API with FastAPI and Tom built the React frontend.", "I built the API with FastAPI",
@@ -87,23 +29,13 @@ def test_the_refusal_says_what_to_do():
     ("I built the backend, Tom designed the Figma mockups.", "I built the backend",
      "Tom designed the Figma mockups.", "Built the backend and designed the Figma mockups."),
 ])
-def test_the_users_part_can_be_ticked_alone_and_licenses_nothing_of_the_other(profile, text, mine, theirs, tools):
+def test_the_users_part_is_a_piece_of_its_own(text, mine, theirs, tools):
     assert sentences(text) == [mine, theirs]
-    assert ticked([mine], [text]) == [mine]
-    assert hint(theirs) == "other" and hint(mine) == ""
-    assert refusal(tools, "rein", profile, [mine]) is not None
 
 
 def test_a_tool_with_a_capital_is_no_person():
     assert sentences("I built the API with FastAPI and Docker Compose.") == ["I built the API with FastAPI and Docker Compose."]
     assert sentences("I used Python and Kafka streams daily.") == ["I used Python and Kafka streams daily."]
-    assert hint("I used Python and Kafka streams daily.") == ""
-    assert hint("Then deployed it on a VM.") == ""
-
-
-def test_a_named_person_at_the_start_of_a_sentence_is_hinted():
-    assert hint("Tom built the React frontend.") == "other"
-    assert hint("Anna hat das Frontend gemacht.") == "other"
 
 
 def test_a_short_first_part_is_not_merged_across_a_but():
@@ -113,10 +45,9 @@ def test_a_short_first_part_is_not_merged_across_a_but():
 
 def test_a_denial_after_a_comma_is_its_own_piece():
     assert sentences("I built the API, not the frontend.") == ["I built the API", "not the frontend."]
-    assert hint("not the frontend.") == "not"
 
 
-# ---- T145: pieces that say nothing; "add" with what it adds; the owner's real comments -----------------------------
+# ---- pieces that say nothing; "add" with what it adds; the owner's real comments -----------------------------
 
 def test_pieces_that_say_nothing_are_not_offered():
     run4 = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
@@ -142,36 +73,16 @@ def test_add_stays_with_what_it_adds():
 def test_no_piece_ends_in_a_dangling_and():
     for text in ("please change the section name to projects, and add a pipeline for data cleaning.",
                  "delete the AI from AI projects and add what i have done in my thesis"):
-        assert not [p for p in tickable(text) if p["hint"] == "dangling"], tickable(text)
+        assert not [p for p in sentences(text) if _cut_off(p)], sentences(text)
 
 
-# ---- T146: hints for what-ifs and denials in other words -------------------------------------------------------------
-
-@pytest.mark.parametrize("sentence, kind", [
-    ("I could have built the pipeline with Airflow.", "plan"), ("I wish I had built the dashboard.", "plan"),
-    ("If I had more time I would have built the export.", "plan"), ("Ich hätte gern eine Pipeline gebaut.", "plan"),
-    ("Rather than me, Tom led the migration.", "other"), ("Instead of building the API I documented it.", "not"),
-    ("I failed to ship the release.", "not"), ("I built the Kafka pipeline (just kidding", "not"),
-    ("Tom did that)", "other"), ("I was unable to finish the migration.", "not"),
-])
-def test_hints_for_what_ifs_and_denials(sentence, kind):
-    assert hint(sentence) == kind
-
-
-@pytest.mark.parametrize("sentence", ["I built a REST API with FastAPI.", "I reduced the runtime by 40 %.",
-                                      "Ich habe die Pipeline mit Airflow gebaut.", "I wrote the validation rules in Python."])
-def test_plain_statements_have_no_hint(sentence):
-    assert hint(sentence) == ""
-
-
-# ---- T147 (server side): where a piece stands in the text ------------------------------------------------------------
+# ---- where a piece stands in the text ------------------------------------------------------------
 
 def test_every_piece_comes_with_its_place_in_the_text():
     text = "I think Tom built the API tests.\n  Tom built   the API"
     found = pieces(text)
     assert [p for p, _, _ in found] == ["I think Tom built the API tests.", "Tom built the API"]
     assert [text[a:b] for _, a, b in found] == ["I think Tom built the API tests.", "Tom built   the API"]
-    assert [(i["start"], i["end"]) for i in tickable(text)] == [(a, b) for _, a, b in found]
 
 
 @pytest.mark.parametrize("text", [
@@ -183,78 +94,7 @@ def test_the_place_is_the_piece(text):
         assert _flat(text[a:b].replace("\x00", " ")) == piece
 
 
-# ---- T147–T148: the page's rules, run with node (tickcore.js has no page in it) ---------------------------------------
-
-import json
-import shutil
-import subprocess
-from pathlib import Path
-
-JS = Path(__file__).parent.parent / "jobhunt" / "web" / "js"
-needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-
-
-def node(script: str):
-    out = subprocess.run(["node", "--input-type=module", "-e", f"import * as T from '{JS / 'tickcore.js'}';\n{script}"],
-                         capture_output=True, text=True, timeout=30)
-    assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout)
-
-
-@needs_node
-def test_all_of_this_is_done_leaves_hinted_rows_out():
-    items = tickable("I built the API with FastAPI. Next step is to deploy it on AWS. Tom built the frontend. I wrote the tests. I shipped it and")
-    assert [i["hint"] for i in items] == ["", "plan", "other", "", "dangling"]
-    out = node(f"const t = {{items: {json.dumps(items)}, on: []}}; const left = T.tickAll(t, true);"
-               "console.log(JSON.stringify({on: t.on, left, all: T.allDone(t), note: T.leftOut(t)}))")
-    assert out == {"on": ["I built the API with FastAPI.", "I wrote the tests."], "left": 2, "all": True, "note": 2}
-    # a hinted row the user ticked themselves stays ticked; unticking all unticks everything
-    out = node(f"const t = {{items: {json.dumps(items)}, on: ['Tom built the frontend.']}}; T.tickAll(t, true); const on = [...t.on];"
-               "const note = T.leftOut(t); T.tickAll(t, false); console.log(JSON.stringify({on, note, off: t.on}))")
-    assert sorted(out["on"]) == ["I built the API with FastAPI.", "I wrote the tests.", "Tom built the frontend."]
-    assert out["note"] == 1 and out["off"] == []
-
-
-@needs_node
-def test_a_piece_cut_off_at_not_is_never_sent_as_ticked():
-    items = tickable("I built the API and")
-    sent = node(f"const t = {{items: {json.dumps(items)}, on: ['I built the API and']}};"
-                "console.log(JSON.stringify(T.stated(t, 'I built the API and')))")
-    assert sent == []
-
-
-@needs_node
-def test_rewording_changes_that_piece_and_not_an_earlier_match():
-    text = "I think Tom built the API tests.\nTom built   the API"
-    items = tickable(text)
-    assert items[1]["text"] == "Tom built the API"
-    out = node(f"const t = {{items: {json.dumps(items)}, on: [], text: {json.dumps(text)}}};"
-               f"console.log(JSON.stringify(T.reword(t, t.items[1], 'I built the API', {json.dumps(text)})))")
-    assert out == "I think Tom built the API tests.\nI built the API"
-    # the text moved on since the split (the place is stale): only a whole-piece match is replaced, never a part of a word
-    moved = "Well. " + text
-    out = node(f"const t = {{items: {json.dumps(items)}, on: []}};"
-               f"console.log(JSON.stringify(T.reword(t, t.items[1], 'I built the API', {json.dumps(moved)})))")
-    assert out == "Well. I think Tom built the API tests.\nI built the API"
-
-
-@needs_node
-def test_generate_right_after_typing_drops_the_tick_of_a_piece_that_is_gone():
-    before, after = "I built the API", "I built the API but not the frontend and Tom did the rest"
-    assert "I built the API" in sentences(after)             # still a piece — and a piece of another sentence now
-    stale = "I shipped the export to 3 teams"
-    out = node(f"const t = {{items: {json.dumps(tickable(stale))}, on: [{json.dumps(stale)}], splitOf: {json.dumps(stale)}}};"
-               f"const text = {json.dumps(stale + ' of 12')};"
-               f"const need = T.needsSplit(t, text); const dropped = T.settle(t, text, {json.dumps(tickable(stale + ' of 12'))});"
-               "console.log(JSON.stringify({need, dropped, sent: T.stated(t, text), again: T.needsSplit(t, text)}))")
-    assert out == {"need": True, "dropped": [stale], "sent": [], "again": False}
-    out = node(f"const t = {{items: {json.dumps(tickable(before))}, on: [{json.dumps(before)}], splitOf: {json.dumps(before)}}};"
-               f"const dropped = T.settle(t, {json.dumps(after)}, {json.dumps(tickable(after))});"
-               f"console.log(JSON.stringify({{dropped, sent: T.stated(t, {json.dumps(after)})}}))")
-    assert out == {"dropped": [], "sent": [before]}
-
-
-# ---- T153: Today — one job from two sources is one job; "Start here" takes what a working student can take ------------
+# ---- Today — one job from two sources is one job; "Start here" takes what a working student can take ------------
 
 from tests.test_api_cv import make_cv                                 # noqa: E402
 from tests.test_pipeline_board import put                             # noqa: E402

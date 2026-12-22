@@ -13,7 +13,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
-from tests.test_guard_normalise import entry_of
+from tests.conftest import entry_of
 from tests.test_profile import ACME
 
 TAGGED = "[Claude Code] Built AI agents to automate repetitive support workflows, reducing manual effort by **50%**."
@@ -44,7 +44,7 @@ def test_a_wide_line_of_such_a_bullet_is_still_reported_on_that_bullet(profile):
     entry_of(draft, ACME).bullets[0].text = "[Claude Code] Built " + "x" * 60 + " agents, reducing manual effort by **50%**."
     result = generate_cv(CvRequest(lead=LeadInfo(company="Northwind AG", title="Working Student")), profile=profile,
                          provider=FakeProvider({"cv_draft": draft.model_dump()}), compiler=FakeCompiler(max_word=40))
-    margin = [f.where for f in result.guard.findings if f.rule == "margin"]
+    margin = [f.where for f in result.notes if f.rule == "margin"]
     assert margin == [entry_of(draft, ACME).bullets[0].source_id]
 
 

@@ -49,7 +49,7 @@ def test_a_fact_printed_twice_is_said_and_one_click_keeps_only_the_project(clien
     assert len(provider.requests) == asked and (cv_repo / "master_cv.tex").read_bytes() == bank
     assert fact["text"] not in texts(v9, BSC) and texts(v9, BSC)         # the degree keeps a bullet
     assert texts(v9, twice["project_entry_id"]) == draft["project"]["bullets"]
-    assert v9["duplicates"] == [] and v9["guard"]["ok"] and v9["n"] == v8["n"] + 1
+    assert v9["duplicates"] == [] and v9["n"] == v8["n"] + 1
     assert any("only the project" in line for line in v9["outcome"]["applied"])
     assert v9["outcome"]["proposed"][0]["in_bank"] is True and v9["outcome"]["proposed"][0]["used"] is False
     tex = client.get(f"/api/cv-versions/{v9['id']}/tex").text

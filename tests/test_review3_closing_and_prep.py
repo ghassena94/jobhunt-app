@@ -1,15 +1,10 @@
-"""Independent review 3 — two places the fact check did not read.
-
-The closing of a letter is a closing line and the candidate's name; a further line ("Senior Data Engineer
-at Acme Motors", "formerly at Siemens", "Dr.") was kept when no single word of it was an error.
-The prep sheet checked `talking_points` only; a gap's `how_to_prepare` ("what related experience to offer
-from the bank instead") speaks about the candidate too. `why` stays the employer's (review 3, T57)."""
+"""The closing of a letter is a closing line and the candidate's name; a further line ("Senior Data Engineer
+at Acme Motors", "formerly at Siemens", "Dr.") is replaced by the plain closing."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_cover_letter
-from jobhunt.prep import interview_prep, with_bullets
 from jobhunt.profile import load_profile
 
 LEAD = LeadInfo(company="Globex GmbH", title="Working Student Data Engineering", label="Data", location="Berlin")
@@ -49,16 +44,3 @@ def test_a_closing_is_a_closing_line_and_the_name(profile, closing):
 def test_an_ordinary_closing_stays(profile, language, closing):
     text, findings = closing_of(profile, closing, language)
     assert text == closing and findings == []
-
-
-def test_the_gaps_of_a_prep_sheet_are_checked(profile):
-    sheet, _ = interview_prep(LEAD, "We want Kubernetes and Python.", profile, FakeProvider({"interview_prep": {
-        "questions": [{"question": "How do you work in a team?", "why": "Because you led 20 engineers as a senior developer.",
-                       "bullet_ids": [], "talking_points": "Say you have used Python."}],
-        "questions_to_ask": ["How is the team set up?"],
-        "gaps": [{"topic": "Kubernetes", "how_to_prepare": "Mention your 8 years of Kubernetes at Siemens as a Senior Engineer."},
-                 {"topic": "Airflow", "how_to_prepare": "Read the Airflow tutorial and offer your Python scripts for nightly "
-                                                        "data exports instead."}]}}))
-    assert {"8", "Senior"} <= set(sheet.gaps[0].unverified) and "Kubernetes" not in sheet.gaps[0].unverified
-    assert sheet.gaps[1].unverified == []
-    assert with_bullets(sheet.model_dump(), profile)["gaps"][0]["unverified"] == sheet.gaps[0].unverified

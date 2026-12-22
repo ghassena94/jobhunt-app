@@ -1,16 +1,14 @@
-// T114 — "Projects for this job", a panel of the CV studio. Two things, kept apart:
+// "Projects for this job", a panel of the CV studio. Two things, kept apart:
 //   1 · Ideas: projects you could BUILD for the gaps of this posting. Advice — never on a CV, never in the bank.
 //   2 · Your own project: you write what you built, one AI request writes it as an entry, the app marks every
-//       word that is not from your text, you edit, and only "Add to bank" (after the diff) writes master_cv.tex —
-//       never while a word is marked: you take it out, or you write it into "You said". There is no other yes.
-//       "Your text" is what you ticked "I did this" (T135): a sentence without a tick states nothing.
+//       word that is not from your text for you to read, you edit, and only "Add to bank" (after the diff) writes
+//       master_cv.tex.
 // Then "Use in this CV": a new version with the entry, put in by the app — no AI request.
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { dialog } from '../dialog.js';
 import { diffHtml } from '../bank.js';
 import { refreshMeta, state } from '../state.js';
-import { newTicks, refreshTicks, sendable, stated, tickBox, tickEvent } from '../ticks.js';
 
 let ctx = null;
 let hooks = { render() {}, async showVersion() {} };
@@ -27,7 +25,7 @@ export async function bindProjects(drawerCtx, callbacks) {
     const loaded = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
     if (ctx.leadId !== leadId) return;                 // another job was opened meanwhile: not its panel
     ctx.projects = loaded;
-    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {}, ticks: newTicks(), dticks: {} };
+    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {} };
   }
 }
 
@@ -38,13 +36,13 @@ export function openProjects(flash = true) {
   if (panel && flash) { panel.scrollIntoView({ block: 'start' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
 }
 
-// T132: "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
+// "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
 export function startBuilt(ideaId) {
   if (!ctx?.proj || !ctx.projects?.ideas.some(i => i.id === ideaId)) return openProjects();
-  Object.assign(ctx.proj, { idea: ideaId, said: '', ticks: newTicks() });
+  Object.assign(ctx.proj, { idea: ideaId, said: '' });
   openProjects();
   const box = $('#proj-said');
-  if (box) { box.placeholder = 'What did you build? In your own words, as something done: "I built …" — then tick it “I did this”. Only what you tick counts.'; box.scrollIntoView({ block: 'center' }); box.focus(); }
+  if (box) { box.placeholder = 'What did you build? In your own words, as something done: "I built …"'; box.scrollIntoView({ block: 'center' }); box.focus(); }
 }
 
 // "Move into a new project": a bullet you stated in a comment becomes a project draft (one AI request).
@@ -77,7 +75,7 @@ export function marked(text, words) {
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
 
-// T132: "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
+// "Build by <date>" — the plan to build an idea. A date for Today to remind of; never a fact.
 function planLine(idea) {
   const todo = idea.todo;
   if (todo?.done_on) return `<div class="plan note"><span class="chip good">built ✓</span> You wrote what you built on ${esc(todo.done_on)} — it is the draft below, checked like any text of yours.</div>`;
@@ -109,20 +107,13 @@ function targetOptions(draft) {
   return `<select class="sel" data-proj-target="${draft.id}" aria-label="Where it goes" style="max-width:100%">${sections}${entries}</select>`;
 }
 
-// The tick list of a stored draft: what the server made of "You said" and what was ticked — until the user types on.
-function draftTicks(draft) {
-  const all = ctx.proj.dticks;
-  if (!all[draft.id]) all[draft.id] = { ...newTicks(), items: draft.sentences || [], on: [...(draft.stated || [])], text: draft.said || '', splitOf: draft.said || '' };
-  return all[draft.id];
-}
-
-// "Use in this CV" of a project that is in the bank. T196: it can take the place of a project this CV prints — the one
+// "Use in this CV" of a project that is in the bank. It can take the place of a project this CV prints — the one
 // the chat turned down (`draft.rejects`) is offered first; every other project of the CV is a choice too.
 function useButtons(draft, version) {
   const own = draft.written?.entry_id, printed = version.project_entries || [];
   if (printed.some(p => p.entry_id === own)) return `<p class="note">✓ In this CV (v${version.n}). Take it out again with ✕ under “Projects in this CV”.</p>`;
   const others = printed.filter(p => p.entry_id !== own), turned = others.filter(p => (draft.rejects || []).includes(p.entry_id));
-  const tip = 'The app puts the entry into this CV, word for word, checks the facts and the one page. No AI request.';
+  const tip = 'The app puts the entry into this CV, word for word, and checks the one page. No AI request.';
   const swapTip = t => `A new version of this CV with this project in the place of “${t}”. “${t}” stays in your bullet bank. No AI request.`;
   const swap = (p, cls) => `<button class="btn ${cls}" data-proj="use" data-id="${draft.id}" data-replaces="${esc(p.entry_id)}" data-replaces-title="${esc(p.title)}" title="${esc(swapTip(p.title))}">${cls ? `Use in this CV (v${version.n}), replacing “${esc(p.title)}”` : `“${esc(p.title)}”${p.planned ? ' (planned)' : ''}`}</button>`;
   const rest = others.filter(p => !turned.includes(p));
@@ -151,12 +142,8 @@ function draftCard(draft) {
   }
   const status = !added.length
     ? '<div class="okbox" data-proj-status>✓ Every word of the professional version is from your text.</div>'
-    : draft.nothing_stated ? `<div class="notdone" data-proj-status><b>⚠ Nothing of your text is ticked “I did this”</b>
-        <div>The app does not guess what you did: a sentence counts as your statement only with its tick — so every word of the professional version counts as added. Tick on the left what you built (a plan, an idea’s text or a colleague’s part stays unticked), then “Check again”.</div>
-        <div class="note"><b>It can not be added to your bank while a word is marked.</b></div></div>`
     : `<div class="notdone" data-proj-status><b>⚠ ${draft.source === 'idea' ? 'This entry comes from a suggestion — you have not written that you built it' : `${words.length} word${words.length === 1 ? ' is' : 's are'} not from your text`}</b>
-        <div>${draft.source === 'idea' ? 'An idea is not a fact, so nothing here can be saved yet. Write on the left what you built, in your own words, tick it “I did this”, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Remove them on the right — or write them into your text on the left if they are true — then “Check again”.`}</div>
-        <div class="note"><b>It can not be added to your bank while a word is marked.</b></div></div>`;
+        <div>${draft.source === 'idea' ? 'Read it before you add it: it says you built the idea. Write on the left what you built, in your own words, then “Check again”.' : `Marked in the professional version: ${words.slice(0, 12).map(x => `“${esc(x)}”`).join(', ')}${words.length > 12 ? ' …' : ''}. Read them before you add the entry to your bank — remove what is not true, or write it into your text on the left — then “Check again”.`}</div></div>`;
   const field = (name, label, value, max) => `<label><span class="note">${label}</span><input class="inp" data-pf="${name}" maxlength="${max}" value="${esc(value)}"></label>
       ${by[name] ? `<div class="wcheck note">${marked(draft.project[name] || '', by[name])}</div>` : ''}`;
   return `<li class="pdraft" data-draft-card="${draft.id}">
@@ -165,8 +152,7 @@ function draftCard(draft) {
       <div class="projgrid">
         <div><div class="tag">You said</div>
           <textarea class="ta" data-pf="said" maxlength="2000" placeholder="What you built, with what, and what for — in your own words">${esc(said)}</textarea>
-          ${tickBox(`pd-ticks-${draft.id}`, draftTicks(draft), 'said')}
-          <p class="note">Only what stands here <b>and is ticked</b> counts as your statement.</p></div>
+          <p class="note">What stands here is your statement — the words of the professional version that are not in it are marked.</p></div>
         <div><div class="tag">Professional version</div>
           ${field('title', 'Title', p.title, 80)}
           ${field('subtitle', 'Type line (beside the title)', p.subtitle, 80)}
@@ -198,10 +184,9 @@ export function projectsPanel() {
       <div class="acts"><button class="btn ${ideas.length ? '' : 'pri'}" data-proj="ideas" ${off ? 'disabled' : ''}>${s.busy === 'ideas' ? 'Asking…' : ideas.length ? 'More ideas — 1 AI request' : 'Suggest projects — 1 AI request'}</button>
         ${ctx.detail.posting ? '' : '<span class="note amber">No posting yet — the ideas would come from the job title only.</span>'}</div>
       <div class="tag" style="margin-top:16px">2 · Your own project</div>
-      <p class="note">Write what you actually built. One AI request turns it into an entry (title, type line, 1–3 bullets); the app then marks every word that is not from your text. Your text is what you tick “I did this” below the box — the app does not guess what you did.</p>
+      <p class="note">Write what you actually built. One AI request turns it into an entry (title, type line, 1–3 bullets); the app then marks every word that is not from your text, for you to read.</p>
       ${picked ? `<p class="note pickline">Starting from the idea <b>“${esc(picked.title)}”</b> — background for the AI only. <button class="btn small" data-proj="unpick">✕ without the idea</button></p>` : ''}
       <textarea id="proj-said" class="ta" maxlength="2000" placeholder='e.g. "built an end-to-end pipeline that tests the impact of data cleaning on ML models downstream, extending REIN, with Python and scikit-learn"'>${esc(s.said)}</textarea>
-      ${tickBox('proj-said-ticks', s.ticks, 'said')}
       <div class="acts" style="margin-top:8px"><button class="btn pri" data-proj="draft" ${off ? 'disabled' : ''}>${s.busy === 'draft' ? 'Writing…' : 'Write it professionally — 1 AI request'}</button>
         ${picked ? `<button class="btn" data-proj="from-idea" ${off ? 'disabled' : ''} title="One AI request. The entry is then a draft from a suggestion: it can be saved only after you have written, in your own words, what you built.">Write the entry from the idea — 1 AI request</button>` : ''}</div>
       ${connected() ? '' : '<p class="note amber">Connect AI in <a href="#/settings">Settings</a> for ideas and for the professional version.</p>'}
@@ -213,8 +198,7 @@ export function projectsPanel() {
 
 function fieldsOf(card) {
   const value = name => card.querySelector(`[data-pf="${name}"]`)?.value ?? '';
-  const ticks = ctx.proj.dticks[card.dataset.draftCard];
-  return { said: value('said'), stated: stated(ticks, value('said')), title: value('title'), subtitle: value('subtitle'), link: value('link'),
+  return { said: value('said'), title: value('title'), subtitle: value('subtitle'), link: value('link'),
            bullets: [...card.querySelectorAll('[data-pf="bullet"]')].map(el => el.value.trim()).filter(Boolean) };
 }
 
@@ -227,12 +211,10 @@ async function saveEdits(id) {
   const card = document.querySelector(`[data-draft-card="${id}"]`);
   if (!card) return null;
   const leadId = ctx.leadId;
-  const said = card.querySelector('[data-pf="said"]')?.value ?? '';
-  if (ctx.proj.dticks[id] && await sendable(`pd-ticks-${id}`, ctx.proj.dticks[id], said) === null) return null;     // T151: the list follows the text first
   if (ctx.leadId !== leadId || !card.isConnected) return null;
   const r = await act(api('PUT', `/projects/drafts/${id}`, fieldsOf(card)));
   if (ctx.leadId !== leadId) return null;
-  if (r) { replaceDraft(r.draft); delete ctx.proj.edits[id]; delete ctx.proj.dticks[id]; }
+  if (r) { replaceDraft(r.draft); delete ctx.proj.edits[id]; }
   return r?.draft || null;
 }
 
@@ -245,7 +227,7 @@ async function makeDraft(body) {
   if (ctx.leadId !== leadId) return;
   ctx.proj.busy = '';
   if (r) {
-    ctx.projects.drafts.push(r.draft); ctx.proj.said = ''; ctx.proj.idea = null; ctx.proj.ticks = newTicks();
+    ctx.projects.drafts.push(r.draft); ctx.proj.said = ''; ctx.proj.idea = null;
     if (body.idea_id) ctx.projects.ideas = (await api('GET', `/leads/${leadId}/projects`).catch(() => null))?.ideas || ctx.projects.ideas;   // its to-do may be done now
   }
   refreshMeta().catch(() => {});
@@ -255,27 +237,9 @@ async function makeDraft(body) {
 
 $('#drawer').addEventListener('input', e => {
   if (!ctx?.proj) return;
-  if (e.target.id === 'proj-said') { ctx.proj.said = e.target.value; refreshTicks('proj-said-ticks', ctx.proj.ticks, ctx.proj.said); }
+  if (e.target.id === 'proj-said') ctx.proj.said = e.target.value;
   const card = e.target.dataset.pf ? e.target.closest('[data-draft-card]') : null;
-  if (card) {
-    const id = card.dataset.draftCard;
-    if (e.target.dataset.pf === 'said' && ctx.proj.dticks[id]) refreshTicks(`pd-ticks-${id}`, ctx.proj.dticks[id], e.target.value);
-    ctx.proj.edits[id] = fieldsOf(card);
-  }
-});
-
-// T135: the ticks — of the new text, and of each draft's "You said" (a reworded sentence changes the text beside it)
-$('#drawer').addEventListener('click', e => {
-  const box = ctx?.proj && e.target.closest ? e.target.closest('[data-ticks="said"]') : null;
-  if (!box) return;
-  if (box.id === 'proj-said-ticks') {
-    tickEvent(e, box.id, ctx.proj.ticks, () => ctx.proj.said, text => { ctx.proj.said = text; const area = $('#proj-said'); if (area) area.value = text; });
-    return;
-  }
-  const card = box.closest('[data-draft-card]'), id = card?.dataset.draftCard, area = card?.querySelector('[data-pf="said"]');
-  if (!card || !ctx.proj.dticks[id]) return;
-  tickEvent(e, box.id, ctx.proj.dticks[id], () => area.value, text => { area.value = text; });
-  ctx.proj.edits[id] = fieldsOf(card);
+  if (card) ctx.proj.edits[card.dataset.draftCard] = fieldsOf(card);
 });
 
 $('#drawer').addEventListener('change', e => {
@@ -304,7 +268,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'pick') { s.idea = s.idea === id ? null : id; hooks.render(); return $('#proj-said')?.focus(); }
   if (action === 'unpick') { s.idea = null; return hooks.render(); }
-  if (action === 'plan' || action === 'unplan') {      // T132: a date on the idea — nothing is sent to the AI
+  if (action === 'plan' || action === 'unplan') {      // a date on the idea — nothing is sent to the AI
     const build_by = action === 'plan' ? (document.querySelector(`[data-plan-date="${id}"]`)?.value || '') : '';
     if (action === 'plan' && !build_by) return toast('Choose the day first');
     const r = await act(api('PUT', `/projects/ideas/${id}/todo`, { build_by }));
@@ -316,16 +280,7 @@ $('#drawer').addEventListener('click', async e => {
   if (action === 'built') return startBuilt(id);
   if (action === 'draft') {
     if (!s.said.trim()) { toast('Write what you built first'); return $('#proj-said')?.focus(); }
-    const ticked = await sendable('proj-said-ticks', s.ticks, s.said);      // T151
-    if (ticked === null || !same()) return;
-    if (!ticked.length && state.meta?.fact_check !== false) {   // no request is spent on a text that states nothing (T185: unless the check is off)
-      toast('Tick what you did first — “I did this”, or “All of this is done”');
-      const list = $('#proj-said-ticks');
-      if (list) { list.scrollIntoView({ block: 'center' }); list.classList.add('flash'); setTimeout(() => list.classList.remove('flash'), 900); }
-      else refreshTicks('proj-said-ticks', s.ticks, s.said, 0);
-      return;
-    }
-    return makeDraft({ said: s.said, stated: ticked, ...(s.idea ? { idea_id: s.idea } : {}) });
+    return makeDraft({ said: s.said, ...(s.idea ? { idea_id: s.idea } : {}) });
   }
   if (action === 'from-idea') return makeDraft({ said: '', idea_id: s.idea });
   if (action === 'check') { if (await saveEdits(id)) { hooks.render(); toast('Checked again — no AI request'); } return; }
@@ -349,7 +304,6 @@ $('#drawer').addEventListener('click', async e => {
       title: 'This is added to master_cv.tex', ok: 'Add to bank', cancel: 'Cancel',
       body: `<p class="note">${preview.created ? `A new entry <b>${esc(preview.entry)}</b> in “${esc(preview.section)}”${preview.new_section ? ' (a new section)' : ''}` : `${preview.bullets.length} bullet${preview.bullets.length === 1 ? '' : 's'} into <b>${esc(preview.entry)}</b>`} — nothing else changes:</p>
         <pre class="diff" id="proj-diff">${diffHtml(preview.diff)}</pre>
-        <p class="note">Every word of it is from your own text.</p>
         <p class="note">The file is changed on this Mac only. <b>Commit &amp; push</b> will offer <code>master_cv.tex</code> the next time.</p>`,
     });
     if (!ok || !same()) return;
@@ -365,7 +319,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'use') {
     t.disabled = true;
-    const replaced = t.dataset.replaces ? [t.dataset.replaces] : [];          // T196: the project it takes the place of — the click says it
+    const replaced = t.dataset.replaces ? [t.dataset.replaces] : [];          // the project it takes the place of — the click says it
     const r = await act(api('POST', `/projects/drafts/${id}/use`, { version_id: ctx.versionId, replaces: replaced }));
     if (!same()) return;
     if (!r) { t.disabled = false; return; }

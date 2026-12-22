@@ -2,19 +2,16 @@
 import io
 
 import pypdf
+import pytest
 
 from jobhunt.ai.fake import INVENTED, FakeProvider
-from jobhunt.cv.commentfacts import sentences
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 
 
 def start(client, lead_id, **body):
-    """Starts a run. A comment is sent with every sentence of it ticked "I did this" (T135) unless the test says
-    which ones are (`stated=[…]`; `stated=[]`: none)."""
-    if body.get("comment") and "stated" not in body:
-        body["stated"] = sentences(body["comment"])
+    """Starts a run."""
     r = client.post(f"/api/leads/{lead_id}/cv-runs", json=body)
     assert r.status_code == 202, r.text
     return r.json()["run_id"]
@@ -40,7 +37,7 @@ def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
     version = client.get(f"/api/cv-versions/{run['version_id']}").json()
     assert (version["n"], version["lead_id"], version["category"]) == (1, lead["id"], lead["category"])
     assert version["model"] == "fake-1" and version["fallback_used"] is False
-    assert version["guard"] == {"findings": [], "ok": True}
+    assert version["notes"] == [] and "guard" not in version and "said" not in version
     assert version["changes"]["summary"]["status"] == "kept"
     assert version["dropped"] == [] and version["comment"] == "emphasize Odoo"
     assert version["draft"]["rationale"] == "fake" and version["saved_folder"] is None
@@ -93,11 +90,15 @@ def test_pasted_posting_is_stored_and_reaches_the_prompt(client, deps):
     assert client.get(f"/api/leads/{lead_id}").json()["posting"] is None
 
 
-def test_invented_fact_is_reported_in_the_stored_guard_report(client):
+def test_a_bullet_the_bank_does_not_support_stays_in_the_cv_and_shows_in_what_changed(client):
+    """The app checks no facts: what the comment asks for is carried out, nothing is reverted, and the review
+    shows it under What changed."""
     version = make_cv(client, lead_of(client, "Northwind AG")["id"], comment="[fake:invent]")
-    assert version["guard"]["ok"] is True
-    assert {f["action"] for f in version["guard"]["findings"] if f["severity"] == "error"} == {"reverted"}
-    assert INVENTED not in client.get(f"/api/cv-versions/{version['id']}/tex").text
+    assert [f for f in version["notes"] if f["action"] == "reverted"] == []
+    tex = client.get(f"/api/cv-versions/{version['id']}/tex").text
+    assert "Increased revenue by 300\\%" in tex
+    shown = [b for e in version["changes"]["entries"] for b in e["bullets"] if INVENTED in (b.get("after") or "")]
+    assert len(shown) == 1 and shown[0]["status"] in ("added", "reworded")
 
 
 def test_run_without_a_provider_fails_with_no_provider(paths, clock):
@@ -203,3 +204,30 @@ def test_meta_says_whether_an_ai_provider_is_connected(client, paths, clock):
     none = make_client(make_deps(paths, clock, provider_override=None))
     assert none.get("/api/meta").json()["provider"] == {"connected": False, "name": None, "model": None,
                                                        "detail": "No AI connected — open Settings"}
+
+
+@pytest.mark.parametrize("stored", [
+    {"ok": True, "findings": [
+        {"rule": "number", "severity": "error", "where": "acme#1", "excerpt": "70%", "message": "70% is not in the bank.",
+         "action": "reverted"},
+        {"rule": "variant", "severity": "warning", "where": "bsc#2", "excerpt": "", "message": "A variant of another bullet.",
+         "action": "removed"},
+        {"rule": "term", "severity": "warning", "where": "acme#2", "excerpt": "Rust", "message": "Rust is not in the bank.",
+         "action": "flagged"},
+        {"rule": "margin", "severity": "warning", "where": "acme#3", "excerpt": "", "message": "A line sticks 12 pt out.",
+         "action": "flagged"}]},
+    {},
+])
+def test_a_version_made_by_the_old_fact_check_is_read_through_its_notes(client, deps, stored):
+    """Versions stored while the app still checked facts keep their report in `cv_versions.guard`: what the app did
+    to them (a revert, a variant taken out) and a line past the margin are shown; a mere warning is not."""
+    import json
+    import sqlite3
+    version = make_cv(client, lead_of(client, "Northwind AG")["id"])
+    with sqlite3.connect(deps.paths.db_path) as db:
+        db.execute("UPDATE cv_versions SET guard = ? WHERE id = ?", (json.dumps(stored), version["id"]))
+    read = client.get(f"/api/cv-versions/{version['id']}")
+    assert read.status_code == 200, read.text
+    notes = [(f["rule"], f["action"]) for f in read.json()["notes"]]
+    assert notes == ([("number", "reverted"), ("variant", "removed"), ("margin", "flagged")] if stored else [])
+    assert "guard" not in read.json()

@@ -1,8 +1,6 @@
 """T198 — a version does not say "no project could be added" when a project was added in that very step. Lead 584:
 v5 and v6 were made by "Use in this CV" and still carried the note of the run before."""
-import pytest
 
-from jobhunt import factcheck
 from jobhunt.ai.fake import FakeProvider
 from tests.test_api_cv import make_cv
 from tests.test_api_projects import northwind
@@ -17,11 +15,6 @@ SUGGEST = {"request": "Suggest projects I have done that fit this role", "kind":
            "reason": "Your bank has only the two projects, both of which are in the CV, and I cannot invent projects.",
            "how_to_fix": "See “Projects for this job” below the CV for suggestions, or describe a project in a comment."}
 FONT = {"request": "bigger font", "reason": "The font is fixed.", "how_to_fix": "Change resume.cls.", "kind": "layout"}
-
-
-@pytest.fixture(autouse=True)
-def as_in_the_app():
-    factcheck.force(False)
 
 
 def scripted(deps, **extras) -> FakeProvider:

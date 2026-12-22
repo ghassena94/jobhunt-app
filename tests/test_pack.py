@@ -46,20 +46,17 @@ def test_true_answers_come_back_under_the_three_standard_questions(profile):
     assert result.findings == [] and result.language == "en" and [a.custom for a in result.answers] == [False] * 3
 
 
-def test_sentence_with_an_invented_number_is_removed_from_its_answer_and_reported(profile):
-    invented = "In total I saved the company 120000 euros."
-    result, _ = write(profile, [WHY, f"{AGENTS} {invented} {ODOO}", ODOO])
-    assert result.answers[1].answer == f"{AGENTS} {ODOO}"
-    assert [(f.rule, f.where, f.excerpt, f.action) for f in result.findings] == [("number", "answer 2", "120000", "removed")]
-    assert invented in result.findings[0].message
+def test_a_sentence_the_bank_does_not_support_stays_in_its_answer(profile):
+    claim = "In total I saved the company 120000 euros."
+    result, _ = write(profile, [WHY, f"{AGENTS} {claim} {ODOO}", ODOO])
+    assert result.answers[1].answer == f"{AGENTS} {claim} {ODOO}" and result.findings == []
 
 
-def test_technology_the_bank_does_not_have_is_not_claimed_even_when_the_form_asks_about_it(profile):
+def test_a_question_of_the_form_is_answered_as_the_ai_wrote_it(profile):
     result, _ = write(profile, [WHY, AGENTS, ODOO, "I have run Kubernetes clusters for years. " + AGENTS],
                       questions=["Do you have experience with Kubernetes?"])
     assert result.answers[3].question == "Do you have experience with Kubernetes?" and result.answers[3].custom is True
-    assert result.answers[3].answer == AGENTS
-    assert [(f.rule, f.where, f.excerpt) for f in result.findings] == [("term", "answer 4", "Kubernetes")]
+    assert result.answers[3].answer == "I have run Kubernetes clusters for years. " + AGENTS and result.findings == []
 
 
 def test_questions_from_the_form_follow_the_standard_ones_and_a_sixth_is_ignored(profile):
@@ -112,7 +109,7 @@ def test_fake_provider_without_a_script_answers_every_question_from_the_bank(pro
     result, _ = write(profile, questions=["What else should we know?"])
     assert len(result.answers) == 4 and all(a.answer for a in result.answers) and result.findings == []
     invented, _ = write(profile, comment="[fake:invent]")
-    assert "Globex" not in " ".join(a.answer for a in invented.answers) and invented.findings
+    assert "Globex" in " ".join(a.answer for a in invented.answers) and invented.findings == []
 
 
 # ---- routes (S2) and saving (S9) ------------------------------------------------------------------
