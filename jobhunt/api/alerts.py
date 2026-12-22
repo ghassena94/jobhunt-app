@@ -1,4 +1,4 @@
-"""Job alerts routes (T191): the mailbox the alerts go to (address + Google app password, kept in the Keychain)
+"""Job alerts routes: the mailbox the alerts go to (address + Google app password, kept in the Keychain)
 and "Fetch new jobs". The password is write-only: it is never sent back, logged or put in an error."""
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ import re
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..careers import seed_sources
 from ..errors import ApiError
 from ..mailalerts.imap import MailError, check_login
 from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state
-from ..sync import import_leads
 
 router = APIRouter(prefix="/api")
 ADDRESS = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
@@ -24,7 +24,7 @@ class Account(BaseModel):
 
 
 def _view(deps) -> dict:
-    state = load_state(deps.paths.home)
+    state = load_state(deps.store, deps.paths.home)
     return {"address": deps.config.load().gmail_address, "connected": bool(deps.config.load().gmail_address and deps.gmail.get()),
             "last": state.get("last")}
 
@@ -63,18 +63,17 @@ def disconnect(request: Request):
 
 @router.post("/alerts/fetch")
 def fetch(request: Request):
-    deps, state = request.app.state.deps, request.app.state
-
-    def run_import():
-        state.import_error = import_leads(deps)
-        return state.import_error
-
+    deps = request.app.state.deps
+    settings = deps.config.load()
     try:
-        result = fetch_new_jobs(home=deps.paths.home, repo=deps.cv_repo(), address=deps.config.load().gmail_address,
-                                password=deps.gmail.get(), today=deps.today(), now=deps.stamp(), import_leads=run_import,
-                                connect=deps.mail_connect, resolve=deps.resolve_alert_link)
+        result = fetch_new_jobs(store=deps.store, address=settings.gmail_address, password=deps.gmail.get(),
+                                today=deps.today(), now=deps.stamp(), places=settings.alert_places,
+                                remote=settings.alert_remote, home=deps.paths.home, connect=deps.mail_connect,
+                                resolve=deps.resolve_alert_link)
     except NotConnected as exc:
         raise ApiError(409, "not_connected", str(exc)) from None
     except MailError as exc:
         raise ApiError(502, "mail_failed", str(exc)) from None
-    return {**result, "import": deps.store.last_import()}
+    if result["new"]:
+        seed_sources(deps.store, deps.stamp())               # a link to the company's own board makes it the company's source
+    return result

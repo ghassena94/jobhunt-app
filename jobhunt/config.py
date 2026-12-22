@@ -101,6 +101,8 @@ class Config(BaseModel):
     gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used (T191)
     workspace: WorkspaceConfig | None = None    # None: a local folder — `cv_repo` or the default (T89)
     pull_on_start: bool = True
+    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
+    alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
     auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
@@ -119,7 +121,17 @@ class Config(BaseModel):
             raise ValueError("must be an object with link_labels and section_titles")
         return Layout.parse(value).model_dump()
 
-    @field_validator("fact_check", "strict_names", "pull_on_start", "auto_analyse", mode="before")
+    @field_validator("alert_places", mode="before")
+    @classmethod
+    def _places(cls, value: Any) -> list[str]:
+        if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+            raise ValueError("must be a list of places")
+        places = list(dict.fromkeys(p.strip() for p in value if p.strip()))
+        if len(places) > 30 or any(len(p) > 60 for p in places):
+            raise ValueError("at most 30 places of at most 60 characters")
+        return places
+
+    @field_validator("fact_check", "strict_names", "pull_on_start", "alert_remote", "auto_analyse", mode="before")
     @classmethod
     def _really_a_switch(cls, value: Any) -> bool:
         if not isinstance(value, bool):
@@ -325,6 +337,7 @@ class ConfigStore:
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
+                "alert_places": effective.alert_places, "alert_remote": effective.alert_remote,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "fact_check": effective.fact_check, "strict_names": effective.strict_names, "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,

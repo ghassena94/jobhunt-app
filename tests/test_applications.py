@@ -120,10 +120,9 @@ def test_saving_v2_overwrites_the_files_and_keeps_the_handwritten_notes(client, 
 def test_hostile_company_names_stay_inside_their_category_folder(client, deps, cv_repo):
     base = cv_repo / "application_cvs" / "technical"
     for i, company in enumerate(["../../etc", "-rf", "..", "a/b\\c\0d", "~root"]):
-        lead_id, _ = deps.store.upsert_lead(
-            {"company": company, "title": "../" * 3 + "passwd", "url": "", "category": "technical", "fit": "", "label": "",
-             "location": "", "remote": "", "posted_date": None, "date_approx": False, "listing_status": "listed",
-             "platforms": [], "origins": [{"list": "app", "num": 100 + i}]}, {f"ct:hostile{i}|x"}, "2026-11-28T12:00:00+00:00")
+        lead_id, _ = deps.store.add_lead(
+            {"company": company, "title": "../" * 3 + "passwd", "category": "technical", "posted_date": None,
+             "date_approx": False, "platforms": [], "came_in": "hand"}, {f"ct:hostile{i}|x"}, "2026-11-28T12:00:00+00:00")
         version = make_cv(client, lead_id)
         folder = save_version(version["id"], **kw(deps))
         assert folder.parent == base and folder.resolve().is_relative_to(base.resolve())

@@ -13,7 +13,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .leads.markdown import strip_gender
+from .leads.keys import strip_gender
 
 MAX_PART = 40
 LETTER_KIND = {"de": "Anschreiben", "en": "Cover_Letter"}

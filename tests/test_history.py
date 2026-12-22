@@ -1,20 +1,14 @@
-"""T39 — S3: the importer keeps what repost detection needs (a posting date that moved forward, a
-job that left the lists and came back); S2: what the routes show from it, and "applied at this
-company". Dates are literal."""
-from datetime import date, datetime, timezone
+"""Reposts: a job an alert announces again a week or more after its last announcement is a repost — recorded in
+its history, shown by the routes and listed by Today as news; and "applied at this company". Dates are literal."""
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from jobhunt.leads.importer import import_all
-from tests.legacy import import_every_list
+from jobhunt.leads.keys import lead_keys
 from jobhunt.store import Store
 from tests.test_api_leads import lead_of
-from tests.test_importer import by_company
 from tests.test_today import add_job, section
-
-LIST = "job_leads.md"
-ROW = "| ≈2026-11-20 | med-high | Contoso Energy |"
 
 
 @pytest.fixture
@@ -22,90 +16,68 @@ def store(tmp_path: Path) -> Store:
     return Store(tmp_path / "data" / "jobhunt.db")
 
 
-def redate(repo: Path, old: str, new: str) -> None:
-    path = repo / "application_cvs" / LIST
-    text = path.read_text(encoding="utf-8")
-    assert text.count(ROW.replace("≈2026-11-20", old)) == 1
-    path.write_text(text.replace(ROW.replace("≈2026-11-20", old), ROW.replace("≈2026-11-20", new)), encoding="utf-8")
+def announce(store: Store, day: str, company: str = "Contoso Energy", title: str = "Werkstudent Softwareentwicklung",
+             url: str = "https://example.com/jobs/1") -> int:
+    """An alert announces the job on `day`."""
+    lead = {"company": company, "title": title, "url": url, "category": "technical", "posted_date": day,
+            "date_approx": False, "platforms": [{"name": "LinkedIn alert", "url": url}], "came_in": "alert"}
+    lead_id, _ = store.record_alert(lead, lead_keys(company, title, [url]), f"{day}T08:00:00+00:00")
+    return lead_id
 
 
-def redate_alert(repo: Path, old: str, new: str, company: str = "Coho Winery") -> None:
-    """The date of a job of the alerts list — the list the app still reads (T202)."""
-    path = repo / "application_cvs" / "job_leads_alerts.md"
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    hit = [i for i, l in enumerate(lines) if f"| {company} |" in l and f"| {old} |" in l]
-    assert len(hit) == 1
-    lines[hit[0]] = lines[hit[0]].replace(f"| {old} |", f"| {new} |")
-    path.write_text("".join(lines), encoding="utf-8")
+def history(store: Store, lead_id: int) -> list[tuple[str, str, str]]:
+    return [(h["at"][:10], h["kind"], h["detail"]) for h in store.lead_history(lead_id)]
 
 
-def run(repo, store, day: int, month: int = 11) -> None:
-    import_every_list(repo, store, date(2026, month, day), now=f"2026-{month:02d}-{day:02d}T08:00:00+00:00")
+def test_a_new_job_has_no_history_and_its_first_date_is_its_date(store):
+    lead_id = announce(store, "2026-11-20")
+    lead = store.get_lead(lead_id)
+    assert (lead["posted_date"], lead["first_posted"], lead["reposts"]) == ("2026-11-20", "2026-11-20", 0)
+    assert history(store, lead_id) == []
 
 
-def history(store, company) -> list[tuple[str, str, str]]:
-    return [(h["at"][:10], h["kind"], h["detail"]) for h in store.lead_history(by_company(store, company)["id"])]
+def test_an_alert_a_week_later_is_a_repost_recorded_once(store):
+    lead_id = announce(store, "2026-11-20")
+    announce(store, "2026-11-28")
+    announce(store, "2026-11-29")                                          # the day after: no new repost
+    lead = store.get_lead(lead_id)
+    assert (lead["posted_date"], lead["newest_posted"], lead["first_posted"], lead["reposts"]) == (
+        "2026-11-20", "2026-11-28", "2026-11-20", 1)
+    assert history(store, lead_id) == [("2026-11-28", "reposted", "2026-11-20 → 2026-11-28")]
 
 
-def test_fresh_import_has_no_history_and_the_first_posting_date_is_the_date(cv_repo, store):
-    run(cv_repo, store, 28)
-    lead = by_company(store, "Contoso Energy")
-    assert (lead["posted_date"], lead["first_posted"], lead["reposts"], lead["relisted"]) == ("2026-11-20", "2026-11-20", 0, False)
-    assert history(store, "Contoso Energy") == []
+def test_a_second_repost_counts_and_the_first_date_stays(store):
+    lead_id = announce(store, "2026-11-20")
+    announce(store, "2026-11-28")
+    announce(store, "2026-12-10")
+    lead = store.get_lead(lead_id)
+    assert (lead["newest_posted"], lead["first_posted"], lead["reposts"]) == ("2026-12-10", "2026-11-20", 2)
 
 
-def test_posting_date_that_moves_forward_by_a_week_is_a_repost_recorded_once(cv_repo, store):
-    run(cv_repo, store, 28)
-    redate(cv_repo, "≈2026-11-20", "≈2026-11-28")
-    run(cv_repo, store, 29)
-    run(cv_repo, store, 30)                                               # the same list again: nothing new
-    lead = by_company(store, "Contoso Energy")
-    assert (lead["posted_date"], lead["first_posted"], lead["reposts"]) == ("2026-11-28", "2026-11-20", 1)
-    assert history(store, "Contoso Energy") == [("2026-11-29", "reposted", "2026-11-20 → 2026-11-28")]
+@pytest.mark.parametrize("again", ["2026-11-23", "2026-11-26", "2026-11-10"])
+def test_an_alert_within_a_week_or_an_earlier_one_is_no_repost(store, again):
+    lead_id = announce(store, "2026-11-20")
+    announce(store, again)
+    assert store.get_lead(lead_id)["reposts"] == 0 and history(store, lead_id) == []
 
 
-def test_second_repost_counts_and_the_first_date_stays(cv_repo, store):
-    run(cv_repo, store, 28)
-    redate(cv_repo, "≈2026-11-20", "≈2026-11-28")
-    run(cv_repo, store, 29)
-    redate(cv_repo, "≈2026-11-28", "2026-12-10")
-    run(cv_repo, store, 11, month=12)
-    lead = by_company(store, "Contoso Energy")
-    assert (lead["posted_date"], lead["first_posted"], lead["reposts"]) == ("2026-12-10", "2026-11-20", 2)
+def test_the_same_job_from_another_site_adds_its_link(store):
+    lead_id = announce(store, "2026-11-20")
+    again = announce(store, "2026-11-21", url="https://www.stepstone.de/stellenangebote----1-inline.html")
+    assert again == lead_id
+    assert [p["url"] for p in store.get_lead(lead_id)["platforms"]] == [
+        "https://example.com/jobs/1", "https://www.stepstone.de/stellenangebote----1-inline.html"]
 
 
-@pytest.mark.parametrize("new", ["≈2026-11-23", "≈2026-11-26", "≈2026-11-10", "—"])
-def test_small_correction_an_earlier_date_or_a_lost_date_is_no_repost(cv_repo, store, new):
-    run(cv_repo, store, 28)
-    redate(cv_repo, "≈2026-11-20", new)
-    run(cv_repo, store, 29)
-    assert by_company(store, "Contoso Energy")["reposts"] == 0 and history(store, "Contoso Energy") == []
+# ---- the routes ---------------------------------------------------------------------------------------------------
 
-
-def test_job_that_leaves_the_lists_and_comes_back_is_relisted(cv_repo, store):       # Fabrikam is in one list only
-    path = cv_repo / "application_cvs" / LIST
-    original = path.read_text(encoding="utf-8")
-    run(cv_repo, store, 28)
-    path.write_text("".join(l for l in original.splitlines(keepends=True) if "Fabrikam" not in l), encoding="utf-8")
-    run(cv_repo, store, 29)
-    assert by_company(store, "Fabrikam")["gone"] is True and by_company(store, "Fabrikam")["relisted"] is False
-    path.write_text(original, encoding="utf-8")
-    run(cv_repo, store, 30)
-    run(cv_repo, store, 30)
-    lead = by_company(store, "Fabrikam")
-    assert (lead["gone"], lead["relisted"], lead["reposts"]) == (False, True, 0)
-    assert history(store, "Fabrikam") == [("2026-11-29", "gone", ""), ("2026-11-30", "relisted", "")]
-
-
-# ---- S2 -------------------------------------------------------------------------------------------
-
-def test_routes_show_the_repost_and_today_lists_it_as_news(client, clock, cv_repo):
-    assert lead_of(client, "Coho Winery")["reposts"] == 0
-    redate_alert(cv_repo, "2026-11-24", "2026-12-01")
+def test_routes_show_the_repost_and_today_lists_it_as_news(client, deps, clock):
+    coho = lead_of(client, "Coho Winery")
+    assert coho["reposts"] == 0
     clock.now = datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
-    assert client.post("/api/import", json={}).status_code == 200
+    announce(deps.store, "2026-12-01", company=coho["company"], title=coho["title"], url=coho["url"])
     lead = lead_of(client, "Coho Winery")
-    assert (lead["reposts"], lead["first_posted"], lead["relisted"]) == (1, "2026-11-24", False)
+    assert (lead["reposts"], lead["first_posted"]) == (1, "2026-11-24")
     detail = client.get(f"/api/leads/{lead['id']}").json()
     assert [(h["kind"], h["detail"]) for h in detail["history"]] == [("reposted", "2026-11-24 → 2026-12-01")]
     assert detail["lead"]["reposts"] == 1

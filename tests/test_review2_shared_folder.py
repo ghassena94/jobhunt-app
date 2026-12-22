@@ -6,7 +6,7 @@ from tests.test_api_leads import lead_of
 from tests.test_applications import FOLDER, MUELLER
 
 
-def test_saving_never_writes_into_the_folder_of_another_application(client, cv_repo):
+def test_saving_never_writes_into_the_folder_of_another_application(client, deps, cv_repo):
     first = lead_of(client, MUELLER)
     version = make_cv(client, first["id"], category="hybrid")
     assert client.post(f"/api/cv-versions/{version['id']}/save", json={}).json()["folder"] == FOLDER
@@ -18,7 +18,8 @@ def test_saving_never_writes_into_the_folder_of_another_application(client, cv_r
     tracker.write_text(tracker.read_text(encoding="utf-8")
                        + f"| 2026-11-28 | Northwind AG | AI Platform Working Student (German speaking) | technical | {FOLDER} | to-apply | |\n",
                        encoding="utf-8")
-    assert client.post("/api/import", json={}).json()["error"] is None
+    from jobhunt.cvrepo import read_cv_repo
+    assert read_cv_repo(deps) is None                                     # as at the next start or pull
     second = lead_of(client, "Northwind AG")
     assert second["application_status"] == "to-apply"
 

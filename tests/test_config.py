@@ -21,7 +21,7 @@ def test_defaults_when_nothing_is_saved(tmp_path):
         None, None, "claude-fable-5-2", None, True)
     assert store.public_view() == {"provider": None, "model": "claude-fable-5-2", "has_key": False,
                                    "key_hint": None, "key_source": "none", "cv_repo": None, "pull_on_start": True,
-                                   "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False, "default_language": "auto", "ai_tested": False,
+                                   "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True, "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False, "default_language": "auto", "ai_tested": False,
                                    "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None,
                                    "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": "", "remote": ""}}
     assert not (tmp_path / "home").exists()                    # reading creates nothing
@@ -35,7 +35,8 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
     assert mode(home) == 0o700 and mode(home / "config.json") == 0o600
     assert json.loads((home / "config.json").read_text()) == {
         "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2", "cv_repo": None,
-        "pull_on_start": True, "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False,
+        "pull_on_start": True, "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
+        "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5, "fact_check": False, "strict_names": False,
         "default_language": "auto", "ai_tested": None, "workspace": None, "git_token": None,
         "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
     assert [p.name for p in home.iterdir()] == ["config.json"]   # no temp file left behind

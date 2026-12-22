@@ -16,7 +16,7 @@ from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal", "fact_check", "strict_names",
+FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal", "fact_check", "strict_names",
           "default_language", "cv_layout"}
 
 
@@ -60,8 +60,8 @@ async def put_settings(request: Request):
     except (ValueError, TypeError) as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     if repo_changed:
-        from ..sync import import_leads
-        request.app.state.import_error = import_leads(deps)
+        from ..cvrepo import read_cv_repo
+        request.app.state.repo_error = read_cv_repo(deps)
     return _view(deps)
 
 

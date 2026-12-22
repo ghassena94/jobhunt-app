@@ -49,16 +49,16 @@ def test_repository_without_origin_and_a_plain_folder_have_no_remote(cv_repo, re
     assert SubprocessGitRepo(lambda: tmp_path).remote() is None                # not a repository: no error either
 
 
-def test_sync_status_and_publish_preview_name_the_repository(app, cv_repo):
+def test_cv_repo_status_and_publish_preview_name_the_repository(app, cv_repo):
     _, client = app
     git(cv_repo, "remote", "set-url", "origin", "https://alex:ghp_SECRETTOKEN123@github.com/ghassena94/jobHunt.git")
-    answers = [client.get(path) for path in ("/api/import/status", "/api/git/status", "/api/settings/health")]
-    assert answers[0].json()["git"]["remote"] == "github.com/ghassena94/jobHunt"
+    answers = [client.get(path) for path in ("/api/cv-repo", "/api/git/status", "/api/settings/health")]
+    assert answers[0].json()["remote"] == "github.com/ghassena94/jobHunt"
     assert answers[1].json()["remote"] == "github.com/ghassena94/jobHunt"
     assert answers[2].json()["cv_repo"]["remote"] == "github.com/ghassena94/jobHunt"
     assert not any("ghp_SECRETTOKEN123" in a.text for a in answers)
 
 
 def test_fake_and_missing_git_have_no_remote(client):
-    assert client.get("/api/import/status").json()["git"]["remote"] is None
+    assert client.get("/api/cv-repo").json()["remote"] is None
     assert client.get("/api/settings/health").json()["cv_repo"]["remote"] is None

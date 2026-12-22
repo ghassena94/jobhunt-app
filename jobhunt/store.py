@@ -127,13 +127,25 @@ MIGRATIONS: list[str] = [
     ALTER TABLE leads ADD COLUMN archive_note TEXT;
     ALTER TABLE leads ADD COLUMN archived_on TEXT;
     """,
+    # Jobs come in by alert or by hand, straight into the database: the markdown lists, the list a job came from,
+    # the old search's listing status and the "dropped out of its list" flag are gone.
+    """
+    ALTER TABLE leads ADD COLUMN came_in TEXT NOT NULL DEFAULT 'alert';
+    UPDATE leads SET came_in = 'hand' WHERE origins LIKE '%"list": "app"%' OR origins LIKE '%"list": "tracker"%';
+    ALTER TABLE leads DROP COLUMN listing_status;
+    ALTER TABLE leads DROP COLUMN origins;
+    ALTER TABLE leads DROP COLUMN gone;
+    DELETE FROM lead_history WHERE kind IN ('gone', 'relisted');
+    DROP TABLE imports;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
 
-# Lead columns owned by the import; user state (saved, hidden, notes, category_override) is never in here.
-IMPORT_FIELDS = ("company", "title", "url", "category", "fit", "label", "location", "remote",
-                 "posted_date", "date_approx", "listing_status", "platforms", "origins")
+# The columns a new lead is created with; user state (saved, hidden, notes, category_override) is never in here.
+LEAD_FIELDS = ("company", "title", "url", "category", "fit", "label", "location", "remote",
+               "posted_date", "date_approx", "platforms", "came_in")
+CAME_IN = ("alert", "hand")
 LEAD_SELECT = """
     SELECT l.*, a.status AS application_status,
            (SELECT MAX(n) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_versions,
@@ -143,9 +155,7 @@ LEAD_SELECT = """
            (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS reposts,
            (SELECT MIN(substr(h.detail, 1, 10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS first_posted,
            (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
-           (SELECT COUNT(*) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'relisted') AS relisted,
-           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind IN ('reposted', 'relisted')) AS news_at,
-           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'gone') AS gone_at,
+           (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS news_at,
            (SELECT k.url FROM lead_links k WHERE k.lead_id = l.id) AS own_url
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
@@ -182,9 +192,8 @@ class Store:
         d = dict(row)
         override = d.pop("category_override")
         d["category"] = override or d["category"]
-        for key in ("platforms", "origins"):
-            d[key] = json.loads(d[key])
-        for key in ("saved", "hidden", "gone", "date_approx"):
+        d["platforms"] = json.loads(d["platforms"])
+        for key in ("saved", "hidden", "date_approx"):
             d[key] = bool(d[key])
         d["cv_versions"] = d["cv_versions"] or 0
         check = d.pop("ws_check")
@@ -192,101 +201,80 @@ class Store:
         d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
         d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
         d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)   # T42
-        d["relisted"] = bool(d["relisted"])
         # T183: the job's page at the company, picked by the user — the first of the lead's links (the lists' own
         # `platforms` column is left alone: the next import writes it again)
         if d["own_url"] and all(p.get("url") != d["own_url"] for p in d["platforms"]):
             d["platforms"] = [{"name": "Company site", "url": d["own_url"]}, *d["platforms"]]
         return d
 
-    def upsert_lead(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
-        """Create the lead, or refresh the import-owned fields of the lead that already holds one
-        of `keys`. Returns (lead id, created). User state is left alone.
-        What the refresh would lose is kept in `lead_history` (T39): `relisted` when the lead was gone,
-        `reposted` (`<old> → <new>`) for every posting date — the lead's own or one of `lead["seen_dates"]`,
-        the dates of all list rows of this job — that is REPOST_AFTER_DAYS or more after the last known one."""
+    def add_lead(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
+        """The lead that already holds one of `keys`, or a new one made from `lead` (LEAD_FIELDS).
+        → (lead id, created). An existing lead is left as it is."""
         keys = sorted(set(keys))
-        values = {f: lead[f] for f in IMPORT_FIELDS}
-        values["platforms"] = json.dumps(values["platforms"], ensure_ascii=False)
-        values["origins"] = json.dumps(values["origins"], ensure_ascii=False)
-        values["date_approx"] = int(bool(values["date_approx"]))
         with self._tx() as db:
-            db.execute("BEGIN IMMEDIATE")              # look up and insert as one step: two imports at once made two leads (review 2)
-            marks = ",".join("?" * len(keys))
-            row = db.execute(f"SELECT MIN(lead_id) FROM lead_keys WHERE key IN ({marks})", keys).fetchone()
-            lead_id, created = row[0], False
-            known: list[str] = []                      # posting dates this lead is already known to have had
+            db.execute("BEGIN IMMEDIATE")              # look up and insert as one step: two at once must not make two leads
+            lead_id = self._lead_of_keys(db, keys)
             if lead_id is not None:
-                old = db.execute("SELECT posted_date, gone FROM leads WHERE id=?", (lead_id,)).fetchone()
-                if old["gone"]:
-                    db.execute("INSERT INTO lead_history(lead_id, at, kind) VALUES (?, ?, 'relisted')", (lead_id, now))
-                known = [old["posted_date"]] if old["posted_date"] else []
-                for h in db.execute("SELECT detail FROM lead_history WHERE lead_id=? AND kind='reposted'", (lead_id,)):
-                    known += h["detail"].split(" → ")
+                db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
+                return lead_id, False
+            return self._insert_lead(db, lead, keys, now), True
+
+    def record_alert(self, lead: dict[str, Any], keys: Iterable[str], now: str) -> tuple[int, bool]:
+        """A job an alert announced (`lead`: LEAD_FIELDS, `posted_date` = the day of the alert). A new job becomes a
+        lead. A known one gets the alert's links it lacks and its keys, and a `reposted` entry in its history when
+        the alert is REPOST_AFTER_DAYS or more after the last day it was announced. → (lead id, created)."""
+        keys = sorted(set(keys))
+        with self._tx() as db:
+            db.execute("BEGIN IMMEDIATE")
+            lead_id = self._lead_of_keys(db, keys)
             if lead_id is None:
-                cols = list(values) + ["first_seen_at", "last_seen_at"]
-                cur = db.execute(
-                    f"INSERT INTO leads({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                    [*values.values(), now, now])
-                lead_id, created = cur.lastrowid, True
-            else:
-                sets = ",".join(f"{c}=?" for c in values)
-                db.execute(f"UPDATE leads SET {sets}, last_seen_at=?, gone=0 WHERE id=?",
-                           [*values.values(), now, lead_id])
-            db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)",
-                           [(k, lead_id) for k in keys])
-            seen = sorted({day for day in [*(lead.get("seen_dates") or []), lead["posted_date"]] if day})
-            last = max(known) if known else (seen[0] if seen else None)
-            for day in seen:
-                if (_date.fromisoformat(day) - _date.fromisoformat(last)).days >= REPOST_AFTER_DAYS:
-                    db.execute("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, 'reposted', ?)",
-                               (lead_id, now, f"{last} → {day}"))
-                    last = day
-        return lead_id, created
+                return self._insert_lead(db, lead, keys, now), True
+            old = db.execute("SELECT posted_date, platforms FROM leads WHERE id=?", (lead_id,)).fetchone()
+            platforms = json.loads(old["platforms"])
+            platforms += [p for p in lead["platforms"] if all(p["url"] != q["url"] for q in platforms)]
+            db.execute("UPDATE leads SET platforms=?, last_seen_at=? WHERE id=?",
+                       (json.dumps(platforms, ensure_ascii=False), now, lead_id))
+            db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
+            known = [old["posted_date"]] if old["posted_date"] else []
+            for h in db.execute("SELECT detail FROM lead_history WHERE lead_id=? AND kind='reposted'", (lead_id,)):
+                known += h["detail"].split(" → ")
+            day = lead.get("posted_date")
+            if day and known and (_date.fromisoformat(day) - _date.fromisoformat(max(known))).days >= REPOST_AFTER_DAYS:
+                db.execute("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, 'reposted', ?)",
+                           (lead_id, now, f"{max(known)} → {day}"))
+            return lead_id, False
+
+    @staticmethod
+    def _lead_of_keys(db: sqlite3.Connection, keys: list[str]) -> int | None:
+        if not keys:
+            return None
+        row = db.execute(f"SELECT MIN(lead_id) FROM lead_keys WHERE key IN ({','.join('?' * len(keys))})", keys).fetchone()
+        return row[0]
+
+    @staticmethod
+    def _insert_lead(db: sqlite3.Connection, lead: dict[str, Any], keys: list[str], now: str) -> int:
+        values = {f: lead.get(f) for f in LEAD_FIELDS}
+        if values["came_in"] not in CAME_IN:
+            raise ValueError(f"unknown came_in {values['came_in']!r}")
+        values["platforms"] = json.dumps(values["platforms"] or [], ensure_ascii=False)
+        values["date_approx"] = int(bool(values["date_approx"]))
+        for f in ("url", "fit", "label", "location", "remote"):
+            values[f] = values[f] or ""
+        cols = list(values) + ["first_seen_at", "last_seen_at"]
+        cur = db.execute(f"INSERT INTO leads({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                         [*values.values(), now, now])
+        db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, cur.lastrowid) for k in keys])
+        return cur.lastrowid
 
     def lead_history(self, lead_id: int) -> list[dict[str, Any]]:
-        """What the import saw happen to the lead, oldest first: `reposted`, `gone`, `relisted`."""
+        """What happened to the lead's posting, oldest first: `reposted`."""
         with self._tx() as db:
             rows = db.execute("SELECT at, kind, detail FROM lead_history WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def forget_keys(self, keys: Iterable[str]) -> None:
-        """Drop dedupe keys that turned out not to identify a single job."""
+    def list_leads(self) -> list[dict[str, Any]]:
         with self._tx() as db:
-            db.executemany("DELETE FROM lead_keys WHERE key = ?", [(k,) for k in set(keys)])
-
-    def imported_lead(self, keys: Iterable[str]) -> dict[str, Any] | None:
-        """The import-owned fields, as stored, of the lead `upsert_lead` would refresh for `keys` — None if it is new."""
-        keys = sorted(set(keys))
-        with self._tx() as db:
-            row = db.execute(f"SELECT * FROM leads WHERE id = (SELECT MIN(lead_id) FROM lead_keys WHERE key IN "
-                             f"({','.join('?' * len(keys))}))", keys).fetchone()
-        if row is None:
-            return None
-        return {f: json.loads(row[f]) if f in ("platforms", "origins") else row[f] for f in IMPORT_FIELDS}
-
-    def mark_gone(self, seen_ids: Iterable[int], lists: Iterable[str], now: str = "",
-                  keep: Iterable[str] = ()) -> list[dict[str, Any]]:
-        """Flag leads that came from one of `lists` but were not seen in this import — never one that (also) came
-        from a list in `keep` (a list that is no longer read, T202). Returns the leads that are newly gone."""
-        seen, lists, keep = set(seen_ids), set(lists), set(keep)
-        newly_gone = []
-        with self._tx() as db:
-            for row in db.execute(LEAD_SELECT + " WHERE l.gone = 0").fetchall():
-                lead = self._lead(row)
-                came = {o["list"] for o in lead["origins"]}
-                if lead["id"] in seen or not came & lists or came & keep:
-                    continue
-                db.execute("UPDATE leads SET gone=1 WHERE id=?", (lead["id"],))
-                db.execute("INSERT INTO lead_history(lead_id, at, kind) VALUES (?, ?, 'gone')", (lead["id"], now))
-                newly_gone.append(lead)
-        return newly_gone
-
-    def list_leads(self, include_gone: bool = False) -> list[dict[str, Any]]:
-        """Leads still in a list, plus gone ones the user saved or applied to."""
-        where = "" if include_gone else " WHERE l.gone = 0 OR l.saved = 1 OR a.lead_id IS NOT NULL"
-        with self._tx() as db:
-            return [self._lead(r) for r in db.execute(LEAD_SELECT + where + " ORDER BY l.id")]
+            return [self._lead(r) for r in db.execute(LEAD_SELECT + " ORDER BY l.id")]
 
     def get_lead(self, lead_id: int) -> dict[str, Any] | None:
         with self._tx() as db:
@@ -326,23 +314,11 @@ class Store:
                 db.execute(f"UPDATE leads SET {sets} WHERE id=?", [*changes.values(), lead_id])
         return self.get_lead(lead_id)
 
-    # ---- imports -------------------------------------------------------------------------
-    def record_import(self, at: str, pulled: bool, stats: dict[str, Any]) -> None:
+    def first_lead_at(self) -> str | None:
+        """When the first job came in — the app's first day."""
         with self._tx() as db:
-            db.execute("INSERT INTO imports(at, pulled, stats) VALUES (?, ?, ?)",
-                       (at, int(pulled), json.dumps(stats, ensure_ascii=False)))
-
-    def last_import(self) -> dict[str, Any] | None:
-        with self._tx() as db:
-            row = db.execute("SELECT * FROM imports ORDER BY id DESC LIMIT 1").fetchone()
-        if row is None:
-            return None
-        return {"at": row["at"], "pulled": bool(row["pulled"]), "stats": json.loads(row["stats"])}
-
-    def first_import_at(self) -> str | None:
-        with self._tx() as db:
-            row = db.execute("SELECT at FROM imports ORDER BY id LIMIT 1").fetchone()
-        return row["at"] if row else None
+            row = db.execute("SELECT MIN(first_seen_at) FROM leads").fetchone()
+        return row[0]
 
     # ---- small app state (a mark, a setting of the data itself) ---------------------------
     def get_state(self, key: str) -> str | None:

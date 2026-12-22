@@ -8,16 +8,16 @@ def lead_of(client, company: str) -> dict:
     return next(l for l in client.get("/api/leads").json()["leads"] if l["company"] == company)
 
 
-def test_leads_are_imported_at_startup_and_listed(client):
+def test_the_jobs_in_the_database_are_listed(client):
     r = client.get("/api/leads")
     assert r.status_code == 200
-    assert len(r.json()["leads"]) == 16              # 15 from the lists + 1 only in the tracker
+    assert len(r.json()["leads"]) == 16              # 15 from alerts + 1 added by hand (in the tracker)
 
 
 def test_listed_lead_has_flags_freshness_scopes_and_application_state(client):
     lead = lead_of(client, "Northwind AG")
     assert lead["freshness"] == "this week"
-    assert lead["scopes"] == ["berlin", "remote", "alerts"]
+    assert lead["scopes"] == ["remote", "alerts"]
     assert lead["saved"] is False and lead["hidden"] is False
     assert lead["application_status"] is None
     assert lead["has_cv"] is False
@@ -38,8 +38,9 @@ def test_freshness_changes_when_the_clock_moves(client, clock):
 
 
 def test_scopes_of_berlin_remote_and_alert_leads(client):
-    assert lead_of(client, "Fabrikam")["scopes"] == ["berlin"]
-    assert lead_of(client, "Proseware")["scopes"] == ["remote"]
+    assert lead_of(client, "Humongous Insurance")["scopes"] == ["berlin"]       # added by hand
+    assert lead_of(client, "Fabrikam")["scopes"] == ["berlin", "alerts"]
+    assert lead_of(client, "Proseware")["scopes"] == ["remote", "alerts"]
     assert lead_of(client, "Blue Yonder Labs")["scopes"] == ["berlin", "alerts"]
     assert lead_of(client, "Fourth Coffee")["scopes"] == ["remote", "alerts"]
 
@@ -92,14 +93,12 @@ def test_hostile_title_is_returned_as_plain_data(client):
     assert lead["title"] == "<img src=x onerror=alert(1)>"
 
 
-def test_meta_reports_counts_and_the_last_import(client):
+def test_meta_reports_counts_and_the_last_fetch(client):
     lead_id = lead_of(client, "Fabrikam")["id"]
     client.patch(f"/api/leads/{lead_id}", json={"saved": True})
     meta = client.get("/api/meta").json()
-    assert meta["counts"] == {"all": 16, "berlin": 10, "remote": 7, "alerts": 6, "saved": 1, "applied": 2}
-    assert meta["last_import"]["at"] == "2026-11-28T12:00:00+00:00"
-    assert meta["last_import"]["stats"]["new"] == 0           # T202: all 15 were in the store; the start read app + alerts only
-    assert set(meta["last_import"]["stats"]["lists"]) == {"alerts"}
+    assert meta["counts"] == {"all": 16, "berlin": 9, "remote": 7, "alerts": 15, "saved": 1, "applied": 2}
+    assert meta["last_fetch"] is None                         # no "Fetch new jobs" yet
     assert meta["cv_repo"]["ok"] is True
 
 

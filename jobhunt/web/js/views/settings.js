@@ -77,7 +77,7 @@ function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel">
     <div class="tag">CV workspace</div>
-    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and the lead lists. JobHunt writes only application folders, <code>tracker.md</code> and <code>job_leads_app.md</code> there — a bullet bank when you import one, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>.</p>
+    <p class="note">Where your CV comes from: the folder with <code>master_cv.tex</code>, the base CVs and <code>tracker.md</code>. JobHunt writes only application folders and <code>tracker.md</code> there — a bullet bank when you import one, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>.</p>
     <p id="set-source"><span class="chip ${repo.ok ? 'fit-high' : 'listed'}">${esc(SOURCE_NAME[WS?.kind] || 'A folder on this Mac')}</span>
       ${WS && WS.kind !== 'local' ? `<b>${esc(WS.remote || '')}</b> <span class="note">· copy in <code>${esc(WS.folder)}</code></span>` : ''}
       ${WS?.token?.stored ? `<span class="note">· token <span class="chip fit-high">${esc(WS.token.hint)}</span> ${WS.token.where === 'keychain' ? 'in the macOS Keychain' : 'in ~/.jobhunt/config.json'}</span> <button class="btn small" id="set-token-forget">Forget token</button>` : ''}
@@ -103,11 +103,21 @@ function repoCard() {
 }
 
 function syncCard() {
-  return `<div class="panel"><div class="tag">Sync</div>
+  return `<div class="panel"><div class="tag">Automatic steps</div>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-pull" ${S.pull_on_start ? 'checked' : ''}> <span>Pull the CV repo from GitHub when JobHunt starts</span></label>
-    <p class="note">Nothing is ever committed or pushed without a click.</p>
+    <div class="acts"><button class="btn" id="set-pull-now">Pull now</button></div>
+    <p class="note">Gets the newest bullet bank and base CV. Nothing is ever committed or pushed without a click.</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-auto" ${S.auto_analyse ? 'checked' : ''}> <span>Analyse the fit of saved jobs automatically</span></label>
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
+}
+
+// Which jobs of the alert e-mails JobHunt keeps: the places, and remote jobs in Germany.
+function alertRuleCard() {
+  return `<div class="panel" id="alert-rule"><div class="tag">Which alert jobs to keep</div>
+    <label class="wide">Places (comma-separated)<input class="inp" id="set-places" maxlength="600" value="${esc((S.alert_places || []).join(', '))}"></label>
+    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-remote" ${S.alert_remote ? 'checked' : ''}> <span>Also keep remote jobs in Germany</span></label>
+    <div class="acts"><button class="btn" id="set-places-save">Save</button></div>
+    <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. Jobs already fetched stay.</p></div>`;
 }
 
 // T63: what "Auto" means for the language of a CV, a letter, the answers, the prep sheet and the follow-up
@@ -177,7 +187,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
+    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${alertRuleCard()}${syncCard()}</div>`;
   alertsCard().then(html => { const host = root.querySelector('#alerts-card'); if (host) host.outerHTML = html; });
   if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
 }
@@ -214,10 +224,18 @@ document.addEventListener('click', async e => {
     const key = $('#set-key').value.trim();
     if (!key) return toast('Paste your API key first');
     await save({ anthropic_api_key: key, provider: 'anthropic' }, 'Key saved');
+  } else if (id === 'set-places-save') {
+    const places = $('#set-places').value.split(',').map(p => p.trim()).filter(Boolean);
+    await save({ alert_places: places }, places.length ? `Alert jobs in ${places.join(', ')} are kept` : 'Only remote alert jobs are kept');
+  } else if (id === 'set-pull-now') {
+    e.target.disabled = true; e.target.textContent = 'Pulling…';
+    const r = await act(api('POST', '/cv-repo/pull'));
+    if (r) toast(r.last_pull?.ok ? 'Pulled from GitHub' : `The pull failed: ${r.last_pull?.output || ''}`);
+    await reload();
   } else if (id === 'set-key-remove') {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-repo-save') {
-    if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved — leads re-imported')) await loadAll();
+    if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved')) await loadAll();
   } else if (id === 'set-token-forget') {
     if (await act(api('DELETE', '/workspace/token'))) { await reload(); toast('Token forgotten — pull and push will ask for a new one in “Change source”'); }
   } else if (id === 'set-facts-save') {
@@ -259,5 +277,6 @@ document.addEventListener('change', async e => {
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
   else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
+  else if (e.target.id === 'set-remote') await save({ alert_remote: e.target.checked }, e.target.checked ? 'Remote alert jobs are kept' : 'Remote alert jobs are skipped');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });

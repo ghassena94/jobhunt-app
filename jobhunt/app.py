@@ -52,7 +52,7 @@ class Deps:
     gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox (T191)
     mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake, T191)
     resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone, T203)
-    import_on_start: bool = True
+    read_on_start: bool = True
 
     def stamp(self) -> str:
         """Now, as it is stored (`clock.stamp`)."""
@@ -210,7 +210,7 @@ def create_app(deps: Deps) -> FastAPI:
 
     from .api import (applications as applications_api, cv as cv_api, docs as docs_api, extras as extras_api, leads as leads_api,
                       library as library_api,
-                      settings as settings_api, sync as sync_api, today as today_api)
+                      settings as settings_api, cvrepo as cvrepo_api, today as today_api)
     from concurrent.futures import ThreadPoolExecutor
     from .analysis import AutoAnalyser
     from .cv.runs import RunService
@@ -237,23 +237,23 @@ def create_app(deps: Deps) -> FastAPI:
     app.state.runs.recover()
     app.state.shortlist.resume()                                # goes on after a quick restart, else waits for a click (T41, T51)
     from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
-    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, sync_api, today_api,
+    for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, cvrepo_api, today_api,
                 workspace_api, bank_api, projects_api, careers_api, alerts_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts
     backfill_facts(deps.store)                                  # postings saved before facts existed (T28)
 
-    from .sync import import_leads, pull_cv_repo
-    app.state.import_error = None
+    from .cvrepo import pull_cv_repo, read_cv_repo
+    app.state.repo_error = None
     app.state.last_pull = None
-    if deps.import_on_start:
-        app.state.import_error = import_leads(deps)             # what is on disk, at once
+    if deps.read_on_start:
+        app.state.repo_error = read_cv_repo(deps)               # what is on disk, at once
         if deps.config is not None and deps.config.load().pull_on_start and deps.git is not None and deps.git.is_repo():
             def pull_then_import() -> None:                     # the network must not delay the start
                 app.state.last_pull = pull_cv_repo(deps)
                 if app.state.last_pull["ok"]:
-                    app.state.import_error = import_leads(deps, pulled=True)
+                    app.state.repo_error = read_cv_repo(deps)
             if deps.executor is not None:
                 deps.executor.submit(pull_then_import)
             else:

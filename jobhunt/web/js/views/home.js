@@ -263,7 +263,7 @@ export function renderHome(main) {
   const fresh = open.filter(j => !alertOnly(j) && j.freshness === 'this week' && fitRank(j) <= 1)
     .sort((a, b) => fitRank(a) - fitRank(b));
   const alerts = open.filter(j => alertOnly(j) && j.fit === 'high').sort((a, b) => ageIdx(a) - ageIdx(b));
-  const remote = open.filter(j => j.scopes.includes('remote') && j.listing_status === 'open' && fitRank(j) <= 1)
+  const remote = open.filter(j => j.scopes.includes('remote') && fitRank(j) <= 1)
     .sort((a, b) => ageIdx(a) - ageIdx(b));
   const n = f => jobs.filter(f).length;
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${fetchJobsButton}${addJobButton}</div>

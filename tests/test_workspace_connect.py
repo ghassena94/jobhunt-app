@@ -168,7 +168,7 @@ def test_check_then_connect_then_commit_and_push_goes_straight_to_overleaf(fresh
 
         assert client.post("/api/workspace/connect", json={"kind": "overleaf", "address": url, "token": TOKEN}).status_code == 200
         folder = deps.cv_repo()
-        pulled = client.post("/api/import", json={"pull": True}).json()["pull"]
+        pulled = client.post("/api/cv-repo/pull").json()["last_pull"]
         assert pulled["ok"] is True, pulled
         tracker = folder / "application_cvs" / "tracker.md"
         tracker.parent.mkdir()

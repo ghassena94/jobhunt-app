@@ -21,7 +21,7 @@ def hand_over(store, url: str, text: str, at: str) -> tuple[int | None, dict | N
     `url` is an http(s) link and there is text."""
     from urllib.parse import urlsplit
 
-    from ..leads.markdown import page_keys
+    from ..leads.keys import page_keys
     url, text = url.strip(), text.strip()
     try:
         parts = urlsplit(url)

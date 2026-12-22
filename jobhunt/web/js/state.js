@@ -14,13 +14,13 @@ export const state = {
   meta: null,
   today: null,          // GET /today — what to do today (T36)
   // Jobs filters (same set as the old dashboard, plus hideDone)
-  F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', status: 'all', remote: 'all',
+  F: { scope: 'all', q: '', cat: 'all', age: new Set(), fit: 'all', remote: 'all',
        plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, archived: false, max20: false, hasPay: false },
 };
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));
 export const isApplied = j => !!j.application_status && j.application_status !== 'to-apply';
-export const alertOnly = j => j.origins.length > 0 && j.origins.every(o => o.list === 'alerts');
+export const alertOnly = j => j.came_in === 'alert';
 
 export async function loadAll() {
   const [leads, meta, apps, today] = await Promise.all([api('GET', '/leads'), api('GET', '/meta'), api('GET', '/applications'),

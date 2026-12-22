@@ -11,7 +11,7 @@ import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
 import { renderResearch } from './views/research.js';
 import { renderConnect } from './views/connect.js';
-import { addJobDialog } from './sync.js';
+import { addJobDialog } from './addjob.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
 const main = $('#main');
@@ -92,10 +92,6 @@ function renderSidebar() {
   set('#n-all', c.all); set('#n-berlin', c.berlin); set('#n-remote', c.remote); set('#n-alerts', c.alerts);
   set('#n-saved', state.leads.filter(l => l.saved).length);
   set('#n-applied', c.applied);
-  const imp = state.meta?.last_import;
-  const repo = state.meta?.cv_repo;
-  $('#sync-status').textContent = repo && !repo.ok ? 'No CV connected yet'
-    : imp ? `Sync · ${ago(imp.at)} · ${imp.stats.new} new` : 'Sync · not imported yet';      // T85: the guide says "Sync in the sidebar"
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
   $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
   const b = state.meta?.ai_budget, ai = $('#n-ai');

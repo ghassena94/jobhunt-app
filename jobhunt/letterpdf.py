@@ -28,7 +28,7 @@ from .cv.compile import CompileError, Compiler
 from .cv.draft import Finding
 from .cv.overflow import MIN_POINTS, margin_findings
 from .cv.render import document_preamble
-from .leads.markdown import strip_gender
+from .leads.keys import strip_gender
 from .richtext import tex_escape, tex_to_rich
 from .uploadnames import header_name
 

@@ -398,7 +398,7 @@ def seed_sources(store, now: str) -> int:
     site; job portals (StepStone, Indeed, …) are no source. Returns how many were added. No request is made."""
     known = {s["company"] for s in store.list_company_sources()}
     best: dict[str, dict[str, str]] = {}
-    for lead in store.list_leads(include_gone=True):
+    for lead in store.list_leads():
         key = company_key(lead["company"])
         if not key or key in known:
             continue
