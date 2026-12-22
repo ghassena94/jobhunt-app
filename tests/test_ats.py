@@ -250,7 +250,7 @@ def test_a_run_carries_the_report_of_its_final_pdf(cv_repo):
 def test_a_garbling_compiler_does_not_fail_the_run_but_the_report_names_the_word(cv_repo):
     broken = FakeCompiler(garble=lambda line: line.replace("ff", "f¨"))         # a font that builds a sign from two
     result = _generate(cv_repo, broken)
-    assert result.pages == 1 and result.guard.ok             # the CV is made …
+    assert result.pages == 1                                  # the CV is made …
     assert not result.ats.ok                                  # … and it says that a machine can not read it
     assert any(f.rule == "characters" and "ef¨ort" in f.excerpt for f in result.ats.findings)
 

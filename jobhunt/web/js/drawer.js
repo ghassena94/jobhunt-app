@@ -1,7 +1,7 @@
 // Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
 import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
-import { $, esc, factCheckBox, safeUrl, toast } from './util.js';
+import { $, esc, notesBox, safeUrl, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { publishDialog } from './publish.js';
 import { act, api } from './api.js';
@@ -202,7 +202,7 @@ function followUpPanel(d, board) {
     ${mail?.to || mail?.to_name ? `<div class="note" style="margin-bottom:4px">To: <b>${esc(mail.to_name || '')}</b> ${esc(mail.to || '')}</div>` : ''}
     ${mail ? `<div class="note" style="margin-bottom:6px">Subject: <b id="followup-subject">${esc(mail.subject)}</b></div>
       <textarea class="ta" id="followup-text" readonly style="min-height:190px">${esc(mail.text)}</textarea>
-      ${removed ? `<div style="margin-top:8px">${factCheckBox(mail.findings, '')}</div>` : ''}`
+      ${removed ? `<div style="margin-top:8px">${notesBox(mail.findings, '')}</div>` : ''}`
       : `<p class="note">${kind === 'thank_you' ? `A short thank-you for the interview on ${esc(a.interview.at.slice(0, 10))} — best sent within 24 hours. It says nothing about what was said in the interview: add a line of your own.`
         : kind === 'after_interview' ? `A short, polite e-mail that refers to your interview on ${esc(a.interview.at.slice(0, 10))} and asks how things stand.`
         : `A short, polite e-mail that asks about your application of ${esc(a.applied_on)}.`} Facts come only from your bullet bank.</p>`}

@@ -1,11 +1,10 @@
 """T27 — which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
-and overruled by markers in master_cv.tex. S5 (profile), S6 (normalise), S2 (health route)."""
+and overruled by markers in master_cv.tex. S5 (profile), S2 (health route)."""
 import pytest
 
-from jobhunt.cv.draft import BulletDraft, normalise
 from jobhunt.prompts import bank_json
 from jobhunt.profile import ProfileError, load_profile, variant_groups
-from tests.test_guard_normalise import bank_id, entry_of
+from tests.conftest import bank_id
 from tests.test_profile import ACME, BSC, INITECH
 
 MIGRATION = "Supported the migration from **Odoo 16 to Odoo 18**"
@@ -49,12 +48,6 @@ def test_marked_pair_is_a_variant_although_the_words_differ(cv_repo):
     bank = {b["id"]: b for e in bank_json(profile)["entries"] for b in e["bullets"]}
     assert bank[second]["variant_of"] == [first] and second in bank[first]["variant_of"]      # the AI is told
 
-    draft = profile.base_draft.model_copy(deep=True)                                           # and the CV never has both
-    entry_of(draft, INITECH).bullets.append(BulletDraft(source_id=second, priority=4, text=profile.bullets[second].text))
-    fixed, findings = normalise(draft, profile)
-    assert second not in [b.source_id for b in entry_of(fixed, INITECH).bullets]
-    assert [(f.where, f.action) for f in findings] == [(second, "removed")]
-
 
 def test_look_alike_can_be_declared_distinct(cv_repo):
     edit_bank(cv_repo, COURSEWORK_ALT, COURSEWORK_ALT + "\n% not-a-variant")
@@ -63,27 +56,11 @@ def test_look_alike_can_be_declared_distinct(cv_repo):
     assert profile.same_point(base, alternative) is False
     assert [g[0] for g in groups(profile)] == [ACME, INITECH]
 
-    draft = profile.base_draft.model_copy(deep=True)
-    entry_of(draft, BSC).bullets.append(BulletDraft(source_id=alternative, priority=4, text=profile.bullets[alternative].text))
-    fixed, findings = normalise(draft, profile)
-    assert alternative in [b.source_id for b in entry_of(fixed, BSC).bullets] and findings == []
-
 
 def test_not_a_variant_can_name_the_one_bullet_it_is_distinct_from(cv_repo):
     edit_bank(cv_repo, COURSEWORK_ALT, COURSEWORK_ALT + "\n% not-a-variant: Coursework: Distributed Systems")
     profile = load_profile(cv_repo, "technical")
     assert profile.same_point(bank_id(profile, BSC, "Coursework:"), bank_id(profile, BSC, "Advanced coursework")) is False
-
-
-def test_alternative_used_alone_is_not_swapped_for_a_bullet_it_is_declared_distinct_from(cv_repo):
-    edit_bank(cv_repo, COURSEWORK_ALT, COURSEWORK_ALT + "\n% not-a-variant")
-    profile = load_profile(cv_repo, "technical")
-    draft = profile.base_draft.model_copy(deep=True)
-    bullet = entry_of(draft, BSC).bullets[1]
-    bullet.source_id = bank_id(profile, BSC, "Advanced coursework")
-    bullet.text = profile.bullets[bullet.source_id].text
-    fixed, findings = normalise(draft, profile)
-    assert entry_of(fixed, BSC).bullets[1].source_id == bullet.source_id and findings == []
 
 
 @pytest.mark.parametrize("marker, reason", [

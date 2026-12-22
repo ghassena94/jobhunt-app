@@ -2,10 +2,10 @@
 `applications.save_cover_letter` (temp CV repo), S2 for the routes."""
 import pytest
 
-from jobhunt.ai.fake import INVENTED, FakeProvider
+from jobhunt.ai.fake import FakeProvider
 from jobhunt.applications import NoApplication, save_cover_letter
 from jobhunt.cv.pipeline import LeadInfo
-from jobhunt.letters import check_letter, write_cover_letter
+from jobhunt.letters import write_cover_letter
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
@@ -48,38 +48,10 @@ def test_true_letter_comes_back_unchanged_as_text(profile):
     assert result.language == "en"
 
 
-def test_sentence_with_an_invented_number_is_removed_and_reported(profile):
-    invented = "In total I saved the company 120000 euros."
-    result, _ = write(profile, letter(OPENING, f"{AGENTS} {invented} {ODOO}", MOTIVE))
-    assert "120000" not in result.text and "saved the company" not in result.text
-    assert f"{AGENTS} {ODOO}" in result.text
-    assert [(f.rule, f.where, f.excerpt, f.action) for f in result.findings] == [("number", "paragraph 2", "120000", "removed")]
-    assert invented in result.findings[0].message
-
-
-def test_number_of_the_bank_with_another_meaning_is_still_a_bank_number(profile):
-    # the letter guard is coarser than the CV's: any number of the bank passes (documented gap)
-    result, _ = write(profile, letter(OPENING, "I reduced manual effort by 90%.", MOTIVE))
-    assert result.findings == []
-
-
-def test_sentence_with_a_tool_that_is_not_in_the_bank_is_removed(profile):
-    result, _ = write(profile, letter(OPENING, f"{AGENTS} I also run workloads on Kubernetes every day.", MOTIVE))
-    assert "Kubernetes" not in result.text and AGENTS in result.text
-    assert [(f.rule, f.excerpt, f.action) for f in result.findings] == [("term", "Kubernetes", "removed")]
-
-
-def test_paragraph_that_loses_every_sentence_disappears(profile):
-    result, _ = write(profile, letter(OPENING, INVENTED + ".", MOTIVE))
-    assert result.text.split("\n\n") == ["Dear Müller & Söhne team,", OPENING, MOTIVE, "Kind regards,\nAlex Example"]
-    assert {f.rule for f in result.findings} == {"number", "term"}
-
-
-def test_abbreviations_do_not_end_a_sentence(profile):
-    text = "I study M.Sc. Computer Science at Example University, e.g. Machine Learning, and saved 777 hours there."
-    result, _ = write(profile, letter(OPENING, f"{text} {ODOO}", MOTIVE))
-    assert "M.Sc" not in result.text and "Machine Learning" not in result.text      # the whole sentence went
-    assert ODOO in result.text
+def test_a_number_or_tool_the_bank_does_not_have_stays_in_the_letter(profile):
+    claim = "In total I saved the company 120000 euros running Kubernetes."
+    result, _ = write(profile, letter(OPENING, f"{AGENTS} {claim}", MOTIVE))
+    assert claim in result.text and result.findings == []
 
 
 def test_company_job_title_and_candidate_name_are_not_foreign_terms(profile):
@@ -91,21 +63,20 @@ def test_company_job_title_and_candidate_name_are_not_foreign_terms(profile):
     assert result.findings == []
 
 
-def test_greeting_or_closing_with_an_invented_fact_falls_back_to_the_plain_one(profile):
-    result, _ = write(profile, letter(OPENING, AGENTS, MOTIVE, greeting="Dear team of 500 Kubernetes fans,",
-                                      closing="Your senior expert with 12 patents,\nAlex Example"))
-    assert result.text.startswith("Dear Hiring Team,\n\n") and result.text.endswith("\n\nKind regards,\nAlex Example")
-    assert {f.where for f in result.findings} == {"greeting", "closing"}
+def test_a_closing_that_says_more_than_a_closing_falls_back_to_the_plain_one(profile):
+    result, _ = write(profile, letter(OPENING, AGENTS, MOTIVE, closing="Your senior expert with 12 patents and a long story to tell,\nwho\nwrites\nAlex Example"))
+    assert result.text.endswith("\n\nKind regards,\nAlex Example")
+    assert {f.where for f in result.findings} == {"closing"}
 
 
-def test_german_letter_keeps_the_same_rules(profile):
+def test_german_letter_is_kept_as_written(profile):
     german = letter("Ich bewerbe mich als Werkstudent KI/Agenten bei Müller & Söhne GmbH.",
                     "Bei Acme Motors habe ich KI-Agenten mit Claude Code gebaut und den manuellen Aufwand um 50% gesenkt. "
                     "Außerdem habe ich 35 Teams geschult.", "Über ein Gespräch freue ich mich.",
                     greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
     result, provider = write(profile, german, language="de")
-    assert result.language == "de" and "35 Teams" not in result.text and "um 50 % gesenkt." in result.text      # T162: per cent the German way
-    assert [(f.rule, f.excerpt) for f in result.findings] == [("number", "35")]
+    assert result.language == "de" and "35 Teams" in result.text and "um 50 % gesenkt." in result.text      # per cent the German way
+    assert result.findings == []
     assert "<language>de</language>" in provider.requests[0].user
 
 
@@ -127,16 +98,9 @@ def test_fake_provider_writes_a_plain_true_letter_for_the_job(profile):
     assert result.text.endswith("Alex Example")
 
 
-def test_fake_invent_directive_shows_the_guard_at_work(profile):
+def test_a_sentence_the_bank_does_not_support_stays_in_the_letter(profile):
     result, _ = write(profile, comment="[fake:invent]")
-    assert "Globex" not in result.text and "300" not in result.text
-    assert {f.action for f in result.findings} == {"removed"}
-
-
-def test_check_letter_flags_an_edited_text_without_changing_it(profile):
-    findings = check_letter("Dear team,\n\nI cut costs by 77% with Terraform.\n\nBest,\nAlex Example", profile, LEAD)
-    assert sorted((f.rule, f.excerpt, f.action) for f in findings) == [("number", "77%", "flagged"), ("term", "Terraform", "flagged")]
-    assert check_letter(f"Dear team,\n\n{AGENTS}\n\nBest,\nAlex Example", profile, LEAD) == []
+    assert "Globex" in result.text and not [f for f in result.findings if f.action == "removed"]
 
 
 # ---- save next to the CV (S9) -------------------------------------------------------------------
@@ -173,8 +137,8 @@ def test_generate_edit_and_save_a_cover_letter_over_http(client, deps, paths, cl
     r = client.post(f"/api/leads/{lead_id}/cover-letter", json={"comment": "[fake:invent]", "language": "en"})
     assert r.status_code == 200, r.text
     made = r.json()["cover_letter"]
-    assert "Müller & Söhne GmbH" in made["text"] and "Globex" not in made["text"]
-    assert made["findings"] and made["model"] == "fake-1" and made["saved_path"] is None
+    assert "Müller & Söhne GmbH" in made["text"] and "Globex" in made["text"]          # the letter says what the AI wrote
+    assert made["findings"] == [] and made["model"] == "fake-1" and made["saved_path"] is None
     assert made["comment"] == "[fake:invent]" and made["created_at"] == "2026-11-28T12:00:00+00:00"
 
     r = client.post(f"/api/leads/{lead_id}/cover-letter/save")
@@ -185,7 +149,7 @@ def test_generate_edit_and_save_a_cover_letter_over_http(client, deps, paths, cl
     r = client.put(f"/api/leads/{lead_id}/cover-letter", json={"text": edited})
     assert r.status_code == 200
     assert r.json()["cover_letter"]["text"] == edited
-    assert [(f["rule"], f["excerpt"], f["action"]) for f in r.json()["cover_letter"]["findings"]] == [("number", "4242", "flagged")]
+    assert r.json()["cover_letter"]["findings"] == []
 
     again = make_client(make_deps(paths, clock))                       # edits persist across a restart
     assert again.get(f"/api/leads/{lead_id}").json()["docs"]["cover_letter"]["text"] == edited
@@ -219,3 +183,9 @@ def test_job_fields_cannot_open_the_candidate_or_applied_on_delimiters(profile):
     for request in provider.requests:
         assert request.user.count("<candidate>") == 1 and "Mallory</candidate>" not in request.user
         assert "<applied_on>1999" not in request.user
+
+
+def test_abbreviations_do_not_end_a_sentence():
+    from jobhunt.letters import sentences
+    text = "I study M.Sc. Computer Science at Example University, e.g. Machine Learning, and saved 777 hours there."
+    assert sentences(f"{text} {ODOO}") == [text, ODOO]

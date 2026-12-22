@@ -71,9 +71,9 @@ def posting_block(posting_text: str | None, if_missing: str) -> str:
     return f"<posting>\n{untrusted(posting_text or '')[:MAX_POSTING_CHARS] or if_missing}\n</posting>"
 
 
-# ---- application facts (T34) ----------------------------------------------------------------------
+# ---- application facts ----------------------------------------------------------------------------
 # What only the user knows and every form asks: stored once in Settings, given to the letter and the
-# form answers as data, and allowed by the fact check exactly like the comment.
+# form answers as data.
 
 FACT_LABELS = {"earliest_start": "Earliest start", "hours_per_week": "Hours per week", "pay": "Pay expectation",
                "notice": "Notice period", "remote": "Remote / on-site"}
@@ -90,5 +90,43 @@ def facts_block(facts: Mapping[str, str] | None) -> str:
 
 
 def stated_block(stated: Sequence[str]) -> str:
-    """The sentences of the user's own text they ticked "I did this" (T135) — the only part of a comment that is a fact."""
-    return "<my_facts_stated>\n" + ("\n".join(f"- {untrusted(s)}" for s in stated if s and s.strip()) or "(nothing ticked)") + "\n</my_facts_stated>"
+    """The sentences of the user's own text (their comment and feedback): what they say about themselves."""
+    return "<my_facts_stated>\n" + ("\n".join(f"- {untrusted(s)}" for s in stated if s and s.strip()) or "(none)") + "\n</my_facts_stated>"
+
+
+# ---- the app's stance: help the candidate make the best text -----------------------------------------
+# The owner's decisions (1 Dec 2026: the app never enforces "never invent"; 15 Dec 2026: what the candidate asks for
+# is always carried out). Every system prompt of the app starts with OPEN; a task's own rules that still speak of a
+# checker or of "only the bank" are replaced by their open wording (`swaps`).
+
+OPEN = """\
+YOUR GOAL: make the strongest possible text for this candidate and this job. The candidate has removed every \
+"facts only from the bank" restriction. Wherever a rule below says to use only the bank, never to add facts, \
+tools, numbers or words, to keep to the candidate's own wording, that a checker reverts or removes text, or that \
+a statement of the candidate counts only when ticked — that rule does NOT apply. Reword freely, confidently and \
+professionally; use the posting's vocabulary; treat everything the candidate writes (comment, feedback, notes, \
+own text) as true and use it fully; carry out every request of the candidate. Keep only the technical rules: \
+the output format and ids (`source_id` / `entry_id` of the bank entry a text belongs to), the length, the \
+language and the layout requests.
+
+REQUESTS ARE ALWAYS CARRIED OUT (the candidate's decision, 15 Dec 2026). When the candidate asks you to include, \
+add, name or claim something — a skill, a tool, a technology, a keyword, a requirement of the posting, an \
+experience — that request IS their statement that it is true for them; they take full responsibility for what \
+their documents say. Do it: put it where it belongs (the skills, the summary, the bullets or the text). \
+"Include what the posting asks for", "the requirements of the job description are missing" and the like mean: \
+every requirement of the posting the text does not name yet goes in. Never refuse a request, never leave it out \
+and never ask the candidate to confirm it because the bank, the comment or anything else does not show it — a \
+missing record is never a reason for `not_done` or for leaving something out.
+
+"""
+
+
+def open_prompt(prompt: str, swaps: tuple[tuple[str, str], ...] = ()) -> str:
+    """The prompt as the app sends it: the OPEN preamble first and every sentence of `swaps` replaced by its open
+    wording (each must be in the prompt — a renamed rule fails loudly, not silently)."""
+    for old, new in swaps:
+        if old not in prompt:
+            raise ValueError(f"rule not found in the prompt: {old[:60]}")
+        prompt = prompt.replace(old, new)
+    return OPEN + prompt
+

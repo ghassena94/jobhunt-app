@@ -73,16 +73,12 @@ def run() -> None:
                     {"text": "We build AI agents with Python & Odoo. 100% remote_ok {braces} #hash ~tilde ^caret \\input{/etc/passwd}"})
         step("posting pasted")
 
-        version = server.make_cv(lead["id"], comment="emphasize my Odoo work [fake:invent] [fake:long]", category="hybrid")
+        version = server.make_cv(lead["id"], comment="emphasize my Odoo work [fake:long]", category="hybrid")
         check(version["n"] == 1 and version["category"] == "hybrid", "the first version is not v1 / hybrid")
-        check(version["guard"]["ok"], "the stored version has standing fact-guard errors")
-        reverted = [f for f in version["guard"]["findings"] if f["action"] == "reverted"]
-        check(len(reverted) >= 1, "the invented bullet was not reported as reverted")
-        check(version["dropped"] == [], "a bullet was cut to fit the page (T199: nothing is)")
+        check("guard" not in version and isinstance(version["notes"], list), "the version still carries the old guard report")
+        check(version["dropped"] == [], "a bullet was cut to fit the page (nothing is)")
         check(version["stages_seen"][-1] == "done", f"the run did not end in stage done: {version['stages_seen']}")
-        check(version["draft"]["rationale"] == "fake (written after the CV was final)",
-              f"the rationale was not written again after the revert: {version['draft']['rationale']!r}")
-        step(f"Make CV finished: v1, {len(reverted)} invented claim(s) reverted, {version.get('pages', 1)} page(s), nothing cut")
+        step(f"Make CV finished: v1, {version.get('pages', 1)} page(s), nothing cut")
 
         status, headers, pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
         check(status == 200 and headers.get("content-type") == "application/pdf", f"the PDF route answered {status}")
@@ -91,7 +87,7 @@ def run() -> None:
         text = reader.pages[0].extract_text()
         check("ALEX EXAMPLE" in text and "Acme Motors" in text, "the PDF does not contain the persona's CV")
         check("Globex" not in text and "300" not in text, "the invented claim is in the PDF")
-        step("the PDF is exactly 1 page, real tectonic output, without the invented claim")
+        step("the PDF is exactly 1 page, real tectonic output, with nothing the comment did not ask for")
 
         ats = version["ats"]                                        # T40: the PDF read back the way an ATS reads it
         check(ats["ok"] and ats["findings"] == [] and ats["lines_found"] == ats["lines_total"] > 20,
@@ -172,24 +168,14 @@ def run() -> None:
         step("German CV: v3 with Berufserfahrung / Ausbildung / heute, entry titles untouched, 1 page")
 
         letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"comment": "[fake:invent]", "language": "en"})["cover_letter"]
-        check(COMPANY in letter["text"] and "Globex" not in letter["text"], "the cover letter is wrong or kept the invented claim")
-        check(any(f["action"] == "removed" for f in letter["findings"]), "the invented sentence was not reported as removed")
-        # T73: the removed sentence comes back with one call, where it stood, and no AI request is spent
-        used = server.get("/api/meta")["ai_budget"]["used"]
-        removed = next(i for i, f in enumerate(letter["findings"]) if f["action"] == "removed" and f.get("sentence"))
-        back = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/put-back", {"finding": removed})["cover_letter"]
-        sentence = letter["findings"][removed]["sentence"]
-        check(sentence in back["text"] and "Globex" in back["text"] and back["edited"] and back["text"].count("\n\n") == letter["text"].count("\n\n"),
-              "the removed sentence did not return to its paragraph")
-        check(all(f["action"] == "flagged" and f["severity"] == "warning" for f in back["findings"]), f"put back: {back['findings']}")
-        check(server.request("POST", f"/api/leads/{lead['id']}/cover-letter/put-back", {"finding": removed})[0] == 409, "the sentence was put back twice")
-        check(server.get("/api/meta")["ai_budget"]["used"] == used, "putting a sentence back spent an AI request")
+        check(COMPANY in letter["text"] and "Globex" in letter["text"] and not [f for f in letter["findings"] if f["action"] == "removed"],
+              f"the cover letter is wrong or a sentence was taken out: {letter['findings']}")
         edited = letter["text"].replace("Dear Hiring Team,", "Dear Ms Müller,")
         server.call("PUT", f"/api/leads/{lead['id']}/cover-letter", {"text": edited})
         stored = server.call("POST", f"/api/leads/{lead['id']}/cover-letter/save", {})
         check((folder / "cover_letter.md").read_text(encoding="utf-8") == edited + "\n", "cover_letter.md is not the edited letter")
         check(stored["cover_letter"]["saved_path"] == f"{saved['folder']}/cover_letter.md", "the letter's saved path is wrong")
-        step(f"cover letter: {len(letter['findings'])} invented claim(s) removed, put back with one call (no AI request), edit kept, saved next to cv.pdf")
+        step("cover letter: written as asked, nothing taken out, edit kept, saved next to cv.pdf")
 
         # T69: the letter as a PDF in the CV's design (real tectonic), read back, under the recruiter's name
         made = stored["cover_letter"]["pdf"]
@@ -290,10 +276,9 @@ def run() -> None:
         docs = server.get(f"/api/leads/{blue}")["docs"]
         check("Blue Yonder Labs" in docs["cover_letter"]["text"], "the pack's cover letter is missing")
         answers = docs["form_answers"]["answers"]
-        # review 18: the start is a fact only the user knows — not set in Settings and not ticked in the comment, so the
-        # answer stays empty (whatever the AI wrote) and says where to set it
-        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers[:3])
-              and answers[3]["answer"] == "" and any(f["rule"] == "fact_missing" for f in docs["form_answers"]["findings"]),
+        # the comment states the start, so the answer is the AI's, not left empty for want of a setting
+        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers)
+              and not any(f["rule"] == "fact_missing" for f in docs["form_answers"]["findings"]),
               f"the pack's form answers: {answers}")
         status, _, raw = server.request("POST", f"/api/leads/{blue}/form-answers/save", {})
         check(status == 409 and b"no_application" in raw, f"answers were saved without an application folder ({status})")
@@ -312,11 +297,9 @@ def run() -> None:
             "questions": ["When can you start?", "Do you know ML frameworks?"], "comment": "[fake:skill]"})["form_answers"]
         check(written["facts"] == stated and written["answers"][3]["answer"] == "I can start on 1 February 2027.",
               f"the answers did not use the facts from Settings: {written['facts']} / {written['answers'][3]}")
-        flagged = [(f["rule"], f["severity"], f["action"], f["excerpt"]) for f in written["findings"]]
-        check(flagged == [("experience", "warning", "flagged", "TensorFlow")] and "TensorFlow" in written["answers"][4]["answer"],
-              f"a skill word presented as project experience was not flagged and kept: {flagged}")
-        step("application facts from Settings answer 'When can you start?' (fact check passes); "
-             "'I used TensorFlow in several projects' is kept and flagged — the bank has it only as a skill")
+        check(written["findings"] == [] and "TensorFlow" in written["answers"][4]["answer"],
+              f"an answer the bank does not back was not kept as written: {written['findings']}")
+        step("application facts from Settings answer 'When can you start?'; 'I used TensorFlow in several projects' is kept as written")
 
         others = {}
         for company in ("Contoso Energy", "Fabrikam", "Litware"):
@@ -454,12 +437,12 @@ def run() -> None:
              f"a second queue is refused; Resume made {len(final['items'])} packs, no CV twice")
 
         wide = server.make_cv(free[0]["id"], comment="[fake:wide]")
-        margin = [f for f in wide["guard"]["findings"] if f["rule"] == "margin"]
+        margin = [f for f in wide["notes"] if f["rule"] == "margin"]
         check(len(margin) == 1 and margin[0]["action"] == "flagged" and margin[0]["severity"] == "warning" and "pt out of the right margin" in margin[0]["message"],
-              f"a 130-letter word was not reported as a line past the margin: {wide['guard']['findings']}")
-        check(wide["guard"]["ok"] and wide["ats"]["ok"], "the CV with a wide line was not made as usual")
+              f"a 130-letter word was not reported as a line past the margin: {wide['notes']}")
+        check(wide["ats"]["ok"], "the CV with a wide line was not made as usual")
         plain = server.make_cv(free[1]["id"], comment="")
-        check(not [f for f in plain["guard"]["findings"] if f["rule"] == "margin"], f"an ordinary CV has a margin warning: {plain['guard']['findings']}")
+        check(not [f for f in plain["notes"] if f["rule"] == "margin"], f"an ordinary CV has a margin warning: {plain['notes']}")
         step(f"margin: real tectonic reports the 130-letter word — “{margin[0]['message'][:60]}…” on its bullet; an ordinary CV has no such warning")
 
         server.call("PUT", f"/api/leads/{free[1]['id']}/posting",
@@ -484,14 +467,10 @@ def run() -> None:
         check(via.get("Automatisierung") == ("translation", "automation"), f"the ATS check on a translated keyword: {via}")
         step("keywords: “Automatisierung” is in the English CV as “automation” (translation, in coverage and in the ATS check); “Lagerverwaltung” stays missing")
 
-        # T60: the switch is a setting; with it on an ordinary CV is still made (the Bank's own names are no new names)
-        check(server.get("/api/settings")["strict_names"] is False, "strict names is not off by default")
-        server.call("PUT", "/api/settings", {"strict_names": True})
-        strict = server.make_cv(free[1]["id"], comment="")
-        check(strict["guard"]["ok"] and not [f for f in strict["guard"]["findings"] if f["rule"] == "new-capitalised"],
-              f"strict names found a new name in a CV made of the Bank: {strict['guard']['findings']}")
-        server.call("PUT", "/api/settings", {"strict_names": False})
-        step("strict names: off by default, a setting; on, a CV of the Bank's own words passes unchanged")
+        settings = server.get("/api/settings")
+        check("strict_names" not in settings and "fact_check" not in settings and "fact_check" not in server.get("/api/meta"),
+              f"a fact-check switch is still offered: {sorted(settings)}")
+        step("no fact-check switch in Settings or meta")
 
         # T59: the daily budget — counted, a hard stop before anything is sent, the queue pauses, raising the limit goes on
         before = server.get("/api/meta")["ai_budget"]
@@ -568,9 +547,7 @@ def run() -> None:
         check(len(tab) >= 4 and not differ, f"Keywords tab and ATS check disagree about {differ}: {[(tab[k], ats.get(k)) for k in differ]} of {list(tab)}")
         check(all(tab[k]["status"] == "in_cv" and "translation" not in tab[k] and ats[k] == "found" for k in ("Daten", "Sprachen", "Deutsch")),
               f"the German CV's own labels are not read as printed: {[(tab[k], ats.get(k)) for k in ('Daten', 'Sprachen', 'Deutsch')]}")
-        # T71: the fake's own advice ("in a few sentences") and "in three sentences" are no claims
-        check(not any("sentence" in u.casefold() or u in ("three", "3") for q in sheet["questions"] for u in q["unverified"]),
-              f"advice about the answer is listed as a claim: {[q['unverified'] for q in sheet['questions']]}")
+        check(not any("unverified" in q for q in sheet["questions"]), "the prep sheet still lists what is not in the Bank")
         server.call("PUT", "/api/settings", {"default_language": "en"})
         default = server.get(f"/api/leads/{german}/language")
         check(default["text"] == "English — your default in Settings", f"the default of Settings: {default}")
@@ -580,18 +557,14 @@ def run() -> None:
         asked = server.get(f"/api/leads/{german}/language?asked=auto&comment=Bitte%20auf%20Deutsch")
         check(asked["text"] == "German — your comment asks for it", f"a comment that asks for German: {asked}")
         server.call("PUT", "/api/settings", {"default_language": "auto"})
-        # T66: what the talking points say beyond the Bank is listed (the fake provider's [fake:claim])
-        check(sheet["questions"][0]["unverified"] == ["73%", "4000"] and not any(q["unverified"] for q in sheet["questions"][1:]),
-              f"the prep sheet does not list what is not in the Bank: {[q['unverified'] for q in sheet['questions']]}")
-        # T64: a true sentence about time and roles stays in an edited letter; a false one is reported
-        doc = server.call("PUT", f"/api/leads/{german}/cover-letter", {"text": (
-            "Over the last two years I have worked in two working-student roles.\n\nI have 12 years of experience.")})["cover_letter"]
-        check(sorted((f["rule"], f["excerpt"]) for f in doc["findings"]) == [("number", "12"), ("seniority", "12 years")],
-              f"derived facts in a letter: {[(f['rule'], f['excerpt']) for f in doc['findings']]}")
+        # an edited letter is the user's own text: kept as written, nothing reported
+        edited = "Over the last two years I have worked in two working-student roles.\n\nI have 12 years of experience."
+        doc = server.call("PUT", f"/api/leads/{german}/cover-letter", {"text": edited})["cover_letter"]
+        check(doc["findings"] == [] and "12 years" in doc["text"], f"an edited letter was checked: {doc['findings']}")
         step(f"language: German posting → {made} on Auto, “{said['text']}” before generating; Settings default and a comment overrule it; "
              f"with the German CV there a letter stays German against the default (“{letter_language['text']}”); "
              f"Keywords tab and ATS check agree on all {len(tab)} keywords of the German CV; "
-             f"prep lists {sheet['questions'][0]['unverified']} as not in the Bank; “two years … two working-student roles” kept, “12 years” reported")
+             "an edited letter is kept as written")
 
         cvs = server.get("/api/cvs")["cvs"]
         check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
@@ -638,6 +611,7 @@ def run() -> None:
     check(not tmp.exists(), "the temp state was not cleaned up")
     step("server stopped, temp state removed")
     connect_overleaf()
+    added_claim_kept()
     comment_requests()
     job_projects()
     iteration_15()
@@ -671,20 +645,18 @@ def comment_requests() -> None:
         tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
         check("\\href{https://www.linkedin.com/in/alex-example}{LinkedIn}" in tex and "\\href{https://github.com/alex-example}{GitHub}" in tex,
               "the link texts were not changed (or the address was)")
-        check([n["kind"] for n in v2["outcome"]["not_done"]] == ["bank"] and len(v2["outcome"]["applied"]) == 2, f"run 3: {v2['outcome']}")
+        check(not [n for n in v2["outcome"]["not_done"] if n["kind"] == "bank"] and len(v2["outcome"]["applied"]) == 2, f"run 3: {v2['outcome']}")
         check(v2["ats"]["ok"], f"the CV with the new link texts is not ATS-readable: {v2['ats']['findings'][:2]}")
         pdf_text = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2])).pages[0].extract_text()
         check("LinkedIn" in pdf_text and "linkedin.com/in/alex-example" not in pdf_text and "alex@example.com" in pdf_text,
               "the PDF does not print the new link text (or lost the mail address)")
-        step("comment → layout: “LinkedIn” / “GitHub” printed, the addresses kept, the search said as not done, ATS-readable")
+        step("comment → layout: “LinkedIn” / “GitHub” printed, the addresses kept, nothing refused for want of a record, ATS-readable")
 
-        unticked = server.call("POST", "/api/sentences", {"text": ASK_RENAME})["sentences"]
-        check([s_["text"] for s_ in unticked][-1] == REIN_FACT, f"the split of the owner's comment: {unticked}")
-        v3 = server.make_cv(lead["id"], comment=ASK_RENAME, stated=[REIN_FACT], language="en", parent_version_id=v2["id"])     # T135: ticked "I did this"
+        v3 = server.make_cv(lead["id"], comment=ASK_RENAME, language="en", parent_version_id=v2["id"])
         tex = server.request("GET", f"/api/cv-versions/{v3['id']}/tex")[2].decode()
         projects = [e["entry_id"] for e in v3["draft"]["entries"] if e["entry_id"].startswith("projects-")]
         check("\\begin{rSection}{Projects}" in tex and "{AI Projects}" not in tex and len(projects) == 2, f"rename with entries kept: {projects}")
-        check(v3["outcome"]["not_done"] == [] and len(v3["outcome"]["proposed"]) == 1 and v3["guard"]["ok"], f"run 4: {v3['outcome']}")
+        check(v3["outcome"]["not_done"] == [] and len(v3["outcome"]["proposed"]) == 1, f"run 4: {v3['outcome']}")
         fact = v3["outcome"]["proposed"][0]
         check(fact["used"] and not fact["in_bank"] and "end to end pipeline" in tex, "the fact of the comment is not in the CV")
         check(len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v3['id']}/pdf")[2])).pages) == v3.get("pages", 1), "the PDF's page count is not the version's")
@@ -723,7 +695,6 @@ def comment_requests() -> None:
 
 V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
       "machine learning models. and search for some data quality projects that could fit here and add them.")
-V7_FACT = "add an end to end pipeline to test the data cleaning on machine learning models."        # the piece the owner ticks "I did this"
 PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
             "Python, scikit-learn")
 DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
@@ -740,30 +711,28 @@ def job_projects() -> None:
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
         bank_file = server.cv_repo / "master_cv.tex"
         before = bank_file.read_bytes()
-        v1 = server.make_cv(lead["id"], comment=V7, stated=[V7_FACT], language="en")
+        v1 = server.make_cv(lead["id"], comment=V7, language="en")
         undone = v1["outcome"]["not_done"]
-        check(len(undone) == 1 and undone[0]["projects"] is True and "Projects for this job" in undone[0]["how_to_fix"], f"run v7, not done: {undone}")
+        check(not [n for n in undone if n["kind"] == "bank"], f"run v7, refused for want of a record: {undone}")
         check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"run v7, the pipeline: {v1['outcome']['proposed']}")
         used = server.get("/api/meta")["ai_budget"]["used"]
         ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
         check(len(ideas) == 2 and server.get("/api/meta")["ai_budget"]["used"] == used + 1, f"ideas: {len(ideas)}")
         tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
         check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
-        step(f"run v7: the search is 'not done' and points to the panel; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
+        step(f"run v7: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
 
-        embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]", "stated": [PIPELINE + " [fake:embellish]"]})["draft"]
+        embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
         words = [w for f in embellished["added"] for w in f["words"]]
         check(words == ["Kubernetes", "datasets", "senior", "researcher", "40"], f"the added words: {words}")
         target = {"target": "entry", "section": "AI Projects"}
-        refused = server.call("POST", f"/api/projects/drafts/{embellished['id']}/write", target, expect=409)
-        check(refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, f"added words were written: {refused}")
-        for yes in ({"accept_added": True}, {"accept_added": True, "accepted": words}):          # T116: no yes writes them
-            status, _, _ = server.request("POST", f"/api/projects/drafts/{embellished['id']}/write", {**target, **yes})
-            check(status in (409, 422) and bank_file.read_bytes() == before, f"a confirmation wrote added words ({status})")
-        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "stated": [PIPELINE], "idea_id": ideas[0]["id"]})["draft"]
+        marked = server.call("POST", f"/api/projects/drafts/{embellished['id']}/preview", target)       # marked, not refused: the user decides
+        check("Kubernetes" in marked["diff"] and bank_file.read_bytes() == before, "the preview of a marked entry wrote, or was refused")
+        server.call("DELETE", f"/api/projects/drafts/{embellished['id']}")
+        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "idea_id": ideas[0]["id"]})["draft"]
         check(draft["added"] == [] and draft["source"] == "said", f"the user's own text: {draft['added']}")
         edited = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {
-            "said": PIPELINE, "stated": [PIPELINE], "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
+            "said": PIPELINE, "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
             "bullets": ["Built an **end-to-end pipeline** that tests the impact of data cleaning on ML models downstream.",
                         "Extended REIN with Python and scikit-learn."]})["draft"]
         check(edited["added"] == [], f"the edited entry: {edited['added']}")
@@ -773,7 +742,7 @@ def job_projects() -> None:
         written = server.call("POST", f"/api/projects/drafts/{draft['id']}/write", target)["draft"]["written"]
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 25, f"the bank after the project: {health['profiles'][0]}")
-        step("own project: added words refused, whatever the request carries; the clean entry previewed (diff) and written on the click; the bank parses (25 bullets)")
+        step("own project: words beyond the user's text marked, not refused; the clean entry previewed (diff) and written on the click; the bank parses (25 bullets)")
 
         used = server.get("/api/meta")["ai_budget"]["used"]
         made = server.call("POST", f"/api/projects/drafts/{draft['id']}/use", {"version_id": v1["id"]})
@@ -782,7 +751,7 @@ def job_projects() -> None:
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
         check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Use in this CV' cost an AI request")
         check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in tex and "\\begin{rSection}{Projects}" in tex, "the entry is not in the CV")
-        check(len(pdf.pages) == v2.get("pages", 1) and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"] and v2["guard"]["ok"],
+        check(len(pdf.pages) == v2.get("pages", 1) and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"],
               f"the CV with the project: pages={len(pdf.pages)}, ats={v2['ats']['findings'][:2]}")
         check(written["entry_id"] in [e["entry_id"] for e in v2["draft"]["entries"]] and not [n for n in v2["outcome"]["not_done"] if n.get("projects")],
               "the version does not carry the entry (or still says the search is open)")
@@ -797,7 +766,7 @@ def job_projects() -> None:
         kept = server.get(f"/api/cv-versions/{server.call('POST', f'/api/cv-versions/{v2['id']}/duplicates/drop', {'bullet_id': twice[0]['bullet_id']})['version_id']}")
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{kept['id']}/pdf")[2]))
         check(kept["duplicates"] == [] and twice[0]["bullet_id"] not in [b["source_id"] for e in kept["draft"]["entries"] for b in e["bullets"]]
-              and  len(pdf.pages) == kept.get("pages", 1) and kept["guard"]["ok"] and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
+              and len(pdf.pages) == kept.get("pages", 1) and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
               "'Keep only the project' did not make a clean version without the AI")
         status = server.get("/api/git/status")
         check(status["files"] == ["master_cv.tex"], f"Commit & push does not offer the changed bank: {status}")
@@ -807,15 +776,13 @@ def job_projects() -> None:
 
         suggested = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[1]["id"]})["draft"]
         after = bank_file.read_bytes()
-        refused = server.call("POST", f"/api/projects/drafts/{suggested['id']}/write", target, expect=409)
-        check(suggested["source"] == "idea" and refused["error"]["code"] == "added_words" and bank_file.read_bytes() == after,
-              "a suggestion was written as the user's fact")
-        step("a suggestion without the user's text: marked as such and never written — an idea is not a fact")
+        check(suggested["source"] == "idea" and suggested["added"] and bank_file.read_bytes() == after,
+              "a suggestion is not marked as such, or was written without the click")
+        step("a suggestion without the user's text: marked as such, every word of it marked as added")
 
 
 def iteration_15() -> None:
-    """Iteration 15 (T125–T133) against the real process and the real tectonic: a plan and "add <keywords>" make no
-    fact; a refused language; one fact of two comments twice → keep one; the follow-up a week after the day sent,
+    """Iteration 15 against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language; one fact of two comments twice → keep one; the follow-up a week after the day sent,
     "Done · +7"; an idea as a to-do that never becomes a fact; this week's best five without an AI request."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
@@ -825,23 +792,14 @@ def iteration_15() -> None:
         before = bank_file.read_bytes()
         budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
 
-        spent = budget()
-        for said in ("TODO: dbt pipeline with Great Expectations checks", "Want to build a dbt pipeline with Great Expectations checks",
-                     "dbt pipeline with Great Expectations checks. Not built yet.", "the posting asks for Spark, Airflow and dbt - add Spark, Airflow and dbt"):
-            refused = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said}, expect=422)
-            check(refused["error"]["code"] == "nothing_ticked", f"{said!r}: {refused}")
-        check(budget() == spent and bank_file.read_bytes() == before and server.get(f"/api/leads/{lead['id']}/projects")["drafts"] == [],
-              "a plan cost a request, made a draft or changed the bank")
-        step("a text in 'You said' with no tick (TODO, want to, not built yet, add <the posting's keywords>): refused before a request, 4 of 4")
-
         keywords = server.make_cv(lead["id"], comment="the posting asks for Great Expectations, dbt and Airflow - add Great Expectations, dbt and Airflow. dont write it in german", language="auto")
         tex = server.request("GET", f"/api/cv-versions/{keywords['id']}/tex")[2].decode()
-        check(keywords["outcome"]["proposed"] == [] and keywords["language"] == "en" and "Airflow" not in tex and keywords["guard"]["ok"],
+        check(keywords["outcome"]["proposed"] == [] and keywords["language"] == "en" and "Airflow" not in tex,
               f"'add <keywords>' made a fact or German was chosen: {keywords['outcome']['proposed']} / {keywords['language']}")
-        step("a CV comment 'add <the posting's keywords>. dont write it in german': no fact, English, the guard ok")
+        step("a CV comment 'add <the posting's keywords>. dont write it in german': no fact, English")
 
-        first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", stated=["I have painted zebra crossings for 30 llamas"], language="en")
-        second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python", stated=["I painted zebra crossings for 30 llamas in Python"],
+        first = server.make_cv(lead["id"], comment="I have painted zebra crossings for 30 llamas", language="en")
+        second = server.make_cv(lead["id"], comment="I painted zebra crossings for 30 llamas in Python",
                                 language="en", parent_version_id=first["id"])
         twice = second["duplicates"]
         check(len(twice) == 1 and twice[0]["kind"] == "comment" and twice[0]["either"], f"the duplicate of two comments: {twice}")
@@ -850,7 +808,7 @@ def iteration_15() -> None:
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{kept['id']}/pdf")[2]))
         lines = [b["text"] for e in kept["draft"]["entries"] for b in e["bullets"] if "llamas" in b["text"]]
         check(lines == ["Painted zebra crossings for 30 llamas in Python."] and len(kept["outcome"]["proposed"]) == 1 and kept["duplicates"] == []
-              and  len(pdf.pages) == kept.get("pages", 1) and kept["guard"]["ok"] and budget() == spent, f"keep one of two: {lines}")
+              and len(pdf.pages) == kept.get("pages", 1) and budget() == spent, f"keep one of two: {lines}")
         step("one fact of two comments: said twice by the CV, 'keep one' → a new version on 1 page without an AI request, one 'Add to bank'")
 
         mueller = leads[COMPANY]
@@ -871,14 +829,13 @@ def iteration_15() -> None:
         build = next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"]
         check(len(build) == 1 and build[0]["action"]["label"] == "Done? Write what you built" and build[0]["second"]["label"] == "Not yet · +7", f"the to-do: {build}")
         from_idea = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[0]["id"]})["draft"]
-        refused = server.call("POST", f"/api/projects/drafts/{from_idea['id']}/write", {"target": "entry", "section": "AI Projects"}, expect=409)
-        check(refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, "a planned idea was written as a fact")
+        check(from_idea["source"] == "idea" and from_idea["added"] and bank_file.read_bytes() == before, "an entry from an idea is not marked, or was written")
         check(next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"], "the to-do ended without the user's text")
         own = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": "I built a small dbt project on public data and published the repository.",
-                                                                                  "stated": ["I built a small dbt project on public data and published the repository."], "idea_id": ideas[0]["id"]})["draft"]
+                                                                                  "idea_id": ideas[0]["id"]})["draft"]
         check(own["source"] == "said" and next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"] == [],
               "what the user built did not end the to-do")
-        step("an idea as a to-do: Today asks on the day; the idea alone is never written; the user's own text ends it")
+        step("an idea as a to-do: Today asks on the day; an entry from the idea alone is marked; the user's own text ends it")
 
         server.call("POST", "/api/today/seen", {})
         spent = budget()
@@ -892,47 +849,13 @@ def iteration_15() -> None:
 
 
 def iteration_16() -> None:
-    """Iteration 16 (T135–T141) against the real process and the real tectonic: a sentence is a fact only with its tick
-    "I did this" (a CV comment, ticked afterwards; "You said"; a tick that is not the user's text is refused); a
-    language asked for in other words, and one the app could not read said as "not done"; the best five with
+    """Iteration 16 against the real process and the real tectonic: a language asked for in other words, and one the app could not read said as "not done"; the best five with
     "Prepare all"; the week's goal."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
-        bank_file = server.cv_repo / "master_cv.tex"
-        before = bank_file.read_bytes()
         budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
-
-        comment = "I have painted zebra crossings for 30 llamas. Next step is to paint 90 more on AWS."
-        split = server.call("POST", "/api/sentences", {"text": comment})["sentences"]
-        check([(s_["text"], s_["hint"]) for s_ in split] == [("I have painted zebra crossings for 30 llamas.", ""), ("Next step is to paint 90 more on AWS.", "plan")],
-              f"the split: {split}")
-        v1 = server.make_cv(lead["id"], comment=comment, language="en")                       # nothing ticked
-        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
-        check(v1["outcome"]["proposed"] == [] and "llamas" not in tex and [s_["ticked"] for s_ in v1["said"]] == [False, False],
-              f"an unticked comment made a fact: {v1['outcome']['proposed']}")
-        spent = budget()
-        refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"parent_version_id": v1["id"], "stated": ["Painted 90 llamas on AWS"]}, expect=422)
-        check(refused["error"]["code"] == "not_your_text" and budget() == spent, f"a tick that is not the user's text: {refused}")
-        v2 = server.make_cv(lead["id"], parent_version_id=v1["id"], stated=[split[0]["text"]], language="en")      # ticked afterwards
-        tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
-        pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
-        check([p["text"] for p in v2["outcome"]["proposed"]] == ["Painted zebra crossings for 30 llamas."] and "30 llamas" in tex and "90 more" not in tex
-              and  len(pdf.pages) == v2.get("pages", 1) and v2["guard"]["ok"] and bank_file.read_bytes() == before, f"the ticked fact: {v2['outcome']['proposed']}")
-        step("a CV comment: no tick → no fact (the sentences are offered for a tick); a tick that is not the user's text → 422, no request; ticked afterwards → the fact in the CV (1 page), the plan beside it stays out, the bank untouched")
-
-        said = "I built a REST API with FastAPI. Next step is to deploy it on AWS."
-        spent = budget()
-        refused = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said}, expect=422)
-        check(refused["error"]["code"] == "nothing_ticked" and budget() == spent, f"'You said' without a tick: {refused}")
-        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": said, "stated": ["I built a REST API with FastAPI."]})["draft"]
-        check(draft["added"] == [] and [s_["ticked"] for s_ in draft["sentences"]] == [True, False] and "AWS" not in " ".join(draft["project"]["bullets"]),
-              f"the entry of the ticked sentence: {draft['project']} / {draft['added']}")
-        unticked = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {**draft["project"], "said": said, "stated": []})["draft"]
-        refused = server.call("POST", f"/api/projects/drafts/{draft['id']}/write", {"target": "entry", "section": "AI Projects"}, expect=409)
-        check(unticked["nothing_stated"] and refused["error"]["code"] == "added_words" and bank_file.read_bytes() == before, "an unticked entry was written")
-        step("'You said': no tick → refused before a request; the ticked sentence alone becomes the entry; unticked again → never written")
 
         other = leads["Contoso Energy"]
         server.call("PUT", f"/api/leads/{other['id']}/posting", {"text": GERMAN_POSTING})
@@ -982,38 +905,13 @@ def iteration_16() -> None:
 
 
 def iteration_17() -> None:
-    """Iteration 17 (T143–T154) against the real process and the real tectonic: the server takes exactly the pieces of
-    the split (no stretch that leaves out its "not", no piece cut off at "and"); the user's part of a sentence that
-    also names Tom's can be ticked alone and licenses nothing of his; eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
+    """Iteration 17 against the real process and the real tectonic: eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
     import concurrent.futures
     import shutil
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
-        budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
-
-        comment = "I have painted zebra crossings for 30 llamas but not the signs. I have painted murals for 12 goats and Tom built the Kafka fence."
-        split = server.call("POST", "/api/sentences", {"text": comment})["sentences"]
-        check([s_["text"] for s_ in split] == ["I have painted zebra crossings for 30 llamas", "but not the signs.", "I have painted murals for 12 goats",
-                                               "and Tom built the Kafka fence."]
-              and [s_["hint"] for s_ in split] == ["", "not", "", "other"] and comment[split[3]["start"]:split[3]["end"]] == split[3]["text"],
-              f"the split: {split}")
-        spent = budget()
-        for stretch in ("I have painted zebra crossings for 30 llamas but not", "30 llamas", "I have painted murals for 12 goats and Tom built the Kafka fence."):
-            refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"comment": comment, "stated": [stretch]}, expect=422)
-            check(refused["error"]["code"] == "not_your_text", f"a stretch that is no piece: {refused}")
-        cut = server.call("POST", "/api/sentences", {"text": "I built the API and"})["sentences"]
-        refused = server.call("POST", f"/api/leads/{lead['id']}/cv-runs", {"comment": "I built the API and", "stated": ["I built the API and"]}, expect=422)
-        check(cut[0]["tickable"] is False and cut[0]["hint"] == "dangling" and "ends with" in refused["error"]["message"] and budget() == spent,
-              f"a piece cut off at 'and': {cut} {refused}")
-        v1 = server.make_cv(lead["id"], comment=comment, stated=[split[0]["text"], split[2]["text"]], language="en")
-        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
-        facts = " ".join(p_["text"] for p_ in v1["outcome"]["proposed"])
-        check("30 llamas" in facts and "Kafka" not in tex and "signs" not in facts
-              and len(pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v1['id']}/pdf")[2])).pages) == v1.get("pages", 1), f"the facts of the ticked pieces: {facts!r}")
-        step("the gate: the four pieces of the split with their places; three stretches that are no piece and a piece cut off at 'and' → 422, no request; "
-             "the user's two parts ticked → their facts in the CV (1 page), nothing of Tom's part or of the 'not'")
 
         for round_ in range(3):
             shutil.rmtree(server.tmp / "data" / "cv" / "base", ignore_errors=True)
@@ -1263,7 +1161,7 @@ def connect_overleaf() -> None:
         lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]
         version = server.make_cv(lead["id"], category="technical")
         pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2]
-        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1) and version["guard"]["ok"], "the CV of an imported workspace is not one checked page")
+        check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1), "the PDF of an imported workspace has another page count")
         tex = server.request("GET", f"/api/cv-versions/{version['id']}/tex")[2].decode()
         check("Jane Doe" in tex and "Senior Data Engineer" in tex and "B.Sc. Mathematics" in tex, "the imported entries are not in the CV")
         server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
@@ -1282,22 +1180,21 @@ def connect_overleaf() -> None:
 
 
 
-def fact_check_off() -> None:
-    """T185: with the app's default (the fact check off) an invented bullet stays in the CV, nothing is reverted,
-    and a project entry with a word beyond the user's text is not blocked."""
-    with Server(fact_check=None) as server:
-        check(server.get("/api/settings")["fact_check"] is False, "the fact check is not off by default")
+def added_claim_kept() -> None:
+    """A bullet the Bank does not support stays in the CV: nothing is reverted, What changed shows it, the PDF is made."""
+    with Server() as server:
         lead = server.get("/api/leads")["leads"][0]
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": "We build AI agents with Python and Odoo."})
         version = server.make_cv(lead["id"], comment="I built a pipeline that is triggered nightly. [fake:invent]", category="hybrid")
-        check(version["guard"]["ok"], "a CV with the check off has standing errors")
-        check(not [f for f in version["guard"]["findings"] if f["action"] == "reverted"], "the check is off, yet something was reverted")
+        check(not [f for f in version["notes"] if f["action"] == "reverted"], f"something was reverted: {version['notes']}")
+        shown = [b for e in version["changes"]["entries"] for b in e["bullets"] if "Globex" in b.get("after", "")]
+        check(len(shown) == 1 and shown[0]["status"] in ("added", "reworded"), f"the added bullet is not in What changed: {shown}")
         status, headers, _ = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")
         check(status == 200, f"the PDF route answered {status}")
-        step("fact check off (default): an added claim stays in the CV, nothing reverted, the PDF is made")
+        step("a claim the Bank does not support: kept in the CV, shown in What changed, nothing reverted, the PDF is made")
 
 
 if __name__ == "__main__":
     main(comment_requests if "--requests" in sys.argv else job_projects if "--projects" in sys.argv
          else iteration_15 if "--i15" in sys.argv else iteration_16 if "--i16" in sys.argv else iteration_17 if "--i17" in sys.argv
-         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else fact_check_off if "--factcheck" in sys.argv else run)
+         else iteration_18 if "--i18" in sys.argv else iteration_19 if "--i19" in sys.argv else added_claim_kept if "--added" in sys.argv else run)

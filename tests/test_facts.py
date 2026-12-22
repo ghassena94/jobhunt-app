@@ -37,12 +37,10 @@ def test_start_and_hours_from_settings_may_be_stated_in_an_answer(profile):
     assert result.facts == {"earliest_start": "1 February 2027", "hours_per_week": "16"}
 
 
-def test_without_the_setting_the_same_sentence_is_removed(profile):
+def test_without_the_setting_the_start_is_left_open_and_the_user_is_told(profile):
     result, provider = answers(profile, None, [WHY, AGENTS, ODOO, START])
     assert result.answers[3].answer == "" and result.facts == {}
-    assert [(f.rule, f.excerpt, f.action) for f in result.findings] == [      # 16 is a number of the Bank (Odoo 16)
-        ("number", "1", "removed"), ("number", "2027", "removed"),
-        ("fact_missing", "When can you start?", "flagged")]                # T159: … and the user is told where to state it
+    assert [(f.rule, f.excerpt, f.action) for f in result.findings] == [("fact_missing", "When can you start?", "flagged")]
     assert "<my_facts>\n(none stated)\n</my_facts>" in provider.requests[0].user
 
 
@@ -62,8 +60,9 @@ def test_cover_letter_may_state_the_facts_and_remembers_them(profile):
     assert "I am available from 1 February 2027 for 16 hours per week." in letter.text and letter.findings == []
     assert BLOCK in provider.requests[0].user and provider.requests[0].system == system_prompt(profile)
     assert letter.facts == {"earliest_start": "1 February 2027", "hours_per_week": "16"}
-    without, _ = write_cover_letter(LEAD, POSTING, profile, "", "en", FakeProvider({"cover_letter": draft}))
-    assert "1 February 2027" not in without.text
+    plain = FakeProvider({"cover_letter": draft})
+    without, _ = write_cover_letter(LEAD, POSTING, profile, "", "en", plain)
+    assert without.facts == {} and BLOCK not in plain.requests[0].user
 
 
 # ---- S8 -------------------------------------------------------------------------------------------

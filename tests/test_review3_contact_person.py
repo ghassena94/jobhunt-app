@@ -1,17 +1,11 @@
-"""Review 3 (T57) — can an invented fact reach a cover letter, a form answer or a follow-up e-mail?
-
-`guard.check_text` had the `number` rule for digits and the `term` rule; the CV's rules for numbers
-written as words and for titles of rank (review 2) were never applied to free text, and every word of
-the job title was allowed anywhere — also in "I have used Kubernetes in production"."""
+"""A letter greets a person only if the posting (or the comment) names them; a follow-up greets nobody by name."""
 from datetime import date
 
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.cv.guard import check_text
 from jobhunt.cv.pipeline import LeadInfo
-from jobhunt.letters import check_letter, write_cover_letter, write_follow_up
-from jobhunt.pack import write_form_answers
+from jobhunt.letters import write_cover_letter, write_follow_up
 from jobhunt.profile import load_profile
 
 LEAD = LeadInfo(company="Globex GmbH", title="Working Student DevOps (Kubernetes, Terraform)", label="DevOps",

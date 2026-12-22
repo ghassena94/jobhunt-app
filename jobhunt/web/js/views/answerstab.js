@@ -1,9 +1,7 @@
-// Answers tab (T33) — answers to the questions of an application form: three standard ones and up to
-// five the user pastes. Written from the bullet bank and fact-checked like the letter; plain text to
-// copy into the form. Every string is escaped.
+// Answers tab — answers to the questions of an application form: three standard ones and up to
+// five the user pastes. Written from the bullet bank like the letter; plain text to copy into the form. Every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { newTicks, refreshTicks, sendable, tickBox, tickEvent } from '../ticks.js';
-import { $, esc, factCheckBox, factsNote, revealButton, toast } from '../util.js';
+import { esc, notesBox, factsNote, revealButton, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { state } from '../state.js';
 
@@ -11,7 +9,7 @@ const lang = ctx => ctx.answersLanguage || 'auto';
 export const formQuestions = ctx => (ctx.answersQuestions || '').split('\n').map(q => q.trim()).filter(Boolean);
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
-const findingsBox = doc => factCheckBox(doc.findings, 'Every number, tool and title in these answers is in your bullet bank, your comment or your application facts.', 'you paste');
+const findingsBox = doc => notesBox(doc.findings, 'Nothing to note.', 'you paste');
 
 function answersPane(doc, ctx) {
   const lead = ctx.detail.lead, app = ctx.detail.application;
@@ -49,7 +47,6 @@ export function renderAnswersTab(body, ctx) {
         ${hint}
         <textarea id="answers-questions" class="ta" placeholder="Questions from the form — one per line, up to 5. e.g. When can you start?">${esc(ctx.answersQuestions || '')}</textarea>
         <textarea id="answers-comment" class="ta" placeholder='Only for this job — e.g. "I know the team from a meetup". Start, hours and pay come from Settings.'>${esc(ctx.answersComment || '')}</textarea>
-        ${tickBox('answers-comment-ticks', ctx.answersTicks = ctx.answersTicks || newTicks(), 'letter')}
         <div class="ctlrow">
           <div class="fgroup" title="Language of the answers. Auto: the language of the CV this job has, else the same rule as for the CV — the line below says which.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang(ctx) ? 'on' : ''}" data-answers-lang="${k}">${label}</button>`).join('')}</div>
           <button class="btn pri big" id="answers-write" ${connected && !ctx.answering ? '' : 'disabled'}>${ctx.answering ? 'Writing…' : doc ? 'Write again' : 'Write answers'}</button>
@@ -58,16 +55,14 @@ export function renderAnswersTab(body, ctx) {
         ${ctx.answersError ? `<div class="errbox">${esc(ctx.answersError)}</div>` : ''}
         ${doc?.model ? `<p class="note">${esc(doc.model)} · ${esc((doc.created_at || '').slice(0, 10))}</p>` : ''}
       </div>
-      ${doc ? `<div class="panel"><div class="tag">Checks</div>${findingsBox(doc)}${factsNote(doc)}</div>` : ''}
-      <div class="panel"><p class="note" style="margin:0">Facts come only from your bullet bank. Your start date, hours and pay are yours to state: the AI uses them only from <a href="#/settings">Settings → Application facts</a> or from the box above.</p></div>
+      ${doc ? `<div class="panel"><div class="tag">Notes</div>${findingsBox(doc)}${factsNote(doc)}</div>` : ''}
+      <div class="panel"><p class="note" style="margin:0">The AI writes from your bullet bank and your comment; nothing is checked against the bank, so read the answers before you paste them. Your start date, hours and pay are yours to state: the AI uses them only from <a href="#/settings">Settings → Application facts</a> or from the box above.</p></div>
     </div></div>`;
 }
 
 const asText = doc => doc.answers.map(a => `${a.question}\n${a.answer || '—'}`).join('\n\n');
 
 export async function answersClick(e, ctx, rerender) {
-  if (tickEvent(e, 'answers-comment-ticks', ctx.answersTicks, () => ctx.answersComment || '',
-                text => { ctx.answersComment = text; const box = $('#answers-comment'); if (box) box.value = text; })) return true;
   const t = e.target.closest('[data-answers-lang],[data-answer-copy],#answers-write,#answers-copy-all,#answers-save');
   if (!t) return false;
   const doc = ctx.detail.docs.form_answers;
@@ -86,12 +81,10 @@ export async function answersClick(e, ctx, rerender) {
   }
   if (t.id === 'answers-write') {
     const leadId = ctx.leadId;
-    const ticked = await sendable('answers-comment-ticks', ctx.answersTicks, ctx.answersComment || '');   // T151
-    if (ticked === null || ctx.leadId !== leadId) return true;
     Object.assign(ctx, { answering: true, answersError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/form-answers`, { questions: formQuestions(ctx).slice(0, 20), comment: ctx.answersComment || '', stated: ticked, language: lang(ctx) }); }
+    try { r = await api('POST', `/leads/${leadId}/form-answers`, { questions: formQuestions(ctx).slice(0, 20), comment: ctx.answersComment || '', language: lang(ctx) }); }
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { answering: false, answersError: error });
@@ -104,5 +97,5 @@ export async function answersClick(e, ctx, rerender) {
 
 export function answersInput(e, ctx) {
   if (e.target.id === 'answers-questions') ctx.answersQuestions = e.target.value;
-  if (e.target.id === 'answers-comment') { ctx.answersComment = e.target.value; commentChanged(ctx, 'answersLanguageView', ctx.answersComment, () => lang(ctx), 'answers-lang-line'); refreshTicks('answers-comment-ticks', ctx.answersTicks = ctx.answersTicks || newTicks(), ctx.answersComment); }
+  if (e.target.id === 'answers-comment') { ctx.answersComment = e.target.value; commentChanged(ctx, 'answersLanguageView', ctx.answersComment, () => lang(ctx), 'answers-lang-line'); }
 }

@@ -171,7 +171,7 @@ def profile(cv_repo):
     return load_profile(cv_repo, "hybrid")
 
 
-def test_a_thank_you_may_thank_for_the_interview_and_names_no_other_date(profile):
+def test_a_thank_you_thanks_for_the_interview(profile):
     answer = {"language": "en", "subject": "Thank you — Werkstudent KI/Agenten", "greeting": "Dear Ms Weber,",
               "paragraphs": ["Thank you for the interview on 3 December 2026 and for your time.",
                              "After 4 rounds at other firms I know what I want.",
@@ -181,19 +181,11 @@ def test_a_thank_you_may_thank_for_the_interview_and_names_no_other_date(profile
     mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "en", provider, kind="thank_you",
                               interview_on=date(2026, 12, 3), contact="Ms Weber")
     assert mail.kind == "thank_you" and mail.subject == "Thank you — Werkstudent KI/Agenten"
-    assert mail.text.startswith("Dear Ms Weber,\n\nThank you for the interview on 3 December 2026 and for your time.\n\nI am still")
-    assert [f.rule for f in mail.findings] and all("4 rounds" in f.message for f in mail.findings)    # the invented number went
+    assert mail.text.startswith("Dear Ms Weber,\n\nThank you for the interview on 3 December 2026 and for your time.\n\nAfter 4 rounds")
+    assert mail.findings == []
     request = provider.requests[0]
     assert "<interview_on>2026-12-03</interview_on>" in request.user and "<contact>Ms Weber</contact>" in request.user
     assert "thank-you" in request.system and "has not been answered" not in request.system
-
-
-def test_a_status_follow_up_still_may_not_speak_of_an_interview_nobody_had(profile):
-    answer = {"language": "en", "subject": "Follow-up", "greeting": "Dear Hiring Team,",
-              "paragraphs": ["Thank you for the interview last week.", "I am still very interested in the position."],
-              "closing": "Kind regards,\nAlex Example"}
-    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "en", FakeProvider({"follow_up": answer}))
-    assert mail.kind == "status" and "interview" not in mail.text and [f.rule for f in mail.findings] == ["contact"]
 
 
 def test_the_fake_provider_writes_each_kind_in_both_languages(profile):

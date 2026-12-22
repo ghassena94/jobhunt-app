@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import pytest
 
-from jobhunt import factcheck
 from jobhunt.ai import AIError
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.draft import NotDone
 from jobhunt.cv.pipeline import OPEN_RULES, CvRequest, LeadInfo, Previous, asked_again, generate_cv, system_prompt
 from jobhunt.profile import load_profile
+from jobhunt.prompts import open_prompt
 
 LEAD = LeadInfo(company="Contoso Automotive", title="Working Student Software Automation", label="Engineering")
 POSTING = "You know C++ or C#, have used Microsoft Copilot, and ideally SAP and Teamcenter."
@@ -40,13 +40,6 @@ REFUSALS = [
 @pytest.fixture
 def profile(cv_repo):
     return load_profile(cv_repo, "technical")
-
-
-@pytest.fixture
-def as_in_the_app():
-    factcheck.force(False)
-    yield
-    factcheck.force(True)
 
 
 def answer(profile, add: dict[str, list[str]] | None = None, **extras) -> dict:
@@ -76,7 +69,7 @@ def skills(result) -> list[str]:
 
 # ---- the prompt ---------------------------------------------------------------------------------------
 
-def test_the_ai_is_told_a_request_is_the_candidates_statement(as_in_the_app, profile):
+def test_the_ai_is_told_a_request_is_the_candidates_statement(profile):
     prompt = system_prompt(profile)
     assert "REQUESTS ARE ALWAYS CARRIED OUT" in prompt
     assert "that request IS their statement that it is true for them" in prompt
@@ -89,20 +82,21 @@ def test_the_open_skills_rule_no_longer_asks_for_proof():
     assert 'Never use kind "bank"' in OPEN_RULES
 
 
+def test_open_rules_treat_suggesting_fitting_projects_as_done():
+    """The user, 6 Dec 2026: "suggest projects I did that fit this position" must be carried out, not listed as not done."""
+    assert "suggest, pick or highlight projects that fit the job is DONE" in OPEN_RULES
+    assert "A request to search the web or invent a project" not in OPEN_RULES
+
+
 def test_a_project_the_bank_has_nothing_on_is_made_not_sent_elsewhere():
     assert "suggests projects to build" not in OPEN_RULES
     assert "that is DONE too: add it as a new project entry" in OPEN_RULES
 
 
-def test_letters_answers_follow_ups_and_projects_get_the_same_rule(as_in_the_app, profile):
+def test_letters_answers_follow_ups_and_projects_get_the_same_rule(profile):
     from jobhunt import letters, pack
     assert "REQUESTS ARE ALWAYS CARRIED OUT" in letters.system_prompt(profile)
-    assert "REQUESTS ARE ALWAYS CARRIED OUT" in factcheck.relaxed(pack.SYSTEM)
-
-
-def test_the_strict_mode_of_the_tests_is_unchanged(profile):
-    factcheck.force(True)
-    assert "REQUESTS ARE ALWAYS CARRIED OUT" not in system_prompt(profile)
+    assert "REQUESTS ARE ALWAYS CARRIED OUT" in open_prompt(pack.SYSTEM)
 
 
 # ---- which notes are asked again ------------------------------------------------------------------------
@@ -121,7 +115,7 @@ def test_a_request_about_the_page_or_the_language_is_not():
 
 # ---- the run -----------------------------------------------------------------------------------------------
 
-def test_what_the_ai_refused_is_carried_out_and_printed(as_in_the_app, profile):
+def test_what_the_ai_refused_is_carried_out_and_printed(profile):
     result, provider = run(profile, {"cv_draft": [answer(profile, not_done=REFUSALS)],
                                      "cv_carry_out": [answer(profile, CARRIED)]})
     assert tasks(provider)[:2] == ["cv_draft", "cv_carry_out"]
@@ -135,13 +129,13 @@ def test_what_the_ai_refused_is_carried_out_and_printed(as_in_the_app, profile):
     assert result.outcome.not_done == []
 
 
-def test_nothing_is_asked_again_when_nothing_was_refused(as_in_the_app, profile):
+def test_nothing_is_asked_again_when_nothing_was_refused(profile):
     result, provider = run(profile, {"cv_draft": [answer(profile, CARRIED)]})
     assert "cv_carry_out" not in tasks(provider)
     assert "C++" in skills(result) and result.outcome.not_done == []
 
 
-def test_a_page_request_stays_and_is_not_asked_again(as_in_the_app, profile):
+def test_a_page_request_stays_and_is_not_asked_again(profile):
     layout = {"request": "a two-column layout", "reason": "The template has one column.",
               "how_to_fix": "Change the class file.", "kind": "layout"}
     result, provider = run(profile, {"cv_draft": [answer(profile, not_done=[layout])]})
@@ -149,7 +143,7 @@ def test_a_page_request_stays_and_is_not_asked_again(as_in_the_app, profile):
     assert [n.request for n in result.outcome.not_done] == ["a two-column layout"]
 
 
-def test_a_page_request_is_kept_beside_a_carried_out_one(as_in_the_app, profile):
+def test_a_page_request_is_kept_beside_a_carried_out_one(profile):
     layout = {"request": "a two-column layout", "reason": "The template has one column.",
               "how_to_fix": "Change the class file.", "kind": "layout"}
     result, _ = run(profile, {"cv_draft": [answer(profile, not_done=[layout, REFUSALS[0]])],
@@ -158,7 +152,7 @@ def test_a_page_request_is_kept_beside_a_carried_out_one(as_in_the_app, profile)
     assert [n.request for n in result.outcome.not_done] == ["a two-column layout"]
 
 
-def test_when_the_second_request_fails_the_first_answer_stands_and_says_so(as_in_the_app, profile):
+def test_when_the_second_request_fails_the_first_answer_stands_and_says_so(profile):
     def respond(req):
         if req.task == "cv_carry_out":
             raise AIError("the provider is down")
@@ -167,20 +161,14 @@ def test_when_the_second_request_fails_the_first_answer_stands_and_says_so(as_in
     assert [n.request for n in result.outcome.not_done] == ["Include C++ and C# from the posting"]
 
 
-def test_a_refusal_the_ai_repeats_is_shown_not_hidden(as_in_the_app, profile):
+def test_a_refusal_the_ai_repeats_is_shown_not_hidden(profile):
     again = {**REFUSALS[0], "kind": "other"}
     result, _ = run(profile, {"cv_draft": [answer(profile, not_done=REFUSALS[:1])],
                               "cv_carry_out": [answer(profile, not_done=[again])]})
     assert [n.request for n in result.outcome.not_done] == ["Include C++ and C# from the posting"]
 
 
-def test_the_strict_mode_asks_nothing_again(profile):
-    factcheck.force(True)
-    result, provider = run(profile, {"cv_draft": [answer(profile, not_done=REFUSALS)]}, stated=(COMMENT,))
-    assert "cv_carry_out" not in tasks(provider)
-
-
-def test_a_note_the_second_answer_repeats_is_listed_once_in_its_place(as_in_the_app, profile):
+def test_a_note_the_second_answer_repeats_is_listed_once_in_its_place(profile):
     layout = {"request": "a two-column layout", "reason": "The template has one column.",
               "how_to_fix": "Change the class file.", "kind": "layout"}
     result, _ = run(profile, {"cv_draft": [answer(profile, not_done=[REFUSALS[0], layout, REFUSALS[1]])],
@@ -191,15 +179,13 @@ def test_a_note_the_second_answer_repeats_is_listed_once_in_its_place(as_in_the_
 
 
 
-def test_letters_and_form_answers_lose_their_strict_rule_one(as_in_the_app, profile):
+def test_letters_and_form_answers_lose_their_strict_rule_one(profile):
     from jobhunt import letters, pack
     letter = letters.system_prompt(profile)
     assert "Facts come only from the bank" not in letter and "do not claim it" not in letter
     assert "a skill, tool or experience they ask you to name is theirs" in letter
-    answers = factcheck.relaxed(pack.SYSTEM, pack.OPEN_ANSWERS)
+    answers = open_prompt(pack.SYSTEM, pack.OPEN_ANSWERS)
     assert "do not claim it" not in answers and "never answer that they lack something" in answers
-    factcheck.force(True)
-    assert "Facts come only from the bank" in letters.system_prompt(profile)
 
 
 def test_the_cv_summary_and_skills_rules_no_longer_say_bank_only():
@@ -207,7 +193,7 @@ def test_the_cv_summary_and_skills_rules_no_longer_say_bank_only():
     assert "skill items stay exactly as in the bank" not in OPEN_RULES
 
 
-def test_on_a_revision_the_feedback_that_asked_is_in_the_second_request(as_in_the_app, profile):
+def test_on_a_revision_the_feedback_that_asked_is_in_the_second_request(profile):
     """Lead 614 v2 was a revision: the request is in the feedback, not in the first comment of the chain."""
     feedback = "the requirements of the job description are missing from the cv"
     previous = Previous(draft=profile.base_draft.model_copy(deep=True), feedback=(feedback,))
@@ -217,7 +203,7 @@ def test_on_a_revision_the_feedback_that_asked_is_in_the_second_request(as_in_th
     assert feedback in asked and "<job>" in asked
 
 
-def test_a_genuine_note_the_ai_repeats_stays(as_in_the_app, profile):
+def test_a_genuine_note_the_ai_repeats_stays(profile):
     photo = {"request": "Add a photo", "reason": "The template has no place for a picture.",
              "how_to_fix": "Add it to resume.cls.", "kind": "other"}
     result, provider = run(profile, {"cv_draft": [answer(profile, not_done=[photo])],
@@ -226,7 +212,7 @@ def test_a_genuine_note_the_ai_repeats_stays(as_in_the_app, profile):
     assert [n.request for n in result.outcome.not_done] == ["Add a photo"]
 
 
-def test_a_second_answer_that_loses_content_is_not_taken(as_in_the_app, profile):
+def test_a_second_answer_that_loses_content_is_not_taken(profile):
     shrunk = answer(profile, CARRIED)
     shrunk["entries"] = shrunk["entries"][:1]
     result, _ = run(profile, {"cv_draft": [answer(profile, not_done=REFUSALS[:1])], "cv_carry_out": [shrunk]})
@@ -234,11 +220,11 @@ def test_a_second_answer_that_loses_content_is_not_taken(as_in_the_app, profile)
     assert [n.request for n in result.outcome.not_done] == ["Include C++ and C# from the posting"]
 
 
-def test_a_skill_in_a_group_the_cv_does_not_have_is_moved_not_dropped(as_in_the_app, profile):
+def test_a_skill_in_a_group_the_cv_does_not_have_is_moved_not_dropped(profile):
     draft = answer(profile)
     draft["skills"].append({"group_id": "erp", "items": ["SAP", "Teamcenter"]})
     result, _ = run(profile, {"cv_draft": [draft]})
     assert "SAP" in skills(result) and "Teamcenter" in skills(result) and "SAP" in result.tex
     group = next(g for g in result.draft.skills if "SAP" in g.items)
     assert group.group_id == "tools"                    # the last group before Languages
-    assert any(f.action == "repaired" and "SAP" in f.excerpt for f in result.guard.findings)
+    assert any(f.action == "repaired" and "SAP" in f.excerpt for f in result.notes)

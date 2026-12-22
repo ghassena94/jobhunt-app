@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pytest
 
-from jobhunt import factcheck
 from jobhunt.cv.changes import diff_versions
 from jobhunt.cv.draft import CvDraft
 from jobhunt.profile import load_profile
@@ -83,7 +82,6 @@ def test_a_bullet_moved_to_another_entry_is_said_on_both_sides(profile):
 
 
 def test_the_page_gets_the_changes_since_the_parent_version(client, deps):
-    factcheck.force(False)
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, language="en")
     assert v1["since_previous"] is None                                    # a first version has nothing before it

@@ -5,13 +5,11 @@ user's eyes only; nothing here reaches a CV."""
 from __future__ import annotations
 
 import re
-from datetime import date
 
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
-from .cv.guard import check_text, visible
-from .letters import allowed_names, job_words
+from .cv.plaintext import visible
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile
 
@@ -30,9 +28,7 @@ class AskedQuestion(BaseModel):
 
 
 class PrepQuestion(AskedQuestion):
-    # Numbers, technologies and titles of `talking_points` that the Bank does not state (review 3). The text
-    # is advice and stays as it is; the sheet shows these so the user does not repeat them in the interview.
-    unverified: list[str] = []
+    pass
 
 
 class AskedGap(BaseModel):
@@ -43,9 +39,7 @@ class AskedGap(BaseModel):
 
 
 class PrepGap(AskedGap):
-    # what `how_to_prepare` says about the candidate beyond the Bank (independent review 3) — the topic itself
-    # and the words of the posting are what the advice is about, not claims
-    unverified: list[str] = []
+    pass
 
 
 class AskedSheet(BaseModel):
@@ -94,20 +88,10 @@ def _text(value: str) -> str:
     return re.sub(r"\s+", " ", visible(value)).strip()[:MAX_TEXT]
 
 
-def _excerpts(found) -> list[str]:
-    """What the errors point at, each once; "7 years" is not listed beside "7"."""
-    out: list[str] = []
-    for excerpt in dict.fromkeys(f.excerpt for f in found if f.severity == "error"):
-        if not any(other in excerpt for other in out):
-            out.append(excerpt)
-    return out
-
-
 def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
-                   provider: AIProvider, *, language: str = "en", today: date | None = None) -> tuple[PrepSheet, AIResult]:
+                   provider: AIProvider, *, language: str = "en") -> tuple[PrepSheet, AIResult]:
     """Raises AIError subclasses. The answer is cleaned in code: bullet ids that are not in the
-    Profile are dropped, as are empty questions, repeats and anything over the limits; what the talking
-    points say about the candidate goes through the letter's fact check (`unverified`). `language`: "en" | "de",
+    Profile are dropped, as are empty questions, repeats and anything over the limits. `language`: "en" | "de",
     resolved by the caller (`language.resolve`)."""
     language = language if language in ("en", "de") else "en"
     user = "\n\n".join([
@@ -121,11 +105,8 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
     for q in raw.questions:
         if _text(q.question):
             ids = list(dict.fromkeys(i for i in q.bullet_ids if i in profile.bullets))[:3]
-            points = _text(q.talking_points)
-            found = check_text(points, profile, "talking points", language=language, allowed=allowed_names(profile, lead), today=today,
-                               mention_only=job_words(lead), advice=True)       # "in three sentences" is no claim (T71)
-            questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids, talking_points=points,
-                                          unverified=_excerpts(found)))
+            questions.append(PrepQuestion(question=_text(q.question), why=_text(q.why), bullet_ids=ids,
+                                          talking_points=_text(q.talking_points)))
     asks: dict[str, str] = {}
     for item in raw.questions_to_ask:
         if _text(item):
@@ -133,10 +114,7 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
     gaps = []
     for g in raw.gaps:
         if _text(g.topic):
-            how = _text(g.how_to_prepare)
-            found = check_text(how, profile, "gap", language=language, allowed=allowed_names(profile, lead), today=today,
-                               mention_only=(*job_words(lead), _text(g.topic), posting_text or ""), advice=True)
-            gaps.append(PrepGap(topic=_text(g.topic), how_to_prepare=how, unverified=_excerpts(found)))
+            gaps.append(PrepGap(topic=_text(g.topic), how_to_prepare=_text(g.how_to_prepare)))
     return PrepSheet(language=language, questions=questions[:MAX_QUESTIONS], questions_to_ask=list(asks.values())[:MAX_ITEMS],
                      gaps=gaps[:MAX_ITEMS]), result
 
@@ -194,7 +172,6 @@ class Story(AskedStory):
     entry: str = ""
     text: str = ""
     from_comment: bool = False
-    unverified: list[str] = []  # numbers, tools and names of the story that the Bank does not state
 
 
 class CvPrep(BaseModel):
@@ -239,11 +216,10 @@ _OWN_STORY = {
 
 
 def cv_prep(lead: LeadInfo, posting_text: str | None, profile: Profile, lines: list[CvLine], provider: AIProvider, *,
-            language: str = "en", today: date | None = None) -> tuple[CvPrep, AIResult]:
+            language: str = "en") -> tuple[CvPrep, AIResult]:
     """One AI request: a question and a STAR story for every line of a CV version (`lines`, in the CV's order).
     Cleaned in code: one story per line and only for its lines; a line the AI left out, or answered without a
-    question, gets the app's own neutral one — every line is on the sheet; what a story or its questions say beyond
-    the Bank and the line is listed (`unverified`). Raises ValueError when the CV has no bullet (nothing is sent), AIError
+    question, gets the app's own neutral one — every line is on the sheet. Raises ValueError when the CV has no bullet (nothing is sent), AIError
     subclasses."""
     lines = lines[:MAX_LINES]
     if not lines:
@@ -269,9 +245,6 @@ def cv_prep(lead: LeadInfo, posting_text: str | None, profile: Profile, lines: l
         item = answered.get(line.bullet_id)
         fields = [_text(getattr(item, name)) or fallback for name, fallback in
                   zip(("question", "follow_up", "situation", "task", "action", "result"), own)] if item else list(own)
-        found = check_text(" ".join(fields), profile, "story", language=language, today=today, advice=True,
-                           allowed=(*allowed_names(profile, lead), line.text), mention_only=job_words(lead)) if item else []
         stories.append(Story(bullet_id=line.bullet_id, question=fields[0], follow_up=fields[1], situation=fields[2], task=fields[3],
-                             action=fields[4], result=fields[5], entry=line.entry, text=line.text, from_comment=line.from_comment,
-                             unverified=_excerpts(found)))
+                             action=fields[4], result=fields[5], entry=line.entry, text=line.text, from_comment=line.from_comment))
     return CvPrep(language=language, stories=stories), result

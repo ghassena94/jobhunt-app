@@ -55,8 +55,7 @@ class FakeProvider:
       "I have built …" → a proposed bank bullet in the candidate's own words, used in the entry it fits
       best ("add an end to end pipeline …" likewise: the thing itself); "search" in the newest message → a
       `not_done` item that points to "Projects for this job".
-    - `cv_repair`, `cv_carry_out`: the JSON between <draft> and </draft>, unchanged.
-    - `cv_rationale`: a fixed sentence.
+    - `cv_carry_out`: the JSON between <draft> and </draft>, unchanged.
     - `project_ideas` (T109): two projects to build around the first gaps of the posting (the technologies it
       names and the Bank lacks), none whose title is in <known_ideas>.
     - `project_entry` (T110): the text of <said> as an entry in its own words — the title is its first noun
@@ -99,7 +98,7 @@ class FakeProvider:
         return None
 
     def _default(self, req: AIRequest) -> Any:
-        if req.task in ("cv_repair", "cv_carry_out"):
+        if req.task == "cv_carry_out":
             return _json_between(req.user, "draft") or _sample(req.schema)
         if req.task == "fit_analysis":
             return self._fit_analysis(req)
@@ -119,8 +118,6 @@ class FakeProvider:
             return self._follow_up(req)
         if req.task == "form_answers":
             return self._form_answers(req)
-        if req.task == "cv_rationale":
-            return {"rationale": "fake (written after the CV was final)"}
         if req.task == "cv_import":
             return self._cv_import(req)
         if req.task == "project_ideas":
@@ -200,7 +197,7 @@ class FakeProvider:
         proposed = []
         carried = {b["id"]: b for b in (_json_between(req.user, "comment_bullets") or [])}
         entries = bank.get("entries", [])
-        # T135: only what the candidate ticked "I did this" (<my_facts_stated>) — never the rest of the comment
+        # the sentences of the candidate's own text (<my_facts_stated>)
         ticks = [line[2:].strip() for line in (_between(req.user, "my_facts_stated") or "").splitlines() if line.startswith("- ")]
         facts = "\n".join(ticks)
         for verb, rest in cls._DID.findall(facts):
@@ -410,7 +407,7 @@ class FakeProvider:
         """A plausible analysis without a model: keywords are the Bank's skills and well-known
         technology names found in the posting — plus what a line "Stichworte: …" / "Keywords: …" of the
         posting lists (T53: German word forms); the score is the share the Bank has."""
-        from ..cv.guard import KNOWN_TECH
+        from ..cv.plaintext import KNOWN_TECH
         from ..posting import working_student_check
         from ..words import tokens
         posting = _between(req.user, "posting") or ""

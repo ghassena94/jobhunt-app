@@ -107,8 +107,6 @@ class Config(BaseModel):
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
     weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal (T141)
-    fact_check: bool = False                # T185: the never-invent rule blocks / reverts (on) or only notes (off) — off by the user's choice
-    strict_names: bool = False              # a company or person name the Bank does not have is an error, not a warning (T60)
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
     ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
     cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV (T99): cv.layout.Layout as a dict
@@ -131,7 +129,7 @@ class Config(BaseModel):
             raise ValueError("at most 30 places of at most 60 characters")
         return places
 
-    @field_validator("fact_check", "strict_names", "pull_on_start", "alert_remote", "auto_analyse", mode="before")
+    @field_validator("pull_on_start", "alert_remote", "auto_analyse", mode="before")
     @classmethod
     def _really_a_switch(cls, value: Any) -> bool:
         if not isinstance(value, bool):
@@ -180,7 +178,7 @@ class Config(BaseModel):
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, git_token={token!r}, model={self.model!r}, "
                 f"cv_repo={self.cv_repo!r}, workspace={self.workspace!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
-                f"strict_names={self.strict_names!r}, default_language={self.default_language!r})")
+                f"default_language={self.default_language!r})")
 
     __str__ = __repr__
 
@@ -339,7 +337,7 @@ class ConfigStore:
                 "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "alert_places": effective.alert_places, "alert_remote": effective.alert_remote,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
-                "fact_check": effective.fact_check, "strict_names": effective.strict_names, "default_language": effective.default_language,
+                "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,
                 "cv_layout": effective.cv_layout, "gmail_address": effective.gmail_address,
                 "application_facts": {name: effective.application_facts.get(name, "") for name in FACT_NAMES}}

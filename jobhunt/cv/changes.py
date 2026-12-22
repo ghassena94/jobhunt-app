@@ -49,7 +49,8 @@ class ChangeReport(BaseModel):
 
 def diff_against_base(profile: Profile, draft: CvDraft, dropped_for_fit: Iterable[str] = (),
                       reverted: Mapping[str, str] | None = None, from_comment: Iterable[str] = ()) -> ChangeReport:
-    """`reverted` maps "summary" / a bullet source_id to the text the fact-guard rejected. `from_comment`:
+    """`reverted` maps "summary" / a bullet source_id to a text that was put back (none since the app stopped
+    checking facts; old versions may hold some). `from_comment`:
     bullets of the Bank whose wording took something from the comment; a bullet the candidate stated in a
     comment (origin "comment") is marked without being listed."""
     reverted = dict(reverted or {})

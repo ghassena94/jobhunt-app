@@ -10,9 +10,9 @@ from jobhunt.ai.claude_cli import ClaudeCliProvider
 from jobhunt.ai import AIRequest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import load_profile
-from jobhunt.cv.commentfacts import hint, sentences
+from jobhunt.cv.commentfacts import sentences
 from jobhunt.projects import (AskedIdeas, AskedProject, Idea, NothingStated, Project, about_projects, added_words, check_project,
-                              from_suggestion, idea_text, reformulate, suggest_ideas)
+                              reformulate, suggest_ideas)
 from jobhunt.prompts import LeadInfo
 
 LEAD = LeadInfo(company="Siemens", title="Working Student Data Quality Management")
@@ -149,7 +149,7 @@ def test_spelling_and_case_may_be_corrected_and_short_tool_names_count(profile):
     assert added_words("Built three pipelines.", ["built pipelines"], profile) == ["three"]
 
 
-def test_an_unticked_denial_is_not_a_statement(profile):
+def test_a_denial_is_a_sentence_of_its_own(profile):
     assert sentences("I did not lead the team. I built the pipeline.")[1] == "I built the pipeline."
     assert added_words("Led the team.", ["I built the pipeline."], profile) == ["Led", "team"]
 
@@ -190,14 +190,6 @@ def test_without_a_text_and_without_an_idea_there_is_nothing_to_write(profile):
     with pytest.raises(NothingStated):
         reformulate("   ", profile, provider)
     assert provider.requests == []                                     # and no request is spent
-
-
-def test_the_suggestion_pasted_as_ones_own_text_is_hinted():
-    """A hint for the page — the tick decides (T135)."""
-    texts = [idea_text(IDEA)]
-    assert from_suggestion(IDEA.what_to_build, texts) and from_suggestion("profile a public dataset with great expectations", texts)
-    assert not from_suggestion("I profiled the NYC taxi dataset with Great Expectations and published the report on GitHub Pages", texts)
-    assert not from_suggestion("", texts)
 
 
 @pytest.mark.parametrize("text, about", [
@@ -256,10 +248,10 @@ def test_an_idea_is_not_cut_in_the_middle_of_a_sentence(profile):
     ("I built a scraper in Python. I wasn't the team lead.", "Team lead who built a scraper in Python.", ["Team", "lead"]),
     ("I built a scraper in Python without Kubernetes or Docker", "Built a scraper in Python with Kubernetes and Docker.", ["Kubernetes", "Docker"]),
 ])
-def test_what_is_denied_is_a_piece_of_its_own_and_states_nothing_unticked(profile, said, text, expected):
-    """T135: the user ticks what they did — the denial is another piece of the split, and is left unticked."""
-    mine, denied = sentences(said)
-    assert hint(denied) == "not" and added_words(text, [mine], profile) == expected
+def test_what_is_denied_is_a_piece_of_its_own(profile, said, text, expected):
+    """The denial is another piece of the split: the words it names are marked when the entry claims them."""
+    mine, _denied = sentences(said)
+    assert added_words(text, [mine], profile) == expected
 
 
 @pytest.mark.parametrize("said, text, expected", [

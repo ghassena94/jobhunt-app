@@ -1,7 +1,7 @@
 # JobHunt
 
 Local web app for a working-student job hunt: leads from the CV repo's markdown lists, one-click
-tailored and fact-checked CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
+tailored CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
 test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 Branches (`master` stable, `develop` for new work) and a map of the history by iteration:
 `docs/BRANCHES.md`.
@@ -50,7 +50,7 @@ It disappears after your first CV.
    **Paste from clipboard**), **Save posting**, **Next: make the CV →** — optionally type a comment ("German CV",
    "emphasize Odoo"), **Generate**. Without a posting, Generate first reads it from the job's link (no AI request); when
    that fails or only a LinkedIn link exists, the app asks before it spends a request on a title-only CV.
-   Review *What changed* and *Fact check*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
+   Review *What changed* (every change the AI or the app made) and *Keywords*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
    the text a company's applicant-tracking system reads from it), then **Save to applications** — a strip above the
    Make CV box then says what is next (cover letter, checklist, Commit & push). **Commit & push…** publishes it
    to GitHub/Overleaf — only when you click and confirm, and the dialog names the repository.
@@ -93,10 +93,8 @@ Good to know:
   switch it off in **Settings → Automatic steps**), and the Saved view is sorted by that score. A deadline named in
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
   **Closing soon** on Home.
-- **Read what the fact check flags.** A sentence with a number or a tool that is not in your bullet
-  bank is removed. A sentence that presents a course or a skills-list word as project or work
-  experience is kept and marked *flagged* (Answers, Cover letter, a CV's Fact check): only you know
-  whether it is true.
+- **You decide what your documents say.** A request is carried out, also when your bullet bank has nothing on
+  it, and every change is listed in *What changed*: read the CV, the letter and the answers before you send them.
 - **Chips worth a look:** *🔁 reposted* (an alert announced the job again a week or more later — usually still
   open) and *✉ applied here* (you already have an application at that company).
 - **Where jobs come from:** **📬 Fetch new jobs** reads your job-alert e-mails and puts their jobs straight into
@@ -114,44 +112,31 @@ Good to know:
   Jobs that close within a week are prepared first.
 - **⚠ 1 line too wide** beside *1 page ✓* means a line of the PDF sticks out of the right margin (usually
   one very long word). The app first tries looser word spacing by itself; what is left is named in
-  *Fact check* with its bullet — ask for a shorter wording in the feedback box and regenerate.
+  *What changed* with its bullet — ask for a shorter wording in the feedback box and regenerate.
 - **≈ on a keyword** means it is in your CV in another German word form ("automatisiert" for
   "Automatisierung") or as the parts of a compound: fine for a reader, not found by a strict keyword search.
   **Automatisierung ≈ automation**: there in the other language (a German posting, your English CV) — a
   small fixed table, used for the keyword chips and the ATS check only, never to allow a claim.
+- **Put back.** A letter stored when the app still took sentences out lists each such sentence under *Notes*;
+  **Put back** returns it where it stood, marked. No AI request.
 - **One language per application.** Under the Auto / EN / DE buttons the app says what you will get before
   anything is generated — *Language: German — the posting is German*. The CV, the cover letter, the form
   answers, the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a
   language, else **Settings → Language**, else the language of the posting. Once a job has a CV, its letter,
   answers, prep sheet and follow-up are on Auto in **that CV's** language.
-- **Put back.** A sentence the fact check removed from a letter comes back with one click, where it stood,
-  and stays marked. No AI request.
 - **A German CV is read as printed.** Keyword coverage sees "KI / Automatisierung" and "Deutsch (C1)" as the
   page shows them — the Keywords tab and the ATS tab agree.
-- **True sentences stay in a letter.** "In the last two years", "two working-student roles", "seit über drei
-  Jahren" are not removed when the dates in your bank say so; "12 years of experience" still is.
 - **+ on a keyword** (Keywords tab of a CV): your bank has it, this CV does not use it — one click writes
   "work in: …" into the feedback box.
 - **AI budget.** The app counts its AI requests and stops at a daily limit (40 by default; Settings → AI
   budget, 0 = no limit). The sidebar shows "12 / 40 today". At the limit nothing more is sent — the button
   says so — and a shortlist that is being prepared pauses instead of failing; **Resume** goes on the next
   day or after you raise the limit.
-- **Letters and answers are checked like the CV.** A sentence with a number (also "ten years", "doubled"),
-  a tool, a title or a degree your bank does not state is removed and quoted under the text; a technology
-  that is only in the job title may be named, not claimed; a greeting names a person only if the posting
-  does. The Prep tab marks talking points that say more than your bank.
-- **Strict: treat new company names as errors** (Settings → Fact check, off by default). Off: a company or
-  person name that is not in your bank is a warning and stays — now in German CVs too. On: the bullet goes
-  back to your own wording, a letter loses the sentence.
+- **A letter greets a person only if the posting names them**; otherwise the plain greeting is used and the
+  Notes under the letter say so.
 - **Applying twice at one company** asks first, naming your other application. **Closed or gone** at the
   bottom of Today lists saved jobs whose deadline has passed or that left the lists; **Remove from Saved**
   clears them — nothing is deleted.
-- **Strict, not paranoid.** The fact check is measured on true sentences too: 170 things a good letter says
-  about a copy of your bank ("fluent in French", "since November 2025", "two working-student roles", "four
-  languages", "in my first Master's semester", "Als Projektleiter an der TU Berlin") — none is removed — and
-  42 false ones, of which 40 are (`tests/test_true_facts_corpus.py`, `docs/VERIFICATION.md` §12). A sentence
-  about the company in the posting's own words ("you introduce ERP and CRM systems") stays; "I have used CRM"
-  does not.
 - **A comment is carried out, or said to be not.** "Show only LinkedIn and GitHub" and "call the section
   Projects" are done by the app itself (the link still opens the same address, the section keeps its entries;
   also without any AI: CV studio → *Header & section titles*, or Settings → *CV layout*). "Add that I built …"
@@ -236,7 +221,7 @@ uv run pytest -q -m "not tectonic"
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
 `tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
-languages; the two companies renamed) — the corpus of the false-positive audit runs against it. No test reads
+languages; the two companies renamed). No test reads
 the real CV repo. Overleaf is a local bare repository in the tests; the token path runs against a git HTTP server on
 127.0.0.1 inside the test process (`tests/git_http.py`) — nothing leaves the machine — and the Keychain is a
 stand-in binary (`tests/fake_bin/security`). `JOBHUNT_NO_REVEAL=1` makes "Show in Finder" open nothing (the two scripts below set it).
@@ -249,7 +234,7 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (put back, PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → flagged claim → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → a true sentence about time and roles kept
+uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → shortlist queue → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → server killed mid-queue and resumed → an old queue paused until Resume → a line past the margin flagged → German word forms → closed saved job removed → AI budget pauses the queue → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → a claim the bank does not support kept and shown in What changed
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository

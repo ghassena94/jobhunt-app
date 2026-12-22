@@ -38,13 +38,13 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     v2 = make_cv(client, lead_id, comment=COMMENT, language="en")
     assert "{linkedin.com/in/alex-example}" in tex_of(client, v2) and v2["outcome"]["not_done"] == []
 
-    # ---- run 3: the link texts — and a search the AI cannot do, said as such ----------------------------
+    # ---- run 3: the link texts — and the search, asked again and carried out -----------------------------
     v3 = make_cv(client, lead_id, comment=RUN_3, language="en", parent_version_id=v2["id"])
     tex = tex_of(client, v3)
     assert LINKEDIN in tex and GITHUB in tex                                   # labels changed, the href left
     assert v3["layout"]["link_labels"] == {"linkedin": "LinkedIn", "github": "GitHub"}
     assert len(v3["outcome"]["applied"]) == 2 and "still opens https://www.linkedin.com" in v3["outcome"]["applied"][0]
-    assert [(n["kind"], "search" in n["request"]) for n in v3["outcome"]["not_done"]] == [("bank", True)]   # only the search
+    assert v3["outcome"]["not_done"] == []                                     # a request is never refused for want of evidence
 
     # ---- run 4: rename the section, add the thesis pipeline ---------------------------------------------
     v4 = make_cv(client, lead_id, comment=RUN_4, language="en", parent_version_id=v3["id"])
@@ -58,7 +58,7 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     for word in ("rein", "end to end pipeline", "machine learning algorithms downstream"):
         assert word in fact["text"].lower()
     assert "end to end pipeline" in tex                                        # … and allowed in this CV
-    assert v4["guard"]["ok"] and not [f for f in v4["guard"]["findings"] if f["severity"] == "error"]
+    assert not [f for f in v4["notes"] if f["action"] == "reverted"]
     change = next(b for e in v4["changes"]["entries"] for b in e["bullets"] if b["source_id"] == fact["bullet_id"])
     assert change["from_comment"] is True
 
@@ -71,7 +71,6 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     texts = [p["text"].lower() for p in v5["outcome"]["proposed"]]
     assert fact["bullet_id"] in [p["bullet_id"] for p in v5["outcome"]["proposed"]]     # the fact of run 4 did not fall out
     assert any("impact of data cleaning on machine learning" in t for t in texts)
-    assert v5["guard"]["ok"]
     assert v5["layout"] == {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"},
                             "section_titles": {"AI Projects": "Projects"}}
 

@@ -2,9 +2,7 @@
 the CV, then said in the project chat that the idea has no value and asked for another one instead — the new one was
 added and the rejected one stayed. Now "Use in this CV" swaps: the new version has the new project and not the
 replaced one — made by the app, no AI request, the bank untouched."""
-import pytest
 
-from jobhunt import factcheck
 from jobhunt.projects import rejected_projects
 from tests.test_api_cv import make_cv
 from tests.test_api_projects import bank_bytes, counted, draft_of, northwind
@@ -27,16 +25,10 @@ REJECTS = ("maybe make another data science project related to caronsale and inc
 GERMAN_ID, CAR_ID = "projects-rag-assistant-for-german-public-documents", "projects-car-recommendation-and-rag-chatbot"
 
 
-@pytest.fixture(autouse=True)
-def as_in_the_app():
-    """Since T190 the app blocks no word of a project: the entry may say more than the chat (lead 584's did)."""
-    factcheck.force(False)
-
-
 def project_from_chat(client, lead_id, chat: str, project: dict) -> dict:
     """What the project chat ends in: the user's message, the entry made from it, written into the bank."""
     draft = draft_of(client, lead_id, said=chat)
-    r = client.put(f"/api/projects/drafts/{draft['id']}", json={"said": chat, "stated": draft["stated"], **project})
+    r = client.put(f"/api/projects/drafts/{draft['id']}", json={"said": chat, **project})
     assert r.status_code == 200, r.text
     r = client.post(f"/api/projects/drafts/{draft['id']}/write", json=SECTION)
     assert r.status_code == 200, r.text

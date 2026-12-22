@@ -6,7 +6,7 @@ from jobhunt.profile import load_profile
 from jobhunt.projects import added_words, duplicates
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_api_projects import bank_bytes, counted, northwind
+from tests.test_api_projects import counted, northwind
 from tests.test_pipeline_board import at, put
 from tests.test_profile import ACME  # noqa: F401
 from tests.test_today import add_job, section
@@ -15,24 +15,6 @@ from tests.test_today import add_job, section
 @pytest.fixture
 def profile(cv_repo):
     return load_profile(cv_repo, "technical")
-
-
-# ---- 1: "You said" — plans in other words, and somebody else's work ---------------------------------------------------
-
-def test_such_a_plan_reaches_neither_a_request_nor_the_bank_nor_the_to_do(client, deps, cv_repo, clock):
-    counted(deps)
-    lead_id = northwind(client)
-    idea = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"][0]
-    client.put(f"/api/projects/ideas/{idea['id']}/todo", json={"build_by": "2026-11-28"})
-    before, spent = bank_bytes(cv_repo), deps.budget.usage()["used"]
-    for said in ("The plan is to build a Spark pipeline with Kafka.", "I have to build a Kafka pipeline with Flink.",
-                 "Our vendor built the Kafka pipeline.", "Tom hat das Dashboard mit Grafana gebaut."):
-        assert client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": said}).status_code == 422, said
-    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "I have to build this with Kafka and Flink first.", "idea_id": idea["id"]})
-    assert r.status_code == 422, r.text
-    assert deps.budget.usage()["used"] == spent and bank_bytes(cv_repo) == before
-    assert client.get(f"/api/leads/{lead_id}/projects").json()["ideas"][0]["todo"]["done_on"] is None
-    assert section(client, "builds")
 
 
 # ---- 2: a CV comment — wishes, the posting's text, hypotheticals, third persons ------------------------------------------

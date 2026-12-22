@@ -12,7 +12,7 @@ from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from jobhunt.richtext import rich_to_tex, tex_to_rich
 from tests.conftest import TECTONIC
-from tests.test_guard_normalise import entry_of
+from tests.conftest import entry_of
 from tests.test_profile import ACME
 
 
