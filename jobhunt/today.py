@@ -95,7 +95,7 @@ BUILD_SOON_DAYS = 7
 
 
 def planned_builds(store: Store, leads: dict[int, dict], today: date) -> list[dict[str, Any]]:
-    """Uthe ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
+    """The ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
     line opens the idea; from the day on it asks "Done? Write what you built" — the Projects panel with an empty "You
     said" — or moves the plan a week. A plan is a date on an idea: nothing of it is a fact. Soonest first."""
     out = []
@@ -138,7 +138,7 @@ def for_a_working_student(lead: dict) -> bool:
 
 
 class Twins:
-    """Uone job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
+    """One job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
     Today suggests they are one job: the lead the user has done most with stands for it (applied, then a CV, saved, a
     posting, the older one), and what they did with one counts for the other."""
 
@@ -198,7 +198,7 @@ def companies_busy(leads: list[dict], kinds: dict[int, set[str]]) -> dict[str, s
 
 
 def week_sent(store: Store, today: date, goal: int) -> dict[str, Any]:
-    """Uthe applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
+    """The applications sent in this calendar week (Monday to Sunday, by the day they were sent — whatever
     became of them since), beside the goal of Settings (0: none)."""
     monday = today - timedelta(days=today.weekday())
     sunday = monday + timedelta(days=6)
@@ -248,7 +248,7 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
 
 
 def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
-    """Uthe application facts every form asks for and only the user knows — start, hours a week, remote or
+    """The application facts every form asks for and only the user knows — start, hours a week, remote or
     on-site. Until the three are stated Today says so, prominently: a question about them would stay empty and a
     letter would say nothing about availability. None when they are set, or when there are no settings to read."""
     if facts is None:
