@@ -31,12 +31,8 @@ _Avoid_: last seen, repost date
 ## Ranking
 
 **Interview chance**:
-How likely an application to a **Job** is to reach an interview, as judged by the AI analysis, together with the CV changes and projects that would raise it.
-_Avoid_: fit score, match
-
-**Keyword tier**:
-A cheap first ranking of a **Job** from words in its title, used until its **Interview chance** is known.
-_Avoid_: fit
+How likely an application to a **Job** is to reach an interview, as judged by the AI analysis, together with the CV changes and projects that would raise it. (Planned; how it is scored is still open.)
+_Avoid_: fit score, match, fit
 
 ## Archive
 
