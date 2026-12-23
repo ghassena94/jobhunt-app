@@ -90,7 +90,7 @@ def test_401_and_not_logged_in_tell_the_user_to_log_in(cli):
     for mode in ("auth", "not_logged_in"):
         outcome, _ = cli(mode)
         assert type(outcome) is AIAuthError
-        assert "exec jobhunt claude`" in outcome.user_message and "/login" in outcome.user_message
+        assert "Log in to Claude" in outcome.user_message and "exec jobhunt claude auth login`" in outcome.user_message
 
 
 def test_429_is_rate_limited_and_a_refusal_is_a_refusal(cli):

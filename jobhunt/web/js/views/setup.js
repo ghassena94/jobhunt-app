@@ -6,6 +6,7 @@ import { act, api } from '../api.js';
 import { refreshMeta } from '../state.js';
 import { profileForm } from '../profile.js';
 import { connectDialog, fetchJobsButton } from '../alerts.js';
+import { loginBox } from '../login.js';
 
 let root = null;
 let V = null;              // GET /setup
@@ -14,10 +15,10 @@ let G = null;              // GET /setup/alert-guide
 let open = null;           // the step shown open
 let aiTest = null, mailTest = null;
 
-const CLAUDE = 'docker compose exec jobhunt claude';
+const CLAUDE = 'docker compose exec jobhunt claude auth login';
 const CODEX = 'docker compose exec jobhunt codex login --device-auth';
 // The login to name when a test of that provider fails. `codex_cli` is the provider of #48 ("Use my ChatGPT subscription").
-const LOGIN = { claude_cli: `${CLAUDE} (then /login)`, codex_cli: CODEX };
+const LOGIN = { claude_cli: CLAUDE, codex_cli: CODEX };
 const code = text => `<code class="cmd">${esc(text)}</code> <button class="btn small" data-copy="${esc(text)}">Copy</button>`;
 
 function resultBox(r) {
@@ -32,13 +33,14 @@ function cvBody(s) {
 }
 
 function aiBody(s) {
-  return `<p class="note">${s.done ? esc(s.detail) : 'JobHunt writes your CVs and letters with an AI. Choose one — a subscription you already have needs no API key. Run the command in a terminal opened in the JobHunt folder (where you ran <code>docker compose up</code>); the login is kept in <code>data/</code>.'}</p>
+  const terminal = cmd => `<details class="note"><summary>Or log in in a terminal</summary>In the JobHunt folder (where you ran <code>docker compose up</code>): ${code(cmd)}</details>`;
+  return `<p class="note">${s.done ? esc(s.detail) : 'JobHunt writes your CVs and letters with an AI. Choose one — a subscription you already have needs no API key. Log in once; the login is kept in <code>data/</code>.'}</p>
     <div class="radios">
       <div class="rcard"><div><b>Claude subscription</b> (Pro or Max)
-        <ol class="note"><li>${code(CLAUDE)}</li><li>Type <code>/login</code>, open the link it shows, sign in and paste the code back.</li><li>Type <code>/exit</code>.</li></ol>
+        ${loginBox('claude_cli')}${terminal(CLAUDE)}
         <button class="btn pri" data-setup-ai="claude_cli">Use my Claude subscription</button></div></div>
       <div class="rcard"><div><b>ChatGPT subscription</b> (Plus or Pro, through the Codex command line)
-        <ol class="note"><li>${code(CODEX)}</li><li>Open the link it shows, sign in and enter the code.</li></ol>
+        ${loginBox('codex_cli')}${terminal(CODEX)}
         <button class="btn pri" data-setup-ai="codex_cli">Use my ChatGPT subscription</button></div></div>
       <div class="rcard"><div><b>API key</b> (pay per use)
         <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>, then press Test connection here.</p></div></div>
@@ -120,7 +122,7 @@ document.addEventListener('click', async e => {
     if (!(await act(api('PUT', '/settings', { provider: t.dataset.setupAi })))) return;
     aiTest = 'running'; render();
     aiTest = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
-    if (!aiTest.ok && LOGIN[t.dataset.setupAi]) aiTest.message += ` — did you log in with: ${LOGIN[t.dataset.setupAi]}?`;
+    if (!aiTest.ok && LOGIN[t.dataset.setupAi]) aiTest.message += ' — log in first with the Log in button above.';
     await after();
   } else if (t.hasAttribute('data-setup-test-ai')) {
     aiTest = 'running'; render();

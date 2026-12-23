@@ -26,7 +26,7 @@ STEPS = ("ai", "cv", "profile", "alerts", "fetch")
 PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key",
                  "codex_cli": "your ChatGPT subscription"}        # as Settings calls them
 
-CLAUDE_LOGIN = "docker compose exec jobhunt claude"               # then /login inside it
+CLAUDE_LOGIN = "docker compose exec jobhunt claude auth login"    # or the Log in button (#51)
 CODEX_LOGIN = "docker compose exec jobhunt codex login --device-auth"
 
 
@@ -78,8 +78,8 @@ def _ai_step(provider: dict[str, Any], ai_tested: str | None, skipped: set[str])
     connected = bool(provider.get("connected")) and (provider.get("name") == "fake" or
                                                      (ai_tested is not None and ai_tested == provider.get("name")))
     detail = (f"Connected: {PROVIDER_NAME.get(provider.get('name'), provider.get('name'))} · {provider.get('model')}" if connected
-              else f"Claude subscription: run “{CLAUDE_LOGIN}”, type /login. ChatGPT subscription: run “{CODEX_LOGIN}”. "
-                   "Or paste an API key. Then press Test connection.")
+              else "A Claude or ChatGPT subscription: press its Log in button (or in a terminal run "
+                   f"“{CLAUDE_LOGIN}” or “{CODEX_LOGIN}”). Or paste an API key. Then press Test connection.")
     return _step("ai", "Connect an AI", connected, detail, {"label": "Connect an AI", "href": f"{SETUP}/ai"}, skipped)
 
 

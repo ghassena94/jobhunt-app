@@ -4,6 +4,7 @@ import { act, api } from '../api.js';
 import { CATEGORY, refreshMeta, state } from '../state.js';
 import { alertsCard } from '../alerts.js';
 import { profileForm } from '../profile.js';
+import { loginBox } from '../login.js';
 
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
@@ -44,14 +45,14 @@ function aiCard() {
         <div><b>Use my Claude subscription</b> <span class="note">(the Claude Code command line in the container)</span>
           <p class="note">No API key: CVs are generated through your Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
           <p><span class="chip ${cli.ok ? 'good' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
-          ${cli.ok ? '<p class="note">Log in once: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt claude</code>, then type <code>/login</code> and follow the link. The login is kept in <code>data/</code>.</p>' : ''}
+          ${cli.ok ? `${loginBox('claude_cli')}<p class="note">Log in once; the login is kept in <code>data/</code>. In a terminal instead: <code>docker compose exec jobhunt claude auth login</code>.</p>` : ''}
         </div></label>
       <label class="rcard ${S.provider === 'codex_cli' ? 'on' : ''}">
         <input type="radio" name="provider" value="codex_cli" ${S.provider === 'codex_cli' ? 'checked' : ''}>
         <div><b>Use my ChatGPT subscription</b> <span class="note">(OpenAI's Codex CLI)</span>
           <p class="note">No API key: CVs are generated through your Codex login with your ChatGPT plan and count against its Codex limits. JobHunt never sees your credentials.</p>
           <p><span class="chip ${codex.ok ? 'good' : 'listed'}">${codex.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${codex.version ? `version ${esc(codex.version)}` : esc(codex.detail || '')}</span></p>
-          ${codex.ok ? '<p class="note">If a test says you are not logged in: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt codex login --device-auth</code> and follow the link it prints.</p>' : ''}
+          ${codex.ok ? `${loginBox('codex_cli')}<p class="note">Log in once; the login is kept in <code>data/</code>. In a terminal instead: <code>docker compose exec jobhunt codex login --device-auth</code>.</p>` : ''}
         </div></label>
     </div>
     <div class="ctlrow">
