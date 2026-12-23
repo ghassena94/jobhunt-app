@@ -18,7 +18,7 @@ from ..language import choices, view
 from ..mailalerts.service import load_state
 from ..posting import fetch_outlook
 from ..setup import first_run
-from ..leads.view import applied_companies, counts, present, shown
+from ..leads.view import applied_companies, counts, present, shown, within
 
 router = APIRouter(prefix="/api")
 
@@ -27,7 +27,7 @@ class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     saved: bool | None = None
     hidden: bool | None = None                  # archived — `archive_reason` says why
-    archive_reason: Literal["gone", "not_for_me", "other"] | None = None
+    archive_reason: Literal["stale", "gone", "not_for_me", "other"] | None = None
     archive_note: str | None = Field(default=None, max_length=300)
     notes: str | None = None
     category: Literal["technical", "hybrid", "business"] | None = None
@@ -44,11 +44,16 @@ def _checklist(deps, lead_id: int) -> dict:
 
 
 @router.get("/leads")
-def list_leads(request: Request):
+def list_leads(request: Request, since: Literal["24h", "3d", "7d", "14d", "30d", "all"] = "all",
+               archived: Literal["no", "any", "stale", "gone", "not_for_me", "other"] = "no"):
+    """The jobs whose Last alert is inside `since`. `archived`: "no" — the working jobs only; "any" — the archived
+    jobs only; a reason — the jobs archived for it."""
     deps = request.app.state.deps
     day = today(request)
     applied = applied_companies(deps.store.list_applications())
-    return {"leads": [present(lead, day, applied) for lead in deps.store.list_leads()]}
+    wanted = (lambda l: not l["hidden"]) if archived == "no" else (lambda l: l["hidden"]) if archived == "any" \
+        else (lambda l: l["hidden"] and l["archive_reason"] == archived)
+    return {"leads": [present(lead, day, applied) for lead in deps.store.list_leads() if wanted(lead) and within(lead, since, day)]}
 
 
 @router.get("/leads/{lead_id}")
@@ -105,8 +110,8 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
     flags = patch.model_dump(exclude_none=True)
     if (flags.get("archive_reason") or flags.get("archive_note")) and "hidden" not in flags:
         raise ApiError(422, "invalid_request", "A reason is given with archiving: send hidden: true with it.")
-    if flags.get("hidden"):
-        flags["archived_on"] = request.app.state.deps.today().isoformat()      # Since when it is archived
+    if "hidden" in flags:
+        flags["on"] = request.app.state.deps.today().isoformat()      # since when it is archived, or kept
     store.set_lead_flags(lead_id, **flags)
     queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
     return {"lead": shown(store, store.get_lead(lead_id), today(request)), "auto_analysis": queued}

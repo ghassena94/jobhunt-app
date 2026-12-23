@@ -129,7 +129,11 @@ Good to know:
   **Use in this CV** then makes a new version without an AI request. See the guide → *Projects for this job*.
 - **"a line runs out of the margin"** beside a letter's *1 page ✓*: a link or id too long to break.
 - **Archive** a job you will not apply to (no longer available, not for me, other): it leaves Today and the
-  lists, nothing is deleted, and **🗄 Archived** in the job lists brings it back with **Restore**.
+  lists, nothing is deleted, and **🗄 Archived** in the sidebar brings it back with **Restore**.
+- **The jobs list counts from the Last alert** (the newest alert for a job; a job added by hand: the day you added
+  it): the last 7 days by default, *24 h* to *All* on the buttons. Every **Fetch new jobs** archives as **Stale** the
+  jobs whose Last alert is more than 30 days old and that you never saved, made a CV for, applied to or noted —
+  **Undo** in its message brings exactly those back, and a new alert for a Stale job brings it back by itself.
 
 ## Start with Docker
 

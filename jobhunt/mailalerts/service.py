@@ -14,7 +14,7 @@ from typing import Any, Callable, Iterable
 
 from ..leads.jobs import one_at_a_time
 from ..leads.keys import lead_keys
-from ..store import Store
+from ..store import STALE_AFTER_DAYS, Store
 from . import rules
 from .imap import MailError, fetch_alert_mails
 from .parse import LABEL, AlertJob, parse_mail
@@ -122,9 +122,11 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
                    places: Iterable[str], remote: bool, home: Path | None = None, connect: Callable | None = None,
                    resolve: Callable[[str], str | None] | None = None) -> dict[str, Any]:
     """Raises NotConnected (no address / password) or MailError. → {"mails", "new", "by_source", "unreadable",
-    "found", "stepstone", "since", "at"}. A job is kept when `rules.wanted` says so for the candidate's `places`
-    and `remote`. `resolve`: a StepStone card's click link → its job id (`stepstone.resolve_click`); without it no
-    StepStone link is requested and those cards count as unresolved."""
+    "found", "stepstone", "since", "at", "archived", "archive_batch"}. A job is kept when `rules.wanted` says so for
+    the candidate's `places` and `remote`. `resolve`: a StepStone card's click link → its job id
+    (`stepstone.resolve_click`); without it no StepStone link is requested and those cards count as unresolved.
+    At the end every job untouched for more than STALE_AFTER_DAYS after its Last alert is archived as Stale;
+    `archive_batch` names them for `Store.undo_archive`."""
     if not address or not password:
         raise NotConnected("Connect the mailbox of your job alerts first: Settings → Job alerts.")
     places = list(places)
@@ -159,8 +161,10 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
     state["read"] = (read + [m.message_id for m in mails if m.message_id not in waiting])[-MAX_REMEMBERED:]
     if not waiting:
         state["last_day"] = today.isoformat()
+    archived = store.archive_stale(today.isoformat(), (today - timedelta(days=STALE_AFTER_DAYS)).isoformat(), batch=now)
     result = {"mails": len(mails), "new": sum(by_source.values()), "by_source": {k: v for k, v in by_source.items() if v},
-              "unreadable": dict(unreadable), "found": len(jobs), "stepstone": stepstone, "since": since.isoformat(), "at": now}
+              "unreadable": dict(unreadable), "found": len(jobs), "stepstone": stepstone, "since": since.isoformat(), "at": now,
+              "archived": archived, "archive_batch": now}
     state["last"] = result
     save_state(store, state, home)
     return result
