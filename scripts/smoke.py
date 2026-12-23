@@ -63,14 +63,13 @@ def run() -> None:
         outlook = server.get(f"/api/leads/{by_company['Contoso Energy']['id']}")["posting_outlook"]
         check(outlook == {"fetchable": False, "never": ["LinkedIn"], "hosts": []}, f"a job with only a LinkedIn link: {outlook}")
         check(server.get(f"/api/leads/{by_company['Northwind AG']['id']}")["posting_outlook"]["fetchable"], "a job with a job-board link is not worth a fetch")
-        status, health = server.get("/api/cv-repo"), server.get("/api/settings/health")
-        check(status["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")
+        check(server.request("POST", "/api/cv-repo/pull")[0] in (404, 405), "the app can still pull the CV repo")
         check(server.get("/api/settings")["ai_tested"] is False and meta["auto_analyse"] is True, "Settings claims a tested AI on a first start")
-        step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no remote without git, AI not claimed as tested")
-        setup = meta["setup"]                                       # The fake AI is connected, nothing has been made
-        check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [("ai", True), ("cv_repo", True), ("first_cv", False)],
-              f"first-run steps before the first CV: {setup}")
-        check("23 bullets in your bank" in setup["steps"][1]["detail"] and setup["steps"][2]["action"]["href"].startswith("#/lead/"),
+        step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no pull, AI not claimed as tested")
+        setup = meta["setup"]                                       # The fake AI is connected and the bank is there
+        check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [
+            ("cv", True), ("profile", False), ("ai", True), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
+        check("23 bullets" in setup["steps"][0]["detail"] and "Berlin, Potsdam or Teltow" in setup["steps"][1]["detail"],
               f"first-run details: {setup['steps']}")
 
         lead = next((l for l in leads if l["company"] == COMPANY), None)
@@ -100,7 +99,9 @@ def run() -> None:
               f"the CV is not ATS-readable: {ats['findings']} ({ats['lines_found']}/{ats['lines_total']})")
         check(ats["text"].startswith("ALEX EXAMPLE") and "workflows" in ats["text"] and "ﬂ" not in ats["text"],
               "the PDF text has ligature signs or does not start with the name")
-        check(server.get("/api/meta")["setup"] == {"needed": False, "done": 3, "steps": []}, "the first-run card is still there after the first CV")
+        for key in ("profile", "alerts", "fetch"):                  # the steps this session has no use for, skipped
+            server.call("POST", f"/api/setup/steps/{key}/skip")
+        check(server.get("/api/meta")["setup"]["needed"] is False, "the first-run card is still there with every step done or skipped")
         step(f"ATS check: {ats['lines_found']}/{ats['lines_total']} lines read back from the real PDF, no ligature signs; the first-run card is gone")
 
         saved = server.call("POST", f"/api/cv-versions/{version['id']}/save", {})
@@ -928,22 +929,24 @@ def iteration_19() -> None:
 
 
 def import_a_cv() -> None:
-    """A new install: the user points the app at their own CV folder (a main.tex in moderncv, no bank), imports it as
-    a bullet bank and makes a CV with the real tectonic. The import writes master_cv.tex and the base CVs into that
-    folder on the click; nothing is committed or pushed anywhere."""
+    """A new install: an empty data/ folder. The first-run setup opens with five steps; the candidate uploads their own CV
+    (a main.tex in moderncv), it is imported as a bullet bank into data/cv_repo and a CV is made with the real tectonic.
+    Nothing is committed or pushed anywhere."""
     with Server(fresh=True) as server:
         meta = server.get("/api/meta")
-        check(meta["workspace"] == {"state": "not_found", "configured": True}, f"a new install: {meta['workspace']}")
-        check(meta["setup"]["steps"][1]["action"] == {"label": "Connect your CV", "href": "#/connect"}, "the setup card does not lead to the wizard")
-        refused = server.call("PUT", "/api/settings", {"cv_repo": str(server.tmp / "nowhere")}, expect=422)
-        check("no folder at that path" in json.dumps(refused), f"a folder that does not exist: {refused}")
-        server.call("PUT", "/api/settings", {"cv_repo": str(server.my_cv)})
-        ws = server.get("/api/workspace")
-        check(ws["state"] == "needs_import" and ws["tex_files"] == ["main.tex"] and ws["folder"] == str(server.my_cv), f"the chosen folder: {ws}")
-        step("the CV folder chosen in Settings (a folder that does not exist refused): needs an import, main.tex found")
+        check(meta["workspace"]["state"] in ("not_found", "needs_import"), f"a new install: {meta['workspace']}")
+        check([s["key"] for s in meta["setup"]["steps"]] == ["cv", "profile", "ai", "alerts", "fetch"]
+              and [s["key"] for s in meta["setup"]["steps"] if s["done"]] == ["ai"], f"the first-run steps of a new install: {meta['setup']}")
+        check(meta["setup"]["steps"][0]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}, "the setup card does not lead to the upload")
+        guide = server.get("/api/setup/alert-guide")
+        check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
+        step("a new install: the setup opens with five steps (only the fake AI done), the first is the upload; the alert guide's links name the profile's cities")
 
-        folder = server.my_cv
-        source = server.call("POST", "/api/workspace/import/read", {"file": "main.tex"})
+        folder = server.data_cv_repo
+        uploaded = (FIXTURE_IMPORT / "moderncv.tex").read_bytes()
+        status, _, body = server.request("POST", "/api/workspace/import/read?name=main.tex", uploaded, content_type="application/octet-stream")
+        check(status == 200, f"the upload answered {status}: {body[:200]!r}")
+        source = json.loads(body)
         proposed = server.call("POST", "/api/workspace/import/propose", {"source_id": source["source_id"]})
         check(proposed["how"] == "outline" and not proposed["findings"] and not proposed["problems"], f"proposal: {proposed['how']}, {proposed['findings']}, {proposed['problems']}")
         check(server.get("/api/meta")["ai_budget"]["used"] == 0, "a moderncv file cost an AI request")
@@ -952,12 +955,13 @@ def import_a_cv() -> None:
         refused = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": invented}, expect=409)
         check("Rust" in refused["error"]["message"] and not (folder / "master_cv.tex").exists(), f"an added fact was written: {refused}")
         wrote = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": proposed["proposal"]})
-        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 5, f"written: {wrote}")
-        check((folder / "main.tex").read_bytes() == (FIXTURE_IMPORT / "moderncv.tex").read_bytes(), "the user's own file was changed")
+        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 6 and "main.tex" in wrote["written"], f"written: {wrote}")
+        check((folder / "main.tex").read_bytes() == uploaded, "the uploaded CV is not kept beside its bank")
         check(not (folder / "application_cvs" / "tracker.md").exists() and not (folder / ".git").exists(), "the import wrote a tracker or ran git")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 6, f"bank health after the import: {health['profiles']}")
-        step("import: moderncv read without AI, nothing added, an invented bullet refused, bank written (6 bullets, 3 base CVs), no tracker")
+        check(server.get("/api/meta")["setup"]["steps"][0]["done"], "the setup's first step is not done after the import")
+        step("import: the uploaded moderncv read without AI, nothing added, an invented bullet refused, bank written into data/cv_repo (6 bullets, 3 base CVs) with the upload beside it")
 
         before = snapshot(folder)
         lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]

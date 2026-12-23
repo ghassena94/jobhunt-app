@@ -1,6 +1,6 @@
 # JobHunt
 
-JobHunt helps one candidate reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
+JobHunt helps one candidate (a student looking for a working-student job) reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
 
 ## Jobs and where they come from
 
@@ -75,7 +75,7 @@ _Avoid_: rejection reason
 ## CV and projects
 
 **CV repo**:
-The folder on the candidate's computer that holds their CV (the bullet bank and the base CVs), by default a clone of their GitHub repository; JobHunt reads it, pulls it, and writes to it only when the candidate imports a CV or adds to the bank. It never commits or pushes.
+The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded, the bullet bank and the base CVs made from it. JobHunt reads it and writes to it only when the candidate imports a CV or adds to the bank; the CV is edited in the app. It runs no git: nothing is pulled, committed or pushed.
 _Avoid_: workspace, Overleaf project
 
 **Project idea**:

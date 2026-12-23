@@ -1,70 +1,73 @@
 # JobHunt — your first real session
 
-About 30 minutes, one real application at the end. Nothing in this guide sends anything anywhere
-without a click from you: the app only talks to the AI when you press a button, and it never commits
-or pushes anything to GitHub.
+About 30 minutes, one real application at the end. JobHunt is for students looking for a **working-student job**
+(Werkstudent). Nothing in this guide sends anything anywhere without a click from you: the app only talks to the AI
+when you press a button.
 
-## 1. Start the app (1 minute)
+## 1. Start the app (5 minutes the first time)
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS) or Docker Engine
+with the compose plugin (Linux), and git. Open a terminal:
 
 ```sh
-cd ~/Desktop/JobHunting/jobhunt-app
-./run.sh
+git clone https://github.com/ghassena94/jobhunt-app.git
+cd jobhunt-app
+docker compose up -d
 ```
 
-Open <http://127.0.0.1:8765>. Leave the terminal open; `Ctrl-C` stops the app. If the page says a tool
-is missing: `brew install tectonic`.
+The first start builds the image (a few minutes). Then open <http://127.0.0.1:8765>. The app keeps running in the
+background; `docker compose down` stops it, `docker compose up -d` starts it again, `docker compose logs -f` shows
+what it does. After `git pull` (a new version) start it with `docker compose up -d --build`.
 
-On the first start Home shows a card **Set up JobHunt** with three steps. The next three sections are
-those steps.
+**Everything the app keeps is in the folder `data/`** inside `jobhunt-app`: the database, your CV, your settings,
+your API key and mailbox password, and the AI logins. **Never share or commit `data/`** — it is in `.gitignore`.
+Deleting it resets the app.
 
-> **The CV repo was renamed (29 November 2026).** On GitHub it is `ghassena94/jobHunt`, and the folder on this
-> Mac is now `jobHunt` (beside `jobhunt-app`); the app finds it there by itself — nothing to set. **Settings →
-> CV repo** shows it: *Pull gets updates from github.com/ghassena94/jobHunt*. If it shows the old name,
-> run `git remote set-url origin https://github.com/ghassena94/jobHunt.git` in `jobHunt`.
+On Linux, if the log says *JobHunt cannot write to ./data*: your user is not number 1000. Run
+`echo "JOBHUNT_UID=$(id -u)" >> .env && echo "JOBHUNT_GID=$(id -g)" >> .env`, then `docker compose up -d` again.
 
-**Your CV is already in the folder `jobHunt` beside the app?** Then skip the next section — nothing changed for you.
+A first start opens **Set up JobHunt** with five steps — every one can be skipped and done later (**Settings →
+Setup steps**). The next sections are those steps.
 
-## Connect your CV folder (a new setup — 5 minutes)
+## 2. Set up JobHunt (15 minutes)
 
-For anyone whose CV is not yet in `jobHunt` beside the app. A new install opens this page by itself (**Connect
-your CV**); later the same is in **Settings → CV repo**. Three steps:
+1. **Upload your CV** — a PDF, a Word file (.docx), a LaTeX file (.tex) or text. JobHunt reads it and proposes a
+   *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it
+   (with your file beside it) in `data/cv_repo`.
+2. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
+   you can work during the semester (20 at most) and the languages you work in. **Save profile.** The fit analysis
+   and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
+3. **Connect an AI** — one of three, in a terminal opened in the `jobhunt-app` folder:
+   - **Claude subscription** (Pro or Max): `docker compose exec jobhunt claude`, type `/login`, open the link it
+     shows, sign in, paste the code back, type `/exit`. Then press **Use my Claude subscription**.
+   - **ChatGPT subscription** (Plus or Pro): `docker compose exec jobhunt codex login --device-auth`, open the
+     link, enter the code. Then choose *ChatGPT subscription* in **Settings → AI connection**.
+   - **API key**: paste an Anthropic API key in **Settings → AI connection**.
 
-1. **Folder.** Give the full path of the folder on this Mac that holds your CV — a GitHub clone or plain files —
-   and save it. A path where there is no folder is said in those words.
-2. **Check.** The app looks into the folder and says what it found: a bullet bank it can read, or your own
-   `.tex` files and no bank yet.
-3. **Import your CV.** If the folder has no bullet bank yet, press **Import your CV**, pick your CV's `.tex`
-   (or upload a PDF / Word file) and **Propose a bullet bank**. You get your CV as entries, bullets and skills
-   to read and correct. **Write the bullet bank** writes the files into the folder.
+   The logins are kept in `data/` and survive `docker compose down` / `up`. **Test connection** sends one small
+   request and says whether it works.
+4. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
+   alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent* (StepStone and
+   Glassdoor optional): open it, turn the search into an alert. Then the Gmail label **Job Alerts** with its filter,
+   a Google app password, **Connect mailbox…** and **Test mailbox** — it says *It works* or why not (wrong
+   password, label missing).
+5. **Fetch new jobs** — reads your alert e-mails for the first time. New alerts can take a day to arrive.
 
-What to know:
+What to know about the CV upload:
 
 - **Your own file is not changed.** The import writes new files beside it: `master_cv.tex` (the bullet bank),
   three `application_cvs/<category>/base_cv.tex` (the starting CV per job category — the same content at first)
   and `resume.cls`. It never overwrites a bullet bank that is there.
-- **Nothing is added to your CV.** The file you chose is the truth. A CV in moderncv or Awesome-CV is read by the
+- **Nothing is added to your CV.** The file you uploaded is the truth. A CV in moderncv or Awesome-CV is read by the
   app itself (no AI request); a plain LaTeX file, a PDF or a Word file is sorted by the AI — one request — which
   is told to copy, not to write. Either way every word and number of the proposal is compared with your file:
   *"1 item says something your CV does not"* lists the words that stand nowhere in it, and the bank is not
   written until you changed them — or ticked **These words are true and mine**. Only you may add to your CV.
 - **How the tailored CVs look.** They are typeset with the app's own one-column class (`resume.cls`), not with
-  your original template. Your original stays in the folder as it is.
-- **The files are on this Mac only.** JobHunt never commits or pushes. If the folder is a GitHub clone, commit
-  the new files there yourself when you want them on GitHub (see §10).
+  your original template.
 
-## 2. Connect your Claude Code subscription (2 minutes)
-
-1. Press **Connect AI** on the card (or **Settings** in the sidebar).
-2. Choose **Use my Claude subscription**. This uses the `claude` command you are already logged in to —
-   no key, and the app never sees your login.
-   The badge beside *AI connection* now reads **chosen — not tested yet**: the `claude` command was found,
-   whether your login works is not known yet.
-3. Press **Test connection** (one small request). It should say *✓ Connection works* and the badge turns
-   to **connected**. If it says you are not logged in: run `claude` in a terminal, then `/login`.
-4. While you are in Settings, scroll to **Application facts** (the fifth box): earliest start, hours per
-   week, pay expectation, notice period → **Save facts**. Cover letters may state these —
-   and only these.
-5. **Home** in the sidebar takes you back; the card now shows step 1 green.
+While you are in Settings, fill in **Application facts**: earliest start, hours per week, pay expectation, notice
+period → **Save facts**. Cover letters may state these — and only these.
 
 Each "Generate", "Analyse fit" or letter is one or a few requests against your Claude
 plan. The app makes a request only when you press such a button — with **one exception it tells you about**:
@@ -77,17 +80,12 @@ limit); the sidebar shows the same counter beside *Settings*. At the limit nothi
 you pressed answers *"You have used 40 of 40 AI requests today — raise the limit in Settings or go on
 tomorrow"*. It goes on the next day or after you raise the limit.
 
-## 3. Check your CV repo (1 minute)
+## 3. Your CV in the app (1 minute)
 
-Step 2 of the card should be green: *Found at …/jobHunt · N bullets in your bank · 3 base CVs
-read · tectonic ready*. If it is not, it says what is wrong (folder not found, a line of
-`master_cv.tex` it cannot read); **Open Settings** shows the details under *CV repo* — also which GitHub
-repository **Pull** gets updates from.
-
-The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It writes nothing into the folder
-by itself — only when you click: **Add to bank** writes one bullet into `master_cv.tex` (see *How comments
-work*), and **Import your CV** writes the bank of a new setup. Your applications and letters stay in
-the app.
+**Settings → Your CV** shows the bullet bank's health: per job category the entries and bullets it read, and a line
+of `master_cv.tex` it cannot read, if there is one. The app writes into `data/cv_repo` only when you click:
+**Add to bank** writes one bullet into `master_cv.tex` (see *How comments work*), and the upload writes the bank of a
+new setup. Your applications and letters stay in the app's database.
 
 ## 4. Triage Today (5 minutes)
 
@@ -114,8 +112,8 @@ Home → **Today** lists what needs you, most urgent first:
 
 **On your first day** nothing is "new" — every job came in at once. Instead Today shows
 **Start here — your newest leads**: up to eight jobs nobody has touched, newest first — only jobs a
-working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
-remote, each job once even when several alerts announced it, each company once (its newest job), and no
+working student can take (no internship, no full-time job, more hours than your profile's, no senior role), in
+your profile's places or remote, each job once even when several alerts announced it, each company once (its newest job), and no
 company you already have an application or a CV and letter waiting to be sent at. Work through them the same
 way as through new jobs on any later day:
 
@@ -132,7 +130,7 @@ Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 
 ## New jobs from your alert e-mails: 📬 Fetch new jobs (1 minute, no AI)
 
 **📬 Fetch new jobs** (top bar) reads the job-alert e-mails of **LinkedIn, Indeed, Glassdoor and StepStone** and adds
-their jobs, newest first, marked **✦ new**. Only Berlin-area and remote (Germany) jobs are kept, and no senior /
+their jobs, newest first, marked **✦ new**. Only jobs in your profile's places and remote ones are kept, and no senior /
 full-time / internship titles. Nothing in your mailbox is changed: the app opens only the Gmail label
 **Job Alerts**, read-only — never the inbox.
 
@@ -145,7 +143,8 @@ Set up once:
    not under the label. To bring in StepStone mails you already have, tick "Also apply filter to matching
    conversations" when you save the filter.
 2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
-   "JobHunt", paste the 16 letters into the dialog the button opens. It is kept in the Keychain.
+   "JobHunt", paste the 16 letters into the dialog the button opens. It is kept in `data/settings/config.json`,
+   readable only by you. **Test mailbox** (setup step 4) checks the password and the label.
 
 **StepStone is the one site the app has to ask.** A StepStone e-mail does not name the job: each card links
 through a personal tracking link. For every new card that fits (place and title), the app requests that link
@@ -303,9 +302,8 @@ title and the facts you stated travel with it).
 3. **Preview the change** shows the one line that will be added to `master_cv.tex`, as a diff.
 4. **Add to bank** writes it. Not before, and never by itself.
 
-The file changes on this Mac only: JobHunt never commits or pushes it (see §10). A *new project entry* is added
-with **Projects for this job** (next section); a new job or a new degree is still written in `master_cv.tex` by
-hand — in any editor; if you edit it on another computer and push it to GitHub, **Settings → Pull now** gets it.
+The file changes in `data/cv_repo` only (see §10). A *new project entry* is added with **Projects for this job**
+(next section).
 
 **Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
 header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
@@ -375,7 +373,7 @@ Below it the app tells you, exactly, what the professional version says **beyond
 **Add it to your bank.** Choose where it goes — *New entry in "Projects"* (your project section, under the
 title this job's CV prints), or *As bullets under* one of your degrees or jobs — and press **Preview the
 change…**. You see the lines that will be added to `master_cv.tex`, as a diff. Only **Add to bank** writes
-them, on this Mac only — commit the file in your CV repo yourself when you want it on GitHub.
+them, in `data/cv_repo` only.
 
 **Use in this CV.** A written project shows **Use in this CV (vN) — new version, no AI request**: the app puts
 the entry into that CV word for word. Nothing is dropped to make room: if the CV gets longer than a page, the
@@ -584,17 +582,12 @@ document (or "du / dein / euch" in a formal one) the yellow box lists it — "se
 sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
 "3 December 2026"), never "2026-12-03".
 
-## 10. Your CV repo and GitHub
+## 10. Your CV and your data
 
-JobHunt never commits or pushes. Your applications and letters live in the app's database; the CV repo
-changes only when you click **Add to bank**, write a project into the bank or **Import your CV** — and then only on
-this Mac. To have such a change on GitHub, commit and push it in your CV repo yourself (`git add master_cv.tex`,
-`git commit`, `git push`), when you want.
-
-The other way works by itself: when the app starts it pulls the CV repo from GitHub (`git pull --ff-only` —
-**Settings → Automatic steps → Pull on start**), and **Pull now** there pulls at once. A pull that git refuses
-(for example because the folder has changes of yours that are not committed) changes nothing; the message shows
-git's own words.
+Your applications and letters live in the app's database; your CV (the bullet bank and the file you uploaded) in
+`data/cv_repo`. They change only when you click **Add to bank**, write a project into the bank or upload a CV. The
+app runs no git and sends none of it anywhere but to the AI you connected, when you press a button. Back up `data/`
+when you like — and never share it.
 
 ---
 
@@ -617,7 +610,7 @@ It was not possible while the app was built, so the first time is the test. It i
 3. If the test or the CV fails, the message says why; switch back to **Use my Claude subscription**
    and keep the message.
 
-The key is stored only in `~/.jobhunt/config.json` (readable by you alone) and is never shown again in
+The key is stored only in `data/settings/config.json` (readable by you alone) and is never shown again in
 full.
 
 Note: the app typesets with tectonic; another LaTeX tool (pdfLaTeX in an online editor) can break a page one
@@ -627,7 +620,8 @@ line differently. If you send a PDF made elsewhere, look at it once before sendi
 
 ## If something looks wrong
 
-- **"JobHunt is not running"** — the terminal with `./run.sh` was closed. Start it again; nothing is lost.
+- **"JobHunt is not running"** — Docker Desktop was closed or the container stopped. `docker compose up -d` in
+  the `jobhunt-app` folder starts it again; nothing is lost.
 - **A CV run fails** — the message names the cause (AI limit reached, posting missing, bank unreadable).
   Nothing half-made is stored. Try again.
 - **"You have used 40 of 40 AI requests today"** — the app's own daily budget, not your Claude plan. Nothing
@@ -639,10 +633,8 @@ line differently. If you send a PDF made elsewhere, look at it once before sendi
   editor); the app only ever adds.
 - **A job is missing** — jobs live in the app's database, not in the CV repo: **📬 Fetch new jobs** reads new
   alert e-mails, **＋ Add job** adds one by hand. A job from an alert is only kept when its place is one of
-  **Settings → Which alert jobs to keep** (or it is remote, if ticked).
-- **A pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
-  under it has the one command that changes it.
+  **Settings → Your profile** (or it is remote, if ticked).
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read
   on every tab change); reload the page.
-- Everything the app keeps is in `jobhunt-app/data/` (its database and PDFs) and in your CV repo.
-  Deleting `data/` resets the app; your CV repo is untouched.
+- Everything the app keeps is in `jobhunt-app/data/`: the database and PDFs, your CV (`data/cv_repo`), your
+  settings and secrets (`data/settings`) and the AI logins (`data/home`). Deleting `data/` resets the app.

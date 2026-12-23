@@ -57,8 +57,8 @@ class Server:
     def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False,
                  now: str | None = None) -> None:
         self.now = now                    # The moment the process's clock stands at (JOBHUNT_NOW); None: the real clock
-        # fresh: a new install — no CV repo chosen yet; `self.my_cv` is a folder with the candidate's own CV (one main.tex
-        # in moderncv) and no bullet bank. Nothing of the user's is near it.
+        # fresh: a new install — an empty data/ folder (the CV repo is data/cv_repo, not there yet); the candidate uploads
+        # their own CV (one main.tex in moderncv). Nothing of the user's is near it.
         self.fresh = fresh
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
         # A scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
@@ -67,8 +67,8 @@ class Server:
         self.provider = provider          # None: a first start — no AI connected
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
-        self.my_cv = self.tmp / "my-cv"
         self.cv_repo = self.tmp / "cv_repo"
+        self.data_cv_repo = self.tmp / "data" / "cv_repo"     # where a fresh install keeps the CV it is given
         self.port = free_port()
         self.base = f"http://127.0.0.1:{self.port}"
         self.proc: subprocess.Popen | None = None
@@ -88,12 +88,9 @@ class Server:
                          ("commit", "-q", "-m", "CV repo"), ("remote", "add", "origin", str(self.remote)),
                          ("push", "-q", "-u", "origin", "main")):
                 self.run_git(self.cv_repo, *args)
-        if self.fresh:
-            self.my_cv.mkdir()
-            shutil.copy(FIXTURE_IMPORT / "moderncv.tex", self.my_cv / "main.tex")
-        else:
+        if not self.fresh:
             env.update(JOBHUNT_CV_REPO=str(self.cv_repo))
-        env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_KEYCHAIN="0",          # the real Keychain is never touched
+        env.update(JOBHUNT_PORT=str(self.port),
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
                    JOBHUNT_NO_FETCH="1")
         if self.provider:
@@ -101,8 +98,6 @@ class Server:
         if self.now:
             env.update(JOBHUNT_NOW=self.now)
         saved = {} if self.budget is None else {"ai_daily_budget": self.budget}
-        if self.fresh:                    # the default folder (../jobHunt beside the app) must not be what a fresh start finds
-            saved["cv_repo"] = str(self.tmp / "no-cv-yet")
         if saved:
             home = self.tmp / "home"
             home.mkdir(mode=0o700, exist_ok=True)
@@ -171,10 +166,11 @@ class Server:
         return done.stdout
 
     # ---- HTTP (stdlib only) --------------------------------------------------------------
-    def request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict, bytes]:
-        data = json.dumps(body).encode() if body is not None else None
+    def request(self, method: str, path: str, body: dict | bytes | None = None,
+                content_type: str = "application/json") -> tuple[int, dict, bytes]:
+        data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method,
-                                     headers={"X-JobHunt": "1", "Content-Type": "application/json"})
+                                     headers={"X-JobHunt": "1", "Content-Type": content_type})
         try:
             with urllib.request.urlopen(req, timeout=30) as response:
                 return response.status, dict(response.headers), response.read()
