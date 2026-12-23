@@ -85,8 +85,8 @@ class RunService:
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
                  default_language: Callable[[], str] = lambda: "auto",
                  default_layout: Callable[[], Layout] = Layout):
-        self.default_language = default_language                       # Settings: what "Auto" means (T63)
-        self.default_layout = default_layout                           # Settings: link texts and section titles (T99)
+        self.default_language = default_language                       # Settings: what "Auto" means
+        self.default_layout = default_layout                           # Settings: link texts and section titles
         self.fetch_posting = fetch_posting
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
@@ -134,7 +134,7 @@ class RunService:
         return self.store.fail_unfinished_runs(
             "interrupted", "JobHunt was restarted while this CV was being made — start it again.", self._now())
 
-    # ---- layout of one CV, without the AI (T99) ---------------------------------------------
+    # ---- layout of one CV, without the AI ---------------------------------------------------
     def relayout(self, version_id: int, layout: Layout) -> int:
         """A new version of the same CV with `layout` as what this CV changes on top of the default of
         Settings (link texts, section titles) — rendered and compiled again, no AI request. Returns the new
@@ -167,7 +167,7 @@ class RunService:
     def _derive(self, version: dict[str, Any], *, tex: str, pdf: bytes, layout: dict, outcome: dict, failure: str,
                 draft: dict | None = None, guard: dict | None = None, changes: dict | None = None,
                 dropped: list | None = None) -> int:
-        """Store a version the app made from `version` without the AI (T99, T112): what is not given is that
+        """Store a version the app made from `version` without the AI (a layout, bullets of the Bank): what is not given is that
         version's. Its run has an empty comment and `version` as its parent, so a feedback chain passes through."""
         lead_id = version["lead_id"]
         run_id = self._create(lead_id, "", version["language"], version["category"], version["id"])
@@ -201,7 +201,7 @@ class RunService:
             raise UnknownVersion(version_id)
         return self.start(version["lead_id"], FIT_REQUEST, version["language"], version["category"], parent_version_id=version_id)
 
-    # ---- bullets of the Bank into one CV, without the AI (T112) ------------------------------
+    # ---- bullets of the Bank into one CV, without the AI ------------------------------------
     def drop_duplicate(self, version_id: int, bullet_id: str) -> int:
         """"Keep only the project" (T121): a new version of that CV without the bullet of a comment that says what
         a project entry of the Bank in the same CV says — the fact is the Bank's now. No AI request. Raises

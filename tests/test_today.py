@@ -136,3 +136,23 @@ def test_count_is_the_number_of_lines_and_every_line_has_exactly_one_action(clie
     assert view["count"] == len(items)
     assert all(set(i["action"]) == {"label", "href"} for i in items)
     assert {(i["company"]) for i in items} >= {"Lucerne Publishing", MUELLER}
+
+
+def test_a_job_ready_to_send_takes_its_company_out_of_start_here(client):
+    from tests.test_iteration17 import fresh, start
+    fresh(client)
+    ready = add_job(client, "Ready GmbH", title="Werkstudent BI", location="Berlin")
+    add_job(client, "Ready", title="Werkstudent Data Engineering", location="Berlin")
+    add_job(client, "Other AG", location="Berlin")
+    assert sorted(start(client)) == ["Other AG | Werkstudent Data", "Ready GmbH | Werkstudent BI"]     # the company once
+    cv_and_letter(client, ready["id"])
+    # a CV and a letter wait to be sent: the user is at this company, so its other job is not offered either
+    assert [i["lead_id"] for i in section(client, "ready")] == [ready["id"]]
+    assert start(client) == ["Other AG | Werkstudent Data"]
+
+
+def test_the_answers_and_apply_pack_routes_are_gone(client):
+    lead = lead_of(client, MUELLER)
+    for path in (f"/api/leads/{lead['id']}/form-answers", f"/api/leads/{lead['id']}/apply-pack"):
+        assert client.post(path, json={}).status_code in (404, 405), path
+    assert "form_answers" not in client.get(f"/api/leads/{lead['id']}").json()["docs"]

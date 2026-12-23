@@ -240,7 +240,7 @@ def run() -> None:
         step("posting from the browser lands on its lead (wrong token refused); chips 16–20 h/week · 15 €/h · start now; "
              "3 variant groups in the bank")
 
-        # ---- iteration 2: auto-analysis, deadline, a CV and its cover letter ---------------------------
+        # ---- automatic fit analysis, deadline, a CV and its cover letter -------------------------------
         blue = handed["lead"]["id"]
         marked = server.call("PATCH", f"/api/leads/{blue}", {"saved": True})
         check(marked["auto_analysis"] is True, "bookmarking a job with a posting did not queue its fit analysis")
@@ -398,7 +398,7 @@ def run() -> None:
         step(f"AI budget: {before['used']} requests counted; a CV and its letter used the rest of the day's budget, request {used + 3} was "
              f"refused before it was sent (“{refused['message'][:44]}…”), Today said so, and after raising the limit the next job was made ready")
 
-        # T63: one language for everything of one application — decided by the app and said before a request is spent
+        # One language for everything of one application — decided by the app and said before a request is spent
         german = fresh[0]["id"]
         posting = server.call("PUT", f"/api/leads/{german}/posting", {"text": (
             "Werkstudent Datenqualität (w/m/d). Du unterstützt unser Team bei der Sicherstellung der Datenqualität und "
@@ -853,7 +853,7 @@ LINKEDIN_JOB = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deploym
 
 
 def iteration_19() -> None:
-    """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two jobs of one
+    """Names, documents, start dates and company postings against the real process, the clock standing at Friday 2026-12-04: two jobs of one
     company each get a CV and a letter; a posting's documents are needed / optional / for later, its start is read
     as postings write it and compared with the facts; a name in its own letters, the thank-you with the interviewer's
     address, nothing to send before an interview; and the company's own posting for a

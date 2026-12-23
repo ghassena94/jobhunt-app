@@ -396,7 +396,7 @@ $('#drawer').addEventListener('click', async e => {
     } else if ($('#act-int-day') && time) { return toast('An interview needs its day — pick the date too'); }
     return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today' : 'Application saved');
   }
-  if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // T183
+  if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // the company's own posting
   if (e.target.id === 'posting-paste') {
     let text = '';
     try { text = (await navigator.clipboard.readText()).trim(); }

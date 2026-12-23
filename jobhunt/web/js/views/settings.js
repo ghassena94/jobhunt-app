@@ -124,7 +124,7 @@ function languageCard() {
     <p class="note">One rule for the CV, the cover letter, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then — for the letter, the prep sheet and the follow-up — the language of the CV the job already has, then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
 }
 
-// T59: the daily limit of AI requests, and how many of them today has used.
+// The daily limit of AI requests, and how many of them today has used.
 function budgetCard() {
   const u = S.ai_usage || { used: 0, limit: S.ai_daily_budget, left: null };
   const full = u.left === 0;

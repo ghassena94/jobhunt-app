@@ -88,13 +88,13 @@ class Config(BaseModel):
     pull_on_start: bool = True
     alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
     alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
-    auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
+    auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
-    ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
-    weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal (T141)
-    default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
-    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
-    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV (T99): cv.layout.Layout as a dict
+    ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
+    weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal
+    default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one
+    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded
+    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV: cv.layout.Layout as a dict
 
     @field_validator("cv_layout", mode="before")
     @classmethod

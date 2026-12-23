@@ -344,7 +344,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .chip.fact{background:#6bb6ff1a;color:#a9d4ff}
 .chip.closed{background:#2a2a2a;color:#8d8d8d;text-decoration:line-through}
 
-/* T34 — application facts */
+/* application facts */
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:10px}
 .facts label{display:flex;flex-direction:column;gap:4px}
 .facts-note{margin-top:10px}
