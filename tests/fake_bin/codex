@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""A stand-in for OpenAI's Codex CLI (tests only).
+
+Records argv, stdin, cwd, the environment and the --output-schema file to the JSON file named by
+FAKE_CODEX_RECORD and prints `codex exec --json` events chosen by FAKE_CODEX_MODE. The event and error
+texts follow the openai/codex source (exec_events.rs, protocol/src/error.rs, cli/src/login.rs).
+"""
+import json
+import os
+import sys
+import time
+
+argv = sys.argv[1:]
+mode = os.environ.get("FAKE_CODEX_MODE", "structured")
+if argv == ["--version"]:
+    if mode == "broken_version":
+        sys.exit(3)
+    print("codex-cli 0.160.0")
+    sys.exit(0)
+
+record = os.environ.get("FAKE_CODEX_RECORD")
+if record:
+    schema = argv[argv.index("--output-schema") + 1] if "--output-schema" in argv else None
+    with open(record, "w", encoding="utf-8") as f:
+        json.dump({"argv": argv, "stdin": sys.stdin.read(), "cwd": os.getcwd(), "cwd_files": os.listdir("."),
+                   "env": dict(os.environ), "schema": json.load(open(schema)) if schema else None}, f)
+
+answer = os.environ.get("FAKE_CODEX_ANSWER", '{"ok": true}')
+USAGE = {"input_tokens": 9, "cached_input_tokens": 0, "output_tokens": 4, "reasoning_output_tokens": 2}
+
+
+def emit(*events):
+    for event in events:
+        print(json.dumps(event))
+
+
+def message(text):
+    return {"type": "item.completed", "item": {"id": "item_1", "type": "agent_message", "text": text}}
+
+
+def failed(text, code=1):
+    emit({"type": "thread.started", "thread_id": "t-1"}, {"type": "turn.started"},
+         {"type": "error", "message": text}, {"type": "turn.failed", "error": {"message": text}})
+    sys.exit(code)
+
+
+START = [{"type": "thread.started", "thread_id": "t-1"}, {"type": "turn.started"},
+         {"type": "item.completed", "item": {"id": "item_0", "type": "reasoning", "text": "thinking"}}]
+DONE = {"type": "turn.completed", "usage": USAGE}
+
+if mode == "structured":
+    emit(*START, message(answer), DONE)
+elif mode == "fenced":
+    emit(*START, message("```json\n" + answer + "\n```"), DONE)
+elif mode == "no_message":
+    emit(*START, DONE)
+elif mode == "not_json":
+    emit(*START, message("I could not do that."), DONE)
+elif mode == "garbage":
+    print("Welcome to Codex!")
+elif mode == "not_logged_in":
+    sys.stderr.write("Not logged in\n")
+    sys.exit(1)
+elif mode == "auth":
+    failed("unexpected status 401 Unauthorized: Your authentication token has expired. Please log in again.")
+elif mode == "rate":
+    failed("You\u2019ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit "
+           "https://chatgpt.com/settings/usage to purchase more credits or try again at 5:12 PM.")
+elif mode == "not_in_plan":
+    failed("To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus.")
+elif mode == "refusal":
+    failed("The model returned a refusal.")
+elif mode == "truncated":
+    failed("Incomplete response returned, reason: max_output_tokens")
+elif mode == "crash":
+    sys.stderr.write("Segmentation fault in module xyz\n" + "x" * 500)
+    sys.exit(2)
+elif mode == "slow":
+    time.sleep(5)
+    emit(*START, message(answer), DONE)
