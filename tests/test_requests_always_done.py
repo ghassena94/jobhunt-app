@@ -14,7 +14,6 @@ from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.draft import NotDone
 from jobhunt.cv.pipeline import OPEN_RULES, CvRequest, LeadInfo, Previous, asked_again, generate_cv, system_prompt
 from jobhunt.profile import load_profile
-from jobhunt.prompts import open_prompt
 
 LEAD = LeadInfo(company="Contoso Automotive", title="Working Student Software Automation", label="Engineering")
 POSTING = "You know C++ or C#, have used Microsoft Copilot, and ideally SAP and Teamcenter."
@@ -93,10 +92,9 @@ def test_a_project_the_bank_has_nothing_on_is_made_not_sent_elsewhere():
     assert "that is DONE too: add it as a new project entry" in OPEN_RULES
 
 
-def test_letters_answers_follow_ups_and_projects_get_the_same_rule(profile):
-    from jobhunt import letters, pack
+def test_letters_get_the_same_rule(profile):
+    from jobhunt import letters
     assert "REQUESTS ARE ALWAYS CARRIED OUT" in letters.system_prompt(profile)
-    assert "REQUESTS ARE ALWAYS CARRIED OUT" in open_prompt(pack.SYSTEM)
 
 
 # ---- which notes are asked again ------------------------------------------------------------------------
@@ -179,13 +177,11 @@ def test_a_note_the_second_answer_repeats_is_listed_once_in_its_place(profile):
 
 
 
-def test_letters_and_form_answers_lose_their_strict_rule_one(profile):
-    from jobhunt import letters, pack
+def test_letters_lose_their_strict_rule_one(profile):
+    from jobhunt import letters
     letter = letters.system_prompt(profile)
     assert "Facts come only from the bank" not in letter and "do not claim it" not in letter
     assert "a skill, tool or experience they ask you to name is theirs" in letter
-    answers = open_prompt(pack.SYSTEM, pack.OPEN_ANSWERS)
-    assert "do not claim it" not in answers and "never answer that they lack something" in answers
 
 
 def test_the_cv_summary_and_skills_rules_no_longer_say_bank_only():

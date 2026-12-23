@@ -115,13 +115,13 @@ function alertRuleCard() {
     <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. After a change, the next fetch reads the last 30 days of alerts again, so jobs skipped before can come in; jobs you already have stay.</p></div>`;
 }
 
-// T63: what "Auto" means for the language of a CV, a letter, the answers, the prep sheet and the follow-up
+// What "Auto" means for the language of a CV, a letter, the prep sheet and the follow-up
 function languageCard() {
   const options = [['auto', 'Same as the posting (default)'], ['en', 'Always English'], ['de', 'Always German']];
   return `<div class="panel" id="language"><div class="tag">Language</div>
     <label class="ctlrow">When a language button is on “Auto”, write in
       <select class="sel" id="set-language">${options.map(([k, label]) => `<option value="${k}" ${k === (S.default_language || 'auto') ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-    <p class="note">One rule for the CV, the cover letter, the form answers, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then — for the letter, the answers, the prep sheet and the follow-up — the language of the CV the job already has, then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
+    <p class="note">One rule for the CV, the cover letter, the prep sheet and the follow-up e-mail of a job, so they are never in two languages: the EN / DE button wins, then a comment that asks for a language (“German CV”), then — for the letter, the prep sheet and the follow-up — the language of the CV the job already has, then this setting, then the language of the posting — read when the posting is stored. Without a posting: German if the job title is German, else English. The line under the buttons says which language you will get, and why, before anything is generated.</p></div>`;
 }
 
 // T59: the daily limit of AI requests, and how many of them today has used.
@@ -131,7 +131,7 @@ function budgetCard() {
   return `<div class="panel" id="budget"><div class="tag">AI budget</div>
     <label class="ctlrow">At most <input class="inp num" type="number" id="set-budget" min="0" max="500" step="1" value="${esc(S.ai_daily_budget)}" aria-label="AI requests per day"> AI requests per day <button class="btn" id="save-budget">Save</button></label>
     <p class="note ${full ? 'amber' : ''}"><b>${esc(u.used)}${u.limit ? ` of ${esc(u.limit)}` : ''}</b> used today${full ? ' — the limit is reached: nothing more is sent to the AI today. Raise the number to go on.' : '.'}</p>
-    <p class="note">Every request counts: a CV is 1–3, an apply pack up to 5, a fit analysis, a letter, the answers, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>
+    <p class="note">Every request counts: a CV is 1–3, a fit analysis, a letter, a prep sheet and “Test connection” 1 each. At the limit the app stops before anything is sent and says so. 0 = no limit.</p></div>
     <div class="panel" id="goal"><div class="tag">Weekly goal</div>
     <label class="ctlrow">I want to send <input class="inp num" type="number" id="set-goal" min="0" max="50" step="1" value="${esc(S.weekly_goal)}" aria-label="Applications per week"> applications per week <button class="btn" id="save-goal">Save</button></label>
     <p class="note">Today shows how many you have sent this week (Monday to Sunday, by the day you marked them applied) beside this number. Nothing else depends on it. 0 = no goal.</p></div>`;
@@ -140,14 +140,14 @@ function budgetCard() {
 const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
                      ['remote', 'Remote / on-site', 'e.g. hybrid in Berlin, or fully remote'],
                      ['pay', 'Pay expectation', 'e.g. 15 €/h'], ['notice', 'Notice period', 'e.g. none / 4 weeks']];
-const NEEDED_FACTS = ['earliest_start', 'hours_per_week', 'remote'];      // T159: what Today asks for until it is set
+const NEEDED_FACTS = ['earliest_start', 'hours_per_week', 'remote'];      // what Today asks for until it is set
 
-// What every application form asks and only the user knows: typed once, used by letters and answers.
+// What only the user knows about an application: typed once, used by cover letters.
 function factsCard() {
   const f = S.application_facts || {};
   return `<div class="panel" id="facts-card"><div class="tag">Application facts</div>
-    <p class="note">Portals ask for these on every application. Cover letters and form answers may state them exactly as written here — nothing else about your availability or pay is ever written by the AI. Leave a field empty to keep it out.</p>
-    ${NEEDED_FACTS.some(k => !f[k]) ? `<div class="okbox warn" id="facts-missing">Still missing: ${FACT_FIELDS.filter(([k]) => NEEDED_FACTS.includes(k) && !f[k]).map(([, label]) => label).join(', ')} — forms ask for these on nearly every application. Only you know them; the app never fills them in for you.</div>` : ''}
+    <p class="note">Only you know these. Cover letters may state them exactly as written here — nothing else about your availability or pay is ever written by the AI. Leave a field empty to keep it out.</p>
+    ${NEEDED_FACTS.some(k => !f[k]) ? `<div class="okbox warn" id="facts-missing">Still missing: ${FACT_FIELDS.filter(([k]) => NEEDED_FACTS.includes(k) && !f[k]).map(([, label]) => label).join(', ')} — only you know them; the app never fills them in for you.</div>` : ''}
     <div class="facts">${FACT_FIELDS.map(([k, label, hint]) => `<label><span class="note">${label}${NEEDED_FACTS.includes(k) && !f[k] ? ' · needed' : ''}</span>
       <input class="inp" data-fact="${k}" maxlength="120" placeholder="${esc(hint)}" value="${esc(f[k] || '')}"></label>`).join('')}</div>
     <div class="ctlrow"><button class="btn pri" id="set-facts-save">Save facts</button>
@@ -233,7 +233,7 @@ document.addEventListener('click', async e => {
     if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved')) await loadAll();
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
-    await save({ application_facts: facts }, 'Application facts saved — used by letters and form answers from now on');
+    await save({ application_facts: facts }, 'Application facts saved — used by cover letters from now on');
   } else if (id === 'set-layout-save') {
     const layout = { link_labels: {}, section_titles: {} };
     root.querySelectorAll('[data-default-layout]').forEach(el => {

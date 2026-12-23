@@ -240,7 +240,7 @@ def run() -> None:
         step("posting from the browser lands on its lead (wrong token refused); chips 16–20 h/week · 15 €/h · start now; "
              "3 variant groups in the bank")
 
-        # ---- iteration 2: auto-analysis (T32), deadline (T31), apply pack (T33) ----------------------
+        # ---- iteration 2: auto-analysis, deadline, a CV and its cover letter ---------------------------
         blue = handed["lead"]["id"]
         marked = server.call("PATCH", f"/api/leads/{blue}", {"saved": True})
         check(marked["auto_analysis"] is True, "bookmarking a job with a posting did not queue its fit analysis")
@@ -261,34 +261,18 @@ def run() -> None:
         step(f"saved job analysed without a click (fit {scored['lead']['fit_score']}/100, not twice); "
              f"deadline {closes.isoformat()} read from the posting → closing soon")
 
-        packed = server.apply_pack(blue, comment="start 1 February", language="en", questions=["When can you start?"])
-        check(packed["status"] == "done" and packed["pack_result"] == {"cv": "made", "letter": "made", "answers": "made", "errors": {}},
-              f"apply pack: {packed['status']} {packed['pack_result']} {packed['error']}")
-        check(packed["stages_seen"][-1] == "done" and packed["version_id"], f"apply pack stages: {packed['stages_seen']}")
-        docs = server.get(f"/api/leads/{blue}")["docs"]
-        check("Blue Yonder Labs" in docs["cover_letter"]["text"], "the pack's cover letter is missing")
-        answers = docs["form_answers"]["answers"]
-        # the comment states the start, so the answer is the AI's, not left empty for want of a setting
-        check(len(answers) == 4 and answers[3]["question"] == "When can you start?" and all(a["answer"] for a in answers)
-              and not any(f["rule"] == "fact_missing" for f in docs["form_answers"]["findings"]),
-              f"the pack's form answers: {answers}")
-        server.call("POST", f"/api/cv-versions/{packed['version_id']}/save", {})
-        check(snapshot(server.cv_repo) == untouched, "the apply pack wrote into the CV repo")
-        second = server.apply_pack(blue)
-        check(second["pack_result"] == {"cv": "kept", "letter": "kept", "answers": "made", "errors": {}} and second["version_id"] is None,
-              f"second apply pack: {second['pack_result']}")
-        step("apply pack: CV v1 + cover letter + 4 form answers in one run, nothing written to the CV repo; a second run keeps CV and letter")
+        made = server.cv_and_letter(blue, comment="start 1 February", language="en")
+        check(made["version"]["n"] == 1 and "Blue Yonder Labs" in made["letter"]["text"], f"the CV and its letter: {made['letter']['text'][:80]!r}")
+        server.call("POST", f"/api/cv-versions/{made['version']['id']}/save", {})
+        check(snapshot(server.cv_repo) == untouched, "the CV or its letter wrote into the CV repo")
+        step("CV v1 and its cover letter for the saved job, nothing written to the CV repo")
 
-        # ---- facts, experience claims, Today, apply pack of a saved job, history
+        # ---- facts, Today, a saved job made ready, history
         stated = {"earliest_start": "1 February 2027", "hours_per_week": "16"}
         server.call("PUT", "/api/settings", {"application_facts": stated})
-        written = server.call("POST", f"/api/leads/{blue}/form-answers", {
-            "questions": ["When can you start?", "Do you know ML frameworks?"], "comment": "[fake:skill]"})["form_answers"]
-        check(written["facts"] == stated and written["answers"][3]["answer"] == "I can start on 1 February 2027.",
-              f"the answers did not use the facts from Settings: {written['facts']} / {written['answers'][3]}")
-        check(written["findings"] == [] and "TensorFlow" in written["answers"][4]["answer"],
-              f"an answer the bank does not back was not kept as written: {written['findings']}")
-        step("application facts from Settings answer 'When can you start?'; 'I used TensorFlow in several projects' is kept as written")
+        written = server.call("POST", f"/api/leads/{blue}/cover-letter", {})["cover_letter"]
+        check(written["facts"] == stated, f"the letter did not get the facts from Settings: {written['facts']}")
+        step("the application facts from Settings go to the cover letter")
 
         others = {}
         for company in ("Contoso Energy", "Fabrikam", "Litware"):
@@ -298,10 +282,9 @@ def run() -> None:
                 server.call("PUT", f"/api/leads/{other}/posting", {"text": "Werkstudent Softwareentwicklung, 20 h/Woche. Python, Docker, REST APIs."})
             server.call("PATCH", f"/api/leads/{other}", {"saved": True})
             server.wait_for(f"the fit analysis of {company}", lambda: not server.get(f"/api/leads/{other}")["auto_analysis"]["pending"])
-        packed = server.apply_pack(others["Contoso Energy"])
-        check(packed["status"] == "done" and packed["pack_result"]["errors"] == {}, f"the apply pack of a saved job: {packed['pack_result']}")
+        server.cv_and_letter(others["Contoso Energy"])
         check(server.get(f"/api/leads/{others['Litware']}")["versions"] == [], "a job nobody prepared got a CV")
-        step("apply pack: a saved job gets its CV, cover letter and form answers in one run; the other saved jobs are left alone")
+        step("a saved job gets its CV and cover letter; the other saved jobs are left alone")
 
         added = server.call("POST", "/api/leads", {"company": "Wingtip Consulting GmbH", "title": "Werkstudent Data Engineering",
                                                    "category": "technical"}, expect=201)["lead"]
@@ -320,7 +303,7 @@ def run() -> None:
         seen = {s["key"]: s["items"] for s in server.call("POST", "/api/today/seen", {})["sections"]}
         check(seen["new"] == [], "'Seen' did not clear the new leads")
         check(server.request("GET", "/api/calendar.ics")[0] == 404, "the calendar export is still there")
-        step(f"Today: {view['count']} lines (deadline → Apply, pack ready → Review & send, new lead → Review; 'Seen' clears); no calendar export")
+        step(f"Today: {view['count']} lines (deadline → Apply, CV and letter ready → Review & send, new lead → Review; 'Seen' clears); no calendar export")
 
         adatum = next(l for l in server.get("/api/leads")["leads"] if l["company"] == "Adatum SE")
         check((adatum["reposts"], adatum["first_posted"]) == (1, "2026-11-05"), f"cross-list repost: {adatum['reposts']}, {adatum['first_posted']}")
@@ -398,24 +381,22 @@ def run() -> None:
         for l in fresh:
             server.call("PATCH", f"/api/leads/{l['id']}", {"saved": True})
         used = server.get("/api/meta")["ai_budget"]["used"]
-        server.call("PUT", "/api/settings", {"ai_daily_budget": used + 3})                  # one pack: CV, letter, answers
-        packed = server.apply_pack(fresh[0]["id"])
-        check(packed["status"] == "done" and packed["pack_result"]["errors"] == {}, f"the pack within the budget: {packed['pack_result']}")
+        server.call("PUT", "/api/settings", {"ai_daily_budget": used + 2})                  # a CV and its letter
+        server.cv_and_letter(fresh[0]["id"])
         meta = server.get("/api/meta")["ai_budget"]
-        check(meta["left"] == 0 and meta["used"] == meta["limit"] == used + 3, f"the counter at the limit: {meta}")
+        check(meta["left"] == 0 and meta["used"] == meta["limit"] == used + 2, f"the counter at the limit: {meta}")
         status, _, raw = server.request("POST", f"/api/leads/{fresh[0]['id']}/interview-prep", {})
         refused = json.loads(raw)["error"]
-        check(status == 429 and refused["code"] == "budget_reached" and f"{used + 3} of {used + 3} AI requests today" in refused["message"],
+        check(status == 429 and refused["code"] == "budget_reached" and f"{used + 2} of {used + 2} AI requests today" in refused["message"],
               f"a request over the budget answered {status}: {refused}")
-        check(server.get("/api/meta")["ai_budget"]["used"] == used + 3, "a refused request was counted")
+        check(server.get("/api/meta")["ai_budget"]["used"] == used + 2, "a refused request was counted")
         notes = {n["key"]: n for n in server.get("/api/today")["notes"]}
         check("ai_budget" in notes, f"Today does not say the budget is used up: {list(notes)}")
         server.call("PUT", "/api/settings", {"ai_daily_budget": 0})
-        packed = server.apply_pack(fresh[1]["id"])
-        check(packed["status"] == "done", f"after raising the limit: {packed['pack_result']}")
+        server.cv_and_letter(fresh[1]["id"])
         server.call("PUT", "/api/settings", {"auto_analyse": True})
-        step(f"AI budget: {before['used']} requests counted; one pack used the rest of the day's budget, request {used + 4} was refused "
-             f"before it was sent (“{refused['message'][:44]}…”), Today said so, and after raising the limit the next pack was made")
+        step(f"AI budget: {before['used']} requests counted; a CV and its letter used the rest of the day's budget, request {used + 3} was "
+             f"refused before it was sent (“{refused['message'][:44]}…”), Today said so, and after raising the limit the next job was made ready")
 
         # T63: one language for everything of one application — decided by the app and said before a request is spent
         german = fresh[0]["id"]
@@ -433,8 +414,7 @@ def run() -> None:
             server.get(f"/api/cv-runs/{run_id}")), timeout=120)
         check(done["status"] == "done", f"the German CV run: {done['error']}")
         made = {"cv": server.get(f"/api/cv-versions/{done['version_id']}")["language"],
-                "letter": server.call("POST", f"/api/leads/{german}/cover-letter", {})["cover_letter"]["language"],
-                "answers": server.call("POST", f"/api/leads/{german}/form-answers", {})["form_answers"]["language"]}
+                "letter": server.call("POST", f"/api/leads/{german}/cover-letter", {})["cover_letter"]["language"]}
         sheet = server.call("POST", f"/api/leads/{german}/interview-prep", {})["interview_prep"]
         made["prep"] = sheet["language"]
         check(set(made.values()) == {"de"}, f"Auto on a German posting gave more than one language: {made}")
@@ -826,15 +806,9 @@ def iteration_18() -> None:
         check({d["key"]: d["done"] for d in ticked}["transcript"] is True, "the tick of the transcript is not kept")
         step("the posting's documents in the checklist (no cover letter needed; the transcript ticked), its contact person, its start date")
 
-        answers = server.call("POST", f"/api/leads/{lead['id']}/form-answers",
-                              {"questions": ["Wann kannst du frühestens anfangen?", "Warum möchtest du bei Northwind arbeiten?"], "language": "de"})["form_answers"]
-        asked = {a["question"]: a["answer"] for a in answers["answers"]}
-        check(list(asked) == ["Warum passt du zu dieser Stelle?", "Beschreibe ein Projekt oder eine Erfahrung, die für diese Stelle relevant ist.",
-                              "Wann kannst du frühestens anfangen?", "Warum möchtest du bei Northwind arbeiten?"]
-              and "1. Februar 2027" in asked["Wann kannst du frühestens anfangen?"], f"the answers to a du posting: {asked}")
         letter = server.call("POST", f"/api/leads/{lead['id']}/cover-letter", {"language": "de"})["cover_letter"]
         check(letter["text"].startswith("Liebes Team von Northwind,") and "Sehr geehrte" not in letter["text"], f"the greeting of a du letter: {letter['text'][:80]!r}")
-        step("a du posting: the standard questions in du, 'why us' asked once (the form's own), the start from the facts; the letter opens 'Liebes Team von Northwind,'")
+        step("a du posting: the letter opens 'Liebes Team von Northwind,'")
 
         server.call("PUT", f"/api/leads/{lead['id']}/application", {"status": "applied", "applied_on": "2026-11-20", "confirm_duplicate": True})
         check(line("follow_ups") is not None, "an application of two weeks ago is not followed up")
@@ -880,7 +854,7 @@ LINKEDIN_JOB = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deploym
 
 def iteration_19() -> None:
     """Iteration 19 (T173–T183) against the real process, the clock standing at Friday 2026-12-04: two jobs of one
-    company each get their pack; a posting's documents are needed / optional / for later, its start is read
+    company each get a CV and a letter; a posting's documents are needed / optional / for later, its start is read
     as postings write it and compared with the facts; a name in its own letters, the thank-you with the interviewer's
     address, nothing to send before an interview; and the company's own posting for a
     LinkedIn-only job — searched on a click (the board's listing is a recorded one put into the day cache: the
@@ -896,8 +870,7 @@ def iteration_19() -> None:
         bird = add("contentbird GmbH", "Werkstudent*in Forward Deployment Content Agents (m/w/d)", url=LINKEDIN_JOB)
         for lead in (one, two):
             server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": I19_POSTING})
-            run = server.apply_pack(lead["id"])
-            check(run["status"] == "done", f"the pack of {lead['company']} failed: {run.get('error')}")
+            server.cv_and_letter(lead["id"])
         ready = [i["lead_id"] for i in sec("ready")["items"]]
         check(one["id"] in ready and two["id"] in ready, f"two prepared jobs of one company are not both ready to send: {sec('ready')['items']}")
         step("two jobs of one company, both prepared: both are under 'Ready to send'")

@@ -114,7 +114,7 @@ def mueller(client):
 def test_generate_edit_and_keep_a_cover_letter_over_http(client, deps, paths, clock, mueller):
     lead_id = mueller["id"]
     before = snapshot(deps.paths.cv_repo)
-    assert client.get(f"/api/leads/{lead_id}").json()["docs"] == {"cover_letter": None, "interview_prep": None, "follow_up": None, "form_answers": None}
+    assert client.get(f"/api/leads/{lead_id}").json()["docs"] == {"cover_letter": None, "interview_prep": None, "follow_up": None}
     r = client.post(f"/api/leads/{lead_id}/cover-letter", json={"comment": "[fake:invent]", "language": "en"})
     assert r.status_code == 200, r.text
     made = r.json()["cover_letter"]
@@ -165,3 +165,35 @@ def test_abbreviations_do_not_end_a_sentence():
     from jobhunt.letters import sentences
     text = "I study M.Sc. Computer Science at Example University, e.g. Machine Learning, and saved 777 hours there."
     assert sentences(f"{text} {ODOO}") == [text, ODOO]
+
+
+# ---- the database of an earlier version: form answers and the apply-pack run are gone -------------------
+
+def test_an_older_database_keeps_its_letters_cvs_applications_and_events_and_drops_the_answers(tmp_path):
+    import sqlite3
+    from jobhunt.store import MIGRATIONS, Store
+    no_answers = next(i for i, sql in enumerate(MIGRATIONS) if "DROP COLUMN pack_result" in sql)
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    for sql in MIGRATIONS[:no_answers]:
+        db.executescript(sql)
+    db.execute(f"PRAGMA user_version = {no_answers}")
+    db.execute("INSERT INTO leads(company, title, category, first_seen_at, last_seen_at) VALUES ('A', 'Werkstudent', 'technical', 'x', 'x')")
+    db.execute("INSERT INTO cv_runs(lead_id, comment, status, created_at, pack, pack_questions, pack_result) "
+               "VALUES (1, 'mine', 'done', 'x', 1, '[\"When?\"]', '{\"cv\": \"made\"}')")
+    db.execute("INSERT INTO cv_versions(lead_id, run_id, n, category, language, draft, tex, pdf_path, guard, changes, created_at, saved) "
+               "VALUES (1, 1, 1, 'technical', 'en', '{}', '', '', '{}', '{}', 'x', 1)")
+    db.execute("INSERT INTO docs(lead_id, kind, data, created_at) VALUES (1, 'cover_letter', '{\"text\": \"Dear team\"}', 'x'), "
+               "(1, 'form_answers', '{\"answers\": []}', 'x'), (1, 'interview_prep', '{}', 'x')")
+    db.execute("INSERT INTO applications(lead_id, status, applied_on, updated_at) VALUES (1, 'applied', '2026-11-20', 'x')")
+    db.execute("INSERT INTO events(lead_id, at, kind, detail) VALUES (1, 'x', 'answers_saved', ''), (1, 'x', 'status', 'to-apply → applied')")
+    db.commit()
+    db.close()
+    store = Store(path)
+    assert store.latest_doc(1, "cover_letter")["text"] == "Dear team" and store.latest_doc(1, "interview_prep") is not None
+    assert store.latest_doc(1, "form_answers") is None
+    assert [v["n"] for v in store.list_versions(1)] == [1] and store.get_application(1)["applied_on"] == "2026-11-20"
+    assert [e["kind"] for e in store.list_events(1)] == ["answers_saved", "status"]          # an old timeline keeps its lines
+    run = store.get_run(1)
+    assert run["comment"] == "mine" and not {"pack", "pack_questions", "pack_result"} & set(run)
+    assert (tmp_path / f"old.db.bak-v{no_answers}").exists()

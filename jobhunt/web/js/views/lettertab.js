@@ -156,7 +156,7 @@ export async function letterClick(e, ctx, rerender) {
     return true;
   }
   if (t.id === 'letter-write') {
-    // a letter the user edited and kept is theirs too (review 3): the pack keeps it for that reason, so must this button
+    // a letter the user edited and kept is theirs: a new one replaces it only when the user says so
     const mine = !dirty && ctx.detail.docs?.cover_letter?.edited, asked = ctx.leadId;
     if (dirty && !(await confirmDialog({ title: 'Replace the letter?', text: 'Your unsaved edits are lost.', ok: 'Replace it', cancel: 'Keep my text' }))) return true;
     if (mine && !(await confirmDialog({ title: 'Replace the letter?', text: 'It has your own edits — a new one is written from scratch.', ok: 'Replace it', cancel: 'Keep my letter' }))) return true;

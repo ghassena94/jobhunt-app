@@ -1,5 +1,5 @@
-"""T70 — a letter follows its CV (IDEAS #77): when the job already has a CV, "Auto" for the letter, the
-answers, the prep sheet and the follow-up is the CV's language. Pure for `resolve`, S2 for the routes."""
+"""A letter follows its CV: when the job already has a CV, "Auto" for the letter,
+the prep sheet and the follow-up is the CV's language. Pure for `resolve`, S2 for the routes."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
@@ -43,12 +43,11 @@ def wired(paths, clock):
 
 def documents(client, lead_id, version, **body) -> dict:
     letter = client.post(f"/api/leads/{lead_id}/cover-letter", json=body).json()["cover_letter"]
-    answers = client.post(f"/api/leads/{lead_id}/form-answers", json=body).json()["form_answers"]
     client.post(f"/api/cv-versions/{version['id']}/save", json={})
     assert client.put(f"/api/leads/{lead_id}/application", json={"status": "applied"}).status_code == 200
     mail = client.post(f"/api/leads/{lead_id}/follow-up", json={k: v for k, v in body.items() if k == "language"}).json()["follow_up"]
     prep = client.post(f"/api/leads/{lead_id}/interview-prep", json={k: v for k, v in body.items() if k == "language"}).json()["interview_prep"]
-    return {"letter": letter["language"], "answers": answers["language"], "follow_up": mail["language"], "prep": prep["language"]}
+    return {"letter": letter["language"], "follow_up": mail["language"], "prep": prep["language"]}
 
 
 def test_a_german_cv_for_an_english_posting_gets_german_documents_on_auto(wired):
@@ -58,10 +57,10 @@ def test_a_german_cv_for_an_english_posting_gets_german_documents_on_auto(wired)
     version = make_cv(client, lead["id"], language="de")                      # the DE button, against the posting
     assert version["language"] == "de"
     provider.requests.clear()
-    assert documents(client, lead["id"], version) == {"letter": "de", "answers": "de", "follow_up": "de", "prep": "de"}
+    assert documents(client, lead["id"], version) == {"letter": "de", "follow_up": "de", "prep": "de"}
     asked = asked_languages(provider)
-    assert {task: asked[task] for task in ("cover_letter", "form_answers", "follow_up", "interview_prep")} == \
-        {"cover_letter": {"de"}, "form_answers": {"de"}, "follow_up": {"de"}, "interview_prep": {"de"}}
+    assert {task: asked[task] for task in ("cover_letter", "follow_up", "interview_prep")} == \
+        {"cover_letter": {"de"}, "follow_up": {"de"}, "interview_prep": {"de"}}
 
 
 def test_the_button_and_a_comment_overrule_the_cv(wired):
@@ -69,7 +68,7 @@ def test_the_button_and_a_comment_overrule_the_cv(wired):
     lead = lead_of(client, "Northwind AG")
     paste(client, lead["id"], ENGLISH)
     version = make_cv(client, lead["id"], language="de")
-    assert documents(client, lead["id"], version, language="en") == {"letter": "en", "answers": "en", "follow_up": "en", "prep": "en"}
+    assert documents(client, lead["id"], version, language="en") == {"letter": "en", "follow_up": "en", "prep": "en"}
     letter = client.post(f"/api/leads/{lead['id']}/cover-letter", json={"comment": "write the letter in English"}).json()["cover_letter"]
     assert letter["language"] == "en"
 
@@ -90,19 +89,6 @@ def test_the_cv_run_itself_does_not_follow_an_older_cv(wired):
     paste(client, lead["id"], ENGLISH)
     make_cv(client, lead["id"], language="de")
     assert make_cv(client, lead["id"])["language"] == "en"                    # a new CV on Auto: the posting, as before (T63)
-
-
-def test_a_pack_that_keeps_the_cv_writes_its_documents_in_the_cvs_language(wired):
-    client, _, provider = wired
-    lead = lead_of(client, "Northwind AG")
-    paste(client, lead["id"], ENGLISH)
-    make_cv(client, lead["id"], language="de")
-    provider.requests.clear()
-    run_id = client.post(f"/api/leads/{lead['id']}/apply-pack", json={}).json()["run_id"]
-    assert client.get(f"/api/cv-runs/{run_id}").json()["status"] == "done"
-    docs = client.get(f"/api/leads/{lead['id']}").json()["docs"]
-    assert docs["cover_letter"]["language"] == "de" and docs["form_answers"]["language"] == "de"
-    assert all(langs == {"de"} for langs in asked_languages(provider).values())
 
 
 def test_the_lead_says_what_auto_means_for_the_documents_before_a_request_is_spent(wired):

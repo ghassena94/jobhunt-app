@@ -30,16 +30,16 @@ export function ago(iso) {
   return `${Math.round(mins / 1440)} d ago`;
 }
 
-// The application facts (Settings) a letter or the form answers were written with.
+// The application facts (Settings) a letter was written with.
 const FACT_LABEL = { earliest_start: 'start', hours_per_week: 'hours per week', pay: 'pay', notice: 'notice' };
 export function factsNote(doc) {
   const facts = Object.entries(doc?.facts || {});
   return facts.length
     ? `<p class="note facts-note"><span class="chip fact">from your settings</span> ${facts.map(([k, v]) => `${esc(FACT_LABEL[k] || k)}: <b>${esc(v)}</b>`).join(' · ')}</p>`
-    : '<p class="note facts-note">No application facts were used. Put your start date, hours and pay into <a href="#/settings">Settings → Application facts</a> once and every letter and form answer may state them.</p>';
+    : '<p class="note facts-note">No application facts were used. Put your start date, hours and pay into <a href="#/settings">Settings → Application facts</a> once and every letter may state them.</p>';
 }
 
-// What the app noted about a letter, the form answers or a follow-up e-mail (one wording for all three): a line
+// What the app noted about a letter or a follow-up e-mail (one wording for both): a line
 // it replaced by a plain one (a greeting, a closing, a subject), a mix of "du" and "Sie", a thing to read — and, in a
 // letter stored when the app still took sentences out, such a sentence with its own wording.
 // `putBack` (the letter): a taken-out sentence gets a button that puts it back where it stood.

@@ -1,9 +1,9 @@
-"""Routes of the documents around an application: cover letter, form answers, follow-up
-and interview prep. The language of each is `Deps.language` — the one rule. Thin: each validates, calls one function of `letters` / `pack` / `prep` /
+"""Routes of the documents around an application: cover letter, follow-up and interview prep. The language of
+each is `Deps.language` — the one rule. Thin: each validates, calls one function of `letters` / `prep` /
 `applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
@@ -20,7 +20,6 @@ from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
 from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
-from ..pack import MAX_QUESTION_CHARS, answers_doc, write_form_answers
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
@@ -228,36 +227,6 @@ def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None)
         raise not_found("PDF")
     name = upload_names(header_name(version["tex"]), lead["company"], version.get("language") or "en").cv
     return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
-
-
-Question = Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
-
-
-class AnswersBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    questions: list[Question] = Field(default_factory=list, max_length=20)     # from the form; the first five count
-    comment: str = Field(default="", max_length=2000)
-    language: Literal["auto", "en", "de"] = "auto"
-
-
-@router.post("/leads/{lead_id}/form-answers")
-def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
-    """Answer the standard questions and the ones pasted from the form. The stored answers are replaced."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    stated = said_sentences([body.comment])
-    profile = _profile(deps, lead)
-    posting = deps.store.get_posting(lead_id)
-    try:
-        answers, result = write_form_answers(lead_info(lead), posting["text"] if posting else None, profile, body.questions,
-                                             body.comment.strip(),
-                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
-                                             deps.provider_factory(), facts=_facts(deps),
-                                             stated=stated)
-    except AIError as exc:
-        raise ai_failed(exc) from None
-    return {"form_answers": deps.store.add_doc(lead_id, "form_answers", answers_doc(answers, body.questions, body.comment.strip(), stated),
-                                               result.model, deps.stamp())}
 
 
 class FollowUpBody(BaseModel):

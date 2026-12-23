@@ -77,7 +77,7 @@ class Deps:
 
     def language(self, lead: dict, posting: dict | None, asked: str = "auto", comment: str = "", *, follow_cv: bool = False):
         """The language of a document for this lead (`language.resolve`): every route that writes one asks here.
-        `follow_cv` (T70): for what is sent with the CV — letter, answers, prep sheet, follow-up — "Auto" is the
+        `follow_cv`: for what is sent with the CV — letter, prep sheet, follow-up — "Auto" is the
         language of the CV the job already has."""
         from .language import for_lead
         return for_lead(lead, posting, self.default_language(), asked, comment=comment,
@@ -219,7 +219,6 @@ def create_app(deps: Deps) -> FastAPI:
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
                                 clock=deps.clock, executor=executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url),
-                                facts=lambda: deps.config.load().application_facts if deps.config is not None else {},
                                 default_language=deps.default_language, default_layout=deps.default_layout)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
                                   clock=deps.clock, executor=executor,

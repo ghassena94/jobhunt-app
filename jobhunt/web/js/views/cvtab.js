@@ -10,12 +10,9 @@ import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
 import { bindEdit, editPanel } from './editcv.js';
 import { keywordChips } from './fittab.js';
-import { formQuestions } from './answerstab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking'],
                 ['compiling', 'Compiling'], ['fitting', 'Finishing']];
-const PACK_STAGES = [['letter', 'Cover letter'], ['answers', 'Form answers']];
-const PACK_WORD = { made: 'written', kept: 'kept as it is', failed: 'not written' };
 const ERROR_ACTION = { no_provider: 'settings', provider_auth: 'settings', budget_reached: 'settings' };
 const STATUS_LABEL = { kept: 'kept', reworded: 'reworded', added: 'swapped in', removed: 'removed',
                        dropped_for_fit: 'dropped to fit', reverted: 'your wording put back' };
@@ -64,24 +61,9 @@ function runBox() {
       <div class="acts">${toSettings ? '<a class="btn pri" href="#/settings">Open Settings</a>' : ''}<button class="btn ${toSettings ? '' : 'pri'}" id="cv-retry">Retry</button></div></div>`;
   }
   if (run.status === 'done') return '';
-  const stages = run.pack ? [...STAGES, ...PACK_STAGES] : STAGES;
-  const at = stages.findIndex(([s]) => s === run.stage);
-  return `<ol class="stages">${stages.map(([s, label], i) =>
+  const at = STAGES.findIndex(([s]) => s === run.stage);
+  return `<ol class="stages">${STAGES.map(([s, label], i) =>
     `<li class="${i < at ? 'past' : i === at ? 'now' : ''}">${label}</li>`).join('')}</ol>`;
-}
-
-// What the last apply-pack run made: one line per document, with the way to it.
-function packBox() {
-  const p = ctx.packResult;
-  if (!p) return '';
-  const line = (label, status, tab, error) => `<li class="${status === 'failed' ? 'bad' : 'ok'}"><b>${label}</b> ${esc(PACK_WORD[status] || status)}${error ? ` — ${esc(error)}` : ''} <a href="#/lead/${ctx.leadId}/${tab}">${status === 'failed' ? 'Try there' : 'Open'} →</a></li>`;
-  const failed = Object.keys(p.errors || {}).length;
-  return `<div class="okbox ${failed ? 'warn' : ''}" id="pack-result"><b>Apply pack ${failed ? 'is partly ready' : 'is ready'}</b>
-    <ul class="plain pack">
-      <li class="ok"><b>CV</b> ${p.cv === 'kept' ? 'kept — the job already had one' : 'made'} — read it on the left, then “Use for the application”.</li>
-      ${line('Cover letter', p.letter, 'letter', p.errors?.letter)}
-      ${line('Form answers', p.answers, 'answers', p.errors?.answers)}
-    </ul></div>`;
 }
 
 // The user, 15 Dec 2026: every change is visible — what this version changed against the one it was made from …
@@ -353,9 +335,9 @@ function noPostingNote() {
   return `No posting yet, and ${why} — a CV made now is tailored from the job title only. ${paste} first: it takes a minute and decides what the CV says.`;
 }
 
-// Generate / Apply pack on a job without a posting: first the app reads it from the job's own link when one may be
-// read (no AI request). When that fails, or there is nothing to read, it asks before a request is spent on the title.
-async function postingFirst(pack) {
+// Generate on a job without a posting: first the app reads it from the job's own link when one may be read (no AI
+// request). When that fails, or there is nothing to read, it asks before a request is spent on the title.
+async function postingFirst() {
   if (ctx.detail.posting) return true;
   const o = outlook(), leadId = ctx.leadId;
   let failed = '';
@@ -380,7 +362,7 @@ async function postingFirst(pack) {
   const answer = await dialog({
     title: 'No posting for this job yet', ok: 'Paste the posting', cancel: 'Cancel', extra: 'Use the title only',
     body: `<p>${why} The AI would see only the title: <b>“${esc(ctx.detail.lead.title)}”</b>.</p>
-      <p class="note">${pack ? 'An apply pack is up to three AI requests — a CV, a letter and answers that can not speak about what the posting asks for.' : 'That is one AI request for a CV that can not speak about what the posting asks for.'} Copy the text on the job page and paste it on the Posting tab first.</p>`,
+      <p class="note">That is one AI request for a CV that can not speak about what the posting asks for. Copy the text on the job page and paste it on the Posting tab first.</p>`,
   });
   if (answer === true) location.hash = `#/lead/${leadId}/posting`;
   return answer === 'extra';
@@ -406,14 +388,11 @@ function controls() {
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || ctx.reading || !connected() ? 'disabled' : ''}>${ctx.reading ? 'Reading the posting…' : busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
-      <button class="btn big" id="cv-pack" ${busy() || ctx.reading || !connected() ? 'disabled' : ''} title="One run: the CV (if this job has none yet), a cover letter (if there is none yet) and answers to the usual form questions">Apply pack</button>
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line', (ctx.cvLanguageViewLabel = ctx.detail.versions.length ? 'A new CV (“Generate new”) would be in' : 'Language'))}
-    <p class="note">Apply pack = CV + cover letter + answers for the application form, in one go. Questions from the form go into the <a href="#/lead/${ctx.leadId}/answers">Answers</a> tab first.</p>
     <p class="note" id="cv-ai-line">${aiLine()}</p>
     ${connected() ? '' : cta}
     <div id="run-box">${runBox()}</div>
-    ${packBox()}
   </div>`;
 }
 
@@ -440,11 +419,10 @@ async function poll() {
   if (run.status === 'done') {
     stopPolling();
     await reloadDetail();
-    if (run.version_id) await selectVersion(run.version_id);     // a pack run may have kept the CV there was
+    if (run.version_id) await selectVersion(run.version_id);
     ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
-    ctx.packResult = run.pack ? run.pack_result : null;
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home; the AI counter
-    toast(run.pack ? 'Apply pack is ready' : `CV v${ctx.version.n} is ready`);
+    toast(`CV v${ctx.version.n} is ready`);
     return render();
   }
   if (run.status === 'failed') { stopPolling(); return render(); }
@@ -453,20 +431,18 @@ async function poll() {
   if (box) box.innerHTML = runBox();
 }
 
-function watch(runId, pack = false) {
-  ctx.run = { id: runId, status: 'queued', stage: 'queued', lead_id: ctx.leadId, pack };
+function watch(runId) {
+  ctx.run = { id: runId, status: 'queued', stage: 'queued', lead_id: ctx.leadId };
   stopPolling();
   timer = setInterval(poll, 1000);
   render();
   poll();
 }
 
-async function startRun(body, path = 'cv-runs') {
+async function startRun(body) {
   ctx.lastBody = body;
-  ctx.lastPath = path;
-  ctx.packResult = null;
-  const r = await act(api('POST', `/leads/${ctx.leadId}/${path}`, body));
-  if (r) watch(r.run_id, path === 'apply-pack');
+  const r = await act(api('POST', `/leads/${ctx.leadId}/cv-runs`, body));
+  if (r) watch(r.run_id);
 }
 
 export async function renderCvTab(body, drawerCtx) {
@@ -496,7 +472,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // nothing is written before the second click
     const o = ctx.version.outcome;
@@ -581,16 +557,15 @@ $('#drawer').addEventListener('click', async e => {
     return;
   }
   if (t.dataset.lang) { ctx.language = t.dataset.lang; return render(); }
-  if (['cv-generate', 'cv-pack', 'cv-retry'].includes(t.id) && !await postingFirst(t.id === 'cv-pack' || (t.id === 'cv-retry' && ctx.lastPath === 'apply-pack'))) return;
+  if (['cv-generate', 'cv-retry'].includes(t.id) && !await postingFirst()) return;
   if (t.id === 'cv-fit') {                               // one AI request, asked for by this click
     t.disabled = true;
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/fit`));
-    if (r) watch(r.run_id, false); else t.disabled = false;
+    if (r) watch(r.run_id); else t.disabled = false;
     return;
   }
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
-  if (t.id === 'cv-pack') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, questions: formQuestions(ctx).slice(0, 20) }, 'apply-pack');
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category }, ctx.lastPath || 'cv-runs');
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category });
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
     // Auto: the server keeps the language of the version unless the feedback asks for another

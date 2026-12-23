@@ -62,19 +62,17 @@ What to know:
 3. Press **Test connection** (one small request). It should say *✓ Connection works* and the badge turns
    to **connected**. If it says you are not logged in: run `claude` in a terminal, then `/login`.
 4. While you are in Settings, scroll to **Application facts** (the fifth box): earliest start, hours per
-   week, pay expectation, notice period → **Save facts**. Cover letters and form answers may state these —
+   week, pay expectation, notice period → **Save facts**. Cover letters may state these —
    and only these.
 5. **Home** in the sidebar takes you back; the card now shows step 1 green.
 
-Each "Generate", "Apply pack", "Analyse fit" or letter is one or a few requests against your Claude
+Each "Generate", "Analyse fit" or letter is one or a few requests against your Claude
 plan. The app makes a request only when you press such a button — with **one exception it tells you about**:
 when you store the posting of a job you have **saved**, its fit analysis runs by itself (one request; the
-Posting tab says so before you save, and **Settings → Automatic steps** switches it off). Nothing else: if you close the
-app while it is preparing several jobs and come back later, Home asks **"Resume preparing 3 packs?"** and
-waits for **Resume** or **Don't**.
+Posting tab says so before you save, and **Settings → Automatic steps** switches it off). Nothing else.
 
 **AI budget.** The app counts its requests and stops at a daily limit — 40 by default, about ten jobs with
-their packs. **Settings → AI budget** shows "N of 40 used today" and lets you change the number (0 = no
+their CVs and letters. **Settings → AI budget** shows "N of 40 used today" and lets you change the number (0 = no
 limit); the sidebar shows the same counter beside *Settings*. At the limit nothing more is sent: the button
 you pressed answers *"You have used 40 of 40 AI requests today — raise the limit in Settings or go on
 tomorrow"*. It goes on the next day or after you raise the limit.
@@ -88,7 +86,7 @@ repository **Pull** gets updates from.
 
 The app reads `master_cv.tex` (your bullet bank) and the three base CVs. It writes nothing into the folder
 by itself — only when you click: **Add to bank** writes one bullet into `master_cv.tex` (see *How comments
-work*), and **Import your CV** writes the bank of a new setup. Your applications, letters and answers stay in
+work*), and **Import your CV** writes the bank of a new setup. Your applications and letters stay in
 the app.
 
 ## 4. Triage Today (5 minutes)
@@ -96,15 +94,14 @@ the app.
 Home → **Today** lists what needs you, most urgent first:
 
 - **✍️ Set your application facts** — the orange card on top until your **earliest start**, **hours per week** and
-  **remote / on-site** preference are in Settings → Application facts. Every form asks for them and only you know
-  them: the app never guesses. Until they are set, a question about them stays empty and your letters say nothing
-  about your availability. Pay and notice period are yours to leave open.
+  **remote / on-site** preference are in Settings → Application facts. Only you know them: the app never guesses.
+  Until they are set, your cover letters say nothing about your availability. Pay and notice period are yours to leave open.
 - **🎤 Upcoming interviews** — "Interview in 3 days · Monday 7 December, 14:00 · Video call · with Tom Berg" →
   **Prep**. An application in the interview stage without a date asks for the date. See §9.
 - **Follow-ups due** — applications without an answer; after an interview: the thank-you, later the question how
   it stands.
 - **Closing this week** — saved jobs with a deadline.
-- **Ready to send** — jobs that already have CV, letter and answers.
+- **Ready to send** — jobs that already have a CV and a cover letter.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
   line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
 - **New since your last visit** — fresh leads, newest first.
@@ -117,7 +114,7 @@ Home → **Today** lists what needs you, most urgent first:
 working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
 remote, each job once even when it is in two of your lists (a job you already have a CV for does not come
 back under its second source), each company once (its newest lead), and no company you already have an
-application or a waiting pack at. Work through
+application or a CV and letter waiting to be sent at. Work through
 them the same way as through new leads on any later day:
 
 For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
@@ -200,21 +197,18 @@ it has no posting, on the **CV** tab once it has one.
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
    gaps and the posting's keywords. For saved jobs this happens by itself once the posting is there.
 3. **CV tab:** type a comment if you want ("emphasize Odoo") and press **Generate**.
-   If the job still has no posting, Generate (and Apply pack) first reads it from the job's own link — no AI
+   If the job still has no posting, Generate first reads it from the job's own link — no AI
    request. When that is not possible (a LinkedIn link, a site that does not allow it) the app asks before it
    spends anything: *Paste the posting* or *Use the title only* — a CV made from a job title alone is rarely
    worth a request.
    About a minute. You get a one-page PDF on the left.
    **Which language?** Under the Auto / EN / DE buttons a line says it before you spend a request:
    *Language: German — the posting is German*. Auto follows the posting; EN or DE overrules it; so does a
-   comment that asks for a language ("German CV"). The cover letter, the form answers, the prep sheet and
+   comment that asks for a language ("German CV"). The cover letter, the prep sheet and
    the follow-up e-mail follow the same rule, so an application is never in two languages — and once the
    job has a CV they follow **that CV**: *Language: German — like your CV for this job*, also when you made
    a German CV for an English posting. If you always want English (or German), set it once in
    **Settings → Language**.
-
-Want everything at once? **Apply pack** makes the CV, a cover letter and answers to the usual form
-questions in one run (up to three requests).
 
 ## 6. Review what changed and the ATS check (5 minutes — do not skip)
 
@@ -265,8 +259,7 @@ can happen to what you ask, and the result tells you which, **on top, before any
 
 What you write in a comment is yours: a sentence about something you did becomes a bullet of this CV and is offered
 for your bullet bank (**New from your comment**, with **Add to bank…**). Nothing is ticked and nothing is checked
-against your bank — read *What changed* before you send the CV. The same holds for the comment of a cover letter and
-of the form answers, and for **You said** in *Projects for this job*.
+against your bank — read *What changed* before you send the CV. The same holds for the comment of a cover letter, and for **You said** in *Projects for this job*.
 
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
@@ -284,7 +277,7 @@ title and the facts you stated travel with it).
 **Add to my bullet bank.** A fact you state in a comment lives in that CV only. To keep it:
 1. Press **Add to bank…** on the blue box (or on a yellow line).
 2. Choose the entry it belongs to, and **edit the bullet until it is exactly true** — it becomes a fact for
-   every future CV, letter and answer. `**two asterisks**` make bold.
+   every future CV and letter. `**two asterisks**` make bold.
 3. **Preview the change** shows the one line that will be added to `master_cv.tex`, as a diff.
 4. **Add to bank** writes it. Not before, and never by itself.
 
@@ -447,7 +440,7 @@ portal's upload box.
 
 A portal wants two PDFs. On the **Cover letter** tab, first get the text: **Write letter** on the right (one
 request; a comment like "mention I can start in January" is optional) — or type your own and **Save edits**.
-(**Apply pack** in §5 has written it already.) Then, under the text:
+Then, under the text:
 
 1. **Recipient** — the company, and its address when the posting states one. Change the lines if you
    know better (a contact person, a department); empty the box to get the default back.
@@ -464,7 +457,7 @@ request; a comment like "mention I can start in January" is optional) — or typ
 The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
 upload it.
 
-**Read the letter and the answers before you send them.** The app does not check them against your bank: what
+**Read the letter before you send it.** The app does not check it against your bank: what
 the AI wrote stays, and only you know whether it is true. A greeting names a person only if the posting (or your
 comment) does — otherwise the plain greeting is used and the **Notes** beside the text say so. A letter written
 before the app stopped checking may list sentences it took out: **Put back** returns one where it stood (no AI
@@ -475,8 +468,7 @@ request).
 Open the job's **Activity** tab — it is the checklist: CV chosen → cover letter → job page opened →
 applied → follow-up date.
 
-1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab);
-   the answers can be copied from their tab.
+1. **Open job page** and apply there with the two named PDFs (**Download both** on the Cover letter tab).
 2. Back in the app press **Mark applied today** on the checklist. This sets today's date and a follow-up
    date one week ahead.
 
@@ -553,17 +545,17 @@ their own — they say nothing about which CV works).
 ### A posting that says "du"
 
 A German posting that addresses you with "du" gets a letter that opens "Liebes Team von …" (or the greeting the
-AI wrote — never "Sehr geehrte Damen und Herren") and answers in du. A subject line has no "(m/w/d)" or ":in".
+AI wrote — never "Sehr geehrte Damen und Herren"). A subject line has no "(m/w/d)" or ":in".
 German documents write "50 %", English ones "50%" — the CV and its letter the same way.
 
-A letter, an answer or an e-mail keeps **one form of address**: if a sentence says "Sie / Ihnen / Ihr" in a du
+A letter or an e-mail keeps **one form of address**: if a sentence says "Sie / Ihnen / Ihr" in a du
 document (or "du / dein / euch" in a formal one) the yellow box lists it — "sentences mix du and Sie" — and the
 sentence stays; reword it before you send. Dates are written the way the language writes them ("3. Dezember 2026",
 "3 December 2026"), never "2026-12-03".
 
 ## 10. Your CV repo and GitHub
 
-JobHunt never commits or pushes. Your applications, letters and answers live in the app's database; the CV repo
+JobHunt never commits or pushes. Your applications and letters live in the app's database; the CV repo
 changes only when you click **Add to bank**, write a project into the bank or **Import your CV** — and then only on
 this Mac. To have such a change on GitHub, commit and push it in your CV repo yourself (`git add master_cv.tex`,
 `git commit`, `git push`), when you want.

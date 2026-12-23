@@ -77,8 +77,8 @@ def get_lead(lead_id: int, request: Request):
 @router.get("/leads/{lead_id}/language")
 def get_language(lead_id: int, request: Request, asked: Literal["auto", "en", "de"] = "auto",
                  comment: Annotated[str, Query(max_length=2000)] = "", document: bool = False):
-    """The language a CV — or, with `document`, a letter / the answers / the prep sheet / the follow-up, which
-    follow the job's CV (T70) — would be written in, and why (T63). Reads only; no AI."""
+    """The language a CV — or, with `document`, a letter / the prep sheet / the follow-up, which follow the
+    job's CV — would be written in, and why. Reads only; no AI."""
     deps = request.app.state.deps
     lead = deps.store.get_lead(lead_id)
     if lead is None:

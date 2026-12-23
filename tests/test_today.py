@@ -103,14 +103,23 @@ def test_deadline_within_seven_days_is_listed_and_the_action_depends_on_the_cv(c
     assert line(client, "deadlines", MUELLER) is None
 
 
-def test_job_with_cv_letter_and_answers_is_ready_to_send_until_it_is_applied_to(client):
+def cv_and_letter(client, lead_id: int) -> None:
+    """A CV (the fake provider) and a cover letter for the job — what makes it ready to send."""
+    run = client.post(f"/api/leads/{lead_id}/cv-runs", json={}).json()
+    assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
+    assert client.post(f"/api/leads/{lead_id}/cover-letter", json={}).status_code == 200
+
+
+def test_job_with_cv_and_letter_is_ready_to_send_until_it_is_applied_to(client):
     lead = lead_of(client, MUELLER)
     assert line(client, "ready", MUELLER) is None
-    run = client.post(f"/api/leads/{lead['id']}/apply-pack", json={}).json()
+    run = client.post(f"/api/leads/{lead['id']}/cv-runs", json={}).json()
     assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
+    assert line(client, "ready", MUELLER) is None                       # a CV alone: the letter is missing
+    assert client.post(f"/api/leads/{lead['id']}/cover-letter", json={}).status_code == 200
     assert line(client, "ready", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
-        "detail": "CV v1 · cover letter · form answers",
+        "detail": "CV v1 · cover letter",
         "action": {"label": "Review & send", "href": f"#/lead/{lead['id']}/activity"}}
     put(client, lead, status="applied")
     assert line(client, "ready", MUELLER) is None
@@ -120,7 +129,7 @@ def test_count_is_the_number_of_lines_and_every_line_has_exactly_one_action(clie
     at(clock, 2026, 11, 29)
     add_job(client, "Lucerne Publishing")
     lead = lead_of(client, MUELLER)
-    client.post(f"/api/leads/{lead['id']}/apply-pack", json={})
+    cv_and_letter(client, lead["id"])
     view = today(client)
     waiting = [s for s in view["sections"] if s["key"] != "start"]      # a suggestion is not something that waits
     items = [i for s in waiting for i in s["items"]]

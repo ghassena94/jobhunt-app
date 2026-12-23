@@ -73,8 +73,8 @@ def test_the_table_is_fixed_and_the_answer_is_always_the_same():
 
 
 def test_the_writers_do_not_know_the_table():
-    import jobhunt.letters, jobhunt.pack, jobhunt.cv.pipeline, jobhunt.cv.draft
-    for module in (jobhunt.letters, jobhunt.pack, jobhunt.cv.pipeline, jobhunt.cv.draft):
+    import jobhunt.letters, jobhunt.cv.pipeline, jobhunt.cv.draft
+    for module in (jobhunt.letters, jobhunt.cv.pipeline, jobhunt.cv.draft):
         assert "bilingual" not in Path(module.__file__).read_text(encoding="utf-8")
 
 
