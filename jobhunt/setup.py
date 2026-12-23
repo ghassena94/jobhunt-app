@@ -13,7 +13,8 @@ from .profile import CATEGORIES, ProfileError, load_profile
 from .store import Store
 
 SETTINGS = "#/settings"
-PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key"}     # as Settings calls them
+PROVIDER_NAME = {"claude_cli": "your Claude subscription", "codex_cli": "your ChatGPT subscription",
+                 "anthropic": "Anthropic API key"}     # as Settings calls them
 
 
 def _step(key: str, title: str, done: bool, detail: str, action: dict[str, str] | None) -> dict[str, Any]:

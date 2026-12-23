@@ -2,7 +2,8 @@
 
 The rest of the app calls only `ask()`: it builds a strict JSON schema from a Pydantic model, calls
 the provider adapter, validates the answer and retries once when the answer does not fit the model.
-Adapters: `anthropic` (API key), `claude_cli` (the user's Claude subscription), `fake`.
+Adapters: `anthropic` (API key), `claude_cli` (the user's Claude subscription), `codex_cli` (the user's
+ChatGPT subscription), `fake`.
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ class ProviderStatus:
 
 
 class AIProvider(Protocol):
-    name: str                                    # "anthropic" | "claude_cli" | "fake"
+    name: str                                    # "anthropic" | "claude_cli" | "codex_cli" | "fake"
 
     def complete_json(self, req: AIRequest) -> AIResult: ...
 
@@ -164,7 +165,8 @@ def ask(provider: AIProvider, task: str, system: str, user: str, output_model: t
     raise AIInvalidOutput() from last
 
 
-def provider_factory(config: Config, override: str | None = None, *, claude_bin: str = "claude") -> AIProvider:
+def provider_factory(config: Config, override: str | None = None, *, claude_bin: str = "claude",
+                     codex_bin: str = "codex") -> AIProvider:
     """The adapter for the current settings. `override="fake"` (JOBHUNT_PROVIDER) wins."""
     if override == "fake":
         from .fake import FakeProvider
@@ -177,4 +179,7 @@ def provider_factory(config: Config, override: str | None = None, *, claude_bin:
     if config.provider == "claude_cli":
         from .claude_cli import ClaudeCliProvider
         return ClaudeCliProvider(claude_bin, config.model)
+    if config.provider == "codex_cli":
+        from .codex_cli import CodexCliProvider
+        return CodexCliProvider(codex_bin, config.model)
     raise AIUnavailable("No AI connected — open Settings", code="no_provider")

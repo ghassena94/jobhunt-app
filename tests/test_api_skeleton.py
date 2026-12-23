@@ -85,6 +85,8 @@ def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
     assert p.home == tmp_path / ".jobhunt"
     assert p.tectonic_bin == "tectonic"
     assert p.claude_bin == "claude"
+    assert p.codex_bin == "codex"
+    assert Paths.from_env({"HOME": str(tmp_path), "JOBHUNT_CODEX_BIN": "/opt/codex"}, app_root=tmp_path).codex_bin == "/opt/codex"
 
 
 def test_shell_and_scripts_load_nothing_from_other_hosts(client):

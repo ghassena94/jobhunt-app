@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Mapping
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 DEFAULT_PORT = 8765
 
@@ -26,6 +26,7 @@ class Paths:
     port: int = DEFAULT_PORT
     host: str = "127.0.0.1"                 # the address uvicorn binds (JOBHUNT_HOST; 0.0.0.0 inside Docker only)
     claude_bin: str = "claude"
+    codex_bin: str = "codex"                # OpenAI's Codex CLI ("Use my ChatGPT subscription"; JOBHUNT_CODEX_BIN)
     tectonic_bin: str = "tectonic"
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
     cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
@@ -47,6 +48,7 @@ class Paths:
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             host=env.get("JOBHUNT_HOST") or "127.0.0.1",
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
+            codex_bin=env.get("JOBHUNT_CODEX_BIN") or "codex",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
             cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
@@ -71,6 +73,14 @@ DEFAULT_WEEKLY_GOAL, MAX_WEEKLY_GOAL = 5, 50
 
 MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
 DEFAULT_MODEL = MODELS[0]
+# The Codex models a ChatGPT plan can use (developers.openai.com/codex/models, 23 Dec 2026); the first is the default.
+CODEX_MODELS = ("gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna")
+Provider = Literal["anthropic", "claude_cli", "codex_cli"]
+
+
+def models_for(provider: str | None) -> tuple[str, ...]:
+    """The models the provider offers: Codex has OpenAI's, the other two Claude's."""
+    return CODEX_MODELS if provider == "codex_cli" else MODELS
 
 
 class Config(BaseModel):
@@ -79,7 +89,7 @@ class Config(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    provider: Literal["anthropic", "claude_cli"] | None = None
+    provider: Provider | None = None
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
@@ -93,7 +103,7 @@ class Config(BaseModel):
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
     weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one
-    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded
+    ai_tested: Provider | None = None   # the provider whose "Test connection" last succeeded
     cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV: cv.layout.Layout as a dict
 
     @field_validator("cv_layout", mode="before")
@@ -150,12 +160,11 @@ class Config(BaseModel):
                 out[name] = text.strip()
         return {name: out[name] for name in FACT_NAMES if name in out}
 
-    @field_validator("model")
-    @classmethod
-    def _known_model(cls, value: str) -> str:
-        if value not in MODELS:
-            raise ValueError(f"unknown model — choose one of {', '.join(MODELS)}")
-        return value
+    @model_validator(mode="after")
+    def _known_model(self) -> "Config":
+        if self.model not in models_for(self.provider):
+            raise ValueError(f"unknown model — choose one of {', '.join(models_for(self.provider))}")
+        return self
 
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
@@ -272,11 +281,15 @@ class ConfigStore:
             if (changes.get("provider", before.provider) != before.provider
                     or changes.get("anthropic_api_key", before.anthropic_api_key) != before.anthropic_api_key):
                 changes["ai_tested"] = None
+        # Another provider may not offer the model: then it gets its own default
+        if "provider" in changes and "model" not in changes:
+            if self._saved().model not in models_for(changes["provider"]):
+                changes["model"] = models_for(changes["provider"])[0]
         try:
             saved = Config.model_validate({**self._saved().model_dump(), **changes})
         except ValidationError as exc:
             first = exc.errors()[0]
-            where = ".".join(str(p) for p in first["loc"])
+            where = ".".join(str(p) for p in first["loc"]) or "model"     # the one check of the whole config
             raise ValueError(f"{where}: {first['msg']}") from None     # never echo the input
         self._write(saved)
         return self.load()

@@ -61,6 +61,11 @@ What to know:
    whether your login works is not known yet.
 3. Press **Test connection** (one small request). It should say *✓ Connection works* and the badge turns
    to **connected**. If it says you are not logged in: run `claude` in a terminal, then `/login`.
+
+   **No Claude plan, but ChatGPT?** Choose **Use my ChatGPT subscription** instead. It runs OpenAI's Codex
+   CLI (`codex`) with your ChatGPT login: run `codex login` once in a terminal, then **Test connection**.
+   The model list then shows the Codex models of a ChatGPT plan (default `gpt-6.2-sol`), and each request
+   counts against your plan's Codex limits. `JOBHUNT_CODEX_BIN` points the app at another `codex` binary.
 4. While you are in Settings, scroll to **Application facts** (the fifth box): earliest start, hours per
    week, pay expectation, notice period → **Save facts**. Cover letters may state these —
    and only these.
@@ -619,6 +624,15 @@ It was not possible while the app was built, so the first time is the test. It i
 
 The key is stored only in `~/.jobhunt/config.json` (readable by you alone) and is never shown again in
 full.
+
+### B. Your ChatGPT subscription (Codex CLI)
+
+Built and tested against a stand-in for `codex`; the first real run is yours.
+
+1. In a terminal: `codex login` (sign in with ChatGPT).
+2. Settings → **Use my ChatGPT subscription** → **Test connection** → expect *connected*.
+3. Make one CV with it. If the test or the CV fails, keep the message: it says whether the login, the plan's
+   limit or the answer was the problem.
 
 Note: the app typesets with tectonic; another LaTeX tool (pdfLaTeX in an online editor) can break a page one
 line differently. If you send a PDF made elsewhere, look at it once before sending.
