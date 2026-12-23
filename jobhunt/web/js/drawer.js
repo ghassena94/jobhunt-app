@@ -6,7 +6,7 @@ import { REJECTION_STAGE, askRejectionStage, putApplication } from './applicatio
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { factChips } from './card.js';
-import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
+import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
@@ -209,7 +209,7 @@ function followUpPanel(d, board) {
     <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
       <button class="btn ${(board?.follow_up_due || board?.thank_you_due || board?.interview_follow_up_due) && !mine ? 'pri' : ''}" id="followup-write" ${connected && !ctx.following ? '' : 'disabled'}>${ctx.following ? 'Writing…' : mine ? 'Write again' : MAIL[kind][1]}</button>
       ${mail ? '<button class="btn pri" id="followup-copy">Copy</button>' : ''}${to}
-      ${board?.follow_up_due ? '<button class="btn" id="followup-done" title="You followed up: remind again in 7 days">Done · +7 days</button>' : ''}
+      ${board?.follow_up_due || board?.nudge ? '<button class="btn" id="followup-done" title="You followed up: remind again in 7 days">Done · +7 days</button>' : ''}
       ${board?.thank_you_due ? '<button class="btn" id="followup-thanked" title="You sent the thank-you: Today stops asking">Sent</button>' : ''}
       ${board?.interview_follow_up_due ? '<button class="btn" id="followup-asked" title="You followed up after the interview: Today asks again in 7 days">Done · +7 days</button>' : ''}
     </div></div>`;
@@ -224,12 +224,12 @@ function renderActivity(body) {
   body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}${peoplePanel(d)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save.</p>'}
-    ${board?.possibly_ghosted ? `<div class="okbox warn">👻 Probably ghosted: ${esc(board.ghosted_detail)}. Set the status to <b>ghosted</b> if you agree; nothing changes until you do.</div>` : ''}
+    ${board?.possibly_ghosted ? `<div class="okbox warn">👻 Probably ghosted: ${esc(board.ghosted_detail)}. Set the status to <b>ghosted</b> if you agree; nothing changes until you do. <button class="btn" id="act-ghost">Mark ghosted</button></div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
     ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
     ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown and the thank-you.</div>' : ''}
-    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'} <span class="chip" title="CV category">${esc(CATEGORY[d.lead.category] || d.lead.category)}</span>${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
@@ -258,6 +258,8 @@ async function saveApplication(changes, message) {
   await reloadDetail();
   toast(message);
   renderTab();
+  await refreshMeta();                                      // the sidebar's counts
+  document.dispatchEvent(new Event('jobhunt:leads'));      // the Pipeline behind shows the card where it now is
 }
 
 function renderTab() {
@@ -376,9 +378,10 @@ $('#drawer').addEventListener('click', async e => {
   if (e.target.id === 'followup-done') {
     const r = await act(api('POST', `/leads/${ctx.leadId}/application/followed-up`, {}));     // sent: it counts for Ghosted
     if (!r) return;
-    await Promise.all([reloadDetail(), refreshApplications()]);
+    await Promise.all([reloadDetail(), refreshMeta()]);       // reloadDetail refreshes the applications too
     toast('Next reminder in 7 days');
-    return renderTab();
+    renderTab();
+    return document.dispatchEvent(new Event('jobhunt:leads'));
   }
   if (e.target.id === 'followup-thanked' || e.target.id === 'followup-asked') {
     const r = await act(api('POST', `/leads/${ctx.leadId}/application/${e.target.id === 'followup-thanked' ? 'thanked' : 'followed-up'}`, {}));
@@ -392,6 +395,7 @@ $('#drawer').addEventListener('click', async e => {
     const stage = await askRejectionStage(ctx.leadId);
     return stage ? saveApplication({ rejection_stage: stage }, 'Rejection stage recorded') : toast('Not changed');
   }
+  if (e.target.id === 'act-ghost') return saveApplication({ status: 'ghosted' }, 'Marked ghosted');
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
