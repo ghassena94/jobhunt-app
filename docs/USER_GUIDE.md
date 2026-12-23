@@ -104,23 +104,24 @@ Home → **Today** lists what needs you, most urgent first:
 - **Ready to send** — jobs that already have a CV and a cover letter.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
   line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
-- **New since your last visit** — fresh leads, newest first.
+- **New since your last visit** — jobs new from your alerts, newest first.
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
-**On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
-**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, newest first — only jobs a
+**On your first day** nothing is "new" — every job came in at once. Instead Today shows
+**Start here — your newest leads**: up to eight jobs nobody has touched, newest first — only jobs a
 working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
-remote, each job once even when it is in two of your lists (a job you already have a CV for does not come
-back under its second source), each company once (its newest lead), and no company you already have an
-application or a CV and letter waiting to be sent at. Work through
-them the same way as through new leads on any later day:
+remote, each job once even when several alerts announced it, each company once (its newest job), and no
+company you already have an application or a CV and letter waiting to be sent at. Work through them the same
+way as through new jobs on any later day:
 
-For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
+For each job press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
 job site opens in a new browser tab). Read the posting, then **save** it — the bookmark icon in the corner of
-its card; saved jobs are under **Saved** in the sidebar — **Hide** it (not for you) or leave it. When you are
-through, press **Seen — clear the list**; from then on this place lists the leads that arrive later.
+its card; saved jobs are under **Saved** in the sidebar — **Archive** it (no longer available, not for me) or
+leave it. Archived jobs leave Today and the lists; nothing is deleted, and **🗄 Archived** in the job lists brings
+one back with **Restore**. When you are through, press **Seen — clear the list**; from then on this place lists
+the jobs that arrive later.
 
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
@@ -136,8 +137,8 @@ Set up once:
 
 1. **Gmail filter** (Gmail → Settings → Filters → Create a new filter). *From:*
    `jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR indeed.com OR glassdoor.com OR info@jobagent.stepstone.de`
-   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **StepStone was added later (T203): if
-   your filter is older, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
+   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **If your filter is
+   older than StepStone support, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
    not under the label. To bring in StepStone mails you already have, tick "Also apply filter to matching
    conversations" when you save the filter.
 2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
@@ -181,7 +182,7 @@ link**; the posting text stays until you replace or empty it.
 If the company's board is known and does **not** list the job, the panel says **possibly gone** — LinkedIn shows a
 posting longer than the company does. It is a hint: check before you spend an afternoon on the application.
 
-Where the app already knows a company's board — because another of your leads links to it — the search goes there
+Where the app already knows a company's board — because another of your jobs links to it — the search goes there
 directly (Settings shows nothing for this; the panel names the source and where it came from).
 
 ## 5. Make a CV for one job (5 minutes)
@@ -584,7 +585,7 @@ It was not possible while the app was built, so the first time is the test. It i
 1. Settings → paste the key → **Test connection** → expect *connected*.
 2. Make one CV with it.
 3. If the test or the CV fails, the message says why; switch back to **Use my Claude subscription**
-   and note the message in `docs/VERIFICATION.md` §3.
+   and keep the message.
 
 The key is stored only in `~/.jobhunt/config.json` (readable by you alone) and is never shown again in
 full.
@@ -601,20 +602,17 @@ line differently. If you send a PDF made elsewhere, look at it once before sendi
   Nothing half-made is stored. Try again.
 - **"You have used 40 of 40 AI requests today"** — the app's own daily budget, not your Claude plan. Nothing
   was sent. Raise the number in Settings → AI budget, or go on tomorrow.
-- **The app was closed while it prepared several jobs** — Home asks whether to resume. **Don't** costs
-  nothing.
 - **"I asked for something and it is not in the CV"** — look at the yellow box on top of the result; it says
   why and has the button. If there is no yellow box and it is still not there, write it again in the feedback
-  box in other words — and tell `docs/UX_WALKTHROUGH.md`.
+  box in other words.
 - **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (any
   editor); the app only ever adds.
 - **A job is missing** — jobs live in the app's database, not in the CV repo: **📬 Fetch new jobs** reads new
   alert e-mails, **＋ Add job** adds one by hand. A job from an alert is only kept when its place is one of
-  **Settings → Which alert jobs to keep** (or it is remote, if ticked). Files like `job_leads*.md` in the CV repo
-  are no longer read; you can delete them.
+  **Settings → Which alert jobs to keep** (or it is remote, if ticked).
 - **A pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read
-  on every tab change); reload the page and tell `docs/UX_WALKTHROUGH.md`.
+  on every tab change); reload the page.
 - Everything the app keeps is in `jobhunt-app/data/` (its database and PDFs) and in your CV repo.
   Deleting `data/` resets the app; your CV repo is untouched.
