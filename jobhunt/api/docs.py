@@ -74,7 +74,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
                                             deps.provider_factory(), facts=_facts(deps),
-                                            stated=stated)
+                                            stated=stated, candidate=deps.candidate())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated),
@@ -278,7 +278,8 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
         mail, result = write_follow_up(lead_info(lead), date.fromisoformat(application["applied_on"]), profile,
                                        deps.language(lead, posting, body.language, follow_cv=True).language,
                                        deps.provider_factory(), kind=kind, interview_on=met if kind != "status" else None,
-                                       contact=to["name"], address=form_of_address((posting or {}).get("text")) or "")
+                                       contact=to["name"], address=form_of_address((posting or {}).get("text")) or "",
+                                       candidate=deps.candidate())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"follow_up": deps.store.add_doc(lead_id, "follow_up", {**mail.model_dump(), "to": to["email"], "to_name": to["name"]},
@@ -322,7 +323,8 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     try:
         sheet, result = interview_prep(lead_info(lead), posting["text"] if posting else None, profile,
                                        deps.provider_factory(),
-                                       language=deps.language(lead, posting, body.language if body else "auto", follow_cv=True).language)
+                                       language=deps.language(lead, posting, body.language if body else "auto", follow_cv=True).language,
+                                       candidate=deps.candidate())
     except AIError as exc:
         raise ai_failed(exc) from None
     stored = deps.store.add_doc(lead_id, "interview_prep", sheet.model_dump(), result.model, deps.stamp())

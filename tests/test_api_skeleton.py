@@ -76,13 +76,16 @@ def test_paths_come_from_the_environment(tmp_path):
     assert p.provider_override == "fake"
 
 
-def test_paths_defaults_sit_next_to_the_app_root(tmp_path):
+def test_by_default_everything_is_in_the_data_folder_of_the_app(tmp_path):
+    """One folder for everything the app keeps — the database, the CV repo, the settings and secrets — and nothing
+    in the user's home folder or beside the app."""
     p = Paths.from_env({"HOME": str(tmp_path)}, app_root=tmp_path / "x" / "jobhunt-app")
+    data = tmp_path / "x" / "jobhunt-app" / "data"
     assert p.port == 8765
-    assert p.data_dir == tmp_path / "x" / "jobhunt-app" / "data"
-    assert p.cv_repo == tmp_path / "x" / "jobHunt"
-    assert not hasattr(p, "reports_dir")
-    assert p.home == tmp_path / ".jobhunt"
+    assert p.data_dir == data
+    assert p.cv_repo == data / "cv_repo"
+    assert p.home == data / "settings"
+    assert not hasattr(p, "reports_dir") and not hasattr(p, "keychain")
     assert p.tectonic_bin == "tectonic"
     assert p.claude_bin == "claude"
     assert p.codex_bin == "codex"

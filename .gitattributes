@@ -1,0 +1,6 @@
+# Shell scripts and the container's entrypoint must keep LF line endings, also in a Windows checkout
+# (Git for Windows converts to CRLF by default, and "#!/bin/sh\r" cannot start: the container would restart forever).
+*.sh text eol=lf
+docker/entrypoint.sh text eol=lf
+Dockerfile text eol=lf
+tests/fake_bin/* text eol=lf

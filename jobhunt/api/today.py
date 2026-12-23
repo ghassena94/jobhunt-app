@@ -11,7 +11,8 @@ router = APIRouter(prefix="/api")
 def _view(deps) -> dict:
     return today_view(deps.store, deps.today(), budget=deps.budget.usage() if deps.budget is not None else None,
                       weekly_goal=deps.config.load().weekly_goal if deps.config is not None else 0,
-                      facts=deps.config.load().application_facts if deps.config is not None else None)
+                      facts=deps.config.load().application_facts if deps.config is not None else None,
+                      candidate=deps.candidate())
 
 
 @router.get("/today")

@@ -2,7 +2,7 @@
 import { commentChanged, languageNote } from '../language.js';
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
+import { CATEGORY, awaitAnalysis, refreshLead, refreshMeta, state, watchRuns } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
@@ -442,7 +442,9 @@ function watch(runId) {
 async function startRun(body) {
   ctx.lastBody = body;
   const r = await act(api('POST', `/leads/${ctx.leadId}/cv-runs`, body));
-  if (r) watch(r.run_id);
+  if (!r) return;
+  watch(r.run_id);
+  refreshLead(ctx.leadId).then(watchRuns).catch(() => {});        // the job's row shows the run too
 }
 
 export async function renderCvTab(body, drawerCtx) {
@@ -458,6 +460,7 @@ export async function renderCvTab(body, drawerCtx) {
     if (built) startBuilt(built); else openProjects();
   }
   if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
+  else if (!ctx.run && ctx.detail.failed_run) { ctx.run = ctx.detail.failed_run; render(); }   // why the last one failed, in full
 }
 
 $('#drawer').addEventListener('input', e => {

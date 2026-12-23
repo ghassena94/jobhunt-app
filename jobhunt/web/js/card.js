@@ -23,6 +23,36 @@ export function deadlineChip(j) {
   return `<span class="chip ${d <= 7 ? 'due' : 'fact'}" title="${title}">⏳ ${text}</span>`;
 }
 
+// The job's latest CV run, one badge: queued, making, ready (opens the CV tab) or failed with a short label (the
+// reason in full on hover and on the CV tab). "no posting": that CV was tailored to the job title only.
+const FAILED = { budget_reached: 'budget used up', interrupted: 'interrupted', compile_failed: 'did not compile',
+                 profile_error: 'bank unreadable', no_provider: 'no AI connected', internal: 'error' };
+const failedLabel = code => FAILED[code] || (/^provider_|^invalid_output/.test(code || '') ? 'AI error' : 'error');
+const versionLink = j => j.cv_versions ? `<a class="chip cv" href="#/lead/${j.id}/cv" title="Open the CV">CV v${j.cv_versions}</a>` : '';
+
+export function runBadge(j) {
+  const r = j.cv_run;
+  if (!r) return versionLink(j);
+  if (r.state === 'queued') return '<span class="chip run" title="Waiting for a free slot — you can keep browsing">CV queued</span>';
+  if (r.state === 'running') return '<span class="chip run" title="The CV is being made in the background">CV making…</span>';
+  if (r.state === 'failed') return `<a class="chip warn short" href="#/lead/${j.id}/cv" title="${esc(r.reason || 'The CV could not be made')}">CV failed: ${esc(failedLabel(r.code))}</a>${versionLink(j)}`;
+  const bare = r.posting === false;
+  return `<a class="chip cv" href="#/lead/${j.id}/cv" title="${bare ? 'Made without a posting, from the job title only — paste the posting on the Posting tab and make it again' : 'Open the CV'}">CV${r.n ? ' v' + r.n : ''} ready${bare ? ' · no posting' : ''}</a>`;
+}
+
+export const runActive = j => j.cv_run?.state === 'queued' || j.cv_run?.state === 'running';
+
+// The row's Make CV: off while a run is going or today's AI budget is used up; says when there is no posting.
+function makeButton(j) {
+  const spent = state.meta?.ai_budget?.left === 0;
+  const off = runActive(j) || spent;
+  const title = runActive(j) ? 'A CV is already being made for this job'
+    : spent ? 'Today\'s AI budget is used up — raise it in Settings or try tomorrow'
+    : j.has_posting ? 'Makes a CV for this job in the background — the job stays closed, you can keep browsing'
+    : 'No posting — from the job title only (paste the posting on the Posting tab for a tailored CV)';
+  return `<button class="btn pri" data-make-cv="${j.id}" ${off ? 'disabled' : ''} title="${esc(title)}">Make CV</button>`;
+}
+
 export function card(j) {
   // the title opens the job in the app (its panel); the external ad stays one click away there, under "Open posting ↗"
   const title = `<a class="title" href="#/lead/${j.id}/posting" title="Open this job">${esc(j.title)}</a>`;
@@ -50,14 +80,14 @@ export function card(j) {
         ${j.reposts ? `<span class="chip repost" title="Posted again ${j.reposts === 1 ? 'once' : j.reposts + ' times'} since ${esc(j.first_posted)} — a job that is posted again is usually still open">🔁 reposted${j.reposts > 1 ? ' ×' + j.reposts : ''}</span>` : ''}
         ${state.justFetched?.has(j.id) ? '<span class="chip new" title="Added by your last “Fetch new jobs”">✦ new</span>' : ''}
         ${j.also_applied ? `<a class="chip warn" href="#/lead/${j.also_applied.lead_id}/activity" title="You already have an application at this company: ${esc(j.also_applied.title)}${j.also_applied.applied_on ? ' · ' + esc(j.also_applied.applied_on) : ''}">✉ applied here: ${esc(j.also_applied.status)}</a>` : ''}
-        ${j.cv_versions ? `<span class="chip cv">CV v${j.cv_versions}</span>` : ''}
+        ${runBadge(j)}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
-        ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
+        ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or asks for more hours a week than your profile">⚠ check posting</a>` : ''}
       </div>
       <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}<span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
       <div class="plats">${plats}</div>
       <div class="acts">
-        <a class="btn pri" href="#/lead/${j.id}/make" title="Opens the job: its posting first, then the CV">Make CV</a>
+        ${makeButton(j)}
         ${applied ? `<a class="btn done" href="#/lead/${j.id}/activity" title="Open the application">✓ ${esc(j.application_status)}</a>`
                   : `<button class="btn" data-applied="${j.id}" title="Sets status applied with today's date">Mark applied</button>`}
         ${archiveButton(j, { short: true })}

@@ -20,7 +20,6 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.pipeline import CvRequest, LeadInfo, generate_cv
 from jobhunt.cvimport import read_source
-from jobhunt.gitrepo import SubprocessGitRepo
 from jobhunt.leads.keys import lead_keys
 from jobhunt.mailalerts.service import fetch_new_jobs
 from jobhunt.posting import Page, PostingText, fetch_posting
@@ -265,7 +264,7 @@ def recorder() -> Recorder:
     return Recorder()
 @pytest.fixture
 def app(paths, clock, cv_repo, remote, recorder):
-    deps = make_deps(paths, clock, git=SubprocessGitRepo(lambda: cv_repo, runner=recorder))
+    deps = make_deps(paths, clock)          # the app runs no git at all: the CV repo is a git repository only in this test
     return deps, make_client(deps)
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from ..ai import AIError
-from ..posting import PostingError, fetch_for_lead, save_posting
+from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
 from .ats import ats_check
@@ -84,9 +84,10 @@ class RunService:
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
                  default_language: Callable[[], str] = lambda: "auto",
-                 default_layout: Callable[[], Layout] = Layout):
+                 default_layout: Callable[[], Layout] = Layout, max_hours: Callable[[], int] = lambda: MAX_HOURS):
         self.default_language = default_language                       # Settings: what "Auto" means
         self.default_layout = default_layout                           # Settings: link texts and section titles
+        self.max_hours = max_hours                                     # the Profile's: the posting check reads it
         self.fetch_posting = fetch_posting
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
@@ -100,7 +101,11 @@ class RunService:
               parent_version_id: int | None = None) -> int:
         """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
         run_id = self._create(lead_id, comment, language, category, parent_version_id)
-        self.executor.submit(self._execute, run_id)
+        try:
+            self.executor.submit(self._execute, run_id)
+        except Exception:                        # never left queued: a queued run blocks the job's next click
+            log.exception("CV run %s could not be scheduled", run_id)
+            self._fail(run_id, "internal", "The CV could not be started — see the server log, then try again.")
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None) -> int:
@@ -185,8 +190,9 @@ class RunService:
                 changes=changes or version["changes"], dropped=version["dropped"] if dropped is None else dropped,
                 model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
                 ats=ats.model_dump() if ats else None, layout=layout, outcome=outcome)
+            made_from = self.store.get_run(version["run_id"]) if version.get("run_id") else None
             self.store.update_run(run_id, status="done", stage="done", finished_at=self._now(), provider="app",
-                                  model=version["model"])
+                                  model=version["model"], posting=made_from["posting"] if made_from else None)
             return new_id
         except Exception:
             self._fail(run_id, "internal", failure)
@@ -397,6 +403,7 @@ class RunService:
             store.update_run(run_id, status="running", stage="preparing")
             lead = store.get_lead(run["lead_id"])
             posting = store.get_posting(lead["id"]) or self._try_fetch(lead)
+            store.update_run(run_id, posting=int(posting is not None))      # without one: the title only — the row says so
             category = run["category"] or lead["category"]
             profile = load_profile(self.cv_repo(), category)
             provider = self.provider_factory()
@@ -477,7 +484,7 @@ class RunService:
             log.exception("posting fetch crashed for lead %s", lead["id"])
             return None
         return save_posting(self.store, lead["id"], found.text[:200_000], "fetched", self._now(), url=found.url,
-                            meta=getattr(found, "meta", None))
+                            meta=getattr(found, "meta", None), max_hours=self.max_hours())
 
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,

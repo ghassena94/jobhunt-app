@@ -2,7 +2,7 @@
 the injected clock is moved by hand (the fixture clock starts at 2026-11-28 12:00 UTC)."""
 import pytest
 
-from jobhunt.today import Twins, berlin_or_remote
+from jobhunt.today import Twins, in_the_profile_places
 from tests.helpers import MUELLER, add_job, at, cv_and_letter, fresh, lead_of, line, make_cv, put, section, start_items, today
 
 
@@ -44,6 +44,16 @@ def test_new_leads_the_user_has_dealt_with_are_not_listed_and_the_newest_comes_f
     assert [i["lead_id"] for i in section(client, "new")] == [newer["id"], older["id"]]
     new = next(s for s in today(client)["sections"] if s["key"] == "new")
     assert new["total"] == 2
+
+
+def test_new_leads_follow_the_profile_places_like_start_here(client, clock):
+    assert client.put("/api/settings", json={"alert_places": ["Munich"], "alert_remote": False}).status_code == 200
+    at(clock, 2026, 11, 29)
+    add_job(client, "Munich Ltd", location="München")
+    add_job(client, "Hamburg Ltd", location="Hamburg")
+    add_job(client, "Hessen Ltd", location="Wiesbaden, Hessen")
+    assert [i["company"] for i in section(client, "new")] == ["Munich Ltd"]
+    assert next(s for s in today(client)["sections"] if s["key"] == "new")["total"] == 1
 
 
 def test_only_twelve_new_leads_are_shown_and_the_total_says_how_many_there_are(client, clock):
@@ -144,7 +154,7 @@ def offered(client) -> list[int]:
     return [i["lead_id"] for i in section(client, "start")]
 
 
-def test_start_here_offers_only_what_a_working_student_in_berlin_or_remote_can_take(client):
+def test_start_here_offers_only_what_a_working_student_can_take_in_the_profile_places_or_remote(client):
     fresh(client)
     job = lambda company, title="Werkstudent Data", **more: add_job(client, company, title=title, **more)
     job("Berlin Ltd", location="Berlin")
@@ -168,8 +178,8 @@ def test_start_here_leaves_out_what_the_title_rules_out(client):
 
 
 def test_a_location_that_says_no_remote_is_not_remote():
-    assert not berlin_or_remote({"location": "No remote work, Munich", "scopes": []})
-    assert berlin_or_remote({"location": "Remote (Germany)", "scopes": []}) and not berlin_or_remote({"location": "kein Homeoffice, Köln"})
+    assert not in_the_profile_places({"location": "No remote work, Munich", "scopes": []})
+    assert in_the_profile_places({"location": "Remote (Germany)", "scopes": []}) and not in_the_profile_places({"location": "kein Homeoffice, Köln"})
 
 
 def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):

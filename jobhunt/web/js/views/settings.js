@@ -1,13 +1,13 @@
-// Settings: AI connection (API key, Claude subscription or ChatGPT subscription), CV repo + profile health, sync.
+// Settings: AI connection (API key or a subscription's command line), your CV and its health, the Profile, alerts.
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { CATEGORY, loadAll, refreshMeta, state } from '../state.js';
+import { CATEGORY, refreshMeta, state } from '../state.js';
 import { alertsCard } from '../alerts.js';
+import { profileForm } from '../profile.js';
 
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
 let B = null;          // GET /postings/inbox/bookmarklet
-let WS = null;         // GET /workspace — the CV repo folder and its state
 let L = null;          // GET /settings/layout — the header links and section titles the default layout can change
 let testResult = null;
 let root = null;
@@ -23,7 +23,7 @@ function aiCard() {
   // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the cards: nothing to test here.
   const proven = S.ai_tested || testResult?.ok === true || (p.connected && p.name !== S.provider);
   const keyState = S.has_key
-    ? `<span class="chip good">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved on this Mac'}</span>`
+    ? `<span class="chip good">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved in data/'}</span>`
     : '<span class="note">No key saved.</span>';
   return `<div class="panel">
     <div class="tag">AI connection <span class="chip ${p.connected && proven ? 'good' : 'listed'}" id="ai-badge" style="margin-left:6px">${!p.connected ? 'not connected' : proven ? 'connected' : 'chosen — not tested yet'}</span></div>
@@ -33,7 +33,7 @@ function aiCard() {
       <label class="rcard ${S.provider === 'anthropic' ? 'on' : ''}">
         <input type="radio" name="provider" value="anthropic" ${S.provider === 'anthropic' ? 'checked' : ''}>
         <div><b>Anthropic API key</b>
-          <p class="note">Pay per use with your own key from the <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic console ↗</a>. The key stays in <code>~/.jobhunt/config.json</code> on this Mac.</p>
+          <p class="note">Pay per use with your own key from the <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic console ↗</a>. The key stays in <code>data/settings/config.json</code> (only you can read it).</p>
           <p>${keyState}</p>
           <div class="ctlrow"><input class="inp" id="set-key" type="password" autocomplete="off" spellcheck="false" placeholder="${S.has_key ? 'Paste a new key to replace it' : 'sk-ant-…'}" style="flex:1;min-width:180px">
             <button class="btn pri" id="set-key-save">Save key</button>
@@ -41,10 +41,10 @@ function aiCard() {
         </div></label>
       <label class="rcard ${S.provider === 'claude_cli' ? 'on' : ''}">
         <input type="radio" name="provider" value="claude_cli" ${S.provider === 'claude_cli' ? 'checked' : ''}>
-        <div><b>Use my Claude subscription</b> <span class="note">(Claude Code on this Mac)</span>
-          <p class="note">No API key: CVs are generated through your local Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
+        <div><b>Use my Claude subscription</b> <span class="note">(the Claude Code command line in the container)</span>
+          <p class="note">No API key: CVs are generated through your Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
           <p><span class="chip ${cli.ok ? 'good' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
-          ${cli.ok ? '<p class="note">If a test says you are not logged in: open a terminal, run <code>claude</code>, then <code>/login</code>.</p>' : ''}
+          ${cli.ok ? '<p class="note">Log in once: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt claude</code>, then type <code>/login</code> and follow the link. The login is kept in <code>data/</code>.</p>' : ''}
         </div></label>
       <label class="rcard ${S.provider === 'codex_cli' ? 'on' : ''}">
         <input type="radio" name="provider" value="codex_cli" ${S.provider === 'codex_cli' ? 'checked' : ''}>
@@ -83,16 +83,11 @@ function variantsHtml(p) {
 
 function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
-  return `<div class="panel">
-    <div class="tag">CV repo</div>
-    <p class="note">The folder on this Mac that holds your CV: <code>master_cv.tex</code> and the base CVs — by default <code>../jobHunt</code>, a clone of your GitHub repository. JobHunt reads it; it writes there only when you import your CV, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>. It never commits or pushes.</p>
-    <div class="ctlrow"><input class="inp" id="set-repo" value="${esc(S.cv_repo || repo.path)}" ${repo.pinned ? 'disabled' : ''} style="flex:1;min-width:220px">
-      <button class="btn" id="set-repo-save" ${repo.pinned ? 'disabled' : ''}>Save path</button>
-      ${WS?.state === 'needs_import' ? '<a class="btn small pri" href="#/connect/import">Import your CV</a>' : ''}</div>
-    <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'found' : WS?.state === 'needs_import' ? 'found — no bullet bank yet' : 'not found'}</span>
-       ${repo.pinned ? '<span class="note">fixed by JOBHUNT_CV_REPO for this run</span>' : ''}</p>
-    <p class="note" id="set-remote">${repo.remote ? `Pull gets updates from <b>${esc(repo.remote)}</b> (the repo’s <code>origin</code>). Renamed or moved it on GitHub? In the CV repo: <code>git remote set-url origin &lt;new address&gt;</code>.`
-      : repo.ok ? 'This folder has no git remote — “Pull now” has nowhere to pull from.' : ''}</p>
+  return `<div class="panel" id="cv-repo-card">
+    <div class="tag">Your CV</div>
+    <p class="note">Your CV and its bullet bank (<code>master_cv.tex</code> and the base CVs) are kept in the app’s <code>data/cv_repo</code> folder. JobHunt writes there only when you import your CV, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>. Edit your CV in the app.</p>
+    <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'bullet bank found' : 'no bullet bank yet'}</span>
+      ${repo.ok ? '' : '<a class="btn small pri" href="#/connect/import">Upload your CV</a>'}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
         <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'good' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
@@ -108,20 +103,13 @@ function repoCard() {
 
 function syncCard() {
   return `<div class="panel"><div class="tag">Automatic steps</div>
-    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-pull" ${S.pull_on_start ? 'checked' : ''}> <span>Pull the CV repo from GitHub when JobHunt starts</span></label>
-    <div class="acts"><button class="btn" id="set-pull-now">Pull now</button></div>
-    <p class="note">Gets the newest bullet bank and base CV (<code>git pull --ff-only</code>). JobHunt never commits or pushes.</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-auto" ${S.auto_analyse ? 'checked' : ''}> <span>Analyse the fit of saved jobs automatically</span></label>
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
-// Which jobs of the alert e-mails JobHunt keeps: the places, and remote jobs in Germany.
-function alertRuleCard() {
-  return `<div class="panel" id="alert-rule"><div class="tag">Which alert jobs to keep</div>
-    <label class="wide">Places (comma-separated)<input class="inp" id="set-places" maxlength="600" value="${esc((S.alert_places || []).join(', '))}"></label>
-    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-remote" ${S.alert_remote ? 'checked' : ''}> <span>Also keep remote jobs in Germany</span></label>
-    <div class="acts"><button class="btn" id="set-places-save">Save</button></div>
-    <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. After a change, the next fetch reads the last 30 days of alerts again, so jobs skipped before can come in; jobs you already have stay.</p></div>`;
+// The Profile: places, hours, languages (working-student jobs only)
+function profileCard() {
+  return `<div class="panel" id="profile-card"><div class="tag">Your profile</div>${profileForm(S.profile)}</div>`;
 }
 
 // What "Auto" means for the language of a CV, a letter, the prep sheet and the follow-up
@@ -147,7 +135,7 @@ function budgetCard() {
 }
 
 const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
-                     ['remote', 'Remote / on-site', 'e.g. hybrid in Berlin, or fully remote'],
+                     ['remote', 'Remote / on-site', 'e.g. hybrid, 2 days on site, or fully remote'],
                      ['pay', 'Pay expectation', 'e.g. 15 €/h'], ['notice', 'Notice period', 'e.g. none / 4 weeks']];
 const NEEDED_FACTS = ['earliest_start', 'hours_per_week', 'remote'];      // what Today asks for until it is set
 
@@ -191,7 +179,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${alertRuleCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><p class="note"><a href="#/setup">Setup steps</a> — upload your CV, your profile, connect an AI, job alerts — can be done again from here.</p><div class="settings">${profileCard()}${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
   alertsCard().then(html => { const host = root.querySelector('#alerts-card'); if (host) host.outerHTML = html; });
   if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
 }
@@ -199,8 +187,8 @@ let scrolled = false;
 window.addEventListener('hashchange', () => { scrolled = false; });
 
 async function reload() {
-  [S, H, B, WS, L] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null),
-                                      api('GET', '/workspace').catch(() => null), api('GET', '/settings/layout').catch(() => null)]);
+  [S, H, B, L] = await Promise.all([api('GET', '/settings'), api('GET', '/settings/health'), api('GET', '/postings/inbox/bookmarklet').catch(() => null),
+                                   api('GET', '/settings/layout').catch(() => null)]);
   await refreshMeta();
   document.dispatchEvent(new Event('jobhunt:meta'));
   render();
@@ -228,18 +216,8 @@ document.addEventListener('click', async e => {
     const key = $('#set-key').value.trim();
     if (!key) return toast('Paste your API key first');
     await save({ anthropic_api_key: key, provider: 'anthropic' }, 'Key saved');
-  } else if (id === 'set-places-save') {
-    const places = $('#set-places').value.split(',').map(p => p.trim()).filter(Boolean);
-    await save({ alert_places: places }, places.length ? `Alert jobs in ${places.join(', ')} are kept` : 'Only remote alert jobs are kept');
-  } else if (id === 'set-pull-now') {
-    e.target.disabled = true; e.target.textContent = 'Pulling…';
-    const r = await act(api('POST', '/cv-repo/pull'));
-    if (r) toast(r.last_pull?.ok ? 'Pulled from GitHub' : `The pull failed: ${r.last_pull?.output || ''}`);
-    await reload();
   } else if (id === 'set-key-remove') {
     await save({ anthropic_api_key: '' }, 'Key removed');
-  } else if (id === 'set-repo-save') {
-    if (await save({ cv_repo: $('#set-repo').value.trim() }, 'CV repo saved')) await loadAll();
   } else if (id === 'set-facts-save') {
     const facts = Object.fromEntries([...root.querySelectorAll('[data-fact]')].map(el => [el.dataset.fact, el.value.trim()]));
     await save({ application_facts: facts }, 'Application facts saved — used by cover letters from now on');
@@ -278,7 +256,7 @@ document.addEventListener('change', async e => {
   if (e.target.name === 'provider') await save({ provider: e.target.value }, 'AI connection changed');
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
-  else if (e.target.id === 'set-pull') await save({ pull_on_start: e.target.checked });
-  else if (e.target.id === 'set-remote') await save({ alert_remote: e.target.checked }, e.target.checked ? 'Remote alert jobs are kept' : 'Remote alert jobs are skipped');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });
+
+document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('profile-card')) reload(); });

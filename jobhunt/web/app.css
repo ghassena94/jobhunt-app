@@ -118,7 +118,9 @@ a.nav{text-decoration:none}
 .side .foot{padding:10px 0 0}
 .dot{width:9px;height:9px;border-radius:50%;background:#ffb86b;flex:none;margin:0 4px}
 .dot.on{background:var(--accent)}
-.chip.cv{background:#9cee6922;color:var(--accent)}
+.chip.cv{background:#9cee6922;color:var(--accent);text-decoration:none}
+.chip.run{background:#6ec8ff1f;color:var(--hyb)}
+.chip.short{display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .chip.app{background:#6ec8ff1f;color:var(--hyb)}
 .btn.icon{padding:6px 8px;margin-left:auto}
 .card.is-hidden{opacity:.55}
@@ -637,3 +639,8 @@ pre.diff .dat{color:var(--dim)}
 .acts.swapline .btn{font-size:12.5px;padding:3px 9px}
 .sincecount{color:var(--accent);font-size:13px;margin-left:6px}
 .layoutpanel .note.warn{display:block;margin-top:4px;color:#ffcf9a}
+/* first-run setup page (#/setup) */
+.setup-steps li.setup-open{display:block;background:none;padding:0}
+.setup-steps .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+code.cmd{user-select:all;padding:2px 6px;border-radius:6px;background:#111;border:1px solid #333}
+.profile-form label.wide{display:flex;flex-direction:column;gap:4px;margin:8px 0}

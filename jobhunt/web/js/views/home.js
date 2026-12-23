@@ -15,18 +15,19 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
-// ---- First run: connect an AI → check the CV repo → make your first CV ---------------------------
+// ---- First run: upload your CV → your profile → connect an AI → job alerts → fetch new jobs -------------
 function setupHtml() {
   const S = state.meta?.setup;
   if (!S || !S.needed) return '';
-  const next = S.steps.findIndex(s => !s.done);
-  return `<section class="setup" id="setup"><div class="today-head"><h2>Set up JobHunt <span class="count">${S.done} of ${S.steps.length} done</span></h2></div>
+  const next = S.steps.findIndex(s => !s.done && !s.skipped);
+  return `<section class="setup" id="setup"><div class="today-head"><h2>Set up JobHunt <span class="count">${S.done} of ${S.steps.length} done</span></h2>
+    <a class="btn" href="#/setup">Open the setup</a></div>
     <ol class="setup-steps">${S.steps.map((s, i) => `<li class="${s.done ? 'done' : i === next ? 'next' : 'todo'}" data-step="${esc(s.key)}">
       <span class="num">${s.done ? '✓' : i + 1}</span>
-      <span class="what"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></span>
-      ${s.action ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
-    <p class="note">Without an AI the app still shows your leads, the pipeline and your CVs. This card disappears after your first CV.</p>
-    <p class="note">What the app does by itself: it reads your CV repo, and when it starts it pulls the folder, if it is a git repository (fast-forward only — off in <a href="#/settings">Settings → Automatic steps</a>). It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}. It never commits or pushes, and writes into your CV repo only when you click “Add to bank” or import your CV.</p></section>`;
+      <span class="what"><b>${esc(s.title)}</b><span>${s.skipped ? 'Skipped for now.' : esc(s.detail)}</span></span>
+      ${s.action && !s.skipped ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
+    <p class="note">Every step can be skipped and done later (Settings → Setup steps). This card disappears when every step is done or skipped.</p>
+    <p class="note">What the app does by itself: it reads your CV from its <code>data/</code> folder. It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and writes into your CV only when you import it or click “Add to bank”.</p></section>`;
 }
 
 // ---- Today: what to do today, each line with its one next action -----------------------------
@@ -97,7 +98,7 @@ function todayHtml() {
       ${s.key === 'interviews' ? '<p class="note tstart">The date is on the job’s Activity tab. After the interview Today asks for the thank-you.</p>' : ''}
       ${s.key === 'ghosted' ? `<p class="note tstart">No reply ${esc(T.ghosted_after_days)} days after you applied or last followed up. Only you set ghosted: confirm it, or dismiss the suggestion — it comes back only after another follow-up without a reply.</p>` : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
-      ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
+      ${s.key === 'start' ? `<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above ${esc(state.meta?.profile?.max_hours ?? 20)} h), ${esc(state.meta?.profile?.where || '')}; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>` : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
     </div>`).join('')}</section>`;
@@ -149,7 +150,7 @@ export function renderHome(main) {
   const alerts = open.filter(alertOnly).sort(newest);
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${fetchJobsButton}${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
-  <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
+  <p>${jobs.length} leads · ${esc(state.meta?.profile?.where || '')} · max ${esc(state.meta?.profile?.max_hours ?? 20)} h/week</p>${searchBar(true)}</section>
   ${setupHtml()}
   <div id="today">${todayHtml()}</div>
   <div class="stats">

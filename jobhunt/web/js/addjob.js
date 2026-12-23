@@ -15,7 +15,7 @@ export async function addJobDialog(prefill = {}) {     // prefill: { url, postin
         <label>Company<input class="inp" id="nj-company" maxlength="200" required></label>
         <label>Category<select class="sel" id="nj-category">${Object.entries(CATEGORY).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
         ${field('nj-title', 'Job title', 'maxlength="200" required')}
-        ${field('nj-location', 'Location / hours', 'maxlength="200" placeholder="e.g. Berlin, hybrid; 20 h"')}
+        ${field('nj-location', 'Location / hours', 'maxlength="200" placeholder="e.g. your city, hybrid; 20 h"')}
       </div><div id="nj-error"></div>`,
     onOk: async back => {
       const v = id => back.querySelector(id).value.trim();

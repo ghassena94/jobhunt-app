@@ -4,7 +4,7 @@ Only on the user's click, only one `\\item` at a time, only into an entry the Ba
 entry's "% --- alternatives ---" line when it has one, else as its last bullet. The text is the user's (they
 read and edited it): it goes through `rich_to_tex`, so nothing typed can become a TeX command. The new file
 must parse and hold exactly that one bullet more, or nothing is written; the write is atomic. `preview`
-returns the same change as a diff without writing. Nothing is committed or pushed: the file changes on this Mac
+returns the same change as a diff without writing. Nothing is committed or pushed: the file changes in data/cv_repo
 only.
 
 `add_entry` writes a whole new project entry — one `rSubsection` with its bullets,

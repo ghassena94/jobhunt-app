@@ -1,5 +1,5 @@
 // "Fetch new jobs": read the new job-alert e-mails (LinkedIn, Indeed, Glassdoor, StepStone) and add their jobs. No AI.
-// The mailbox is connected once (Gmail address + Google app password, kept in the Keychain); the password never
+// The mailbox is connected once (Gmail address + Google app password, kept in data/settings, 0600); the password never
 // comes back from the server.
 import { esc, toast } from './util.js';
 import { api } from './api.js';
@@ -19,7 +19,7 @@ export async function connectDialog(current = {}) {
         <li>A Gmail filter puts your alerts under the label “Job Alerts” (Skip the Inbox + Apply the label). For StepStone, add its sender <code>info@jobagent.stepstone.de</code> to that filter — without it the app never sees those e-mails.</li>
         <li>Google needs 2-step verification on for this.</li>
         <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Google → App passwords</a>, create one named “JobHunt”.</li>
-        <li>Paste the 16 letters below. It is kept in your Mac's Keychain — your normal Google password does not work here.</li>
+        <li>Paste the 16 letters below. It is kept in the app’s <code>data/settings</code> folder, readable only by you — your normal Google password does not work here.</li>
       </ol>
       <p class="note">StepStone only: its e-mails link to a job through a personal tracking link. For each new job that fits, JobHunt asks that link once which job it is (StepStone sees it as a click) and keeps only the job's public address — never the link or the login it carries. “Unsubscribe” and the other links of the e-mail are never opened.</p>
       <div class="form" style="grid-template-columns:1fr">
@@ -106,7 +106,7 @@ document.addEventListener('click', async e => {
     const current = await api('GET', '/alerts').catch(() => ({}));
     if (!(await connectDialog(current))) return;
   } else if (mode === 'disconnect') {
-    try { await api('DELETE', '/alerts/account'); toast('Disconnected — the app password was removed from the Keychain'); } catch (err) { return toast(err.message); }
+    try { await api('DELETE', '/alerts/account'); toast('Disconnected — the app password was deleted'); } catch (err) { return toast(err.message); }
   }
   const host = document.querySelector('#alerts-card');
   if (host) host.outerHTML = await alertsCard();

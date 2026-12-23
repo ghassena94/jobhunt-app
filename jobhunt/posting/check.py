@@ -1,5 +1,5 @@
-"""The working-student check: what rules a job out — more than 20 h a week, full-time, internship only.
-Deterministic and literal."""
+"""The working-student check: what rules a job out — more hours a week than the Profile's (20 at most), full-time,
+internship only. Deterministic and literal."""
 from __future__ import annotations
 
 import re
@@ -10,7 +10,7 @@ from typing import Iterable
 
 # ---- working-student check ----------------------------------------------------------------------
 
-MAX_HOURS = 20
+MAX_HOURS = 20                  # what a working student may work during the semester; the Profile may say fewer
 _WS = re.compile(r"werkstudent|werkstudierende|working[\s-]*student|student\s+assistant|studentische[rs]?\s+\w+|"
                  r"student(?:en)?job|studentenjob|enrolled\s+(?:at|in)\b|immatrikuliert|eingeschrieben", re.IGNORECASE)
 _FULL_TIME = re.compile(r"\bvollzeit|\bfull[\s-]?time\b", re.IGNORECASE)
@@ -70,9 +70,29 @@ def weekly_hours(text: str) -> tuple[float, float] | None:
     return fallback
 
 
-def working_student_check(text: str, employment: Iterable[str] = ()) -> WsCheck:
-    """Deterministic: does the posting look like something a working student (≤ 20 h/week) can take?
-    `employment`: the employment types the site states as data (JSON-LD), e.g. ["FULL_TIME"]."""
+def _too_many(hours: str, max_hours: int) -> str:
+    return f"Asks for {hours} — you can work at most {max_hours} h/week during the semester (your profile)." \
+        if max_hours < MAX_HOURS else f"Asks for {hours} — a working student may work at most {MAX_HOURS} h/week during the semester."
+
+
+def with_max_hours(check: dict, max_hours: int) -> dict:
+    """A stored check (`WsCheck.to_dict`) under another Profile's max hours: the hours reason comes and goes, every
+    other reason stays."""
+    _, _, high = (check.get("hours") or "").partition("–")
+    try:
+        most = number((high or check.get("hours") or "").split(" h/week")[0])
+    except ValueError:
+        return check
+    reasons = [r for r in check.get("reasons", []) if not r.startswith("Asks for ")]
+    if most > max_hours:
+        reasons.insert(0, _too_many(check["hours"], max_hours))
+    return {**check, "ok": not reasons, "reasons": reasons}
+
+
+def working_student_check(text: str, employment: Iterable[str] = (), max_hours: int = MAX_HOURS) -> WsCheck:
+    """Deterministic: does the posting look like something a working student (≤ `max_hours` h/week, the Profile's)
+    can take? `employment`: the employment types the site states as data (JSON-LD), e.g. ["FULL_TIME"]."""
+    max_hours = min(max_hours, MAX_HOURS)
     reasons: list[str] = []
     is_ws = bool(_WS.search(text))
     week = weekly_hours(text)
@@ -80,8 +100,8 @@ def working_student_check(text: str, employment: Iterable[str] = ()) -> WsCheck:
     if week:
         low, high = week
         hours = (f"{_fmt(low)}–{_fmt(high)}" if low != high else _fmt(high)) + " h/week"
-        if high > MAX_HOURS:
-            reasons.append(f"Asks for {hours} — a working student may work at most {MAX_HOURS} h/week during the semester.")
+        if high > max_hours:
+            reasons.append(_too_many(hours, max_hours))
     kinds = set(employment)
     if _FULL_TIME.search(text) and not is_ws:
         reasons.append("Looks like a full-time role: it says full-time / Vollzeit and never mentions working students.")

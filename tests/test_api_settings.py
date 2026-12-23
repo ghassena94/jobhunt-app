@@ -95,7 +95,7 @@ def test_connection_test_reports_an_actionable_error(paths, clock, deps):
 
 def test_health_shows_the_profile_per_category_and_the_tools(client, cv_repo):
     health = client.get("/api/settings/health").json()
-    assert health["cv_repo"] == {"path": str(cv_repo), "ok": True, "pinned": False, "remote": None}
+    assert health["cv_repo"] == {"path": str(cv_repo), "ok": True}
     assert [p["category"] for p in health["profiles"]] == ["technical", "hybrid", "business"]
     technical = health["profiles"][0]
     assert technical["ok"] is True and technical["error"] is None
@@ -110,19 +110,6 @@ def test_health_names_the_file_and_line_of_a_bank_error(client, cv_repo):
     bank.write_text(bank.read_text().replace("\\item Built AI agents", "\\item \\unknownmacro{x} Built AI agents"))
     profile = client.get("/api/settings/health").json()["profiles"][0]
     assert profile["ok"] is False and "master_cv.tex" in profile["error"] and "unknownmacro" in profile["error"]
-
-
-def test_cv_repo_setting_moves_the_app_to_another_repo(client, cv_repo, tmp_path):
-    other = tmp_path / "other_repo"
-    shutil.copytree(cv_repo, other)
-    r = client.put("/api/settings", json={"cv_repo": str(tmp_path / "missing")})
-    assert r.status_code == 422 and "no folder at that path" in r.json()["error"]["message"]
-    assert client.put("/api/settings", json={"cv_repo": "relative/folder"}).status_code == 422
-    assert client.put("/api/settings", json={"cv_repo": str(other)}).json()["cv_repo"] == str(other)
-    assert client.get("/api/meta").json()["cv_repo"]["path"] == str(other)
-    assert len(client.get("/api/leads").json()["leads"]) == 16            # the jobs live in the database, not the repo
-    assert client.put("/api/settings", json={"cv_repo": ""}).json()["cv_repo"] is None
-    assert client.get("/api/meta").json()["cv_repo"]["path"] == str(cv_repo)
 
 
 # ---- "Use my Claude subscription" (the fake `claude` executable) ---------------------------------
@@ -143,7 +130,7 @@ def test_claude_subscription_not_logged_in_is_an_actionable_test_result(paths, c
     client = cli_client(paths, clock, monkeypatch, tmp_path, mode="auth")
     result = client.post("/api/settings/test", json={}).json()
     assert (result["ok"], result["code"]) == (False, "provider_auth")
-    assert "run `claude`" in result["message"] and "/login" in result["message"]
+    assert "exec jobhunt claude`" in result["message"] and "/login" in result["message"]
 
 
 def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):
@@ -223,6 +210,8 @@ def test_missing_codex_is_reported_in_meta_and_health(paths, clock, tmp_path):
 def test_setup_card_names_the_chatgpt_subscription(paths, clock, monkeypatch, tmp_path):
     from tests.helpers import steps
     client = codex_client(paths, clock, monkeypatch, tmp_path)
+    assert steps(client)["ai"]["done"] is False                    # chosen, not tested: not connected yet
+    assert client.post("/api/settings/test", json={}).json()["ok"] is True
     assert steps(client)["ai"]["detail"] == "Connected: your ChatGPT subscription · gpt-6.2-sol"
 
 

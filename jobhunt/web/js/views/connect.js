@@ -1,17 +1,15 @@
-// Connect your CV: the folder on this Mac that holds it → check → import. First run and Settings → CV repo.
+// Your CV: upload it → the app proposes a bullet bank → review → write. First run (step 2, after the AI) and Settings → Your CV.
 import { $, $$, esc, toast } from '../util.js';
 import { act, api, upload } from '../api.js';
 import { loadAll, state } from '../state.js';
 
-const STEPS = [['folder', 'Folder'], ['check', 'Check'], ['import', 'Import']];
+const STEPS = [['check', 'Your CV'], ['import', 'Upload & import']];
 const KIND_LABEL = { education: 'Education', work: 'Work experience', projects: 'Projects & other' };
 
 let root = null;
 let W = null;                      // GET /workspace
-let step = 'folder';
-let address = '';
+let step = 'check';
 let busy = '';
-let failure = '';                  // why the folder was refused (server's words)
 let I = null;                      // the import: {source, proposal, review, how, written, allow, useAi}
 
 const fresh = () => ({ source: null, proposal: null, review: null, how: '', written: null, allow: false, useAi: false, file: '' });
@@ -22,24 +20,13 @@ function stepsBar() {
   return `<ol class="wsteps">${STEPS.map(([k, label], i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}"><span>${i < at ? '✓' : i + 1}</span>${label}</li>`).join('')}</ol>`;
 }
 
-function folderHtml() {
-  return `<p class="note">JobHunt needs your CV: it reads your experience from it, and never writes a fact into a CV that is not in there. Which folder on this Mac holds it — a clone of your GitHub repository, or plain files?</p>
-    <label class="wfield"><span>Folder</span>
-      <input class="inp" id="w-address" placeholder="/Users/you/Documents/my-cv" value="${esc(address || W?.folder || '')}" autocomplete="off" spellcheck="false"></label>
-    <p class="note">The full path of the folder. JobHunt reads it, and writes there only when you import your CV (a bullet bank beside your own file) or click <b>Add to bank</b>. It never commits or pushes.</p>
-    ${failure ? `<p class="note amber" id="w-failure">${esc(failure)}</p>` : ''}
-    <div class="ctlrow"><button class="btn pri big" id="w-connect" ${busy ? 'disabled' : ''}>${busy === 'connect' ? 'Connecting…' : 'Use this folder'}</button></div>`;
-}
-
 function checkHtml() {
   const ready = W.state === 'ready';
-  const files = W.tex_files.length ? `<ul class="note wfiles">${W.tex_files.slice(0, 8).map(f => `<li><code>${esc(f)}</code></li>`).join('')}${W.tex_files.length > 8 ? `<li>… and ${W.tex_files.length - 8} more</li>` : ''}</ul>` : '<p class="note">No .tex file was found — you can upload your CV as a PDF or a Word document in the next step.</p>';
-  return `<p><span class="chip good">connected</span> the folder <b>${esc(W.folder)}</b></p>
-    <div class="tag" style="margin-top:12px">What was found</div>${files}
+  return `<p class="note">JobHunt needs your CV: it reads your experience from it and tailors a CV for each job from it. Your CV and the bullet bank made from it are kept in the app’s <code>data/</code> folder.</p>
     ${ready ? `<p><span class="chip good">bullet bank found</span> <span class="note"><code>master_cv.tex</code> and the three base CVs are there — nothing to import.</span></p>
-        <div class="ctlrow">${W.pinned ? '' : '<button class="btn" id="w-change">Another folder</button>'}<a class="btn pri big" href="#/home" id="w-done">Open JobHunt</a></div>`
-      : `<p><span class="chip listed">no bullet bank yet</span> <span class="note">JobHunt works from a <i>bullet bank</i>: your CV as a list of entries, bullets and skills it can pick from. The next step reads your CV and proposes one — you review it before anything is written, and your own file is not changed.</span></p>
-        <div class="ctlrow">${W.pinned ? '' : '<button class="btn" id="w-change">Another folder</button>'}<button class="btn pri big" id="w-import">Import your CV</button></div>`}`;
+        <div class="ctlrow"><a class="btn pri big" href="#/setup" id="w-done">Next step</a></div>`
+      : `<p><span class="chip listed">no bullet bank yet</span> <span class="note">JobHunt works from a <i>bullet bank</i>: your CV as a list of entries, bullets and skills it can pick from. Upload your CV (PDF, Word, LaTeX or text) — the app reads it and proposes a bank; you review it before anything is written.</span></p>
+        <div class="ctlrow"><button class="btn pri big" id="w-import">Upload your CV</button></div>`}`;
 }
 
 function pick() {
@@ -49,7 +36,7 @@ function pick() {
       <div class="ctlrow"><button class="btn pri" id="w-read" ${busy ? 'disabled' : ''}>${busy === 'read' ? 'Reading…' : 'Read this file'}</button></div>
       <p class="note" style="margin-top:14px">— or —</p>` : ''}
     <label class="wfield"><span>Upload your CV (.pdf, .docx, .tex, .txt)</span><input type="file" id="w-upload" accept=".pdf,.docx,.tex,.txt,.md"></label>
-    <p class="note">The file stays on this Mac: it is read by the app itself. Only its text is sent to the AI you connected — once, when the file has no structure the app can read alone.</p>
+    <p class="note">The file stays on your computer, in the app’s <code>data/</code> folder: it is read by the app itself. Only its text is sent to the AI you connected — once, when the file has no structure the app can read alone.</p>
     <div class="ctlrow"><button class="btn" id="w-to-check">← Back</button></div>`;
 }
 
@@ -58,7 +45,7 @@ function readHtml() {
   const how = s.has_outline
     ? `JobHunt can read the structure of this file itself — <b>no AI request is needed</b>.`
     : ai ? `This file has no structure the app can read alone: the AI sorts your text into entries, bullets and skills — <b>one request</b>. It is told to copy, not to write, and every word is checked against your file afterwards.`
-      : `<span class="amber">This file has no structure the app can read alone, and no AI is connected. <a href="#/settings">Connect one in Settings</a>, then come back — your connection is kept.</span>`;
+      : `<span class="amber">This file has no structure the app can read alone, and no AI is connected. <a href="#/setup">Connect one (setup step 1)</a>, then come back and upload it again — or upload a LaTeX file, which needs no AI.</span>`;
   return `<p><span class="chip good">read</span> <b>${esc(s.name)}</b> <span class="note">${esc(s.described)} · ${s.chars.toLocaleString('en')} characters</span></p>
     <details class="wsource-text"><summary>What was read from your CV <span class="note">— the source of truth for the import</span></summary><pre>${esc(s.text)}</pre></details>
     <p class="note">${how}</p>
@@ -132,14 +119,14 @@ function reviewHtml() {
 function writtenHtml() {
   return `<p><span class="chip good">written</span> Your bullet bank is in <code>${esc(W.folder)}</code>. Your own CV file was not changed.</p>
     <ul class="note wfiles">${I.written.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-    <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now — trim them later, in any editor). They are on this Mac only: commit them in your CV repo yourself when you want them on GitHub.</p>
-    <div class="ctlrow"><a class="btn pri big" href="#/home" id="w-done">${state.meta?.provider?.connected ? 'Open JobHunt' : 'Next: connect an AI'}</a></div>`;
+    <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now). They are kept in <code>data/cv_repo</code>; JobHunt never sends them anywhere.</p>
+    <div class="ctlrow"><a class="btn pri big" href="#/setup" id="w-done">Next: your profile</a></div>`;
 }
 
 function importHtml() {
   if (I.written) return writtenHtml();
   if (W.state === 'ready') return `<p><span class="chip good">bullet bank found</span> <span class="note">Nothing to import — <code>master_cv.tex</code> is there. The import never overwrites a bullet bank.</span></p>
-    <div class="ctlrow"><a class="btn pri big" href="#/home">Open JobHunt</a></div>`;
+    <div class="ctlrow"><a class="btn pri big" href="#/setup">Next step</a></div>`;
   if (I.proposal) return reviewHtml();
   if (I.source) return readHtml();
   return pick();
@@ -148,10 +135,9 @@ function importHtml() {
 function render() {
   if (!root) return;
   const y = window.scrollY;
-  const body = !W ? '<div class="empty">Loading…</div>' : { folder: folderHtml, check: checkHtml, import: importHtml }[step]();
-  const pinned = W?.pinned ? '<p class="note amber">The CV repo is fixed by JOBHUNT_CV_REPO for this run — start the app without it to choose another.</p>' : '';
+  const body = !W ? '<div class="empty">Loading…</div>' : { check: checkHtml, import: importHtml }[step]();
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <div class="wizard" id="wizard"><h2>Connect your CV</h2>${stepsBar()}${pinned}<div class="panel wbody" data-step="${step}">${body}</div></div>`;
+    <div class="wizard" id="wizard"><h2>Upload your CV</h2>${stepsBar()}<div class="panel wbody" data-step="${step}">${body}</div></div>`;
   window.scrollTo(0, y);
 }
 
@@ -208,10 +194,7 @@ export async function renderConnect(main, sub) {
   if (!I) I = fresh();
   main.innerHTML = '<div class="empty">Loading…</div>';
   try { W = await api('GET', '/workspace'); } catch (e) { main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  if (sub === 'import' && W.state !== 'not_found') step = 'import';
-  else if (sub === 'source' && !W.pinned) step = 'folder';
-  else if (step === 'folder' && W.state !== 'not_found') step = 'check';
-  if (W.pinned && step === 'folder') step = 'check';
+  step = sub === 'import' || W.state !== 'ready' ? 'import' : 'check';
   render();
 }
 
@@ -226,22 +209,7 @@ document.addEventListener('click', async e => {
     return recheck();
   }
   const id = t.id;
-  if (id === 'w-change') { step = 'folder'; failure = ''; render(); $('#w-address')?.focus(); }
-  else if (id === 'w-connect') {
-    address = $('#w-address').value.trim();
-    failure = '';
-    if (!address) { failure = 'Give the full path of the folder that holds your CV'; return render(); }
-    busy = 'connect'; render();
-    try {
-      await api('PUT', '/settings', { cv_repo: address });
-      W = await api('GET', '/workspace');
-      I = fresh(); step = 'check';
-      await loadAll().catch(() => {});
-      document.dispatchEvent(new Event('jobhunt:meta'));
-    } catch (err) { failure = err.message; }
-    busy = ''; render();
-  }
-  else if (id === 'w-import') { step = 'import'; render(); }
+  if (id === 'w-import') { step = 'import'; render(); }
   else if (id === 'w-to-check') { step = 'check'; render(); }
   else if (id === 'w-read') { I.file = $('#w-file').value; await read(api('POST', '/workspace/import/read', { file: I.file })); }
   else if (id === 'w-other-file') { I = { ...fresh(), file: I.file }; render(); }

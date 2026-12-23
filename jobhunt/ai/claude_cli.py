@@ -20,7 +20,8 @@ from . import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest
 TIMEOUT_S = 300
 STRIPPED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-LOGIN_HELP = "Claude Code is not logged in. Open a terminal, run `claude`, then /login — and try again."
+LOGIN_HELP = ("Claude Code is not logged in. In a terminal in the JobHunt folder run "
+              "`docker compose exec jobhunt claude`, then /login — and try again.")
 NOT_FOUND = "Claude Code CLI not found — install Claude Code (or set JOBHUNT_CLAUDE_BIN), then try again."
 _LOGIN = re.compile(r"log ?in|/login|authenticat|unauthori[sz]ed|invalid api key|credential", re.IGNORECASE)
 _RATE = re.compile(r"rate.?limit|usage limit|too many requests|overloaded", re.IGNORECASE)

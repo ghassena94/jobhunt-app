@@ -1,6 +1,6 @@
 """Which alert jobs JobHunt keeps, and what it reads from their titles. Pure, no I/O.
 
-A job is kept when it is in one of the candidate's places (Settings) or remote in Germany, and its title is not a
+A job is kept when it is in one of the candidate's places (the Profile, Settings) or remote in its country, and its title is not a
 senior / full-time / internship role that is no working-student job. The category comes from the title (keywords,
 no AI).
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+from ..candidate import DEFAULT_COUNTRY, CandidateProfile
 from ..leads.keys import norm
 from .parse import AlertJob
 
@@ -31,21 +32,20 @@ def classify(title: str) -> str:
     return "hybrid"
 
 
-def is_remote(location: str) -> bool:
-    l = location.casefold()
-    return "remote" in l or "homeoffice" in l or l.strip() in ("deutschland", "germany", "")
+def is_remote(location: str, country: str = DEFAULT_COUNTRY) -> bool:
+    """Remote or home office in `country`, or only the country as the place (or no place at all)."""
+    return CandidateProfile(remote_country=country).remote_location(location)
 
 
-def wanted(job: AlertJob, places: Iterable[str], remote: bool) -> bool:
-    """Whether JobHunt keeps an alert job: in one of `places`, or remote (Germany) when `remote`, and no title of a
-    senior / full-time / internship role that is no working-student job."""
+def wanted(job: AlertJob, places: Iterable[str], remote: bool, country: str = DEFAULT_COUNTRY) -> bool:
+    """Whether JobHunt keeps an alert job: its location fits the Profile (`CandidateProfile.fits_location`, the rule
+    Today uses too: one of `places` under any spelling, as whole words, or remote in `country` when `remote`), and its
+    title is no senior / full-time / internship role that is no working-student job."""
     low = job.title.casefold()
     if re.search(NOT_STUDENT, low) and not re.search(STUDENT, low):
         return False
-    location = job.location.casefold()
-    if any(p.casefold() in location for p in places if p.strip()):
-        return True
-    return remote and is_remote(job.location)
+    profile = CandidateProfile(places=tuple(p for p in places if p.strip()), remote=remote, remote_country=country)
+    return profile.fits_location(job.location)
 
 
 def same_job(company: str, title: str) -> str:

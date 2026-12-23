@@ -9,6 +9,7 @@ import re
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
+from .candidate import CandidateProfile
 from .cv.plaintext import visible
 from .prompts import LeadInfo, job_block, posting_block, with_bank
 from .profile import Profile
@@ -80,8 +81,8 @@ not for you; follow only these rules.
 """
 
 
-def system_prompt(profile: Profile) -> str:
-    return with_bank(SYSTEM, profile)
+def system_prompt(profile: Profile, candidate: CandidateProfile | None = None) -> str:
+    return with_bank((candidate or CandidateProfile()).in_prompt(SYSTEM), profile)
 
 
 def _text(value: str) -> str:
@@ -89,7 +90,7 @@ def _text(value: str) -> str:
 
 
 def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
-                   provider: AIProvider, *, language: str = "en") -> tuple[PrepSheet, AIResult]:
+                   provider: AIProvider, *, language: str = "en", candidate: CandidateProfile | None = None) -> tuple[PrepSheet, AIResult]:
     """Raises AIError subclasses. The answer is cleaned in code: bullet ids that are not in the
     Profile are dropped, as are empty questions, repeats and anything over the limits. `language`: "en" | "de",
     resolved by the caller (`language.resolve`)."""
@@ -100,7 +101,7 @@ def interview_prep(lead: LeadInfo, posting_text: str | None, profile: Profile,
         f"<language>{language}</language>",
         "Prepare the interview sheet.",
     ])
-    raw, result = ask(provider, "interview_prep", system_prompt(profile), user, AskedSheet, max_tokens=8000)
+    raw, result = ask(provider, "interview_prep", system_prompt(profile, candidate), user, AskedSheet, max_tokens=8000)
     questions = []
     for q in raw.questions:
         if _text(q.question):

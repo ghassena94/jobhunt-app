@@ -1,6 +1,6 @@
 # JobHunt
 
-JobHunt helps one candidate reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
+JobHunt helps one candidate (a student looking for a working-student job) reach a first interview, above all with a CV that fits each job: it collects jobs from job-platform alerts, tailors the CV (and, when asked, a cover letter) for each job and tracks every application. What happens after the first interview is out of scope for now.
 
 ## Jobs and where they come from
 
@@ -27,6 +27,12 @@ _Avoid_: posted date, publication date (unless taken from the Posting)
 **Last alert**:
 The most recent date an **Alert** announced the **Job**; a repost moves it forward and makes the Job fresh again.
 _Avoid_: last seen, repost date
+
+## The candidate
+
+**Profile**:
+What the candidate looks for, set in Settings: the places (cities, and remote in one country), the most hours per week they can work during the semester, the languages they work in, and whether they are a Bachelor or a Master student. For now always a working-student job. The AI prompts, the **Alert** filter and Today read it.
+_Avoid_: preferences, search criteria, settings (for these three)
 
 ## Ranking
 
@@ -69,7 +75,7 @@ _Avoid_: rejection reason
 ## CV and projects
 
 **CV repo**:
-The folder on the candidate's computer that holds their CV (the bullet bank and the base CVs), by default a clone of their GitHub repository; JobHunt reads it, pulls it, and writes to it only when the candidate imports a CV or adds to the bank. It never commits or pushes.
+The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded, the bullet bank and the base CVs made from it. JobHunt reads it and writes to it only when the candidate imports a CV or adds to the bank; the CV is edited in the app. It runs no git: nothing is pulled, committed or pushed.
 _Avoid_: workspace, Overleaf project
 
 **Project idea**:

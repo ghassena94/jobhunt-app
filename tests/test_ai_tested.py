@@ -38,4 +38,5 @@ def test_tested_can_not_be_set_from_outside(client):
 
 def test_setup_card_names_the_provider_as_the_user_knows_it(paths, clock, monkeypatch, tmp_path):
     client = cli_client(paths, clock, monkeypatch, tmp_path)
+    client.post("/api/settings/test", json={})
     assert steps(client)["ai"]["detail"] == "Connected: your Claude subscription · claude-opus-5-5"
