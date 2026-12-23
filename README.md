@@ -18,7 +18,8 @@ cd jobhunt-app
 docker compose up -d          # the first time builds the image: a few minutes
 ```
 
-Open <http://127.0.0.1:8765>. **First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).**
+Open <http://127.0.0.1:8765>. **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
+[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 A first start opens **Set up JobHunt** — five steps, each can be skipped and done later (Settings → Setup steps):
 
