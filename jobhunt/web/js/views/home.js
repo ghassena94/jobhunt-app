@@ -97,7 +97,7 @@ function todayHtml() {
       ${s.key === 'interviews' ? '<p class="note tstart">The date is on the job’s Activity tab. After the interview Today asks for the thank-you.</p>' : ''}
       ${s.key === 'ghosted' ? `<p class="note tstart">No reply ${esc(T.ghosted_after_days)} days after you applied or last followed up. Only you set ghosted: confirm it, or dismiss the suggestion — it comes back only after another follow-up without a reply.</p>` : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
-      ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
+      ${s.key === 'start' ? `<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above ${esc(state.meta?.profile?.max_hours ?? 20)} h), ${esc(state.meta?.profile?.where || '')}; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>` : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
       ${s.total > s.items.length ? `<a class="note tmore" href="#/jobs/all">+ ${s.total - s.items.length} more — all jobs, newest first →</a>` : ''}
     </div>`).join('')}</section>`;
@@ -149,7 +149,7 @@ export function renderHome(main) {
   const alerts = open.filter(alertOnly).sort(newest);
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${fetchJobsButton}${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
-  <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
+  <p>${jobs.length} leads · ${esc(state.meta?.profile?.where || '')} · max ${esc(state.meta?.profile?.max_hours ?? 20)} h/week</p>${searchBar(true)}</section>
   ${setupHtml()}
   <div id="today">${todayHtml()}</div>
   <div class="stats">

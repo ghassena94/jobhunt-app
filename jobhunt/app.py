@@ -63,6 +63,11 @@ class Deps:
         """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de"."""
         return self.config.load().default_language if self.config is not None else "auto"
 
+    def candidate(self):
+        """Settings: the Profile — places, hours, languages (`candidate.CandidateProfile`)."""
+        from .candidate import CandidateProfile
+        return CandidateProfile.of(self.config.load() if self.config is not None else None)
+
     def default_layout(self):
         """Settings: the link texts and section titles of every CV (`cv.layout.Layout`)."""
         from .cv.layout import Layout
@@ -214,7 +219,7 @@ def create_app(deps: Deps) -> FastAPI:
                                 fetch_posting=lambda url: deps.fetch_posting(url),
                                 default_language=deps.default_language, default_layout=deps.default_layout)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
-                                  clock=deps.clock, executor=executor,
+                                  clock=deps.clock, executor=executor, candidate=deps.candidate,
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
                                   and (deps.budget is None or deps.budget.left() != 0))
     from .cvimport.service import ImportService

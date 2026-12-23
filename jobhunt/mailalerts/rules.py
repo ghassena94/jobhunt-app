@@ -1,6 +1,6 @@
 """Which alert jobs JobHunt keeps, and what it reads from their titles. Pure, no I/O.
 
-A job is kept when it is in one of the candidate's places (Settings) or remote in Germany, and its title is not a
+A job is kept when it is in one of the candidate's places (the Profile, Settings) or remote in its country, and its title is not a
 senior / full-time / internship role that is no working-student job. The category comes from the title (keywords,
 no AI).
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+from ..candidate import DEFAULT_COUNTRY, CandidateProfile
 from ..leads.keys import norm
 from .parse import AlertJob
 
@@ -31,13 +32,13 @@ def classify(title: str) -> str:
     return "hybrid"
 
 
-def is_remote(location: str) -> bool:
-    l = location.casefold()
-    return "remote" in l or "homeoffice" in l or l.strip() in ("deutschland", "germany", "")
+def is_remote(location: str, country: str = DEFAULT_COUNTRY) -> bool:
+    """Remote, home office, or only the country as the place (or no place at all)."""
+    return CandidateProfile(remote_country=country).remote_location(location)
 
 
-def wanted(job: AlertJob, places: Iterable[str], remote: bool) -> bool:
-    """Whether JobHunt keeps an alert job: in one of `places`, or remote (Germany) when `remote`, and no title of a
+def wanted(job: AlertJob, places: Iterable[str], remote: bool, country: str = DEFAULT_COUNTRY) -> bool:
+    """Whether JobHunt keeps an alert job: in one of `places`, or remote in `country` when `remote`, and no title of a
     senior / full-time / internship role that is no working-student job."""
     low = job.title.casefold()
     if re.search(NOT_STUDENT, low) and not re.search(STUDENT, low):
@@ -45,7 +46,7 @@ def wanted(job: AlertJob, places: Iterable[str], remote: bool) -> bool:
     location = job.location.casefold()
     if any(p.casefold() in location for p in places if p.strip()):
         return True
-    return remote and is_remote(job.location)
+    return remote and is_remote(job.location, country)
 
 
 def same_job(company: str, title: str) -> str:

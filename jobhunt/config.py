@@ -84,8 +84,12 @@ class Config(BaseModel):
     model: str = DEFAULT_MODEL
     gmail_address: str | None = None            # the mailbox the job alerts go to
     gmail_app_password: str | None = None       # its Google app password (this file is 0600)
-    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
-    alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
+    # The Profile (candidate.CandidateProfile): where, how many hours, which languages — working-student jobs only
+    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # the places: an alert job in one of them is kept
+    alert_remote: bool = True               # a job that is remote in `remote_country` is kept too
+    remote_country: str = "Germany"
+    max_hours: int = 20                     # hours per week the candidate can work during the semester
+    languages: list[str] = ["German", "English"]   # the languages the candidate works in
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
@@ -111,6 +115,30 @@ class Config(BaseModel):
         if len(places) > 30 or any(len(p) > 60 for p in places):
             raise ValueError("at most 30 places of at most 60 characters")
         return places
+
+    @field_validator("languages", mode="before")
+    @classmethod
+    def _languages(cls, value: Any) -> list[str]:
+        if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+            raise ValueError("must be a list of languages")
+        languages = list(dict.fromkeys(p.strip() for p in value if p.strip()))
+        if len(languages) > 10 or any(len(p) > 40 for p in languages):
+            raise ValueError("at most 10 languages of at most 40 characters")
+        return languages
+
+    @field_validator("remote_country", mode="before")
+    @classmethod
+    def _country(cls, value: Any) -> str:
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 60:
+            raise ValueError("a country name of at most 60 characters")
+        return value.strip()
+
+    @field_validator("max_hours", mode="before")
+    @classmethod
+    def _hours(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 20:
+            raise ValueError("a whole number of hours from 1 to 20 (a working student works at most 20 h a week)")
+        return value
 
     @field_validator("alert_remote", "auto_analyse", mode="before")
     @classmethod
@@ -333,6 +361,7 @@ class ConfigStore:
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "alert_places": effective.alert_places, "alert_remote": effective.alert_remote,
+                "remote_country": effective.remote_country, "max_hours": effective.max_hours, "languages": effective.languages,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,

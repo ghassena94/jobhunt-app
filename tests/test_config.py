@@ -20,7 +20,8 @@ def test_defaults_when_nothing_is_saved(tmp_path):
     assert (config.provider, config.anthropic_api_key, config.model) == (None, None, "claude-fable-5-2")
     assert store.public_view() == {"provider": None, "model": "claude-fable-5-2", "has_key": False,
                                    "key_hint": None, "key_source": "none",
-                                   "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True, "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "default_language": "auto", "ai_tested": False,
+                                   "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
+                                   "remote_country": "Germany", "max_hours": 20, "languages": ["German", "English"], "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "default_language": "auto", "ai_tested": False,
                                    "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None,
                                    "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": "", "remote": ""}}
     assert not (tmp_path / "home").exists()                    # reading creates nothing
@@ -35,6 +36,7 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
     assert json.loads((home / "config.json").read_text()) == {
         "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2",
         "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
+        "remote_country": "Germany", "max_hours": 20, "languages": ["German", "English"],
         "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
         "default_language": "auto", "ai_tested": None,
         "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}

@@ -15,7 +15,8 @@ from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 from ..workspace import has_bank
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
+PROFILE_FIELDS = {"alert_places", "alert_remote", "remote_country", "max_hours", "languages"}      # the Profile
+FIELDS = {"provider", "anthropic_api_key", "model", "remote_country", "max_hours", "languages", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
           "default_language", "cv_layout"}
 
 
@@ -24,7 +25,8 @@ class Ping(BaseModel):
 
 
 def _view(deps) -> dict[str, Any]:
-    return {**deps.config.public_view(), "models": list(MODELS),
+    from ..candidate import CandidateProfile
+    return {**deps.config.public_view(), "models": list(MODELS), "profile": CandidateProfile.of(deps.config.load()).view(),
             "ai_usage": deps.budget.usage() if deps.budget is not None else None}
 
 
@@ -50,7 +52,7 @@ async def put_settings(request: Request):
         after = deps.config.update(**changes)
     except (ValueError, TypeError) as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    if (before.alert_places, before.alert_remote) != (after.alert_places, after.alert_remote):
+    if (before.alert_places, before.alert_remote, before.remote_country) != (after.alert_places, after.alert_remote, after.remote_country):
         from ..mailalerts.service import forget_read_mails
         forget_read_mails(deps.store)                                   # jobs the old places skipped can come in now
     return _view(deps)

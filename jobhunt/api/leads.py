@@ -130,6 +130,7 @@ def meta(request: Request):
                     "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,
+        "profile": deps.candidate().view(),                              # where, how many hours, which languages
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day}

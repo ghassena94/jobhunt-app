@@ -3,6 +3,7 @@ import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshMeta, state } from '../state.js';
 import { alertsCard } from '../alerts.js';
+import { profileForm } from '../profile.js';
 
 let S = null;          // GET /settings
 let H = null;          // GET /settings/health
@@ -97,13 +98,9 @@ function syncCard() {
     <p class="note">When a saved job gets a posting (or a job with a posting is saved), its fit analysis runs in the background — one AI call per posting. Saved jobs are then sorted by that score.</p></div>`;
 }
 
-// Which jobs of the alert e-mails JobHunt keeps: the places, and remote jobs in Germany.
-function alertRuleCard() {
-  return `<div class="panel" id="alert-rule"><div class="tag">Which alert jobs to keep</div>
-    <label class="wide">Places (comma-separated)<input class="inp" id="set-places" maxlength="600" value="${esc((S.alert_places || []).join(', '))}"></label>
-    <label class="ctlrow" style="cursor:pointer"><input type="checkbox" id="set-remote" ${S.alert_remote ? 'checked' : ''}> <span>Also keep remote jobs in Germany</span></label>
-    <div class="acts"><button class="btn" id="set-places-save">Save</button></div>
-    <p class="note">“📬 Fetch new jobs” keeps a job from an alert when its location names one of these places (or it is remote, if ticked). Senior, full-time and internship roles that are no working-student job are always skipped. After a change, the next fetch reads the last 30 days of alerts again, so jobs skipped before can come in; jobs you already have stay.</p></div>`;
+// The Profile: places, hours, languages (working-student jobs only)
+function profileCard() {
+  return `<div class="panel" id="profile-card"><div class="tag">Your profile</div>${profileForm(S.profile)}</div>`;
 }
 
 // What "Auto" means for the language of a CV, a letter, the prep sheet and the follow-up
@@ -173,7 +170,7 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><div class="settings">${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${alertRuleCard()}${syncCard()}</div>`;
+    <h2>Settings</h2><p class="note"><a href="#/setup">Setup steps</a> — upload your CV, your profile, connect an AI, job alerts — can be done again from here.</p><div class="settings">${profileCard()}${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
   alertsCard().then(html => { const host = root.querySelector('#alerts-card'); if (host) host.outerHTML = html; });
   if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
 }
@@ -210,9 +207,6 @@ document.addEventListener('click', async e => {
     const key = $('#set-key').value.trim();
     if (!key) return toast('Paste your API key first');
     await save({ anthropic_api_key: key, provider: 'anthropic' }, 'Key saved');
-  } else if (id === 'set-places-save') {
-    const places = $('#set-places').value.split(',').map(p => p.trim()).filter(Boolean);
-    await save({ alert_places: places }, places.length ? `Alert jobs in ${places.join(', ')} are kept` : 'Only remote alert jobs are kept');
   } else if (id === 'set-key-remove') {
     await save({ anthropic_api_key: '' }, 'Key removed');
   } else if (id === 'set-facts-save') {
@@ -253,6 +247,7 @@ document.addEventListener('change', async e => {
   if (e.target.name === 'provider') await save({ provider: e.target.value }, 'AI connection changed');
   else if (e.target.id === 'set-model') await save({ model: e.target.value }, 'Model saved');
   else if (e.target.id === 'set-language') await save({ default_language: e.target.value }, e.target.value === 'auto' ? 'Auto follows the posting' : `Auto is ${e.target.value === 'de' ? 'German' : 'English'} from the next document on`);
-  else if (e.target.id === 'set-remote') await save({ alert_remote: e.target.checked }, e.target.checked ? 'Remote alert jobs are kept' : 'Remote alert jobs are skipped');
   else if (e.target.id === 'set-auto') await save({ auto_analyse: e.target.checked }, e.target.checked ? 'Saved jobs are analysed automatically' : 'Automatic analysis is off');
 });
+
+document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('profile-card')) reload(); });

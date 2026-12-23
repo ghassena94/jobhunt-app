@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from typing import Any, Mapping
 
 from .applications import GHOSTED_AFTER_DAYS, pipeline_view
+from .candidate import CandidateProfile
 from .config import REQUIRED_FACTS
 from .prompts import FACT_LABELS
 from .leads.view import applied_companies, company_key, job_key, present
@@ -121,22 +122,19 @@ def planned_builds(store: Store, leads: dict[int, dict], today: date) -> list[di
 
 # ---- the first day's leads: where the job is, and whether a working student can take it --------------------
 
-# the owner looks in Berlin, or remote within Germany
-_BERLIN = re.compile(r"\bberlin\b", re.IGNORECASE)
-_NOT_REMOTE = re.compile(r"\b(?:no|not|kein\w*|ohne|without)\s+(?:\w+\s+)?(?:remote|home[\s-]?office)", re.IGNORECASE)
-_REMOTE = re.compile(r"\bremote\b|\bhome[\s-]?office\b|\bdeutschlandweit\b|\bortsunabhängig\b|\bmobiles\s+arbeiten\b", re.IGNORECASE)
 # what a title says that a working student can not take: a senior or lead role, an apprenticeship, a thesis, a
-# trainee programme — and hours above 20 named without "per week"
-_NOT_FOR_A_STUDENT = re.compile(r"\b(?:senior|lead|principal|head\s+of|director|ausbildung|azubi|auszubildende\w*|trainee|thesis|"
-                                r"abschlussarbeit|bachelorarbeit|masterarbeit|duales\s+studium|(?:2[1-9]|[34]\d)\s*(?:h|hrs?|hours?|std|stunden))\b",
-                                re.IGNORECASE)
+# trainee programme — and more hours than the Profile's, named without "per week"
+_NOT_FOR_A_STUDENT = (r"\b(?:senior|lead|principal|head\s+of|director|ausbildung|azubi|auszubildende\w*|trainee|thesis|"
+                      r"abschlussarbeit|bachelorarbeit|masterarbeit|duales\s+studium|(?:{hours})\s*(?:h|hrs?|hours?|std|stunden))\b")
 
 
-def for_a_working_student(lead: dict) -> bool:
+def for_a_working_student(lead: dict, candidate: CandidateProfile | None = None) -> bool:
     """Can a working student take this job, by what the lead says: no internship-only, no full-time job, not more
-    than 20 h a week (the stored posting's check, else the title's), no senior role, thesis or apprenticeship."""
+    hours than the Profile's (the stored posting's check, else the title's), no senior role, thesis or apprenticeship."""
+    candidate = candidate or CandidateProfile()
     text = f"{lead['title']} {lead.get('label') or ''}"
-    return not (lead["posting_warning"] or not working_student_check(text).ok or _NOT_FOR_A_STUDENT.search(text))
+    not_for_a_student = re.compile(_NOT_FOR_A_STUDENT.format(hours=candidate.too_many_hours()), re.IGNORECASE)
+    return not (lead["posting_warning"] or not working_student_check(text).ok or not_for_a_student.search(text))
 
 
 class Twins:
@@ -144,17 +142,18 @@ class Twins:
     Today suggests they are one job: the lead the user has done most with stands for it (applied, then a CV, saved, a
     posting, the older one), and what they did with one counts for the other."""
 
-    def __init__(self, leads: list[dict]):
+    def __init__(self, leads: list[dict], candidate: CandidateProfile | None = None):
+        self.candidate = candidate or CandidateProfile()
         groups: dict[tuple[str, str], list[dict]] = {}
         for lead in leads:                                   # … in the same place: the same title in München and in Berlin is two jobs
             groups.setdefault((*job_key(lead), self._place(lead)), []).append(lead)
         self._group = {lead["id"]: group for group in groups.values() for lead in group}
 
-    @staticmethod
-    def _place(lead: dict) -> str:
+    def _place(self, lead: dict) -> str:
         location = lead.get("location") or ""
         first = re.findall(r"[^\W\d_]+", location.casefold())
-        return "berlin" if _BERLIN.search(location) else first[0] if first else ""
+        place = self.candidate.place_in(location)
+        return place.casefold() if place else first[0] if first else ""
 
     def _all(self, lead: dict) -> list[dict]:
         return self._group.get(lead["id"], [lead])
@@ -175,14 +174,9 @@ class Twins:
         return self.put_away(lead) or any(l["saved"] or l["cv_versions"] > 0 or l["application_status"] is not None for l in self._all(lead))
 
 
-def berlin_or_remote(lead: dict) -> bool:
-    """Is the job in Berlin, or remote (the "remote" scope, or the location says so)?"""
-    location = lead.get("location") or ""
-    if _BERLIN.search(location):
-        return True
-    if _NOT_REMOTE.search(location):
-        return False
-    return bool(_REMOTE.search(location) or "remote" in (lead.get("scopes") or ()))
+def in_the_profile_places(lead: dict, candidate: CandidateProfile | None = None) -> bool:
+    """Is the job in one of the Profile's places, or remote (the "remote" list, or the location says so)?"""
+    return (candidate or CandidateProfile()).fits_location(lead.get("location") or "", lead.get("scopes") or ())
 
 
 def is_ready(lead: dict, kinds: dict[int, set[str]]) -> bool:
@@ -268,15 +262,18 @@ def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
 
 
 def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
-               weekly_goal: int = 0, facts: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """`weekly_goal`: the applications per week the user aims at (Settings; 0: none)."""
+               weekly_goal: int = 0, facts: Mapping[str, str] | None = None,
+               candidate: CandidateProfile | None = None) -> dict[str, Any]:
+    """`weekly_goal`: the applications per week the user aims at (Settings; 0: none); `candidate`: the Profile (where,
+    how many hours) the first day's leads are chosen by."""
+    candidate = candidate or CandidateProfile()
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
     by_id = {lead["id"]: lead for lead in leads}
     since = seen_mark(store)
     listed: set[int] = set()
     sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
-    twins = Twins(leads)
+    twins = Twins(leads, candidate)
 
     board = pipeline_view(store, today)
     # the interviews ahead, the soonest first — the one line of Today that is about getting the job
@@ -366,12 +363,12 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
 
     # The first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
     # Until the user has pressed "Seen" once — and while nothing is new — the newest leads nobody has touched are
-    # offered: no internship, full-time job, more than 20 h or senior role, in Berlin or remote; a job that came from
+    # offered: no internship, full-time job, more hours than the Profile's or senior role, in its places or remote; a job that came from
     # two sources is one job — not offered again when the user has a CV for it under its other lead.
     if store.get_state(SEEN_KEY) is None and not new:
         start = [l for l in leads if l["id"] not in listed and not l["hidden"] and not l["saved"]
                  and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]
-                 and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l) and berlin_or_remote(l)]
+                 and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l, candidate) and in_the_profile_places(l, candidate)]
         start.sort(key=newest)
         # no company the user is at already (an application, documents that wait), and a company once: its newest lead
         busy, once = companies_busy(leads, kinds), set()

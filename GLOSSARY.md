@@ -28,6 +28,12 @@ _Avoid_: posted date, publication date (unless taken from the Posting)
 The most recent date an **Alert** announced the **Job**; a repost moves it forward and makes the Job fresh again.
 _Avoid_: last seen, repost date
 
+## The candidate
+
+**Profile**:
+What the candidate looks for, set in Settings: the places (cities, and remote in one country), the most hours per week they can work during the semester, and the languages they work in. For now always a working-student job. The AI prompts, the **Alert** filter and Today read it.
+_Avoid_: preferences, search criteria, settings (for these three)
+
 ## Ranking
 
 **Interview chance**:

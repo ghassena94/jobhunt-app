@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from ..candidate import DEFAULT_COUNTRY
 from ..leads.jobs import one_at_a_time
 from ..leads.keys import lead_keys
 from ..store import STALE_AFTER_DAYS, Store
@@ -117,10 +118,10 @@ def _stepstone_known(store: Store) -> set[str]:
             if any("stepstone." in str(url) for url in (l["url"], *(p["url"] for p in l["platforms"])))}
 
 
-def _add(store: Store, job: AlertJob, day: date, now: str) -> tuple[int, bool]:
+def _add(store: Store, job: AlertJob, day: date, now: str, country: str = DEFAULT_COUNTRY) -> tuple[int, bool]:
     lead = {"company": job.company, "title": job.title, "url": job.url, "category": rules.classify(job.title),
             "label": "", "location": job.location,
-            "remote": "fully" if rules.is_remote(job.location) else "", "posted_date": day.isoformat(),
+            "remote": "fully" if rules.is_remote(job.location, country) else "", "posted_date": day.isoformat(),
             "date_approx": False, "platforms": [{"name": LABEL[job.source], "url": job.url}], "came_in": "alert"}
     return store.record_alert(lead, lead_keys(job.company, job.title, [job.url]) | {job.key}, now)
 
@@ -128,7 +129,7 @@ def _add(store: Store, job: AlertJob, day: date, now: str) -> tuple[int, bool]:
 @one_at_a_time
 def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, today: date, now: str,
                    places: Iterable[str], remote: bool, home: Path | None = None, connect: Callable | None = None,
-                   resolve: Callable[[str], str | None] | None = None) -> dict[str, Any]:
+                   resolve: Callable[[str], str | None] | None = None, country: str = DEFAULT_COUNTRY) -> dict[str, Any]:
     """Raises NotConnected (no address / password) or MailError. → {"mails", "new", "by_source", "unreadable",
     "found", "stepstone", "since", "at", "archived", "archive_batch"}. A job is kept when `rules.wanted` says so for
     the candidate's `places` and `remote`. `resolve`: a StepStone card's click link → its job id
@@ -138,7 +139,7 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
     if not address or not password:
         raise NotConnected("Connect the mailbox of your job alerts first: Settings → Job alerts.")
     places = list(places)
-    keep = lambda job: rules.wanted(job, places, remote)
+    keep = lambda job: rules.wanted(job, places, remote, country)
     state = load_state(store, home)
     read = list(state.get("read", []))
     since = since_day(state, today)
@@ -162,7 +163,7 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
     for job, day in sorted(jobs, key=lambda j: j[1]):          # oldest first: a job's first alert gives its date
         if not job.key or not job.url or not keep(job):
             continue
-        _, created = _add(store, job, day, now)
+        _, created = _add(store, job, day, now, country)
         by_source[LABEL[job.source].split()[0]] += created
 
     # a mail with a card that waits is read again at the next fetch — and the next fetch looks as far back as this one

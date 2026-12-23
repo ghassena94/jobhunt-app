@@ -74,7 +74,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
                                             deps.provider_factory(), facts=_facts(deps),
-                                            stated=stated)
+                                            stated=stated, candidate=deps.candidate())
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated),
