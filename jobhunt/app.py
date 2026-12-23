@@ -49,6 +49,7 @@ class Deps:
     gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox
     mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake)
     resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone)
+    logins: Any = None                   # ai.login.Logins — "Log in" to Claude Code or Codex from Settings (#51)
     read_on_start: bool = True
 
     def stamp(self) -> str:
@@ -119,6 +120,8 @@ class Deps:
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
         from .secrets import gmail_passwords
         deps.gmail = gmail_passwords(config)
+        from .ai.login import Logins
+        deps.logins = Logins(lambda: {"claude_cli": paths.claude_bin, "codex_cli": paths.codex_bin})
         return deps
 
 

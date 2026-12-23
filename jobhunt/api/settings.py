@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from ..ai import AIError, ask
+from ..ai.login import NAMES as LOGIN_PROVIDERS
 from ..config import models_for
 from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
 from ..errors import ApiError
@@ -117,6 +118,44 @@ def test_connection(request: Request):
         deps.config.update(ai_tested=provider.name)
     return {"ok": True, "provider": provider.name, "model": result.model, "fallback_used": result.fallback_used,
             "message": "Connection works."}
+
+
+class LoginCode(BaseModel):
+    code: str
+
+
+def _logins(request: Request, provider: str):
+    logins = request.app.state.deps.logins
+    if logins is None or provider not in LOGIN_PROVIDERS:
+        raise ApiError(404, "not_found", "No login from the app for this connection.")
+    return logins
+
+
+@router.post("/settings/login/{provider}")
+def start_login(provider: str, request: Request):
+    """Run the CLI's login and return its sign-in link (and Codex's one-time code) — #51."""
+    return _logins(request, provider).start(provider).view()
+
+
+@router.get("/settings/login/{provider}")
+def login_state(provider: str, request: Request):
+    run = _logins(request, provider).get(provider)
+    return run.view() if run is not None else {"provider": provider, "state": "none"}
+
+
+@router.post("/settings/login/{provider}/code")
+def login_code(provider: str, body: LoginCode, request: Request):
+    """Claude's code from the sign-in page, to the waiting CLI. It is not stored or logged."""
+    try:
+        return _logins(request, provider).send_code(provider, body.code).view()
+    except ValueError as exc:
+        raise ApiError(409, "conflict", str(exc)) from None
+
+
+@router.delete("/settings/login/{provider}")
+def cancel_login(provider: str, request: Request):
+    _logins(request, provider).cancel(provider)
+    return {"provider": provider, "state": "cancelled"}
 
 
 def _profile_health(cv_repo: Path, category: str) -> dict[str, Any]:

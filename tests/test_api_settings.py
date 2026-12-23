@@ -130,7 +130,7 @@ def test_claude_subscription_not_logged_in_is_an_actionable_test_result(paths, c
     client = cli_client(paths, clock, monkeypatch, tmp_path, mode="auth")
     result = client.post("/api/settings/test", json={}).json()
     assert (result["ok"], result["code"]) == (False, "provider_auth")
-    assert "exec jobhunt claude`" in result["message"] and "/login" in result["message"]
+    assert "Log in to Claude" in result["message"] and "exec jobhunt claude auth login`" in result["message"]
 
 
 def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):

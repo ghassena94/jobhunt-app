@@ -34,15 +34,15 @@ Setup steps**). The next sections are those steps.
 
 ## 2. Set up JobHunt (15 minutes)
 
-1. **Connect an AI** — first, because a PDF or Word CV is read with it. One of three, in a terminal opened in the
-   `jobhunt-app` folder:
-   - **Claude subscription** (Pro or Max): `docker compose exec jobhunt claude`, type `/login`, open the link it
-     shows, sign in, paste the code back, type `/exit`. Then press **Use my Claude subscription**.
-   - **ChatGPT subscription** (Plus or Pro): `docker compose exec jobhunt codex login --device-auth`, open the
-     link, enter the code. Then press **Use my ChatGPT subscription**.
+1. **Connect an AI** — first, because a PDF or Word CV is read with it. One of three:
+   - **Claude subscription** (Pro or Max): press **Log in to Claude**, open the sign-in page, sign in and paste the
+     code it shows into JobHunt. Then press **Use my Claude subscription**.
+   - **ChatGPT subscription** (Plus or Pro): press **Log in to ChatGPT (Codex)**, open the sign-in page and enter
+     the one-time code JobHunt shows. Then press **Use my ChatGPT subscription**.
    - **API key**: paste an Anthropic API key in **Settings → AI connection**.
 
-   The logins are kept in `data/` and survive `docker compose down` / `up`. **Test connection** sends one small
+   No terminal is needed (in one, `docker compose exec jobhunt claude auth login` or `… codex login --device-auth`
+   does the same). The logins are kept in `data/` and survive `docker compose down` / `up`. **Test connection** sends one small
    request and says whether it works; the step is done only once a test went through.
 2. **Upload your CV** — a PDF, a Word file (.docx), a LaTeX file (.tex) or text. JobHunt reads it and proposes a
    *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it

@@ -30,15 +30,16 @@ The app opens **Set up JobHunt** with five steps. Each one can be skipped and do
 
 ## 2. Connect an AI
 
-Run the login in a terminal **in the `jobhunt-app` folder**:
+| You have | In the app |
+| --- | --- |
+| Claude subscription | press **Log in to Claude**, open the sign-in page, sign in, paste the code it shows back into JobHunt |
+| ChatGPT subscription | press **Log in to ChatGPT (Codex)**, open the sign-in page and enter the one-time code JobHunt shows |
+| Anthropic API key | paste the key |
 
-| You have | Run | Then |
-| --- | --- | --- |
-| Claude subscription | `docker compose exec jobhunt claude` | type `/login`, open the link, sign in, then `/exit` |
-| ChatGPT subscription | `docker compose exec jobhunt codex login --device-auth` | open the link it prints and enter the code |
-| Anthropic API key | nothing | paste the key in the app |
+No terminal is needed. If you prefer one, run in the `jobhunt-app` folder:
+`docker compose exec jobhunt claude auth login` or `docker compose exec jobhunt codex login --device-auth`.
 
-Back in the app, choose the same option and press **Test connection**. The step is done only when the test works.
+Then choose the same option and press **Test connection**. The step is done only when the test works.
 Your login is stored in the `data/` folder and survives restarts.
 
 ## 3. Upload your CV
@@ -94,7 +95,7 @@ Everything the app keeps is in the `data/` folder: your CV, jobs, settings, API 
 - **The page does not open:** is Docker running? Run `docker compose ps`; it should say *healthy*.
 - **Port 8765 is taken:** put a line `JOBHUNT_PORT=9000` in a file named `.env` in the folder, run
   `docker compose up -d`, and open <http://127.0.0.1:9000>.
-- **"Not logged in" on Test connection:** run the login command from step 2 again.
+- **"Not logged in" on Test connection:** press the Log in button from step 2 again.
 - **Linux, "cannot write to ./data":** run `echo "JOBHUNT_UID=$(id -u)" >> .env && echo "JOBHUNT_GID=$(id -g)" >> .env`,
   then `docker compose up -d`.
 - **Test mailbox fails:** use the 16-letter app password, not your normal one, and check the label is named exactly

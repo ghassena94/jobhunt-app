@@ -29,8 +29,9 @@ TIMEOUT_S = 300
 STRIPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 # Codex's `model_reasoning_effort` levels depend on the model and plan: the app asks for at most `high`.
 EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
-LOGIN_HELP = ("Codex is not logged in to your ChatGPT account. In a terminal in the JobHunt folder run "
-              "`docker compose exec jobhunt codex login --device-auth`, and try again.")
+LOGIN_HELP = ("Codex is not logged in to your ChatGPT account. In Settings → AI connection press “Log in to ChatGPT "
+              "(Codex)” (or in a terminal in the JobHunt folder run `docker compose exec jobhunt codex login "
+              "--device-auth`), and try again.")
 NOT_FOUND = "Codex CLI not found — install the Codex CLI (or set JOBHUNT_CODEX_BIN), then try again."
 # Only Codex's own auth texts (exec/src/lib.rs, login/src/auth/manager.rs) and an HTTP 401 *status* ("unexpected
 # status 401 Unauthorized: …", protocol/src/error.rs) — not a "401" in a request id or "login" in other text.
