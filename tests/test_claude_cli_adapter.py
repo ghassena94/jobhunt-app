@@ -132,11 +132,29 @@ def test_factory_builds_the_cli_adapter_with_the_configured_binary_and_model():
 
 # ---- reliability: the other Claude models stand in when the chosen one is busy or not on the plan -----------------
 
-def test_the_other_models_are_named_as_fallbacks_in_order(cli):
-    _, seen = cli(model="claude-opus-5-5")
-    assert option(seen["argv"], "--fallback-model") == "claude-fable-5-2,claude-sonnet-5-5,claude-haiku-5-5"
-    _, seen = cli(model="claude-haiku-5-5")
-    assert option(seen["argv"], "--fallback-model") == "claude-fable-5-2,claude-opus-5-5,claude-sonnet-5-5"
+def test_the_fallbacks_are_the_nearest_models_cheaper_ones_first(cli):
+    expected = {"claude-fable-5-2": "claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5",
+                "claude-opus-5-5": "claude-sonnet-5-5,claude-haiku-5-5,claude-fable-5-2",
+                "claude-sonnet-5-5": "claude-haiku-5-5,claude-opus-5-5,claude-fable-5-2",
+                "claude-haiku-5-5": "claude-sonnet-5-5,claude-opus-5-5,claude-fable-5-2"}
+    for model, fallbacks in expected.items():
+        _, seen = cli(model=model)
+        assert option(seen["argv"], "--fallback-model") == fallbacks, model
+
+
+@pytest.mark.parametrize(("usage", "served", "fell_back"), [
+    ({"claude-fable-5-2": 12, "claude-haiku-5-5": 40}, "claude-fable-5-2", False),    # a helper call beside the answer
+    ({"claude-fable-5-2[1m]": 30}, "claude-fable-5-2", False),                        # a suffixed name is the same model
+    ({"claude-fable-5-2-20260801": 30}, "claude-fable-5-2", False),
+    ({"claude-fable-5-2": 0, "claude-sonnet-5-5": 300}, "claude-sonnet-5-5", True),   # Fable wrote nothing: a fallback
+    ({"claude-sonnet-5-5": 300}, "claude-sonnet-5-5", True),
+    ({"claude-fable-5-2": 0, "claude-sonnet-5-5": 0}, "claude-fable-5-2", False),     # nothing written: no claim
+    ({}, "claude-fable-5-2", False),
+])
+def test_who_answered_and_whether_it_was_a_fallback(usage, served, fell_back):
+    from jobhunt.ai.claude_cli import answered_by
+    model_usage = {name: {"inputTokens": 5, "outputTokens": n} for name, n in usage.items()}
+    assert answered_by(model_usage, "claude-fable-5-2") == (served, fell_back)
 
 
 def test_an_answer_from_a_fallback_model_says_so(cli, monkeypatch):
