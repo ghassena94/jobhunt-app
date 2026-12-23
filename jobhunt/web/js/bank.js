@@ -37,7 +37,7 @@ export async function bankDialog(start = {}) {
       title: 'This is added to master_cv.tex', ok: 'Add to bank', cancel: 'Cancel', extra: 'Edit again',
       body: `<p class="note">Into <b>${esc(preview.entry)}</b> — one line, nothing else changes:</p>
         <pre class="diff" id="bank-diff">${diffHtml(preview.diff)}</pre>
-        <p class="note">The file is changed on this Mac only: JobHunt never commits or pushes it. Commit it in your CV repo yourself when you want it on GitHub.</p>`,
+        <p class="note">The file is changed in the app’s <code>data/cv_repo</code> folder only: JobHunt never sends it anywhere.</p>`,
     });
     if (second === 'extra') continue;
     if (!second) return null;

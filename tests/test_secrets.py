@@ -1,40 +1,18 @@
-"""A secret of the app (the Google app password of the job-alert mailbox): one place (Keychain, else config.json
-0600), never an argument, never a log line, never an answer. The Keychain is a stand-in binary: no test touches the
-real one."""
+"""A secret of the app (the Google app password of the job-alert mailbox): one place, data/settings/config.json 0600
+in a 0700 folder — the same on Windows, Linux and macOS (no Keychain) — never a log line, never an answer."""
 import logging
 import stat
-from pathlib import Path
-
-import pytest
 
 from jobhunt.config import ConfigStore, install_log_redaction, redact
-from jobhunt.secrets import FileTokens, KeychainTokens, PreferKeychain, gmail_passwords
+from jobhunt.secrets import FileTokens, gmail_passwords
+from tests.conftest import make_client
 
-FAKE_SECURITY = str(Path(__file__).parent / "fake_bin" / "security")
 TOKEN = "abcdEFGHijklMNOP"
 FIELD = "gmail_app_password"
 
 
-@pytest.fixture
-def keychain_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("FAKE_KEYCHAIN_DIR", str(tmp_path / "keychain"))
-    return tmp_path / "keychain"
-
-
-def test_keychain_set_get_delete(keychain_dir):
-    tokens = KeychainTokens(FAKE_SECURITY)
-    assert tokens.get() is None and tokens.where() is None
-    assert tokens.set(TOKEN) == "keychain"
-    assert tokens.get() == TOKEN and tokens.where() == "keychain"
-    tokens.set(TOKEN + "x")                                         # a new token replaces the old one
-    assert tokens.get() == TOKEN + "x"
-    tokens.delete()
-    assert tokens.get() is None
-
-
-def test_the_token_is_never_an_argument(keychain_dir):
-    KeychainTokens(FAKE_SECURITY).set(TOKEN)
-    assert TOKEN not in (keychain_dir / "argv.log").read_text()     # it went in on standard input
+def mode(path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
 
 
 def test_file_tokens_are_private_and_not_in_the_public_view(tmp_path):
@@ -42,49 +20,28 @@ def test_file_tokens_are_private_and_not_in_the_public_view(tmp_path):
     tokens = FileTokens(config, FIELD)
     assert tokens.set(TOKEN) == "config"
     assert tokens.get() == TOKEN and tokens.where() == "config"
-    assert stat.S_IMODE((tmp_path / "home" / "config.json").stat().st_mode) == 0o600
+    assert mode(tmp_path / "home" / "config.json") == 0o600 and mode(tmp_path / "home") == 0o700
     assert TOKEN not in str(config.public_view()) and TOKEN not in repr(config.load())
     tokens.delete()
     assert tokens.get() is None and TOKEN not in (tmp_path / "home" / "config.json").read_text()
 
 
-def test_keychain_is_preferred_and_the_file_stays_clean(tmp_path, keychain_dir):
-    config = ConfigStore(tmp_path / "home")
-    FileTokens(config, FIELD).set("AnOlderPasswordFromTheFile")
-    tokens = PreferKeychain(KeychainTokens(FAKE_SECURITY), FileTokens(config, FIELD))
-    assert tokens.get() == "AnOlderPasswordFromTheFile"
-    assert tokens.set(TOKEN) == "keychain"
-    assert config.load().gmail_app_password is None                 # one place only
-    assert tokens.get() == TOKEN and tokens.where() == "keychain"
-    tokens.delete()
-    assert tokens.get() is None
+def test_the_mailbox_password_is_kept_in_the_settings_file(paths):
+    assert isinstance(gmail_passwords(ConfigStore(paths.home)), FileTokens)
 
 
-def test_a_keychain_that_refuses_falls_back_to_the_file(tmp_path, keychain_dir, monkeypatch, caplog):
-    monkeypatch.setenv("FAKE_KEYCHAIN_MODE", "refuse")
-    config = ConfigStore(tmp_path / "home")
-    tokens = PreferKeychain(KeychainTokens(FAKE_SECURITY), FileTokens(config, FIELD))
-    with caplog.at_level(logging.WARNING, logger="jobhunt"):
-        assert tokens.set(TOKEN) == "config"
-    assert tokens.get() == TOKEN and tokens.where() == "config"
-    assert TOKEN not in caplog.text
-
-
-def test_a_token_with_signs_the_keychain_line_can_not_take_goes_to_the_file(tmp_path, keychain_dir):
-    odd = "tok'en\"with$odd;signs"
-    tokens = PreferKeychain(KeychainTokens(FAKE_SECURITY), FileTokens(ConfigStore(tmp_path / "home"), FIELD))
-    assert tokens.set(odd) == "config" and tokens.get() == odd
-    assert odd not in (keychain_dir / "argv.log").read_text()
-
-
-def test_default_store(paths, keychain_dir):
-    import dataclasses
-    config = ConfigStore(paths.home)
-    assert isinstance(gmail_passwords(paths, config), FileTokens)                 # tests: the Keychain is off
-    on = dataclasses.replace(paths, keychain=True, security_bin=FAKE_SECURITY)
-    assert isinstance(gmail_passwords(on, config), PreferKeychain)
-    missing = dataclasses.replace(paths, keychain=True, security_bin="/nonexistent/security")
-    assert isinstance(gmail_passwords(missing, config), FileTokens)               # not a Mac: the file
+def test_secrets_written_through_the_app_are_owner_only_in_data_settings(deps):
+    """The API key, the mailbox password and the bookmarklet's token: files only their owner can read."""
+    from tests.helpers import FakeImap
+    deps.mail_connect = FakeImap([], password=TOKEN)
+    client = make_client(deps)
+    assert client.put("/api/settings", json={"anthropic_api_key": "sk-ant-api03-TESTKEY0123456789abcdefa1b2"}).status_code == 200
+    assert client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": TOKEN}).status_code == 200
+    assert client.get("/api/postings/inbox/bookmarklet").status_code == 200
+    home = deps.paths.home
+    assert mode(home) == 0o700
+    assert {p.name: mode(p) for p in home.iterdir()} == {"config.json": 0o600, "inbox_token": 0o600}
+    assert TOKEN not in client.get("/api/settings").text + client.get("/api/alerts").text
 
 
 def test_redaction(tmp_path, caplog):

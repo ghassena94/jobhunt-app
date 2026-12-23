@@ -63,12 +63,11 @@ def test_the_fetched_jobs_follow_the_places_setting(deps, client):
     assert lead_of(client, "Woodgrove")["came_in"] == "alert"
 
 
-def test_the_sidebar_has_no_sync_and_settings_can_pull_now(client, deps):
+def test_the_sidebar_has_no_sync_and_there_is_no_pull(client, deps):
     assert 'id="sync-open"' not in client.get("/").text
     assert client.post("/api/import", json={}).status_code in (404, 405)       # no lead import any more
-    status = client.get("/api/cv-repo").json()
-    assert status["repo"] is False and status["pull_on_start"] is True
-    assert client.post("/api/cv-repo/pull").status_code == 409            # the fixture repo is no git repository
+    assert client.post("/api/cv-repo/pull").status_code in (404, 405)          # the CV repo is a folder in data/: nothing to pull
+    assert "pull_on_start" not in client.get("/api/settings").json()
 
 
 def test_an_older_database_keeps_its_jobs_and_learns_how_they_came_in(tmp_path):

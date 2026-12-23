@@ -13,6 +13,7 @@ from typing import Literal, Mapping, Sequence
 from pydantic import BaseModel
 
 from .ai import AIProvider, AIResult, ask
+from .candidate import CandidateProfile
 from .contacts import extract_contacts, surname_greeting
 from .cv.draft import Finding
 from .cv.plaintext import visible
@@ -57,8 +58,7 @@ class CoverLetter(BaseModel):
 
 
 SYSTEM = """\
-You write a cover letter for one job posting, for the candidate whose bullet bank is below. The \
-candidate is a Master student applying for a working-student job.
+You write a cover letter for one job posting, for the candidate whose bullet bank is below. <applying>
 
 Rules — a deterministic checker removes every sentence that breaks rule 1 or 2:
 1. Facts come only from the bank: no number, percentage, year, tool, technology, employer, degree or \
@@ -116,8 +116,10 @@ the rest of the <comment> tells you how to write (tone, what to stress, whom to 
 )
 
 
-def system_prompt(profile: Profile) -> str:
-    return open_prompt(with_bank(SYSTEM, profile), OPEN_LETTER)
+def system_prompt(profile: Profile, candidate: CandidateProfile | None = None) -> str:
+    """The bank and the candidate's Profile (where, how many hours, which languages)."""
+    system = SYSTEM.replace("<applying>", (candidate or CandidateProfile()).applying())
+    return open_prompt(with_bank(system, profile), OPEN_LETTER)
 
 
 def sentences(paragraph: str) -> list[str]:
@@ -165,7 +167,7 @@ def one_line(text: str) -> str:
 
 def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profile, comment: str, language: str,
                        provider: AIProvider, *, facts: Mapping[str, str] | None = None,
-                       stated: Sequence[str] = ()) -> tuple[CoverLetter, AIResult]:
+                       stated: Sequence[str] = (), candidate: CandidateProfile | None = None) -> tuple[CoverLetter, AIResult]:
     """Raises AIError subclasses. `language`: "auto" | "en" | "de"; `facts`: the application facts from Settings
     (start, hours, pay, notice) — the letter may state them, like the sentences of the comment (`stated`)."""
     name, facts = candidate_name(profile), stated_facts(facts)
@@ -181,7 +183,7 @@ def write_cover_letter(lead: LeadInfo, posting_text: str | None, profile: Profil
         f"<language>{language}</language>",
         "Write the cover letter.",
     ])
-    raw, result = ask(provider, "cover_letter", system_prompt(profile), user, LetterDraft, max_tokens=8000)
+    raw, result = ask(provider, "cover_letter", system_prompt(profile, candidate), user, LetterDraft, max_tokens=8000)
     lang = language if language in ("en", "de") else raw.language
     text, findings = checked_text(raw, lang, name, people=(lead.company, lead.title, posting_text or "", *stated),
                                   plain_greeting=du_greeting(lead.company) if address == "du" and lang == "de" else "",
@@ -412,7 +414,7 @@ KIND_SUBJECT = {
 MAIL_KINDS = tuple(KIND_SUBJECT)
 def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
                     provider: AIProvider, *, kind: str = "status", interview_on: date | None = None,
-                    contact: str = "", address: str = "") -> tuple[FollowUp, AIResult]:
+                    contact: str = "", address: str = "", candidate: CandidateProfile | None = None) -> tuple[FollowUp, AIResult]:
     """A short e-mail about an application sent on `applied_on` (a date). Its greeting and closing are checked like
     the cover letter's. `kind`: "status" — nobody answered, how does it stand; "thank_you" — the day after the interview on
     `interview_on`; "after_interview" — some days after it without word. Only the last two may speak of an interview,
@@ -433,7 +435,8 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
         f"<language>{language}</language>",
         "Write the thank-you e-mail." if kind == "thank_you" else "Write the follow-up e-mail.",
     ])
-    raw, result = ask(provider, "follow_up", open_prompt(with_bank(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM, profile)),
+    system = (candidate or CandidateProfile()).in_prompt(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM)
+    raw, result = ask(provider, "follow_up", open_prompt(with_bank(system, profile)),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
     findings: list[Finding] = []

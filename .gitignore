@@ -2,7 +2,9 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-data/
+# everything JobHunt keeps (database, your CV, settings, secrets, AI logins) — never commit or share it
+data/*
+!data/.gitkeep
 *.pdf
 *.aux
 *.log

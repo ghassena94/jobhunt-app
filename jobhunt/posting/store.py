@@ -2,19 +2,32 @@
 from __future__ import annotations
 
 from ..language import detect
-from .check import working_student_check
+from .check import MAX_HOURS, with_max_hours, working_student_check
 from .facts import posting_facts, start_day, text_deadline
 
 
 def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str | None = None,
-                 meta: dict | None = None) -> dict:
-    """Store the posting of a lead together with its working-student check and its facts."""
-    check = working_student_check(text, (meta or {}).get("employment") or ())
+                 meta: dict | None = None, max_hours: int = MAX_HOURS) -> dict:
+    """Store the posting of a lead together with its working-student check (for the Profile's `max_hours`) and its
+    facts."""
+    check = working_student_check(text, (meta or {}).get("employment") or (), max_hours)
     return store.put_posting(lead_id, text, source, at, url=url, ws_check=check.to_dict(), facts=posting_facts(text, meta),
                              language=detect(text))                # read once, here
 
 
-def hand_over(store, url: str, text: str, at: str) -> tuple[int | None, dict | None]:
+def recheck_hours(store, max_hours: int) -> int:
+    """The Profile's max hours changed: every stored check says again whether the posting asks for too many. → how
+    many checks changed."""
+    changed = 0
+    for lead_id, check in store.posting_checks():
+        new = with_max_hours(check, max_hours)
+        if new != check:
+            store.set_posting_check(lead_id, new)
+            changed += 1
+    return changed
+
+
+def hand_over(store, url: str, text: str, at: str, max_hours: int = MAX_HOURS) -> tuple[int | None, dict | None]:
     """Text the user selected on a job page (the bookmarklet): stored as the Posting of the lead
     that has this page among its links — matched by the lead's dedupe keys only, nothing is requested.
     Returns (lead id, posting), or (None, None) for a page no lead knows. Raises ValueError unless
@@ -33,7 +46,7 @@ def hand_over(store, url: str, text: str, at: str) -> tuple[int | None, dict | N
     lead_id = next((found for found in (store.find_lead_by_key(k) for k in page_keys(url)) if found is not None), None)
     if lead_id is None:
         return None, None
-    return lead_id, save_posting(store, lead_id, text, "browser", at, url=url)
+    return lead_id, save_posting(store, lead_id, text, "browser", at, url=url, max_hours=max_hours)
 
 
 def backfill_facts(store) -> int:

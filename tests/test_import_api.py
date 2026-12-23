@@ -1,4 +1,4 @@
-"""The whole path through the routes: choose a folder on this Mac that holds a CV in another class → read →
+"""The whole path through the routes: a CV repo folder that holds a CV in another class → read →
 propose → review → write; then the rest of the app on that folder: a CV run and choosing it for the application.
 Nothing is committed or pushed."""
 import pytest
@@ -12,17 +12,14 @@ BANK = ["application_cvs/business/base_cv.tex", "application_cvs/hybrid/base_cv.
 
 @pytest.fixture
 def connected(paths, clock, tmp_path):
-    """A new install whose CV folder holds a moderncv CV in main.tex, chosen in Settings."""
+    """A new install whose CV repo folder holds a moderncv CV in main.tex."""
     import dataclasses
-    deps = make_deps(dataclasses.replace(paths, cv_repo=tmp_path / "no-such-folder"), clock)
-    client = make_client(deps)
     folder = tmp_path / "my-cv"
     (folder / "notes").mkdir(parents=True)
     (folder / "main.tex").write_text((FIXTURES / "moderncv.tex").read_text())
     (folder / "notes" / "todo.tex").write_text("x")
-    assert client.get("/api/workspace").json()["state"] == "not_found"
-    r = client.put("/api/settings", json={"cv_repo": str(folder)})
-    assert r.status_code == 200, r.text
+    deps = make_deps(dataclasses.replace(paths, cv_repo=folder), clock)
+    client = make_client(deps)
     assert client.get("/api/workspace").json()["state"] == "needs_import"
     return deps, client, folder
 
@@ -91,6 +88,8 @@ def test_without_an_ai_a_file_without_structure_says_what_to_do(paths, clock, tm
                        headers={"Content-Type": "text/plain"})
     r = client.post("/api/workspace/import/propose", json={"source_id": read.json()["source_id"]})
     assert r.status_code == 409 and r.json()["error"]["code"] == "import_needs_ai"
+    message = r.json()["error"]["message"]
+    assert "setup step 1" in message and "Connect an AI" in message and "Settings" not in message
 
 
 def test_only_files_of_the_workspace_are_read(connected, tmp_path):

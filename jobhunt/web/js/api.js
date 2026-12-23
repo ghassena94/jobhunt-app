@@ -16,7 +16,7 @@ export async function api(method, path, body) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    toast('JobHunt is not running — start ./run.sh');
+    toast('JobHunt is not running — start it with: docker compose up');
     throw new ApiError(0, 'offline', 'JobHunt is not running');
   }
   const data = await res.json().catch(() => ({}));
@@ -36,7 +36,7 @@ export async function upload(path, file) {
     res = await fetch(`/api${path}?name=${encodeURIComponent(file.name)}`, {
       method: 'POST', headers: { 'X-JobHunt': '1', 'Content-Type': 'application/octet-stream' }, body: file });
   } catch (e) {
-    toast('JobHunt is not running — start ./run.sh');
+    toast('JobHunt is not running — start it with: docker compose up');
     throw new ApiError(0, 'offline', 'JobHunt is not running');
   }
   const data = await res.json().catch(() => ({}));

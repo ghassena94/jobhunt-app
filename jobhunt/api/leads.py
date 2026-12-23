@@ -126,12 +126,13 @@ def meta(request: Request):
     provider, tools = provider_status(deps), tool_checks(deps)
     return {
         "counts": counts(deps.store.list_leads()),
-        "setup": first_run(provider=provider, cv_repo=repo, tectonic=tools["tectonic"], store=deps.store, today=deps.today()),
+        "setup": setup_view(deps, provider, tools),
         "last_fetch": load_state(deps.store, deps.paths.home).get("last"),
         "cv_repo": {"path": str(repo), "ok": (_workspace(deps) or {}).get("state", "ready" if repo.is_dir() else "not_found") == "ready",
                     "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,
+        "profile": deps.candidate().view(),                              # where, how many hours, which languages
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day}
@@ -143,7 +144,7 @@ def _workspace(deps) -> dict | None:
     if deps.cv_folder is None:
         return None
     status = deps.cv_folder.status()
-    return {key: status[key] for key in ("state", "configured")}
+    return {"state": status["state"]}
 
 
 def provider_status(deps) -> dict:
@@ -194,3 +195,14 @@ def put_contacts(lead_id: int, body: ContactsBody, request: Request):
         raise ApiError(422, "invalid_request", str(exc)) from None
     deps.store.set_lead_people(lead_id, contacts=contacts)
     return {"people": people_view(deps.store, lead, deps.store.get_posting(lead_id))}
+
+
+def setup_view(deps, provider: dict | None = None, tools: dict | None = None) -> dict:
+    """The first-run steps (`setup.first_run`) from what the app has now."""
+    config = deps.config.load()
+    provider = provider if provider is not None else provider_status(deps)
+    tools = tools if tools is not None else tool_checks(deps)
+    return first_run(provider=provider, cv_repo=deps.cv_repo(), tectonic=tools["tectonic"], store=deps.store,
+                     ai_tested=config.ai_tested, profile_saved=config.profile_confirmed, candidate=deps.candidate(),
+                     mailbox=bool(config.gmail_address and deps.gmail is not None and deps.gmail.get()),
+                     fetched=load_state(deps.store, deps.paths.home).get("last") is not None)

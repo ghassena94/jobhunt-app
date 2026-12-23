@@ -5,7 +5,6 @@ import json
 import logging
 import os
 import re
-import sys
 import tempfile
 import traceback
 from dataclasses import dataclass
@@ -19,40 +18,40 @@ DEFAULT_PORT = 8765
 
 @dataclass(frozen=True)
 class Paths:
+    """Everything the app keeps is in one folder, `data/` (gitignored; mounted into the Docker container): the
+    database, the generated CVs, the CV repo (`data/cv_repo`), the settings and secrets (`data/settings`) and the
+    logins of the AI command lines (`data/home` inside Docker)."""
+
     app_root: Path
-    home: Path                      # secrets: ~/.jobhunt
+    home: Path                      # settings and secrets: data/settings (config.json 0600, inbox_token, alert state)
     data_dir: Path                  # jobhunt.db, cv/, build/
-    cv_repo: Path                   # the CV repo (read; written only by "Add to bank" and the CV import)
+    cv_repo: Path                   # the CV repo: data/cv_repo (read; written only by "Add to bank" and the CV import)
     port: int = DEFAULT_PORT
     host: str = "127.0.0.1"                 # the address uvicorn binds (JOBHUNT_HOST; 0.0.0.0 inside Docker only)
     claude_bin: str = "claude"
     tectonic_bin: str = "tectonic"
     provider_override: str | None = None    # JOBHUNT_PROVIDER=fake (tests, smoke)
-    cv_repo_pinned: bool = False            # JOBHUNT_CV_REPO was given: it wins over config.cv_repo
     no_fetch: bool = False                  # JOBHUNT_NO_FETCH=1: never request a job link (tests, smoke, offline)
-    keychain: bool = False                  # keep the mailbox password in the macOS Keychain (JOBHUNT_KEYCHAIN=0 switches it off)
-    security_bin: str = "security"          # the Keychain's command line (JOBHUNT_SECURITY_BIN; tests use a stand-in)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], app_root: Path) -> "Paths":
+        """`data/` beside the app unless JOBHUNT_DATA_DIR says otherwise; the CV repo and the settings inside it
+        (JOBHUNT_CV_REPO and JOBHUNT_HOME move them — for tests and the smoke run)."""
         def path(var: str, default: Path) -> Path:
             return Path(env[var]).expanduser() if env.get(var) else default
 
-        user_home = Path(env["HOME"]) if env.get("HOME") else Path.home()
+        data_dir = path("JOBHUNT_DATA_DIR", app_root / "data")
         return cls(
             app_root=app_root,
-            home=path("JOBHUNT_HOME", user_home / ".jobhunt"),
-            data_dir=path("JOBHUNT_DATA_DIR", app_root / "data"),
-            cv_repo=path("JOBHUNT_CV_REPO", app_root.parent / "jobHunt"),
+            home=path("JOBHUNT_HOME", data_dir / "settings"),
+            data_dir=data_dir,
+            cv_repo=path("JOBHUNT_CV_REPO", data_dir / "cv_repo"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             host=env.get("JOBHUNT_HOST") or "127.0.0.1",
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
             provider_override=env.get("JOBHUNT_PROVIDER") or None,
-            cv_repo_pinned=bool(env.get("JOBHUNT_CV_REPO")),
             no_fetch=env.get("JOBHUNT_NO_FETCH", "") not in ("", "0"),
-            keychain=(env.get("JOBHUNT_KEYCHAIN") or ("1" if sys.platform == "darwin" else "0")) != "0",
-            security_bin=env.get("JOBHUNT_SECURITY_BIN") or "security",
         )
 
     @property
@@ -74,20 +73,25 @@ DEFAULT_MODEL = MODELS[0]
 
 
 class Config(BaseModel):
-    """The content of ~/.jobhunt/config.json. The key never appears in repr/str. A key the app no longer has (the git
-    token, the Overleaf workspace, the fact-check switches) is dropped when the file is read."""
+    """The content of data/settings/config.json. The key never appears in repr/str. A key the app no longer has (the
+    git token, the Overleaf workspace, the fact-check switches, the CV-repo path and "pull on start") is dropped when
+    the file is read."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     provider: Literal["anthropic", "claude_cli"] | None = None
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
-    cv_repo: str | None = None
     gmail_address: str | None = None            # the mailbox the job alerts go to
-    gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used
-    pull_on_start: bool = True
-    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
-    alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
+    gmail_app_password: str | None = None       # its Google app password (this file is 0600)
+    # The Profile (candidate.CandidateProfile): where, how many hours, which languages — working-student jobs only
+    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # the places: an alert job in one of them is kept
+    alert_remote: bool = True               # a job that is remote in `remote_country` is kept too
+    remote_country: str = "Germany"
+    max_hours: int = 20                     # hours per week the candidate can work during the semester
+    languages: list[str] = ["German", "English"]   # the languages the candidate works in
+    student_level: Literal["Bachelor", "Master"] = "Master"   # what the AI prompts call the candidate
+    profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 3)
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
@@ -114,7 +118,31 @@ class Config(BaseModel):
             raise ValueError("at most 30 places of at most 60 characters")
         return places
 
-    @field_validator("pull_on_start", "alert_remote", "auto_analyse", mode="before")
+    @field_validator("languages", mode="before")
+    @classmethod
+    def _languages(cls, value: Any) -> list[str]:
+        if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+            raise ValueError("must be a list of languages")
+        languages = list(dict.fromkeys(p.strip() for p in value if p.strip()))
+        if len(languages) > 10 or any(len(p) > 40 for p in languages):
+            raise ValueError("at most 10 languages of at most 40 characters")
+        return languages
+
+    @field_validator("remote_country", mode="before")
+    @classmethod
+    def _country(cls, value: Any) -> str:
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 60:
+            raise ValueError("a country name of at most 60 characters")
+        return value.strip()
+
+    @field_validator("max_hours", mode="before")
+    @classmethod
+    def _hours(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 20:
+            raise ValueError("a whole number of hours from 1 to 20 (a working student works at most 20 h a week)")
+        return value
+
+    @field_validator("alert_remote", "auto_analyse", "profile_confirmed", mode="before")
     @classmethod
     def _really_a_switch(cls, value: Any) -> bool:
         if not isinstance(value, bool):
@@ -160,7 +188,7 @@ class Config(BaseModel):
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
         return (f"Config(provider={self.provider!r}, anthropic_api_key={key!r}, model={self.model!r}, "
-                f"cv_repo={self.cv_repo!r}, pull_on_start={self.pull_on_start!r}, auto_analyse={self.auto_analyse!r}, "
+                f"auto_analyse={self.auto_analyse!r}, "
                 f"application_facts={self.application_facts!r}, ai_daily_budget={self.ai_daily_budget!r}, "
                 f"default_language={self.default_language!r})")
 
@@ -227,8 +255,45 @@ def install_log_redaction() -> None:
     logging.setLogRecordFactory(factory)
 
 
+def _chmod(path: Path | str, mode: int) -> None:
+    """Owner-only modes. A folder shared from Windows into Docker may not keep Unix modes: there the call is
+    refused or ignored, and the file still is only in data/ (which the README says never to share)."""
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
+def private_dir(path: Path) -> None:
+    """`path` made (with its parents) and set to 0700."""
+    Path(path).mkdir(parents=True, exist_ok=True)
+    _chmod(path, 0o700)
+
+
+SECRET_FIELDS = ("anthropic_api_key", "gmail_address", "gmail_app_password")
+
+
+def valid_fields(known: Mapping[str, Any]) -> tuple[Config | None, list[str]]:
+    """Settings by name (Config's own fields only) as a Config, each invalid one left out so that it takes its
+    default, and the names left out. A rule across fields that no single field explains keeps only the secrets;
+    None when not even they are valid."""
+    known, dropped = dict(known), []
+    for _ in range(len(known) + 1):
+        try:
+            return Config.model_validate(known), dropped
+        except ValidationError as exc:
+            bad = {str(e["loc"][0]) for e in exc.errors() if e["loc"] and str(e["loc"][0]) in known}
+            if not bad:
+                bad = set(known) - set(SECRET_FIELDS)
+                if not bad:
+                    break
+            dropped += sorted(bad)
+            known = {k: v for k, v in known.items() if k not in bad}
+    return None, dropped
+
+
 class ConfigStore:
-    """~/.jobhunt/config.json (0600, dir 0700). The only place the API key is written.
+    """data/settings/config.json (0600, dir 0700). The only place the API key and the mailbox password are written.
 
     `load()` is the effective configuration (a missing key falls back to ANTHROPIC_API_KEY of the
     environment given at construction); `public_view()` is the only thing a router may return.
@@ -244,7 +309,7 @@ class ConfigStore:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             saved = Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
         except (OSError, ValueError, AttributeError):           # missing, unreadable, not JSON, not a valid config
-            return Config()
+            return self._field_by_field()
         if set(data) - set(Config.model_fields):                # a key of an older version (the git token among them):
             try:                                                # the file is written once without it
                 self._write(saved)
@@ -257,6 +322,19 @@ class ConfigStore:
         if saved.anthropic_api_key or not self._env_key:
             return saved
         return saved.model_copy(update={"anthropic_api_key": self._env_key})
+
+    def _field_by_field(self) -> Config:
+        """config.json when it does not validate as a whole: one invalid value (an unknown provider, a bad level,
+        a hand edit) takes its default alone — the key, the mailbox password and every valid value stay, also
+        through the next save. Missing, unreadable or not a settings object: the defaults."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return Config()
+        if not isinstance(data, dict):
+            return Config()
+        config, _ = valid_fields({k: v for k, v in data.items() if k in Config.model_fields})
+        return config or Config()
 
     def update(self, **changes: Any) -> Config:
         """Change the given fields and write the file atomically. `anthropic_api_key=""` deletes the
@@ -283,20 +361,19 @@ class ConfigStore:
 
     def _write(self, saved: Config) -> None:
         """Write the file atomically, 0600 in a 0700 folder."""
-        self.home.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.home, 0o700)
+        private_dir(self.home)
         fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".config-", suffix=".tmp")   # created 0600
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(saved.model_dump(), f, indent=1)
-            os.chmod(tmp, 0o600)
+            _chmod(tmp, 0o600)
             os.replace(tmp, self.path)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
 
     def inbox_token(self) -> str:
-        """The per-install secret of the browser bookmarklet (~/.jobhunt/inbox_token, 0600); made on
+        """The per-install secret of the browser bookmarklet (data/settings/inbox_token, 0600); made on
         first use. It is not part of `public_view()`."""
         path = self.home / "inbox_token"
         try:
@@ -307,8 +384,7 @@ class ConfigStore:
             pass
         import secrets
         token = secrets.token_urlsafe(24)
-        self.home.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.home, 0o700)
+        private_dir(self.home)
         fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".token-", suffix=".tmp")    # created 0600
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(token + "\n")
@@ -321,8 +397,9 @@ class ConfigStore:
         source = "config" if saved.anthropic_api_key else "env" if key else "none"
         return {"provider": effective.provider, "model": effective.model, "has_key": bool(key),
                 "key_hint": key_hint(key) if key else None, "key_source": source,
-                "cv_repo": effective.cv_repo, "pull_on_start": effective.pull_on_start,
                 "alert_places": effective.alert_places, "alert_remote": effective.alert_remote,
+                "remote_country": effective.remote_country, "max_hours": effective.max_hours, "languages": effective.languages,
+                "student_level": effective.student_level,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,

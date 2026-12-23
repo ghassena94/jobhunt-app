@@ -515,6 +515,16 @@ class Store:
         with self._tx() as db:
             db.execute("DELETE FROM postings WHERE lead_id=?", (lead_id,))
 
+    def posting_checks(self) -> list[tuple[int, dict]]:
+        """(lead id, working-student check) of every posting that has one."""
+        with self._tx() as db:
+            rows = db.execute("SELECT lead_id, ws_check FROM postings WHERE ws_check IS NOT NULL").fetchall()
+        return [(r["lead_id"], json.loads(r["ws_check"])) for r in rows]
+
+    def set_posting_check(self, lead_id: int, check: dict) -> None:
+        with self._tx() as db:
+            db.execute("UPDATE postings SET ws_check=? WHERE lead_id=?", (json.dumps(check, ensure_ascii=False), lead_id))
+
     def get_posting(self, lead_id: int) -> dict[str, Any] | None:
         with self._tx() as db:
             row = db.execute("SELECT * FROM postings WHERE lead_id=?", (lead_id,)).fetchone()

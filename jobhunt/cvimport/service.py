@@ -37,6 +37,7 @@ class ImportService:
     def __init__(self, folder: Callable[[], Path]):
         self._folder = folder
         self._sources: dict[str, CvSource] = {}
+        self._uploads: dict[str, tuple[str, bytes]] = {}        # source id → the uploaded file, kept beside the bank on write
         self._lock = threading.Lock()
 
     def _keep(self, source: CvSource) -> str:
@@ -45,6 +46,7 @@ class ImportService:
             self._sources[source_id] = source
             for old in list(self._sources)[:-KEPT]:
                 del self._sources[old]
+                self._uploads.pop(old, None)
         return source_id
 
     def source(self, source_id: str) -> CvSource:
@@ -69,8 +71,12 @@ class ImportService:
         return self._keep(source), source
 
     def read_upload(self, name: str, data: bytes) -> tuple[str, CvSource]:
-        source = read_source(Path(name.replace("\\", "/")).name or "cv", data)
-        return self._keep(source), source
+        name = Path(name.replace("\\", "/")).name or "cv"
+        source = read_source(name, data)
+        source_id = self._keep(source)
+        with self._lock:
+            self._uploads[source_id] = (name, data)
+        return source_id, source
 
     def review(self, source_id: str, proposal: ImportProposal) -> dict[str, Any]:
         """What the review screen shows beside the proposal: findings of the diff check, what was left out, what
@@ -95,4 +101,34 @@ class ImportService:
             words = ", ".join(dict.fromkeys(w for f in added for w in f["words"]))
             raise WriteError(f"{len(added)} item{'s' if len(added) != 1 else ''} say something your CV does not: {words[:300]}. "
                              "Change or remove them — or confirm that they are true and yours.")
-        return write_bank(self._folder(), proposal)
+        folder = self._folder()
+        folder.mkdir(parents=True, exist_ok=True)                 # data/cv_repo on a fresh install
+        written = write_bank(folder, proposal)
+        upload = self._uploads.get(source_id)
+        if upload is not None:
+            kept = keep_upload(folder, *upload)
+            if kept:
+                written.append(kept)
+        return written
+
+
+def keep_upload(folder: Path, name: str, data: bytes) -> str | None:
+    """The uploaded CV beside its bank in the CV repo (data/cv_repo), under its own name — never over another file:
+    the same file again is not written twice, another one with that name gets "-2", "-3" … → the name written, or None."""
+    stem, suffix = Path(_safe_name(name)).stem or "cv", Path(_safe_name(name)).suffix.lower()
+    for n in range(1, 100):
+        target = folder / f"{stem}{'' if n == 1 else f'-{n}'}{suffix}"
+        if target.exists():
+            if target.is_file() and target.read_bytes() == data:
+                return None
+            continue
+        target.write_bytes(data)
+        return target.name
+    return None
+
+
+def _safe_name(name: str) -> str:
+    """Letters, digits, dot, dash and underscore of a file name; nothing that could leave the folder."""
+    import re
+    cleaned = re.sub(r"[^\w.-]+", "_", Path(name).name).strip("._") or "cv"
+    return cleaned[:80]

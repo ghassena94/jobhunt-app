@@ -1,5 +1,5 @@
-"""One CV chosen per application; which folders can be the CV repo and which are pulled; what an older install
-leaves behind (config keys, the Keychain item of the git token, the folder of an application)."""
+"""One CV chosen per application; the CV repo folder in data/; what an older install leaves behind (config keys, the
+folder of an application)."""
 import dataclasses
 import json
 import os
@@ -9,14 +9,12 @@ from pathlib import Path
 import pytest
 
 from jobhunt.config import ConfigStore
-from jobhunt.gitrepo import FakeGitRepo
 from jobhunt.store import MIGRATIONS, Store
 from jobhunt.workspace import MAX_TEX_LISTED, tex_files
 from tests.conftest import make_client, make_deps
 from tests.helpers import lead_of, make_cv
 
 MUELLER = "Müller & Söhne GmbH"
-FAKE_SECURITY = str(Path(__file__).parent / "fake_bin" / "security")
 
 
 # ---- one chosen CV ---------------------------------------------------------------------------------------------
@@ -51,27 +49,10 @@ def test_the_cvs_page_lists_the_cv_chosen_for_each_application(client):
 
 # ---- which folder can be the CV repo ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("make, ok", [
-    (lambda f: (f / "master_cv.tex").write_text("x"), True),
-    (lambda f: (f / "application_cvs").mkdir(), True),
-    (lambda f: (f / "main.tex").write_text("x"), True),                       # a CV still to import
-    (lambda f: None, False),
-    (lambda f: ((f / "deep").mkdir(), (f / "deep" / "cv.tex").write_text("x")), False),   # no .tex at its top
-])
-def test_settings_take_only_a_folder_that_holds_a_cv(client, tmp_path, make, ok):
-    folder = tmp_path / "chosen"
-    folder.mkdir()
-    make(folder)
-    r = client.put("/api/settings", json={"cv_repo": str(folder)})
-    assert r.status_code == (200 if ok else 422)
-    if not ok:
-        assert "holds no CV" in r.json()["error"]["message"]
-
-
-def test_the_root_folder_and_the_home_folder_are_refused(client):
-    for path in ("/", str(Path.home())):
-        if not any(e.name.endswith(".tex") for e in os.scandir(path)):
-            assert client.put("/api/settings", json={"cv_repo": path}).status_code == 422, path
+def test_the_cv_repo_is_no_setting_any_more(client, tmp_path):
+    """The CV repo is data/cv_repo: Settings take no folder path."""
+    r = client.put("/api/settings", json={"cv_repo": str(tmp_path)})
+    assert r.status_code == 422 and "cv_repo" not in client.get("/api/settings").json()
 
 
 def test_tex_files_go_three_folders_deep_and_stop_at_the_cap(tmp_path):
@@ -101,20 +82,6 @@ def test_a_folder_without_a_bank_is_found_and_needs_an_import(paths, clock, tmp_
     assert meta["workspace"]["state"] == "not_found" and "not found" in meta["cv_repo"]["error"]
 
 
-def test_only_a_cv_repo_is_pulled(paths, clock, tmp_path):
-    folder = tmp_path / "my-cv"                        # a git repository, but no CV of the app's in it yet
-    folder.mkdir()
-    (folder / "main.tex").write_text("x")
-    git = FakeGitRepo()
-    deps = make_deps(dataclasses.replace(paths, cv_repo=folder), clock, git=git)
-    client = make_client(deps)
-    assert git.calls == []                            # not pulled on start
-    assert client.post("/api/cv-repo/pull").status_code == 409
-    pulled = FakeGitRepo()
-    make_client(make_deps(paths, clock, git=pulled))  # the fixture CV repo: a bank and application_cvs/
-    assert any("pull" in str(c) for c in pulled.calls)
-
-
 # ---- what an older install leaves behind -----------------------------------------------------------------------
 
 def test_an_old_config_is_written_once_without_its_removed_keys(tmp_path):
@@ -123,31 +90,15 @@ def test_an_old_config_is_written_once_without_its_removed_keys(tmp_path):
     path = home / "config.json"
     path.write_text(json.dumps({"cv_repo": "/x/jobHunt", "git_token": "olp_OldTokenOldTokenOldToken1234",
                                 "workspace": {"kind": "overleaf", "url": "https://git.overleaf.com/1"},
-                                "fact_check": True, "strict_names": False}))
+                                "fact_check": True, "strict_names": False, "pull_on_start": True, "weekly_goal": 3}))
     store = ConfigStore(home)
-    assert store.load().cv_repo == "/x/jobHunt"
+    assert store.load().weekly_goal == 3
     data = json.loads(path.read_text())
-    assert data["cv_repo"] == "/x/jobHunt" and not {"git_token", "workspace", "fact_check", "strict_names"} & set(data)
+    assert data["weekly_goal"] == 3 and not {"cv_repo", "pull_on_start", "git_token", "workspace", "fact_check", "strict_names"} & set(data)
     assert path.stat().st_mode & 0o777 == 0o600
     before = path.stat().st_mtime_ns
     store.load()
     assert path.stat().st_mtime_ns == before                                    # written once
-
-
-def test_the_keychain_item_of_the_old_git_token_is_deleted_once(paths, clock, tmp_path, monkeypatch):
-    keychain = tmp_path / "keychain"
-    monkeypatch.setenv("FAKE_KEYCHAIN_DIR", str(keychain))
-    keychain.mkdir()
-    (keychain / "JobHunt__cv-workspace-git-token").write_text("olp_OldTokenOldTokenOldToken1234")
-    (keychain / "JobHunt__gmail-app-password").write_text("abcdEFGHijklMNOP")
-    with_keychain = dataclasses.replace(paths, keychain=True, security_bin=FAKE_SECURITY)
-    make_deps(with_keychain, clock)
-    assert not (keychain / "JobHunt__cv-workspace-git-token").exists()
-    assert (keychain / "JobHunt__gmail-app-password").exists()                   # the mailbox password stays
-    deletes = lambda: (keychain / "argv.log").read_text().count("delete-generic-password")
-    assert deletes() == 1
-    make_deps(with_keychain, clock)
-    assert deletes() == 1                                                       # once, not at every start
 
 
 def test_the_folder_of_an_old_application_is_kept_as_a_note(tmp_path):

@@ -82,7 +82,7 @@ export function card(j) {
         ${j.also_applied ? `<a class="chip warn" href="#/lead/${j.also_applied.lead_id}/activity" title="You already have an application at this company: ${esc(j.also_applied.title)}${j.also_applied.applied_on ? ' · ' + esc(j.also_applied.applied_on) : ''}">✉ applied here: ${esc(j.also_applied.status)}</a>` : ''}
         ${runBadge(j)}
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
-        ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
+        ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or asks for more hours a week than your profile">⚠ check posting</a>` : ''}
       </div>
       <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}<span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
       <div class="plats">${plats}</div>
