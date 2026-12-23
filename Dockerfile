@@ -51,7 +51,9 @@ COPY docker/entrypoint.sh /usr/local/bin/jobhunt-entrypoint
 # The container runs as the user who owns ./data (docker-compose.yml: JOBHUNT_UID, 1000 by default), with its home
 # inside data/: the Claude Code and Codex logins (~/.claude, ~/.claude.json, ~/.codex) are kept there and survive
 # `docker compose down`. The tectonic bundle is cached in a volume, outside data/.
-RUN mkdir -p /app/data /cache && chmod 1777 /app/data /cache \
+# A Windows checkout made before .gitattributes may still hold CRLF: "#!/bin/sh\r" cannot start, so strip it here too.
+RUN sed -i 's/\r$//' /usr/local/bin/jobhunt-entrypoint && chmod 755 /usr/local/bin/jobhunt-entrypoint \
+ && mkdir -p /app/data /cache && chmod 1777 /app/data /cache \
  && git config --system safe.directory '*'
 ENV PATH=/opt/venv/bin:$PATH \
     HOME=/app/data/home \
