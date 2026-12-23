@@ -41,7 +41,7 @@ A **Job** taken out of the working lists but still findable and restorable; it a
 _Avoid_: deleted, hidden
 
 **Stale**:
-The archive reason for a **Job** whose **Last alert** is more than 30 days old and that is not **Touched**.
+The archive reason for a **Job** whose **Last alert** is more than 60 days old and that is not **Touched**.
 _Avoid_: old, expired
 
 **Touched**:

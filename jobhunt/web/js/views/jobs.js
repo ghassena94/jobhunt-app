@@ -35,8 +35,9 @@ export const countFor = over => filtered(state.leads, { over }).length;
 function undoLines() {
   const last = state.meta?.last_fetch;
   const out = [];
+  const still = last?.archive_batch ? state.leads.filter(j => j.hidden && j.archive_batch === last.archive_batch).length : 0;
   if (last?.archived && last.undone != null) out.push(`<p class="note">The last archiving (${last.archived} job${last.archived === 1 ? '' : 's'}, ${esc((last.at || '').slice(0, 10))}) was undone — ${last.undone} came back.</p>`);
-  else if (last?.archived) out.push(`<button class="btn" data-undo-batch="${esc(last.archive_batch)}">↩ Undo last archive (${last.archived} job${last.archived === 1 ? '' : 's'}, ${esc((last.at || '').slice(0, 10))})</button>`);
+  else if (still) out.push(`<button class="btn" data-undo-batch="${esc(last.archive_batch)}">↩ Undo last archive (${still} job${still === 1 ? '' : 's'}, ${esc((last.at || '').slice(0, 10))})</button>`);
   const retired = state.leads.filter(j => j.hidden && j.archive_batch === 'migration').length;
   if (retired) out.push(`<button class="btn" data-undo-batch="migration" title="Archived as stale when the old Berlin and Remote (DE) lists were retired">↩ Restore these ${retired} (old Berlin / Remote lists)</button>`);
   return out.length ? `<div class="acts" style="margin:6px 0">${out.join('')}</div>` : '';
@@ -59,7 +60,7 @@ export function renderJobs(main, { savedOnly = false, archivedOnly = false } = {
   const r = filtered(list, { mode, sort });             // a saved job is always shown under Saved
   const head = archivedOnly ? '🗄 Archived jobs' : savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs';
   main.innerHTML = topBar() + `<h2 style="margin-top:6px">${head}</h2>
-  ${archivedOnly ? '<p class="note">Out of every other list, never deleted. “Stale”: no alert for more than 30 days and never saved, given a CV, applied to or noted — a new alert brings it back. Restore brings any of them back.</p>' + undoLines() : ''}
+  ${archivedOnly ? '<p class="note">Out of every other list, never deleted. “Stale”: no alert for more than 60 days and never saved, given a CV, applied to or noted — a new alert brings it back. Restore brings any of them back.</p>' + undoLines() : ''}
   <div class="filters">
     ${archivedOnly ? chipGroup('reason', [['all', 'Any reason'], ...Object.entries(ALL_REASONS)], true)
       : chipGroup('scope', [['all', 'All'], ['alerts', '📬 Alerts']], true)}

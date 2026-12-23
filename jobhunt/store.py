@@ -194,10 +194,18 @@ MIGRATIONS: list[str] = [
     ALTER TABLE applications ADD COLUMN rejection_stage TEXT;
     ALTER TABLE applications ADD COLUMN ghosted_dismissed_on TEXT;
     """,
+    # Stale now means no alert for more than 60 days (it was 30): the jobs archived as Stale whose last alert is 60 days
+    # old or less come back once, unprotected, so a later fetch archives them when they pass 60 days.
+    """
+    UPDATE leads SET hidden = 0, archive_reason = NULL, archive_note = NULL, archived_on = NULL, archive_batch = NULL,
+                     kept_on = NULL
+        WHERE hidden = 1 AND archive_reason = 'stale'
+          AND COALESCE(last_alert, substr(first_seen_at, 1, 10)) >= date('now', 'localtime', '-60 days');
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
-STALE_AFTER_DAYS = 30           # an untouched job whose last alert is older than this is archived as Stale
+STALE_AFTER_DAYS = 60           # an untouched job whose last alert is older than this is archived as Stale
 
 # The day a job last came in: its last alert, or — added by hand before that day was stored — the day it was added.
 LAST_ALERT_SQL = "COALESCE(leads.last_alert, substr(leads.first_seen_at, 1, 10))"
@@ -333,7 +341,7 @@ class Store:
                         lead_id))
             db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
             if day and (not last or day > last):
-                # newer than any alert so far: a job kept by the user follows the 30 days again, and a Stale one is fresh
+                # newer than any alert so far: a job kept by the user follows the 60 days again, and a Stale one is fresh
                 db.execute("UPDATE leads SET kept_on=NULL WHERE id=?", (lead_id,))
                 if old["hidden"] and old["archive_reason"] == "stale":
                     db.execute("UPDATE leads SET hidden=0, archive_reason=NULL, archive_note=NULL, archived_on=NULL, "

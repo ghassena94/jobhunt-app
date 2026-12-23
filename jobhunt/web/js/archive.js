@@ -5,7 +5,7 @@ import { dialog } from './dialog.js';
 import { patchLead, state } from './state.js';
 
 export const REASON = { gone: 'No longer available', not_for_me: 'Not for me', other: 'Other reason' };
-// What the app archives by itself: no alert for more than 30 days and never touched
+// What the app archives by itself: no alert for more than 60 days and never touched
 export const ALL_REASONS = { stale: 'Stale', ...REASON };
 
 // One button that says the state — "Archive", or amber "🗄 Archived · <reason>" that turns into "↩ Restore" on hover.
