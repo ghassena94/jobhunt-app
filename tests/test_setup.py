@@ -1,5 +1,5 @@
-"""Over HTTP: the first-run setup (`GET /api/meta` → `setup`, `/api/setup`) — upload your CV → your profile → connect
-an AI → set up job alerts → fetch new jobs. A new candidate gets from an empty data/ folder to their first Jobs without
+"""Over HTTP: the first-run setup (`GET /api/meta` → `setup`, `/api/setup`) — connect an AI → upload your CV → your
+profile → set up job alerts → fetch new jobs (the AI first: a PDF or Word CV is read with it). A new candidate gets from an empty data/ folder to their first Jobs without
 help; every step can be skipped and done later; the card on Home is gone when every step is done or skipped."""
 import dataclasses
 import sys
@@ -9,11 +9,11 @@ import pytest
 
 from jobhunt.config import Paths
 from tests.conftest import make_client, make_deps
-from tests.helpers import LINKEDIN_TEXT, FakeImap, _raw, docx_of, setup, steps
+from tests.helpers import LINKEDIN_TEXT, FakeImap, _raw, cli_client, docx_of, setup, steps
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 PASSWORD = "abcdabcdabcdabcd"
-KEYS = ["cv", "profile", "ai", "alerts", "fetch"]
+KEYS = ["ai", "cv", "profile", "alerts", "fetch"]
 
 
 def new_install(tmp_path, clock, provider=None, **kw):
@@ -43,10 +43,11 @@ def test_a_fresh_data_folder_opens_the_flow_with_five_steps_in_order(fresh):
     view = setup(client)
     assert view["needed"] is True and view["done"] == 0
     assert [(s["key"], s["title"], s["done"], s["skipped"]) for s in view["steps"]] == [
-        ("cv", "Upload your CV", False, False), ("profile", "Your profile", False, False), ("ai", "Connect an AI", False, False),
+        ("ai", "Connect an AI", False, False), ("cv", "Upload your CV", False, False), ("profile", "Your profile", False, False),
         ("alerts", "Set up job alerts", False, False), ("fetch", "Fetch new jobs", False, False)]
     first = view["steps"][0]
-    assert first["action"] == {"label": "Upload your CV", "href": "#/connect/import"}
+    assert first["action"] == {"label": "Connect an AI", "href": "#/setup/ai"}
+    assert steps(client)["cv"]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}
     assert client.get("/api/meta").json()["workspace"]["state"] in ("not_found", "needs_import")
     assert client.get("/api/setup").json() == view
     ai = steps(client)["ai"]
@@ -88,12 +89,34 @@ def test_saving_the_profile_finishes_step_two(fresh):
     assert steps(client)["profile"]["done"] is True
 
 
-def test_connecting_an_ai_finishes_step_three_and_the_card_never_carries_the_key(fresh):
+def test_a_saved_api_key_is_not_yet_a_connected_ai_and_the_card_never_carries_the_key(fresh):
     _, client = fresh
     client.put("/api/settings", json={"provider": "anthropic", "anthropic_api_key": KEY})
     ai = steps(client)["ai"]
-    assert ai["done"] is True and ai["detail"] == "Connected: Anthropic API key · claude-fable-5-2"
+    assert ai["done"] is False and "Test connection" in ai["detail"]
     assert "TESTKEY" not in client.get("/api/meta").text + client.get("/api/setup").text
+
+
+def test_choosing_a_subscription_that_is_not_logged_in_leaves_the_ai_step_open(paths, clock, monkeypatch, tmp_path):
+    """The CLI is in the image, so it always answers `--version`: only a test that went through connects the AI."""
+    client = cli_client(paths, clock, monkeypatch, tmp_path, mode="auth")
+    assert client.get("/api/meta").json()["provider"]["connected"] is True          # the CLI is there …
+    assert client.post("/api/settings/test", json={}).json()["ok"] is False         # … but not logged in
+    ai = steps(client)["ai"]
+    assert ai["done"] is False and ai["action"] == {"label": "Connect an AI", "href": "#/setup/ai"}
+    assert "docker compose exec jobhunt claude" in ai["detail"]
+    client.post("/api/setup/steps/ai/skip")
+    assert steps(client)["ai"]["skipped"] is True and setup(client)["needed"] is True
+
+
+def test_a_test_that_went_through_connects_the_ai_and_another_provider_opens_the_step_again(paths, clock, monkeypatch, tmp_path):
+    client = cli_client(paths, clock, monkeypatch, tmp_path)
+    assert steps(client)["ai"]["done"] is False
+    assert client.post("/api/settings/test", json={}).json()["ok"] is True
+    ai = steps(client)["ai"]
+    assert ai["done"] is True and ai["detail"] == "Connected: your Claude subscription · claude-opus-5-5"
+    client.put("/api/settings", json={"provider": "anthropic", "anthropic_api_key": KEY})
+    assert steps(client)["ai"]["done"] is False
 
 
 def test_every_step_can_be_skipped_and_taken_up_again_and_the_card_goes_when_all_are_done_or_skipped(fresh):

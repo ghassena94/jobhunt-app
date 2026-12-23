@@ -31,21 +31,22 @@ Setup steps**). The next sections are those steps.
 
 ## 2. Set up JobHunt (15 minutes)
 
-1. **Upload your CV** — a PDF, a Word file (.docx), a LaTeX file (.tex) or text. JobHunt reads it and proposes a
-   *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it
-   (with your file beside it) in `data/cv_repo`.
-2. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
-   you can work during the semester (20 at most) and the languages you work in. **Save profile.** The fit analysis
-   and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
-3. **Connect an AI** — one of three, in a terminal opened in the `jobhunt-app` folder:
+1. **Connect an AI** — first, because a PDF or Word CV is read with it. One of three, in a terminal opened in the
+   `jobhunt-app` folder:
    - **Claude subscription** (Pro or Max): `docker compose exec jobhunt claude`, type `/login`, open the link it
      shows, sign in, paste the code back, type `/exit`. Then press **Use my Claude subscription**.
    - **ChatGPT subscription** (Plus or Pro): `docker compose exec jobhunt codex login --device-auth`, open the
-     link, enter the code. Then choose *ChatGPT subscription* in **Settings → AI connection**.
+     link, enter the code. Then press **Use my ChatGPT subscription**.
    - **API key**: paste an Anthropic API key in **Settings → AI connection**.
 
    The logins are kept in `data/` and survive `docker compose down` / `up`. **Test connection** sends one small
-   request and says whether it works.
+   request and says whether it works; the step is done only once a test went through.
+2. **Upload your CV** — a PDF, a Word file (.docx), a LaTeX file (.tex) or text. JobHunt reads it and proposes a
+   *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it
+   (with your file beside it) in `data/cv_repo`.
+3. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
+   you can work during the semester (20 at most) and the languages you work in. **Save profile.** The fit analysis
+   and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
 4. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
    alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent* (StepStone and
    Glassdoor optional): open it, turn the search into an alert. Then the Gmail label **Job Alerts** with its filter,

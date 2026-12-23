@@ -68,8 +68,8 @@ def run() -> None:
         step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no pull, AI not claimed as tested")
         setup = meta["setup"]                                       # The fake AI is connected and the bank is there
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [
-            ("cv", True), ("profile", False), ("ai", True), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
-        check("23 bullets" in setup["steps"][0]["detail"] and "Berlin, Potsdam or Teltow" in setup["steps"][1]["detail"],
+            ("ai", True), ("cv", True), ("profile", False), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
+        check("23 bullets" in setup["steps"][1]["detail"] and "Berlin, Potsdam or Teltow" in setup["steps"][2]["detail"],
               f"first-run details: {setup['steps']}")
 
         lead = next((l for l in leads if l["company"] == COMPANY), None)
@@ -935,12 +935,12 @@ def import_a_cv() -> None:
     with Server(fresh=True) as server:
         meta = server.get("/api/meta")
         check(meta["workspace"]["state"] in ("not_found", "needs_import"), f"a new install: {meta['workspace']}")
-        check([s["key"] for s in meta["setup"]["steps"]] == ["cv", "profile", "ai", "alerts", "fetch"]
+        check([s["key"] for s in meta["setup"]["steps"]] == ["ai", "cv", "profile", "alerts", "fetch"]
               and [s["key"] for s in meta["setup"]["steps"] if s["done"]] == ["ai"], f"the first-run steps of a new install: {meta['setup']}")
-        check(meta["setup"]["steps"][0]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}, "the setup card does not lead to the upload")
+        check(meta["setup"]["steps"][1]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}, "the setup card does not lead to the upload")
         guide = server.get("/api/setup/alert-guide")
         check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
-        step("a new install: the setup opens with five steps (only the fake AI done), the first is the upload; the alert guide's links name the profile's cities")
+        step("a new install: the setup opens with five steps (only the fake AI done, the first), then the upload; the alert guide's links name the profile's cities")
 
         folder = server.data_cv_repo
         uploaded = (FIXTURE_IMPORT / "moderncv.tex").read_bytes()
@@ -960,7 +960,7 @@ def import_a_cv() -> None:
         check(not (folder / "application_cvs" / "tracker.md").exists() and not (folder / ".git").exists(), "the import wrote a tracker or ran git")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 6, f"bank health after the import: {health['profiles']}")
-        check(server.get("/api/meta")["setup"]["steps"][0]["done"], "the setup's first step is not done after the import")
+        check(server.get("/api/meta")["setup"]["steps"][1]["done"], "the setup's upload step is not done after the import")
         step("import: the uploaded moderncv read without AI, nothing added, an invented bullet refused, bank written into data/cv_repo (6 bullets, 3 base CVs) with the upload beside it")
 
         before = snapshot(folder)

@@ -201,6 +201,6 @@ def setup_view(deps, provider: dict | None = None, tools: dict | None = None) ->
     provider = provider if provider is not None else provider_status(deps)
     tools = tools if tools is not None else tool_checks(deps)
     return first_run(provider=provider, cv_repo=deps.cv_repo(), tectonic=tools["tectonic"], store=deps.store,
-                     profile_saved=config.profile_confirmed, candidate=deps.candidate(),
+                     ai_tested=config.ai_tested, profile_saved=config.profile_confirmed, candidate=deps.candidate(),
                      mailbox=bool(config.gmail_address and deps.gmail is not None and deps.gmail.get()),
                      fetched=load_state(deps.store, deps.paths.home).get("last") is not None)

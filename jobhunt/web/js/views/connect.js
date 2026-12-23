@@ -1,4 +1,4 @@
-// Your CV: upload it → the app proposes a bullet bank → review → write. First run (step 1) and Settings → Your CV.
+// Your CV: upload it → the app proposes a bullet bank → review → write. First run (step 2, after the AI) and Settings → Your CV.
 import { $, $$, esc, toast } from '../util.js';
 import { act, api, upload } from '../api.js';
 import { loadAll, state } from '../state.js';
@@ -22,7 +22,7 @@ function stepsBar() {
 
 function checkHtml() {
   const ready = W.state === 'ready';
-  return `<p class="note">JobHunt needs your CV: it reads your experience from it, and never writes a fact into a CV that is not in there. Your CV and the bullet bank made from it are kept in the app’s <code>data/</code> folder.</p>
+  return `<p class="note">JobHunt needs your CV: it reads your experience from it and tailors a CV for each job from it. Your CV and the bullet bank made from it are kept in the app’s <code>data/</code> folder.</p>
     ${ready ? `<p><span class="chip good">bullet bank found</span> <span class="note"><code>master_cv.tex</code> and the three base CVs are there — nothing to import.</span></p>
         <div class="ctlrow"><a class="btn pri big" href="#/setup" id="w-done">Next step</a></div>`
       : `<p><span class="chip listed">no bullet bank yet</span> <span class="note">JobHunt works from a <i>bullet bank</i>: your CV as a list of entries, bullets and skills it can pick from. Upload your CV (PDF, Word, LaTeX or text) — the app reads it and proposes a bank; you review it before anything is written.</span></p>
@@ -45,7 +45,7 @@ function readHtml() {
   const how = s.has_outline
     ? `JobHunt can read the structure of this file itself — <b>no AI request is needed</b>.`
     : ai ? `This file has no structure the app can read alone: the AI sorts your text into entries, bullets and skills — <b>one request</b>. It is told to copy, not to write, and every word is checked against your file afterwards.`
-      : `<span class="amber">This file has no structure the app can read alone, and no AI is connected. <a href="#/setup">Connect one (setup step 3)</a>, then come back and upload it again — or upload a LaTeX file, which needs no AI.</span>`;
+      : `<span class="amber">This file has no structure the app can read alone, and no AI is connected. <a href="#/setup">Connect one (setup step 1)</a>, then come back and upload it again — or upload a LaTeX file, which needs no AI.</span>`;
   return `<p><span class="chip good">read</span> <b>${esc(s.name)}</b> <span class="note">${esc(s.described)} · ${s.chars.toLocaleString('en')} characters</span></p>
     <details class="wsource-text"><summary>What was read from your CV <span class="note">— the source of truth for the import</span></summary><pre>${esc(s.text)}</pre></details>
     <p class="note">${how}</p>

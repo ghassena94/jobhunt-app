@@ -1,4 +1,5 @@
-// First-run setup (#/setup, #/setup/<step>): upload your CV → your profile → connect an AI → job alerts → fetch new jobs.
+// First-run setup (#/setup, #/setup/<step>): connect an AI → upload your CV → your profile → job alerts → fetch new jobs.
+// The AI comes first: a PDF or Word CV is read with it.
 // The steps and what is done come from the server (GET /setup); every step can be skipped and taken up again here.
 import { esc, safeUrl, toast } from '../util.js';
 import { act, api } from '../api.js';
@@ -15,6 +16,8 @@ let aiTest = null, mailTest = null;
 
 const CLAUDE = 'docker compose exec jobhunt claude';
 const CODEX = 'docker compose exec jobhunt codex login --device-auth';
+// The login to name when a test of that provider fails. `codex_cli` is the provider of #48 ("Use my ChatGPT subscription").
+const LOGIN = { claude_cli: `${CLAUDE} (then /login)`, codex_cli: CODEX };
 const code = text => `<code class="cmd">${esc(text)}</code> <button class="btn small" data-copy="${esc(text)}">Copy</button>`;
 
 function resultBox(r) {
@@ -35,10 +38,12 @@ function aiBody(s) {
         <ol class="note"><li>${code(CLAUDE)}</li><li>Type <code>/login</code>, open the link it shows, sign in and paste the code back.</li><li>Type <code>/exit</code>.</li></ol>
         <button class="btn pri" data-setup-ai="claude_cli">Use my Claude subscription</button></div></div>
       <div class="rcard"><div><b>ChatGPT subscription</b> (Plus or Pro, through the Codex command line)
-        <ol class="note"><li>${code(CODEX)}</li><li>Open the link it shows and enter the code.</li><li>Choose “ChatGPT subscription” in <a href="#/settings">Settings → AI connection</a>.</li></ol></div></div>
+        <ol class="note"><li>${code(CODEX)}</li><li>Open the link it shows, sign in and enter the code.</li></ol>
+        <button class="btn pri" data-setup-ai="codex_cli">Use my ChatGPT subscription</button></div></div>
       <div class="rcard"><div><b>API key</b> (pay per use)
-        <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>.</p></div></div>
+        <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>, then press Test connection here.</p></div></div>
     </div>
+    <p class="note">The step is done when a Test connection went through — choosing a subscription alone does not log you in.</p>
     <div class="acts"><button class="btn" data-setup-test-ai>Test connection</button></div>${resultBox(aiTest)}`;
 }
 
@@ -115,7 +120,7 @@ document.addEventListener('click', async e => {
     if (!(await act(api('PUT', '/settings', { provider: t.dataset.setupAi })))) return;
     aiTest = 'running'; render();
     aiTest = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
-    if (!aiTest.ok) aiTest.message += ` — did you log in with: ${CLAUDE} (then /login)?`;
+    if (!aiTest.ok && LOGIN[t.dataset.setupAi]) aiTest.message += ` — did you log in with: ${LOGIN[t.dataset.setupAi]}?`;
     await after();
   } else if (t.hasAttribute('data-setup-test-ai')) {
     aiTest = 'running'; render();
