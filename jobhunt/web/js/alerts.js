@@ -43,7 +43,7 @@ function summary(r) {
     : r.mails ? `No new jobs in ${r.mails} new alert e-mail${r.mails === 1 ? '' : 's'}` : 'No new alert e-mails since the last fetch';
   const bad = Object.entries(r.unreadable || {}).filter(([, n]) => n);
   const ss = r.stepstone || {};
-  return head + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '')
+  return head + (r.archived ? ` · ${r.archived} job${r.archived === 1 ? '' : 's'} archived as stale${r.undone != null ? ` (undone: ${r.undone} back)` : ''}` : '') + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '')
     + (ss.unresolved ? ` — ${ss.unresolved} StepStone job${ss.unresolved === 1 ? '' : 's'} skipped (StepStone did not say which job the link means)` : '')
     + (ss.waiting ? ` — ${ss.waiting} more StepStone job${ss.waiting === 1 ? '' : 's'} wait: fetch again` : '');
 }
@@ -67,11 +67,20 @@ export async function fetchNewJobs(button) {
     state.justFetched = new Set(state.leads.filter(l => !before.has(l.id)).map(l => l.id));
     if (r.new) { state.F.sort = 'new'; if (!location.hash.startsWith('#/jobs')) location.hash = '#/jobs/all'; }
     document.dispatchEvent(new Event('jobhunt:leads'));
-    toast(summary(r));
+    toast(summary(r), r.archived ? { label: 'Undo', run: () => undoArchive(r) } : null);
   } finally {
     running = false;
     document.querySelectorAll('[data-fetch-jobs]').forEach(b => { b.disabled = false; if (b.dataset.label) b.innerHTML = b.dataset.label; });
   }
+}
+
+// Undo of the fetch's archiving: exactly the jobs it archived as stale come back.
+async function undoArchive(r) {
+  let done;
+  try { done = await api('POST', '/alerts/undo-archive', { batch: r.archive_batch }); } catch (e) { return toast(e.message); }
+  await loadAll();                // the meta too: the Archived view and Settings say it was undone
+  document.dispatchEvent(new Event('jobhunt:leads'));
+  toast(`${done.restored} job${done.restored === 1 ? '' : 's'} back in your lists`);
 }
 
 // Settings card
@@ -86,6 +95,8 @@ export async function alertsCard() {
 }
 
 document.addEventListener('click', async e => {
+  const undo = e.target.closest('[data-undo-batch]');
+  if (undo) { undo.disabled = true; return undoArchive({ archive_batch: undo.dataset.undoBatch }); }
   const fetchBtn = e.target.closest('[data-fetch-jobs]');
   if (fetchBtn) { e.preventDefault(); return fetchNewJobs(fetchBtn); }
   const card = e.target.closest('[data-alerts]');

@@ -59,7 +59,8 @@ def test_flags_survive_app_recreation_and_reimport_on_the_same_data_dir(client, 
     lead = lead_of(second, "Fabrikam")
     assert lead["id"] == lead_id
     assert (lead["saved"], lead["hidden"], lead["notes"]) == (True, True, "n1")
-    assert len(second.get("/api/leads").json()["leads"]) == 16
+    assert len(second.get("/api/leads").json()["leads"]) == 15             # the archived one is only under Archived
+    assert [l["id"] for l in second.get("/api/leads", params={"archived": "any"}).json()["leads"]] == [lead_id]
 
 
 def test_patch_rejects_an_unknown_category_and_unknown_fields(client):
@@ -94,7 +95,7 @@ def test_meta_reports_counts_and_the_last_fetch(client):
     lead_id = lead_of(client, "Fabrikam")["id"]
     client.patch(f"/api/leads/{lead_id}", json={"saved": True})
     meta = client.get("/api/meta").json()
-    assert meta["counts"] == {"all": 16, "berlin": 9, "remote": 7, "alerts": 15, "saved": 1, "applied": 2}
+    assert meta["counts"] == {"all": 16, "alerts": 15, "saved": 1, "applied": 2, "archived": 0}
     assert meta["last_fetch"] is None                         # no "Fetch new jobs" yet
     assert meta["cv_repo"]["ok"] is True
 

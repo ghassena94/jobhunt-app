@@ -5,7 +5,7 @@ import { putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
-import { renderJobs } from './views/jobs.js';
+import { countFor, renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
@@ -28,6 +28,7 @@ function renderPage(hash) {
   if (view === 'home') renderHome(main);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
+  else if (view === 'archived') renderJobs(main, { archivedOnly: true });
   else if (view === 'settings') renderSettings(main);
   else if (view === 'pipeline') renderPipeline(main);
   else if (view === 'cvs') renderCvs(main);
@@ -68,9 +69,7 @@ function route() {
   }
   closeDrawer();
   if (view === 'jobs') {
-    const scope = ['all', 'berlin', 'remote', 'alerts'].includes(a) ? a : 'all';
-    if (scope !== state.F.scope && scope === 'berlin') state.F.remote = 'all';
-    state.F.scope = scope;
+    state.F.scope = a === 'alerts' ? 'alerts' : 'all';
   }
   pageHash = hash;
   $('#side').classList.remove('open');
@@ -87,8 +86,9 @@ function rerender() {            // keep the scroll position when a card or filt
 function renderSidebar() {
   const c = state.meta?.counts || {};
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v || ''; };
-  set('#n-all', c.all); set('#n-berlin', c.berlin); set('#n-remote', c.remote); set('#n-alerts', c.alerts);
-  set('#n-saved', state.leads.filter(l => l.saved).length);
+  set('#n-all', countFor({ scope: 'all' })); set('#n-alerts', countFor({ scope: 'alerts' }));   // what the click opens
+  set('#n-saved', state.leads.filter(l => l.saved && !l.hidden).length);
+  set('#n-archived', state.leads.filter(l => l.hidden).length);
   set('#n-applied', c.applied);
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
   $('#ai-dot').title = state.meta?.provider?.connected ? 'AI connected' : 'AI not connected';
@@ -105,9 +105,9 @@ function renderSidebar() {
 
 function go(target) {
   const F = state.F;
-  F.age = new Set(); F.max20 = false; F.hasPay = false;
-  if (target === 'fresh') { F.age = new Set(['this week']); target = 'jobs/all'; }
-  else if (['berlin', 'remote', 'alerts'].includes(target)) target = 'jobs/' + target;
+  F.max20 = false; F.hasPay = false;
+  if (target === 'fresh') { F.since = '7d'; target = 'jobs/all'; }
+  else if (target === 'alerts') target = 'jobs/alerts';
   const hash = '#/' + target;
   if (location.hash === hash) route(); else location.hash = hash;
   window.scrollTo(0, 0);
@@ -135,10 +135,9 @@ document.addEventListener('click', async e => {
   if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }
   if (t.dataset.f) {
     const F = state.F, k = t.dataset.f, v = t.dataset.val;
-    if (k === 'age') { F.age.has(v) ? F.age.delete(v) : F.age.add(v); }
-    else if (k === 'hideDone') F.hideDone = !F.hideDone;
-    else if (k === 'max20' || k === 'hasPay' || k === 'archived') F[k] = !F[k];
-    else if (k === 'scope' && !pageHash.startsWith('#/saved')) { location.hash = '#/jobs/' + v; return; }
+    if (k === 'hideDone') F.hideDone = !F.hideDone;
+    else if (k === 'max20' || k === 'hasPay') F[k] = !F[k];
+    else if (k === 'scope' && pageHash.startsWith('#/jobs')) { location.hash = '#/jobs/' + v; return; }
     else F[k] = v;
     return rerender();
   }
@@ -157,8 +156,9 @@ document.addEventListener('submit', e => {
   if (e.target.id !== 'sf') return;
   e.preventDefault();
   state.F.q = $('#sq').value.trim();
+  if (state.F.q) state.F.since = 'all';                   // a search looks at every date
   state.F.cat = $('#scat').value;
-  if (pageHash.startsWith('#/jobs') || pageHash.startsWith('#/saved')) rerender();
+  if (pageHash.startsWith('#/jobs') || pageHash.startsWith('#/saved') || pageHash.startsWith('#/archived')) rerender();
   else location.hash = '#/jobs/all';
 });
 

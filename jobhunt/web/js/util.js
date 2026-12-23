@@ -8,12 +8,19 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ENT[c]);
 // Only http(s) links may become an href; anything else (javascript:, data:) is dropped.
 export const safeUrl = u => (/^https?:\/\//i.test(String(u ?? '')) ? String(u) : '');
 
-export function toast(text) {
+export function toast(text, action = null) {
   const el = $('#toast');
   el.textContent = text;
+  if (action) {                       // one button in the toast (Undo), which stays up longer to be clicked
+    const b = document.createElement('button');
+    b.className = 'btn sm toast-act';
+    b.textContent = action.label;
+    b.onclick = () => { el.classList.remove('show'); action.run(); };
+    el.append(' ', b);
+  }
   el.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
+  toast.timer = setTimeout(() => el.classList.remove('show'), action ? 10000 : 2600);
 }
 
 export function initials(company) {

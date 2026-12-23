@@ -21,6 +21,26 @@ def freshness(posted_date: str | None, today: date) -> str:
     return "older"
 
 
+# The windows of the Jobs list's date filter: the most days a job's Last alert may be ago. "24h" is today and yesterday
+# (alerts carry a day, no hour).
+SINCE = {"24h": 1, "3d": 3, "7d": 7, "14d": 14, "30d": 30}
+
+
+def touched(lead: dict[str, Any]) -> bool:
+    """Touched: saved, a CV made for it, an application or notes (the store's UNTOUCHED_SQL, read from a lead)."""
+    return bool(lead["saved"] or lead["cv_versions"] or lead["application_status"] is not None or (lead["notes"] or "").strip())
+
+
+def within(lead: dict[str, Any], since: str, today: date) -> bool:
+    """Is the job's Last alert inside the window (`SINCE`, or "all")? A Touched job always is."""
+    return since == "all" or touched(lead) or (today - date.fromisoformat(lead["last_alert"])).days <= SINCE[since]
+
+
+def job_date(lead: dict[str, Any]) -> str | None:
+    """The Job date: the day its posting says it was published, else the earliest day an alert announced it."""
+    return (lead.get("posting_facts") or {}).get("posted") or lead.get("first_posted")
+
+
 def scopes(lead: dict[str, Any]) -> list[str]:
     """The sidebar lists a job is in: "berlin" (on site), "remote", and "alerts" when an alert brought it."""
     out = ["remote" if lead["remote"] else "berlin"]
@@ -92,20 +112,22 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     out = {**lead, **closing(lead, today)}
     out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again
     out["scopes"] = scopes(lead)
+    out["job_date"] = job_date(lead)
+    out["touched"] = touched(lead)
+    out["alert_age"] = (today - date.fromisoformat(lead["last_alert"])).days     # days since its Last alert
     out["has_cv"] = lead["cv_versions"] > 0
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)
     return out
 
 
 def counts(leads: Iterable[dict[str, Any]]) -> dict[str, int]:
-    """How many leads each sidebar entry holds: all, per scope, saved, applied to."""
+    """How many jobs each sidebar entry holds: all (not archived), from alerts, saved, applied to, archived."""
     leads = list(leads)
-    out = {"all": len(leads)}
-    for scope in ("berlin", "remote", "alerts"):
-        out[scope] = sum(scope in scopes(lead) for lead in leads)
-    out["saved"] = sum(bool(lead["saved"]) for lead in leads)
-    out["applied"] = sum(lead["application_status"] not in (None, "to-apply") for lead in leads)
-    return out
+    working = [lead for lead in leads if not lead["hidden"]]
+    return {"all": len(working), "alerts": sum(lead["came_in"] == "alert" for lead in working),
+            "saved": sum(bool(lead["saved"]) for lead in working),
+            "applied": sum(lead["application_status"] not in (None, "to-apply") for lead in leads),
+            "archived": len(leads) - len(working)}
 
 
 def shown(store, lead: dict[str, Any], today: date) -> dict[str, Any]:

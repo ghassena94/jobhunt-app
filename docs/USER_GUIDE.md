@@ -119,7 +119,7 @@ way as through new jobs on any later day:
 For each job press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
 job site opens in a new browser tab). Read the posting, then **save** it — the bookmark icon in the corner of
 its card; saved jobs are under **Saved** in the sidebar — **Archive** it (no longer available, not for me) or
-leave it. Archived jobs leave Today and the lists; nothing is deleted, and **🗄 Archived** in the job lists brings
+leave it. Archived jobs leave Today and the lists; nothing is deleted, and **🗄 Archived** in the sidebar brings
 one back with **Restore**. When you are through, press **Seen — clear the list**; from then on this place lists
 the jobs that arrive later.
 
@@ -154,6 +154,26 @@ opened; the block "Andere Bewerber interessierten sich auch für diese Jobs" is 
 search). A job StepStone does not resolve is skipped and the message says how many; at most 25 are asked per
 click — the message says when more wait ("fetch again"). StepStone cuts long titles in its e-mails
 ("Werkstudentin Supply Chain & Logistics Ope…"): the card shows it that way until you open the posting.
+
+### The jobs list: by Last alert, and old jobs archived as Stale
+
+**All jobs** shows the jobs an alert announced in the **last 7 days** by default; the buttons *24 h · 3 days ·
+7 days · 14 days · 30 days · All* change the window. The window counts from a job's **Last alert** — the newest
+day any alert announced it (a job you added by hand: the day you added it). Each card still shows its **Job
+date** — the first alert, or the date its posting gives — and *last alert …* when an alert announced it again
+later. **Saved** and **Archived** show every date, a job you touched (saved, a CV, an application, notes) is
+always listed, and a search looks at every date.
+
+At the end of every **📬 Fetch new jobs**, a job from an alert whose Last alert is **more than 30 days** old is archived as
+**Stale** — unless you touched it: saved it, made a CV for it, have an application for it or wrote notes on it
+(opening it does not count). A job you added by hand is never archived by itself. The message says *N jobs archived as stale* with **Undo**, which brings back exactly
+those jobs; the Archived view keeps **Undo last archive** for the last fetch. A Stale job comes back by itself when an alert announces it again; one you archived yourself (not
+for me, gone, other) stays archived. A job you restore is not archived again until a newer alert announces it.
+
+**🗄 Archived** in the sidebar lists every archived job, filtered by reason, each with **Restore**. The old
+*Berlin* and *Remote (DE)* lists are gone: those jobs came from a one-off search, not from alerts, and the ones
+you had not touched were archived as Stale when you updated — your saved ones, the ones with a CV, an application
+or notes stay, and **Restore these N** in the Archived view brings them all back.
 
 ## A job from LinkedIn: find the company's own posting (1 minute, no AI)
 

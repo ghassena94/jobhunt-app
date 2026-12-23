@@ -41,7 +41,9 @@ HABIT = "projects-habit-learning-assistant-plugin"
 # ---- api leads ----------------------------------------------------------------------------
 
 def lead_of(client, company: str) -> dict:
-    return next(l for l in client.get("/api/leads").json()["leads"] if l["company"] == company)
+    """The job of that company, archived or not."""
+    every = client.get("/api/leads").json()["leads"] + client.get("/api/leads", params={"archived": "any"}).json()["leads"]
+    return next(l for l in every if l["company"] == company)
 
 
 # ---- api cv -------------------------------------------------------------------------------

@@ -28,7 +28,7 @@ export function card(j) {
   const title = `<a class="title" href="#/lead/${j.id}/posting" title="Open this job">${esc(j.title)}</a>`;
   const where = j.remote
     ? `<span class="chip">${j.remote === 'fully' ? '🏠 fully remote' : '🔀 remote'}</span>`
-    : '<span class="chip">📍 Berlin</span>';
+    : '';
   const cameIn = j.came_in === 'hand' ? 'added by hand' : 'from an alert';
   const plats = j.platforms.filter(p => safeUrl(p.url)).map(p =>
     `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a>`).join('');
@@ -54,7 +54,7 @@ export function card(j) {
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or above 20 h/week">⚠ check posting</a>` : ''}
       </div>
-      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span>· ${j.newest_posted && j.newest_posted !== j.posted_date ? `${esc(j.newest_posted)} <small title="First posted on that day; posted again since">(first ${esc(j.first_posted)})</small>` : `${j.date_approx ? '≈' : ''}${esc(j.posted_date || '—')}`}</span><span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
+      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}<span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
       <div class="plats">${plats}</div>
       <div class="acts">
         <a class="btn pri" href="#/lead/${j.id}/make" title="Opens the job: its posting first, then the CV">Make CV</a>
