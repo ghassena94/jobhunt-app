@@ -3,9 +3,9 @@ import { showArchiveState, toggleArchive } from './archive.js';
 import { $, $$, ago, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
-import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state, watchRuns } from './state.js';
+import { alertOnly, awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state, watchRuns } from './state.js';
 import { renderHome } from './views/home.js';
-import { countFor, renderJobs } from './views/jobs.js';
+import { renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
@@ -88,7 +88,8 @@ function rerender() {            // keep the scroll position when a card or filt
 function renderSidebar() {
   const c = state.meta?.counts || {};
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v || ''; };
-  set('#n-all', countFor({ scope: 'all' })); set('#n-alerts', countFor({ scope: 'alerts' }));   // what the click opens
+  const working = state.leads.filter(l => !l.hidden);   // the tab's whole list: its filters (date window, search …) act inside it
+  set('#n-all', working.length); set('#n-alerts', working.filter(alertOnly).length);
   set('#n-saved', state.leads.filter(l => l.saved && !l.hidden).length);
   set('#n-archived', state.leads.filter(l => l.hidden).length);
   set('#n-applied', c.applied);
