@@ -1,8 +1,7 @@
 """The CV repo folder — where the candidate's CV is, and what state it is in.
 
-The CV repo is a folder on this Mac (by default `../jobHunt`, a GitHub clone). The app reads it; it writes there
-only when the candidate clicks "Add to bank" or imports a CV. Which folder: JOBHUNT_CV_REPO if given, else the
-path of Settings, else the default.
+The CV repo is the folder `data/cv_repo` (JOBHUNT_CV_REPO moves it, for tests and the smoke run). The app reads it;
+it writes there only when the candidate uploads and imports a CV or clicks "Add to bank".
 """
 from __future__ import annotations
 
@@ -66,18 +65,11 @@ def tex_files(folder: Path, max_depth: int = 3) -> list[str]:
 class CvFolder:
     """The CV repo in use: which folder it is, and what state it is in."""
 
-    def __init__(self, paths: Paths, config: ConfigStore):
-        self.paths, self.config = paths, config
-
-    def configured(self) -> bool:
-        """Was a folder chosen (in Settings, or fixed by JOBHUNT_CV_REPO)?"""
-        return self.paths.cv_repo_pinned or bool(self.config.load().cv_repo)
+    def __init__(self, paths: Paths, config: ConfigStore | None = None):
+        self.paths = paths
 
     def folder(self) -> Path:
-        if self.paths.cv_repo_pinned:
-            return self.paths.cv_repo
-        chosen = self.config.load().cv_repo
-        return Path(chosen) if chosen else self.paths.cv_repo
+        return self.paths.cv_repo
 
     def state(self) -> str:
         folder = self.folder()
@@ -88,6 +80,5 @@ class CvFolder:
     def status(self) -> dict[str, Any]:
         """What Settings and the import show."""
         folder = self.folder()
-        return {"state": self.state(), "folder": str(folder), "configured": self.configured(),
-                "pinned": self.paths.cv_repo_pinned, "has_application_cvs": (folder / "application_cvs").is_dir(),
-                "tex_files": tex_files(folder)}
+        return {"state": self.state(), "folder": str(folder),
+                "has_application_cvs": (folder / "application_cvs").is_dir(), "tex_files": tex_files(folder)}

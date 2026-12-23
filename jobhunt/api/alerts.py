@@ -1,4 +1,4 @@
-"""Job alerts routes: the mailbox the alerts go to (address + Google app password, kept in the Keychain)
+"""Job alerts routes: the mailbox the alerts go to (address + Google app password, kept in data/settings/config.json, 0600)
 and "Fetch new jobs". The password is write-only: it is never sent back, logged or put in an error."""
 from __future__ import annotations
 

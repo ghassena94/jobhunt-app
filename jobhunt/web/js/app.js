@@ -100,7 +100,7 @@ function renderSidebar() {
   }
   const tec = state.meta?.tools?.tectonic;
   $('#banner').hidden = !tec || tec.ok;
-  $('#banner').textContent = tec && !tec.ok ? 'tectonic is not installed — CVs cannot be compiled. Install it with: brew install tectonic' : '';
+  $('#banner').textContent = tec && !tec.ok ? 'tectonic is not installed — CVs cannot be compiled. Start JobHunt with Docker (docker compose up), which has it.' : '';
 }
 
 function go(target) {
@@ -190,8 +190,8 @@ document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d
   }
   main.innerHTML = '';
   renderSidebar();
-  // a new install: no CV folder is there and none was chosen — the wizard is the first page
+  // a new install: no bullet bank yet — uploading the CV is the first page
   const ws = state.meta?.workspace;
-  if (ws && ws.state === 'not_found' && !ws.configured && ['', '#/home'].includes(location.hash)) location.hash = '#/connect';
+  if (ws && ws.state !== 'ready' && ['', '#/home'].includes(location.hash)) location.hash = '#/connect';
   route();
 })();

@@ -141,7 +141,7 @@ def _workspace(deps) -> dict | None:
     if deps.cv_folder is None:
         return None
     status = deps.cv_folder.status()
-    return {key: status[key] for key in ("state", "configured")}
+    return {"state": status["state"]}
 
 
 def provider_status(deps) -> dict:

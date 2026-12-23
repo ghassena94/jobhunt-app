@@ -1,4 +1,4 @@
-"""CV-repo routes — "Pull now" and what Settings shows about the repo — and adding a job by hand."""
+"""Adding a job by hand."""
 from __future__ import annotations
 
 from typing import Literal
@@ -9,9 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..careers import seed_sources
 from ..clock import local_day, stamp
-from ..cvrepo import can_pull, pull_cv_repo, read_cv_repo
 from ..errors import ApiError
-from ..gitrepo import remote_of
 from ..leads.jobs import add_job_by_hand
 from ..leads.view import shown
 
@@ -26,29 +24,6 @@ class NewLead(BaseModel):
     url: str = Field(default="", max_length=2000)
     location: str = Field(default="", max_length=200)
     label: str = Field(default="", max_length=100)
-
-
-def _status(request: Request) -> dict:
-    deps, state = request.app.state.deps, request.app.state
-    return {"error": state.repo_error, "repo": bool(deps.git and deps.git.is_repo()), "remote": remote_of(deps.git),
-            "pull_on_start": deps.config.load().pull_on_start, "last_pull": state.last_pull}
-
-
-@router.get("/cv-repo")
-def status(request: Request):
-    return _status(request)
-
-
-@router.post("/cv-repo/pull")
-def pull(request: Request):
-    """Pull now: `git pull --ff-only`, then read the repo again. A failed pull is reported, not fatal."""
-    deps, state = request.app.state.deps, request.app.state
-    if not can_pull(deps):
-        raise ApiError(409, "not_a_repo", "The CV repo is not a git repository with your CV in it, so there is nothing to pull.")
-    state.last_pull = pull_cv_repo(deps)
-    if state.last_pull["ok"]:
-        state.repo_error = read_cv_repo(deps)
-    return _status(request)
 
 
 @router.post("/leads")

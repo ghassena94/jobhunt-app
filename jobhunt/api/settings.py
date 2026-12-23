@@ -1,8 +1,7 @@
-"""Settings routes: the AI connection (key write-only), model, CV repo, health checks."""
+"""Settings routes: the AI connection (key write-only), model, the Profile, health checks."""
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -12,12 +11,11 @@ from ..ai import AIError, ask
 from ..config import MODELS
 from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
 from ..errors import ApiError
-from ..gitrepo import remote_of
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 from ..workspace import has_bank
 
 router = APIRouter(prefix="/api")
-FIELDS = {"provider", "anthropic_api_key", "model", "cv_repo", "pull_on_start", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
+FIELDS = {"provider", "anthropic_api_key", "model", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
           "default_language", "cv_layout"}
 
 
@@ -26,7 +24,7 @@ class Ping(BaseModel):
 
 
 def _view(deps) -> dict[str, Any]:
-    return {**deps.config.public_view(), "models": list(MODELS), "cv_repo_pinned": deps.paths.cv_repo_pinned,
+    return {**deps.config.public_view(), "models": list(MODELS),
             "ai_usage": deps.budget.usage() if deps.budget is not None else None}
 
 
@@ -45,18 +43,6 @@ async def put_settings(request: Request):
         changes = None
     if not isinstance(changes, dict) or set(changes) - FIELDS:
         raise ApiError(422, "invalid_request", f"Settings accepts only: {', '.join(sorted(FIELDS))}")
-    repo_changed = "cv_repo" in changes
-    if repo_changed:
-        repo = (changes["cv_repo"] or "").strip() if isinstance(changes["cv_repo"], (str, type(None))) else None
-        if repo is None:
-            raise ApiError(422, "invalid_request", "cv_repo: must be a path")
-        if repo and not (Path(repo).expanduser().is_absolute() and Path(repo).expanduser().is_dir()):
-            raise ApiError(422, "invalid_request", "cv_repo: no folder at that path — give the full path of the folder that holds your CV")
-        from ..workspace import looks_like_a_cv_folder
-        if repo and not looks_like_a_cv_folder(Path(repo).expanduser()):
-            raise ApiError(422, "invalid_request", "cv_repo: that folder holds no CV — choose the folder with master_cv.tex, "
-                                                   "or with the .tex file of your CV at its top")
-        changes["cv_repo"] = str(Path(repo).expanduser()) if repo else None
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
     before = deps.config.load()
@@ -67,9 +53,6 @@ async def put_settings(request: Request):
     if (before.alert_places, before.alert_remote) != (after.alert_places, after.alert_remote):
         from ..mailalerts.service import forget_read_mails
         forget_read_mails(deps.store)                                   # jobs the old places skipped can come in now
-    if repo_changed:
-        from ..cvrepo import read_cv_repo
-        request.app.state.repo_error = read_cv_repo(deps)
     return _view(deps)
 
 
@@ -149,7 +132,7 @@ def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
     tectonic = shutil.which(deps.paths.tectonic_bin)
     claude = shutil.which(deps.paths.claude_bin)
     checks = {
-        "tectonic": {"ok": bool(tectonic), "detail": tectonic or "tectonic not found — install it with: brew install tectonic"},
+        "tectonic": {"ok": bool(tectonic), "detail": tectonic or "tectonic not found — start JobHunt with Docker (it is in the image), or install tectonic for ./run.sh"},
         "claude": {"ok": bool(claude), "version": None,
                    "detail": claude or "Claude Code CLI not found (only needed for “Use my Claude subscription”)"},
     }
@@ -168,7 +151,6 @@ def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
 def health(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
-    return {"cv_repo": {"path": str(repo), "ok": has_bank(repo), "pinned": deps.paths.cv_repo_pinned,
-                        "remote": remote_of(deps.git)},                 # where Pull comes from
+    return {"cv_repo": {"path": str(repo), "ok": has_bank(repo)},
             "profiles": [_profile_health(repo, c) for c in CATEGORIES],
             "tools": tool_checks(deps, versions=True)}

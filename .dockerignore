@@ -1,4 +1,7 @@
-# The image needs only the dependency lists; the source is mounted at run time.
+# The image needs the dependency lists, the app and the entrypoint; data/ never goes into it.
 *
 !pyproject.toml
 !uv.lock
+!jobhunt/
+!docker/
+**/__pycache__

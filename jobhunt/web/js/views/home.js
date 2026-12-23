@@ -26,7 +26,7 @@ function setupHtml() {
       <span class="what"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></span>
       ${s.action ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
     <p class="note">Without an AI the app still shows your leads, the pipeline and your CVs. This card disappears after your first CV.</p>
-    <p class="note">What the app does by itself: it reads your CV repo, and when it starts it pulls the folder, if it is a git repository (fast-forward only — off in <a href="#/settings">Settings → Automatic steps</a>). It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}. It never commits or pushes, and writes into your CV repo only when you click “Add to bank” or import your CV.</p></section>`;
+    <p class="note">What the app does by itself: it reads your CV from its <code>data/</code> folder. It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and writes into your CV only when you import it or click “Add to bank”.</p></section>`;
 }
 
 // ---- Today: what to do today, each line with its one next action -----------------------------

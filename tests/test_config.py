@@ -17,10 +17,9 @@ def mode(path) -> int:
 def test_defaults_when_nothing_is_saved(tmp_path):
     store = ConfigStore(tmp_path / "home")
     config = store.load()
-    assert (config.provider, config.anthropic_api_key, config.model, config.cv_repo, config.pull_on_start) == (
-        None, None, "claude-fable-5-2", None, True)
+    assert (config.provider, config.anthropic_api_key, config.model) == (None, None, "claude-fable-5-2")
     assert store.public_view() == {"provider": None, "model": "claude-fable-5-2", "has_key": False,
-                                   "key_hint": None, "key_source": "none", "cv_repo": None, "pull_on_start": True,
+                                   "key_hint": None, "key_source": "none",
                                    "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True, "auto_analyse": True, "ai_daily_budget": 40, "weekly_goal": 5, "default_language": "auto", "ai_tested": False,
                                    "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None,
                                    "application_facts": {"earliest_start": "", "hours_per_week": "", "pay": "", "notice": "", "remote": ""}}
@@ -34,8 +33,8 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
     assert config.anthropic_api_key == KEY and config.provider == "anthropic"
     assert mode(home) == 0o700 and mode(home / "config.json") == 0o600
     assert json.loads((home / "config.json").read_text()) == {
-        "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2", "cv_repo": None,
-        "pull_on_start": True, "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
+        "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2",
+        "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
         "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
         "default_language": "auto", "ai_tested": None,
         "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
@@ -68,12 +67,12 @@ def test_an_old_config_with_the_removed_git_and_workspace_keys_loads_and_drops_t
     (home / "config.json").chmod(0o600)
     store = ConfigStore(home)
     config = store.load()
-    assert (config.weekly_goal, config.cv_repo) == (3, str(tmp_path / "cv"))
+    assert config.weekly_goal == 3
     removed = {"git_token", "workspace", "fact_check", "strict_names"}
     assert not removed & set(store.public_view()) and "olp_" not in str(store.public_view()) + repr(config)
     store.update(weekly_goal=4)
     saved = json.loads((home / "config.json").read_text())
-    assert (saved["weekly_goal"], saved["cv_repo"]) == (4, str(tmp_path / "cv"))
+    assert saved["weekly_goal"] == 4 and "cv_repo" not in saved
     assert not removed & set(saved) and "olp_" not in (home / "config.json").read_text()
 
 

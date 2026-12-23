@@ -67,7 +67,7 @@ def test_a_cv_repo_that_is_not_there_names_the_path(paths, clock, tmp_path):
 
 def test_a_bank_that_does_not_parse_and_a_missing_tectonic_are_said(paths, clock, cv_repo):
     client = fresh(dataclasses.replace(paths, tectonic_bin="no-such-tectonic-binary"), clock)
-    assert steps(client)["cv_repo"]["detail"] == "tectonic not found — install it with: brew install tectonic"
+    assert steps(client)["cv_repo"]["detail"] == "tectonic not found — start JobHunt with Docker (it is in the image), or install tectonic for ./run.sh"
     assert steps(client)["cv_repo"]["done"] is False
     bank = cv_repo / "master_cv.tex"
     bank.write_text(bank.read_text(encoding="utf-8").replace(r"\begin{document}", r"\begin{dokument}"), encoding="utf-8")
@@ -91,4 +91,4 @@ def test_a_connected_cv_without_a_bullet_bank_is_one_import_away(paths, clock, t
     assert (repo["title"], repo["done"]) == ("Import your CV", False)
     assert repo["action"] == {"label": "Import your CV", "href": "#/connect/import"}
     meta = client.get("/api/meta").json()
-    assert meta["workspace"] == {"state": "needs_import", "configured": False}
+    assert meta["workspace"] == {"state": "needs_import"}

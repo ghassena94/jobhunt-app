@@ -89,7 +89,7 @@ class TectonicCompiler:
                     [self.bin, *(arg for path in paths for arg in ("-Z", f"search-path={path}")), "--outdir", str(work), "cv.tex"],
                     cwd=work, capture_output=True, text=True, timeout=self.timeout, stdin=subprocess.DEVNULL)
             except FileNotFoundError:
-                raise CompileError("tectonic not found — install it (brew install tectonic) or set "
+                raise CompileError("tectonic not found — start JobHunt with Docker (it has it), or install it or set "
                                    "JOBHUNT_TECTONIC_BIN") from None
             except subprocess.TimeoutExpired:
                 return CompileResult(None, 0, False, f"tectonic timed out after {self.timeout:.0f} s")

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -42,7 +41,6 @@ class Deps:
     config: Any = None
     provider_factory: Any = None
     compiler: Any = None
-    git: Any = None
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
     fetch_page: Any = None               # url → posting.Page (posting.fetch_page): a job board's public listing
@@ -84,8 +82,7 @@ class Deps:
                         cv_language=self.cv_language(lead["id"]) if follow_cv else None)
 
     def cv_repo(self) -> Path:
-        """The CV repo in use (`workspace.CvFolder.folder`): JOBHUNT_CV_REPO if given, else the Settings path,
-        else the default."""
+        """The CV repo in use: data/cv_repo (JOBHUNT_CV_REPO moves it, for tests and the smoke run)."""
         if self.cv_folder is not None:
             return self.cv_folder.folder()
         return self.paths.cv_repo
@@ -93,7 +90,7 @@ class Deps:
     @classmethod
     def for_paths(cls, paths: Paths, *, clock: Callable[[], datetime] = utc_now,
                   provider_override: str | None = None, compiler: Any = None,
-                  executor: Any = None, env: Mapping[str, str] | None = None, git: Any = None,
+                  executor: Any = None, env: Mapping[str, str] | None = None,
                   fetch_posting: Any = None, fetch_page: Any = None,
                   resolve_alert_link: Any = None) -> "Deps":
         """Default wiring for a set of paths (production and the `deps` test fixture). `env` is only
@@ -108,18 +105,14 @@ class Deps:
         deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config, cv_folder=CvFolder(paths, config),
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
-                   executor=executor, git=git)
-        if deps.git is None:
-            from .gitrepo import SubprocessGitRepo
-            deps.git = SubprocessGitRepo(deps.cv_repo)  # Pull on start and Pull now — the only git the app runs
+                   executor=executor)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)
         deps.fetch_page = fetch_page or (_no_fetch if paths.no_fetch else _page)
         deps.resolve_alert_link = resolve_alert_link or (_no_alert_link if paths.no_fetch else _alert_link)
         from .budget import AiBudget
         deps.budget = AiBudget(deps.store, limit=lambda: config.load().ai_daily_budget, today=deps.today)
-        from .secrets import forget_old_git_token, gmail_passwords
-        deps.gmail = gmail_passwords(paths, config)
-        forget_old_git_token(paths, deps.store)
+        from .secrets import gmail_passwords
+        deps.gmail = gmail_passwords(config)
         return deps
 
 
@@ -235,20 +228,10 @@ def create_app(deps: Deps) -> FastAPI:
     from .posting import backfill_facts
     backfill_facts(deps.store)                                  # postings saved before facts existed
 
-    from .cvrepo import can_pull, pull_cv_repo, read_cv_repo
+    from .cvrepo import read_cv_repo
     app.state.repo_error = None
-    app.state.last_pull = None
     if deps.read_on_start:
         app.state.repo_error = read_cv_repo(deps)               # what is on disk, at once
-        if deps.config is not None and deps.config.load().pull_on_start and can_pull(deps):
-            def pull_then_import() -> None:                     # the network must not delay the start
-                app.state.last_pull = pull_cv_repo(deps)
-                if app.state.last_pull["ok"]:
-                    app.state.repo_error = read_cv_repo(deps)
-            if deps.executor is not None:
-                deps.executor.submit(pull_then_import)
-            else:
-                threading.Thread(target=pull_then_import, name="pull-on-start", daemon=True).start()
 
     # The page asks for its stylesheet and scripts under /v/<build>/ — a new address whenever the files change,
     # so no browser cache can keep running old modules after an update (a hard reload did not always help).

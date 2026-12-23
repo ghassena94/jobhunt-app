@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import pytest
 
 from jobhunt.applications import save_version, set_status
-from jobhunt.gitrepo import FakeGitRepo
 from tests.conftest import make_client, make_deps
 from tests.helpers import MUELLER, lead_of, make_cv, put, snapshot
 
@@ -63,16 +62,14 @@ def test_choosing_keeps_the_status_of_an_application_that_went_out(client, deps,
     assert save_version(version["id"], **kw(deps))["status"] == "applied"
 
 
-def test_choosing_runs_no_git_command(paths, clock, cv_repo):
-    git = FakeGitRepo()
-    deps = make_deps(paths, clock, git=git)
-    client = make_client(deps)
-    git.calls.clear()                                              # the pull at start is not part of choosing
+def test_choosing_writes_nothing_into_the_cv_repo(paths, clock, cv_repo):
+    client = make_client(make_deps(paths, clock))
+    before = snapshot(cv_repo)
     lead = lead_of(client, MUELLER)
     version = make_cv(client, lead["id"])
     assert client.post(f"/api/cv-versions/{version['id']}/save", json={}).status_code == 200
     client.put(f"/api/leads/{lead['id']}/application", json={"status": "applied"})
-    assert git.calls == [] and not (cv_repo / ".git").exists()
+    assert snapshot(cv_repo) == before and not (cv_repo / ".git").exists()
 
 
 def test_the_chosen_cv_is_downloaded_from_the_cv_tab_under_its_upload_name(client, mueller):
