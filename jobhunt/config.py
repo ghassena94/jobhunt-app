@@ -51,7 +51,7 @@ class Paths:
             cv_repo=path("JOBHUNT_CV_REPO", data_dir / "cv_repo"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             host=env.get("JOBHUNT_HOST") or "127.0.0.1",
-            public_host=preview_name(env.get("JOBHUNT_PUBLIC_HOST") or None),
+            public_host=public_host_of(env.get("JOBHUNT_PUBLIC_HOST") or None),
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
             codex_bin=env.get("JOBHUNT_CODEX_BIN") or "codex",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
@@ -67,7 +67,7 @@ class Paths:
 _PREVIEW_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.localhost(?::[0-9]{1,5})?")
 
 
-def preview_name(value: str | None) -> str | None:
+def public_host_of(value: str | None) -> str | None:
     """JOBHUNT_PUBLIC_HOST as the Host header carries it: a `*.localhost` name (browsers send those to this computer
     only, so the DNS-rebinding guard holds), with a port when the proxy is not on 80. Raises ValueError for anything else."""
     if value is None:

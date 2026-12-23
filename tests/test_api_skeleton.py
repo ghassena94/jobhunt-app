@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import make_client
 from jobhunt.config import Paths
+from tests.conftest import make_client
 
 
 def test_health_reports_ok(client):

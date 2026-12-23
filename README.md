@@ -202,7 +202,8 @@ proxy (`scripts/dev/compose.dev.yml`, on 127.0.0.1:80; `JOBHUNT_PROXY_PORT=8080`
 names: browsers send every `*.localhost` name to this computer. It starts with the first PR and stops with the last.
 The app answers to that name only because the script sets `JOBHUNT_PUBLIC_HOST` (a `*.localhost` name and nothing
 else); without it the app answers to `127.0.0.1:<port>` and `localhost:<port>` only, as before. A PR older than this
-feature has no name: use its port. macOS, Linux or Git Bash; it needs git and Docker.
+feature has no name: use its port. macOS, Linux or Git Bash; it needs git and Docker. The PR's own `docker-compose.yml`
+and Dockerfile run on your computer, so try only PRs whose changes you trust (a fork's PR could mount any folder).
 
 ## Test
 

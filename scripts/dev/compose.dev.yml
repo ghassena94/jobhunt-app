@@ -1,11 +1,12 @@
 # Development only — the reverse proxy behind http://pr<N>.localhost (scripts/dev/try-pr.sh starts it).
 # Not part of the users' setup: a plain `docker compose up` in the app folder never reads this file.
 # It routes a *.localhost name to the container that carries the matching Traefik labels (compose.preview.yml).
-# Bound to 127.0.0.1 only; the Docker socket is mounted read-only so Traefik can see the containers' labels.
+# Bound to 127.0.0.1 only, no dashboard, only labelled containers. Traefik reads the containers' labels through the
+# Docker socket — even mounted :ro, that is the full Docker API (root on this computer), so the image is pinned.
 name: jobhunt-proxy
 services:
   proxy:
-    image: traefik:v3
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
     restart: unless-stopped
     command:
       - --providers.docker=true
