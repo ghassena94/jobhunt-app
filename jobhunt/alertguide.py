@@ -9,7 +9,7 @@ import re
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from .candidate import CandidateProfile
+from .candidate import CandidateProfile, german_name
 from .mailalerts.imap import LABEL
 
 GERMAN_SPEAKING = {"germany": "de", "deutschland": "de", "austria": "at", "österreich": "at", "switzerland": "ch", "schweiz": "ch"}
@@ -35,7 +35,7 @@ def _indeed(keyword: str, place: str, country: str) -> str:
 
 
 def _stepstone(place: str) -> str:
-    return f"https://www.stepstone.de/jobs/werkstudent/in-{quote(_slug(place))}"
+    return f"https://www.stepstone.de/jobs/werkstudent/in-{quote(_slug(german_name(place)))}"
 
 
 def alert_guide(candidate: CandidateProfile) -> dict[str, Any]:

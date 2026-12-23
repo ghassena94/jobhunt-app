@@ -60,7 +60,7 @@ def test_with_the_defaults_the_prompts_say_what_they_said(client, deps):
 
 
 def test_today_keeps_munich_jobs_and_drops_berlin_only_ones(client):
-    client.put("/api/settings", json=MUNICH)
+    client.put("/api/settings", json={**MUNICH, "alert_places": ["Munich"]})
     fresh(client)
     add_job(client, "Munich Ltd", location="München")
     add_job(client, "Berlin Ltd", location="Berlin")
@@ -72,7 +72,7 @@ def test_today_keeps_munich_jobs_and_drops_berlin_only_ones(client):
 def test_the_alert_filter_keeps_munich_jobs_and_drops_berlin_only_ones(deps, client):
     deps.mail_connect = FakeImap([_raw("LinkedIn <jobalerts-noreply@linkedin.com>", "Neue Jobs", "Thu, 03 Dec 2026 07:00:00 +0100",
                                        text=LINKEDIN_TEXT, ident="<li-1@linkedin.com>")])
-    client.put("/api/settings", json={**MUNICH, "alert_remote": False})
+    client.put("/api/settings", json={**MUNICH, "alert_places": ["Munich"], "alert_remote": False})     # the alert says "München"
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
     done = client.post("/api/alerts/fetch").json()
     assert done["new"] == 1

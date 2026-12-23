@@ -147,7 +147,7 @@ def test_the_alert_guide_links_name_the_profiles_cities(fresh):
     assert all(urlsplit(l["url"]).hostname == "de.indeed.com" for l in indeed["links"])
     stepstone = next(p for p in guide["platforms"] if p["name"] == "StepStone")
     assert stepstone["optional"] is True and [l["url"] for l in stepstone["links"]] == [
-        "https://www.stepstone.de/jobs/werkstudent/in-munich", "https://www.stepstone.de/jobs/werkstudent/in-augsburg"]
+        "https://www.stepstone.de/jobs/werkstudent/in-muenchen", "https://www.stepstone.de/jobs/werkstudent/in-augsburg"]
     assert all("alert" in p["how"].lower() or "jobagent" in p["how"].lower() for p in guide["platforms"])
     assert guide["label"] == "Job Alerts" and any("Skip the Inbox" in s for s in guide["gmail"])
     assert any("apppasswords" in s for s in guide["gmail"])

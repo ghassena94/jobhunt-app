@@ -7,6 +7,7 @@ export function profileForm(p) {
   return `<div class="profile-form" data-profile-form>
     <p class="note">JobHunt is for <b>working-student jobs</b> (Werkstudent). Tell it where you look, how many hours a week you can work during the semester and the languages you work in: the fit analysis and the cover letter start from this, “📬 Fetch new jobs” keeps only alert jobs in these places, and Today offers them first.</p>
     <label class="wide">Cities (comma-separated)<input class="inp" data-pf="places" maxlength="600" placeholder="e.g. Munich, Augsburg" value="${esc((p.places || []).join(', '))}"></label>
+    <p class="note">A city counts under its usual other spellings too (Munich, München, Muenchen). No cities and no remote: every job is kept.</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" data-pf="remote" ${p.remote ? 'checked' : ''}> <span>Also remote jobs in</span>
       <input class="inp" data-pf="country" maxlength="60" style="max-width:160px" value="${esc(p.remote_country || 'Germany')}" aria-label="Country"></label>
     <label class="ctlrow">At most <input class="inp num" type="number" data-pf="hours" min="1" max="20" step="1" value="${esc(p.max_hours ?? 20)}" aria-label="Hours per week"> hours per week</label>

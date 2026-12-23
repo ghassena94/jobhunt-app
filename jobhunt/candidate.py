@@ -7,6 +7,7 @@ a working-student job for now. Pure: no I/O.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -16,20 +17,72 @@ DEFAULT_MAX_HOURS = 20                  # what a working student may work during
 DEFAULT_LANGUAGES = ("German", "English")
 MAX_HOURS_LIMIT = 20
 
-# How a location names a country, so "Deutschland" is Germany too.
+# How a location names a country, so "Deutschland" is Germany too (written as `_fold` writes them).
+# "deutschlandweit" and "bundesweit" are Germany's own words: they count for Germany only.
 _COUNTRY_NAMES = {
-    "germany": ("germany", "deutschland"),
-    "austria": ("austria", "österreich", "oesterreich"),
+    "germany": ("germany", "deutschland", "deutschlandweit", "bundesweit"),
+    "austria": ("austria", "oesterreich", "osterreich", "oesterreichweit"),
     "switzerland": ("switzerland", "schweiz", "suisse", "svizzera"),
     "netherlands": ("netherlands", "nederland", "niederlande"),
+    "france": ("france", "frankreich"),
+    "poland": ("poland", "polen", "polska"),
+    "spain": ("spain", "spanien", "espana"),
+    "italy": ("italy", "italien", "italia"),
+    "united kingdom": ("united kingdom", "uk", "england", "grossbritannien"),
+    "luxembourg": ("luxembourg", "luxemburg"),
 }
-_REMOTE_WORDS = re.compile(r"\bremote\b|\bhome[\s-]?office\b|\bortsunabhängig\b|\bmobiles\s+arbeiten\b|\bdeutschlandweit\b",
-                           re.IGNORECASE)
+_COUNTRY_OF = {name: country for country, names in _COUNTRY_NAMES.items() for name in names}
+# A city (or region) under its other names — English, German, then local ones. Each is also matched in the other two ways
+# job sites write umlauts: "München", "Muenchen", "Munchen".
+_CITY_NAMES = (
+    ("munich", "münchen"), ("cologne", "köln"), ("nuremberg", "nürnberg"), ("vienna", "wien"),
+    ("zurich", "zürich"), ("hanover", "hannover"), ("brunswick", "braunschweig"), ("geneva", "genf", "geneve"),
+    ("prague", "prag", "praha"), ("warsaw", "warschau", "warszawa"), ("copenhagen", "kopenhagen"),
+    ("the hague", "den haag"), ("lucerne", "luzern"), ("milan", "mailand", "milano"), ("rome", "rom", "roma"),
+    ("brussels", "brüssel", "bruxelles"), ("lisbon", "lissabon", "lisboa"),
+    ("hesse", "hessen"), ("bavaria", "bayern"), ("saxony", "sachsen"), ("lower saxony", "niedersachsen"),
+    ("north rhine-westphalia", "nordrhein-westfalen", "nrw"),
+)
+_REMOTE_WORDS = re.compile(r"\bremote\b|\bhome[\s-]?office\b|\bortsunabhaengig\b|\bmobiles\s+arbeiten\b")
 _NOT_REMOTE = re.compile(r"\b(?:no|not|kein\w*|ohne|without)\s+(?:\w+\s+)?(?:remote|home[\s-]?office)", re.IGNORECASE)
 
 
-def _words(place: str) -> re.Pattern:
-    return re.compile(rf"(?<![^\W\d_]){re.escape(place.strip())}(?![^\W\d_])", re.IGNORECASE)
+def _fold(text: str, umlaut: str = "e") -> str:
+    """Lower case, accents dropped, umlauts written out ("München" → "muenchen"), or with `umlaut=""` only their dots
+    dropped ("munchen"): job sites write a city all three ways."""
+    text = (text or "").casefold().replace("ß", "ss")
+    for vowel, plain in (("ä", "a"), ("ö", "o"), ("ü", "u")):
+        text = text.replace(vowel, plain + umlaut)
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def _both(name: str) -> set[str]:
+    return {_fold(name.strip()), _fold(name.strip(), "")}
+
+
+_OTHER_NAMES = {spelling: set().union(*map(_both, names)) for names in _CITY_NAMES for name in names for spelling in _both(name)}
+
+
+def german_name(place: str) -> str:
+    """The German name of a city the table knows ("Munich" → "münchen"), else the place as it is: StepStone's
+    addresses use it."""
+    return next((names[1] for names in _CITY_NAMES if _both(place) & set().union(*map(_both, names))), place)
+
+
+def _spellings(place: str) -> set[str]:
+    """Every way a location may write the place: "Munich" → munich, muenchen, munchen."""
+    names = _both(place)
+    return names.union(*(_OTHER_NAMES.get(name, set()) for name in names)) - {""}
+
+
+def _names(folded: str, name: str) -> bool:
+    """Does the (folded) location name `name` as whole words? "essen" is not in "hessen", "ulm" not in "ulmer"."""
+    return re.search(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", folded) is not None
+
+
+def _countries(folded: str) -> set[str]:
+    """The countries a (folded) location names."""
+    return {country for name, country in _COUNTRY_OF.items() if _names(folded, name)}
 
 
 def _joined(items: Iterable[str], last: str) -> str:
@@ -84,26 +137,49 @@ class CandidateProfile:
     # ---- which jobs fit ------------------------------------------------------------------------------------------
 
     def place_in(self, location: str) -> str | None:
-        """The first of the places the location names (whole words, any case) — None when it names none."""
-        return next((p for p in self.places if p.strip() and _words(p).search(location or "")), None)
+        """The first of the places the location names — under any of its spellings ("Munich" in "München, Bayern"),
+        as whole words — None when it names none."""
+        folds = (_fold(location), _fold(location, ""))
+        return next((p for p in self.places if p.strip() and any(_names(f, n) for n in _spellings(p) for f in folds)), None)
 
     def country_names(self) -> tuple[str, ...]:
-        country = self.remote_country.strip().casefold()
-        return _COUNTRY_NAMES.get(country, (country,))
+        country = _fold(self.remote_country.strip())
+        return _COUNTRY_NAMES.get(_COUNTRY_OF.get(country, country), (country,))
+
+    def _country(self) -> str:
+        country = _fold(self.remote_country.strip())
+        return _COUNTRY_OF.get(country, country)
+
+    def _elsewhere(self, folded: str) -> bool:
+        """Does the location name another country and not the Profile's?"""
+        named = _countries(folded)
+        return bool(named) and self._country() not in named
 
     def remote_location(self, location: str) -> bool:
-        """Does an alert's location say the job is remote in the country? (No location at all counts, as before.)"""
-        low = (location or "").casefold().strip()
-        return "remote" in low or "homeoffice" in low or low in ("", *self.country_names())
+        """Does a location say the job is remote in the Profile's country? "Remote" or "Homeoffice" naming no other
+        country, or only the country itself ("Deutschland", "deutschlandweit" — for Germany only). Not a location
+        that says it is not remote. No location at all counts too: an alert that names none."""
+        if _NOT_REMOTE.search(location or ""):
+            return False
+        low = _fold(location)
+        if self._elsewhere(low):
+            return False                                          # "Remote, Netherlands" for a Profile in Germany
+        bare = re.sub(r"[\W_]+", " ", low).strip()
+        return bare == "" or bare in self.country_names() or _REMOTE_WORDS.search(low) is not None
 
     def fits_location(self, location: str, scopes: Iterable[str] = ()) -> bool:
-        """For Today: the job is in one of the places, or remote (the job's "remote" list or its location says so)
-        — unless the location says it is not remote."""
+        """The one place rule, for the alert filter and Today: the job is in one of the places, or — when remote jobs
+        count — remote in the Profile's country (its location says so, or the job's "remote" list does). No places
+        and no remote: anywhere, as the Profile says."""
+        if not self.places and not self.remote:
+            return True
         if self.place_in(location):
             return True
         if not self.remote or _NOT_REMOTE.search(location or ""):
             return False
-        return bool(_REMOTE_WORDS.search(location or "") or "remote" in tuple(scopes or ()))
+        if "remote" in tuple(scopes or ()) and not self._elsewhere(_fold(location)):
+            return True
+        return self.remote_location(location)
 
     def too_many_hours(self) -> str:
         """A regex alternative of the weekly hours above `max_hours` (up to 49) a title may name."""
