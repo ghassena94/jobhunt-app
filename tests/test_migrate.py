@@ -189,6 +189,22 @@ def test_a_database_left_half_written_is_copied_again(tmp_path):
     assert len(Store(target.db_path).list_leads()) == 16 and not (target.data_dir / "jobhunt.db.migrating").exists()
 
 
+def test_hidden_temp_files_left_by_a_crashed_run_are_removed_by_the_next(tmp_path):
+    """A run killed mid-copy leaves `.<name>.<random>.migrating` files (the `except` never ran). The next run clears
+    them; a file of the user's own that only ends in .migrating is not touched."""
+    old = old_install(tmp_path)
+    target = Paths.from_env({}, app_root=old["app"])
+    leftovers = [target.cv_repo / ".master_cv.tex.k3j_9x2a.migrating", target.home / ".config.json.ab12cd34.migrating",
+                 target.data_dir / "cv" / "1" / ".v1.pdf.zz99yy88.migrating"]
+    for leftover in leftovers:
+        leftover.parent.mkdir(parents=True, exist_ok=True)
+        leftover.write_bytes(b"half a file")
+    own = target.cv_repo / "notes.migrating"
+    own.write_text("mine")
+    assert migrate(target, old_home=old["home"], keychain=keychain()).finished
+    assert [p for p in leftovers if p.exists()] == [] and own.read_text() == "mine"
+
+
 def test_what_a_first_start_made_is_replaced_by_the_old_install(tmp_path):
     """The app was started once before migrating: an empty database, its own bookmarklet token. Those are replaced."""
     import dataclasses

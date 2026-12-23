@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -45,6 +46,7 @@ DB_FILES = {"jobhunt.db", "jobhunt.db-wal", "jobhunt.db-shm"}
 SECRETS = ("anthropic_api_key", "gmail_address", "gmail_app_password")
 CACHE_TABLES = {"app_state", "web_cache", "company_sources", "sqlite_sequence"}   # what a first start may fill by itself
 PARTIAL = ".migrating"                                  # a file being copied; renamed when complete
+LEFTOVER = re.compile(r"^\..+\.[A-Za-z0-9_]{8}" + re.escape(PARTIAL) + "$")   # _write_atomic's temp name
 DONE_FILE = "migrated.json"                             # data/settings: the parts a migration finished
 
 
@@ -124,6 +126,22 @@ def _copy_file_atomic(source: Path, dest: Path, private: bool = False) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def _clear_leftovers(target: Paths) -> None:
+    """The temp files of a run that was killed mid-copy (its `except` never ran): hidden `.<name>.<8 chars>.migrating`
+    files, and a half-written `jobhunt.db.migrating`. Only names this module makes; data/home (the container's $HOME)
+    is not searched."""
+    target.db_path.with_name(target.db_path.name + PARTIAL).unlink(missing_ok=True)
+    for root in {target.data_dir, target.home, target.cv_repo}:
+        if not root.is_dir():
+            continue
+        for folder, dirs, files in os.walk(root):
+            if Path(folder) == target.data_dir:
+                dirs[:] = [d for d in dirs if d != "home"]
+            for name in files:
+                if LEFTOVER.match(name):
+                    (Path(folder) / name).unlink(missing_ok=True)
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -357,6 +375,7 @@ def migrate(target: Paths, *, old_home: Path, old_cv_repo: Path | None = None, o
     """Copy what an older install kept outside data/ into `target` (see the module). Safe to run again."""
     report = Report()
     target.data_dir.mkdir(parents=True, exist_ok=True)
+    _clear_leftovers(target)
     _copy_data(target, old_data, report)
     _copy_settings(target, old_home, keychain, report)
     if old_cv_repo is None:
