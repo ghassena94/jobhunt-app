@@ -341,7 +341,7 @@ class Store:
                         lead_id))
             db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
             if day and (not last or day > last):
-                # newer than any alert so far: a job kept by the user follows the 30 days again, and a Stale one is fresh
+                # newer than any alert so far: a job kept by the user follows the 60 days again, and a Stale one is fresh
                 db.execute("UPDATE leads SET kept_on=NULL WHERE id=?", (lead_id,))
                 if old["hidden"] and old["archive_reason"] == "stale":
                     db.execute("UPDATE leads SET hidden=0, archive_reason=NULL, archive_note=NULL, archived_on=NULL, "
