@@ -76,6 +76,8 @@ def get_lead(lead_id: int, request: Request):
     detail["upload"] = upload_view(request.app.state.deps, detail["lead"], detail["posting"], detail["docs"], detail["versions"])
     detail["auto_analysis"] = auto
     detail["posting_outlook"] = fetch_outlook(detail["lead"])     # Can a run read the posting itself? (no request)
+    latest = detail["lead"]["cv_run"]                            # the CV tab shows why the job's latest run failed
+    detail["failed_run"] = request.app.state.runs.get(latest["id"]) if latest and latest["state"] == "failed" else None
     return detail
 
 

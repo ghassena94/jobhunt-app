@@ -206,6 +206,7 @@ MIGRATIONS: list[str] = [
     # read); NULL — not known yet (queued), or a run made before it was recorded.
     """
     ALTER TABLE cv_runs ADD COLUMN posting INTEGER;
+    CREATE INDEX IF NOT EXISTS cv_runs_lead ON cv_runs(lead_id);
     """,
 ]
 
@@ -234,8 +235,11 @@ LEAD_SELECT = """
            (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
            (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS news_at,
            (SELECT k.url FROM lead_links k WHERE k.lead_id = l.id) AS own_url,
-           (SELECT json_object('id', r.id, 'status', r.status, 'error', r.error_message, 'posting', r.posting,
-                               'version_id', (SELECT v.id FROM cv_versions v WHERE v.run_id = r.id))
+           EXISTS (SELECT 1 FROM postings p WHERE p.lead_id = l.id) AS has_posting,
+           (SELECT json_object('id', r.id, 'status', r.status, 'code', r.error_code, 'error', r.error_message,
+                               'posting', r.posting,
+                               'version_id', (SELECT v.id FROM cv_versions v WHERE v.run_id = r.id),
+                               'n', (SELECT v.n FROM cv_versions v WHERE v.run_id = r.id))
               FROM cv_runs r WHERE r.lead_id = l.id ORDER BY r.id DESC LIMIT 1) AS cv_run
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
@@ -296,7 +300,7 @@ class Store:
         override = d.pop("category_override")
         d["category"] = override or d["category"]
         d["platforms"] = json.loads(d["platforms"])
-        for key in ("saved", "hidden", "date_approx"):
+        for key in ("saved", "hidden", "date_approx", "has_posting"):
             d[key] = bool(d[key])
         d["cv_versions"] = d["cv_versions"] or 0
         check = d.pop("ws_check")

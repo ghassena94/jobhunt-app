@@ -110,13 +110,14 @@ RUN_STATE = {"queued": "queued", "running": "running", "done": "ready", "failed"
 
 def row_run(run: dict[str, Any] | None) -> dict[str, Any] | None:
     """The job's latest CV run as its row in the Jobs list shows it: `state` queued / running / ready / failed,
-    `reason` the first line of why it failed, `posting` whether the CV was made from the Posting (False: from the
+    `code` and `reason` (its first line) of why it failed, `n` the number of the version it made, `posting` whether the CV was made from the Posting (False: from the
     title only; None: not known yet)."""
     if run is None:
         return None
     reason = (run["error"] or "").strip().split("\n", 1)[0].strip() or None if run["status"] == "failed" else None
     return {"id": run["id"], "state": RUN_STATE.get(run["status"], run["status"]), "version_id": run["version_id"],
-            "reason": reason, "posting": None if run["posting"] is None else bool(run["posting"])}
+            "n": run["n"], "code": run["code"] if run["status"] == "failed" else None, "reason": reason,
+            "posting": None if run["posting"] is None else bool(run["posting"])}
 
 
 def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:

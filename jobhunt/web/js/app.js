@@ -132,9 +132,11 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.makeCv) {                                         // a CV run in the background; the job stays closed
     t.disabled = true;
+    const bare = !state.leads.find(l => l.id === Number(t.dataset.makeCv))?.has_posting;
     const r = await act(api('POST', `/leads/${t.dataset.makeCv}/cv-runs`, {}));
     await refreshLead(Number(t.dataset.makeCv)).catch(() => null);
-    if (r) toast('CV queued — it shows on the row when it is ready');
+    if (r) toast(bare ? 'CV queued — no posting, so from the job title only. Paste the posting and make it again for a tailored CV.'
+                      : 'CV queued — it shows on the row when it is ready');
     watchRuns();
     return rerender();
   }
@@ -186,6 +188,22 @@ document.addEventListener('jobhunt:ai', () => {                    // shortly af
   clearTimeout(aiTimer);
   aiTimer = setTimeout(() => refreshMeta().catch(() => {}), 1500);
 });
+// A CV run of a row changed: only the lists are drawn again, keeping both scroll positions — never Settings, the
+// Connect wizard or a page where something is being typed (it is drawn when the field is left).
+const LISTS = new Set(['home', 'jobs', 'saved', 'archived', 'pipeline']);
+let runsLate = false;
+function redrawForRuns() {
+  renderSidebar();
+  if (!LISTS.has(parse(pageHash).view)) return;
+  if (document.activeElement?.matches('input,textarea,select,[contenteditable]')) { runsLate = true; return; }
+  runsLate = false;
+  const d = $('#drawer'), dy = d.scrollTop, y = window.scrollY;
+  renderPage(pageHash);
+  window.scrollTo(0, y);
+  d.scrollTop = dy;
+}
+document.addEventListener('jobhunt:runs', redrawForRuns);
+document.addEventListener('focusout', () => { if (runsLate) setTimeout(() => { if (runsLate) redrawForRuns(); }); });
 document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d.scrollTop; renderPage(pageHash); renderSidebar(); d.scrollTop = y; });
 
 (async function start() {

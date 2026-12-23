@@ -100,7 +100,11 @@ class RunService:
               parent_version_id: int | None = None) -> int:
         """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
         run_id = self._create(lead_id, comment, language, category, parent_version_id)
-        self.executor.submit(self._execute, run_id)
+        try:
+            self.executor.submit(self._execute, run_id)
+        except Exception:                        # never left queued: a queued run blocks the job's next click
+            log.exception("CV run %s could not be scheduled", run_id)
+            self._fail(run_id, "internal", "The CV could not be started — see the server log, then try again.")
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None) -> int:

@@ -67,23 +67,43 @@ export async function awaitAnalysis(id) {
   } finally { awaiting.delete(id); }
 }
 
-// CV runs started from a row (or still going after a reload): each queued / running run is asked for every few
-// seconds — the run only, a light read; when one ends its job is read again and the lists redrawn. Stops when none is left.
+// CV runs started from a row or the CV tab (or still going after a reload): each queued / running run is asked for
+// every few seconds — the run only, a light read, without the toasting `api()`. When one ends its job is read again,
+// the sidebar's AI counter and Today too, and the lists are told (`jobhunt:runs`). Stops when none is left; backs off
+// when JobHunt does not answer and gives up after a few tries. A run that is not there any more (404) is dropped.
+async function quiet(path) {
+  const res = await fetch('/api' + path, { headers: { 'X-JobHunt': '1' } });       // throws when JobHunt is not running
+  return { status: res.status, data: res.ok ? await res.json() : null };
+}
+
 let watching = null;
+const dropped = new Set();                  // run ids the server does not know
 export function watchRuns() {
   if (watching) return;
+  let misses = 0;
   const tick = async () => {
-    const active = state.leads.filter(l => l.cv_run && ['queued', 'running'].includes(l.cv_run.state));
+    const active = state.leads.filter(l => l.cv_run && ['queued', 'running'].includes(l.cv_run.state) && !dropped.has(l.cv_run.id));
     if (!active.length) { watching = null; return; }
-    let changed = false;
-    for (const lead of active) {
-      const run = await api('GET', `/cv-runs/${lead.cv_run.id}`).catch(() => null);
-      if (!run) continue;
-      if (run.status === 'done' || run.status === 'failed') { await refreshLead(lead.id).catch(() => null); changed = true; }
-      else if (run.status !== lead.cv_run.state) { lead.cv_run = { ...lead.cv_run, state: run.status }; changed = true; }
+    let changed = false, ended = false;
+    try {
+      for (const lead of active) {
+        const { status, data: run } = await quiet(`/cv-runs/${lead.cv_run.id}`);
+        if (status === 404) { dropped.add(lead.cv_run.id); continue; }
+        if (!run) continue;
+        if (run.status === 'done' || run.status === 'failed') {
+          const fresh = await quiet(`/leads/${lead.id}`);
+          const at = state.leads.findIndex(l => l.id === lead.id);
+          if (fresh.data && at >= 0) state.leads[at] = fresh.data.lead;
+          changed = ended = true;
+        } else if (run.status !== lead.cv_run.state) { lead.cv_run = { ...lead.cv_run, state: run.status }; changed = true; }
+      }
+      misses = 0;
+    } catch {
+      if (++misses >= 4) { watching = null; return; }             // JobHunt is gone: a reload starts watching again
     }
-    if (changed) document.dispatchEvent(new Event('jobhunt:leads'));
-    watching = setTimeout(tick, 3000);
+    if (ended) { refreshMeta().catch(() => {}); refreshToday().catch(() => {}); }   // the AI counter; the first-CV card
+    if (changed) document.dispatchEvent(new Event('jobhunt:runs'));
+    watching = setTimeout(tick, 3000 * 2 ** misses);
   };
   watching = setTimeout(tick, 1500);
 }

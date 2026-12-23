@@ -24,7 +24,7 @@ def test_a_click_queues_a_run_and_the_row_shows_queued_then_ready(paths, clock):
     held.run_all()
     ready = row_run(client, "Northwind AG")
     version_id = client.get(f"/api/cv-runs/{run_id}").json()["version_id"]
-    assert (ready["id"], ready["state"], ready["version_id"]) == (run_id, "ready", version_id)
+    assert (ready["id"], ready["state"], ready["version_id"], ready["n"]) == (run_id, "ready", version_id, 1)
     assert lead_of(client, "Northwind AG")["cv_versions"] == 1
 
 
@@ -57,18 +57,28 @@ def test_a_failed_run_shows_failed_on_the_row_with_a_short_reason(paths, clock):
     failed = row_run(client, "Northwind AG")
     assert failed["state"] == "failed" and failed["version_id"] is None
     assert failed["reason"] == "The CV did not compile."               # the first line, not the compiler's log
+    assert failed["code"] == "compile_failed"
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    detail = client.get(f"/api/leads/{lead_id}").json()["failed_run"]           # the CV tab shows all of it
+    assert detail["id"] == failed["id"] and "Undefined control sequence" in detail["error"]["message"]
     client = make_client(make_deps(paths, clock))
     start(client, lead_of(client, "Fabrikam")["id"], comment="[fake:refuse]")
     refused = row_run(client, "Fabrikam")
     assert refused["state"] == "failed" and refused["reason"] and "\n" not in refused["reason"]
+    assert refused["code"] == "provider_refused"
+    fabrikam = lead_of(client, "Fabrikam")["id"]
+    start(client, fabrikam)
+    assert client.get(f"/api/leads/{fabrikam}").json()["failed_run"] is None    # the latest run is not a failed one
 
 
 def test_a_cv_made_without_a_posting_says_so_on_the_row_until_one_is_pasted(client):
     lead_id = lead_of(client, "Northwind AG")["id"]
     assert client.get(f"/api/leads/{lead_id}").json()["posting"] is None
+    assert lead_of(client, "Northwind AG")["has_posting"] is False          # the button says so before the click
     start(client, lead_id)                                         # the fetch fails: tailored to the title only
     assert row_run(client, "Northwind AG")["posting"] is False
     client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo and Python skills."})
+    assert lead_of(client, "Northwind AG")["has_posting"] is True
     start(client, lead_id)
     assert row_run(client, "Northwind AG")["posting"] is True
 
@@ -80,6 +90,7 @@ def test_an_own_edit_keeps_what_the_cv_was_made_from(client):
     assert r.status_code == 200, r.text
     row = row_run(client, "Northwind AG")
     assert row["version_id"] == r.json()["version_id"] and row["posting"] is False
+    assert row["n"] == 2                                            # the version's own number
 
 
 def test_no_run_is_made_by_fetching_opening_saving_or_scoring_a_job(deps, client):
@@ -102,3 +113,21 @@ def test_queued_rows_share_the_daily_ai_budget(client):
     assert row_run(client, "Northwind AG")["state"] == "ready"
     over = row_run(client, "Fabrikam")
     assert over["state"] == "failed" and "1 of 1 AI requests today" in over["reason"]
+
+
+class BrokenExecutor:
+    def submit(self, fn, *args):
+        raise RuntimeError("cannot schedule new futures after shutdown")
+
+
+def test_a_run_the_executor_refuses_fails_at_once_and_does_not_block_the_job(paths, clock):
+    client = make_client(make_deps(paths, clock, executor=BrokenExecutor()))
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    run_id = start(client, lead_id)
+    run = client.get(f"/api/cv-runs/{run_id}").json()
+    assert run["status"] == "failed" and run["error"]["code"] == "internal"
+    assert row_run(client, "Northwind AG")["state"] == "failed"
+    assert client.get(f"/api/leads/{lead_id}").json()["active_run"] is None
+    client = make_client(make_deps(paths, clock))
+    start(client, lead_id)                                          # the next click is free
+    assert row_run(client, "Northwind AG")["state"] == "ready"
