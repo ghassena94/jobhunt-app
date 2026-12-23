@@ -6,14 +6,14 @@ import { SINCE, alertOnly, inWindow, isApplied, state } from '../state.js';
 
 const score = j => j.fit_score ?? -1;
 
-// `mode`: "jobs" — the working jobs inside the date window; "saved" — saved jobs, any date; "archived" — the archived
-// jobs, by reason.
-export function filtered(list, { mode = 'jobs', sort = state.F.sort } = {}) {
-  const F = state.F, q = F.q.toLowerCase();
+// `mode`: "jobs" — the working jobs inside the date window (All jobs / From alerts); "saved" — saved jobs, any date;
+// "archived" — the archived jobs, by reason. `over`: filters that differ from the page's (a count for another link).
+export function filtered(list, { mode = 'jobs', sort = state.F.sort, over = {} } = {}) {
+  const F = { ...state.F, ...over }, q = F.q.toLowerCase();
   const r = list.filter(j =>
-    (F.scope === 'all' || alertOnly(j)) &&
+    (mode !== 'jobs' || F.scope === 'all' || alertOnly(j)) &&
     (F.cat === 'all' || j.category === F.cat) &&
-    (mode !== 'jobs' || inWindow(j)) &&
+    (mode !== 'jobs' || inWindow(j, F.since)) &&
     (F.remote === 'all' || j.remote === F.remote) &&
     (F.plat === 'all' || j.platforms.some(p => p.name === F.plat)) &&
     (!F.max20 || (j.posting_facts?.max_hours != null && j.posting_facts.max_hours <= 20)) &&
@@ -28,6 +28,20 @@ export function filtered(list, { mode = 'jobs', sort = state.F.sort } = {}) {
   return r;
 }
 
+// How many jobs a link to All jobs / From alerts opens, with the filters it opens with.
+export const countFor = over => filtered(state.leads, { over }).length;
+
+// The Archived view's ways back at once: Undo of the last fetch's archiving, and the jobs of the retired lists.
+function undoLines() {
+  const last = state.meta?.last_fetch;
+  const out = [];
+  if (last?.archived && last.undone != null) out.push(`<p class="note">The last archiving (${last.archived} job${last.archived === 1 ? '' : 's'}, ${esc((last.at || '').slice(0, 10))}) was undone — ${last.undone} came back.</p>`);
+  else if (last?.archived) out.push(`<button class="btn" data-undo-batch="${esc(last.archive_batch)}">↩ Undo last archive (${last.archived} job${last.archived === 1 ? '' : 's'}, ${esc((last.at || '').slice(0, 10))})</button>`);
+  const retired = state.leads.filter(j => j.hidden && j.archive_batch === 'migration').length;
+  if (retired) out.push(`<button class="btn" data-undo-batch="migration" title="Archived as stale when the old Berlin and Remote (DE) lists were retired">↩ Restore these ${retired} (old Berlin / Remote lists)</button>`);
+  return out.length ? `<div class="acts" style="margin:6px 0">${out.join('')}</div>` : '';
+}
+
 function chipGroup(key, opts, accent) {
   const F = state.F;
   return `<div class="fgroup">${opts.map(([v, label]) =>
@@ -39,13 +53,13 @@ const TITLES = { all: 'All jobs', alerts: '📬 From email alerts' };
 export function renderJobs(main, { savedOnly = false, archivedOnly = false } = {}) {
   const F = state.F;
   const mode = archivedOnly ? 'archived' : savedOnly ? 'saved' : 'jobs';
-  const list = archivedOnly ? state.leads.filter(j => j.hidden) : savedOnly ? state.leads.filter(j => j.saved) : state.leads.filter(j => !j.hidden);
+  const list = archivedOnly ? state.leads.filter(j => j.hidden) : savedOnly ? state.leads.filter(j => j.saved && !j.hidden) : state.leads.filter(j => !j.hidden);
   const plats = [...new Set(state.leads.flatMap(j => j.platforms.map(p => p.name)))].sort();
   const sort = savedOnly ? F.savedSort : F.sort;       // Saved has its own order: the analysis score first
   const r = filtered(list, { mode, sort });             // a saved job is always shown under Saved
   const head = archivedOnly ? '🗄 Archived jobs' : savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs';
   main.innerHTML = topBar() + `<h2 style="margin-top:6px">${head}</h2>
-  ${archivedOnly ? '<p class="note">Out of every other list, never deleted. “Stale”: no alert for more than 30 days and never saved, given a CV, applied to or noted — a new alert brings it back. Restore brings any of them back.</p>' : ''}
+  ${archivedOnly ? '<p class="note">Out of every other list, never deleted. “Stale”: no alert for more than 30 days and never saved, given a CV, applied to or noted — a new alert brings it back. Restore brings any of them back.</p>' + undoLines() : ''}
   <div class="filters">
     ${archivedOnly ? chipGroup('reason', [['all', 'Any reason'], ...Object.entries(ALL_REASONS)], true)
       : chipGroup('scope', [['all', 'All'], ['alerts', '📬 Alerts']], true)}

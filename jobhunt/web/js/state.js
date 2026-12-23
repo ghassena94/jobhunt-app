@@ -1,7 +1,6 @@
 // Client state. Leads and flags live in the server's database; nothing is kept in localStorage.
 import { api } from './api.js';
 
-export const AGE = ['this week', '1–2 weeks', '2–4 weeks', 'older', 'unknown'];
 export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };
 export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business / IS' };
 
@@ -18,7 +17,8 @@ export const state = {
 
 // The date filter: how many days ago a job's Last alert may be (the server's `since` windows).
 export const SINCE = [['24h', '24 h', 1], ['3d', '3 days', 3], ['7d', '7 days', 7], ['14d', '14 days', 14], ['30d', '30 days', 30], ['all', 'All', Infinity]];
-export const inWindow = (j, since = state.F.since) => j.alert_age <= SINCE.find(([k]) => k === since)[2];
+// A Touched job (saved, a CV, an application, notes) is always inside.
+export const inWindow = (j, since = state.F.since) => j.touched || j.alert_age <= SINCE.find(([k]) => k === since)[2];
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));
 export const isApplied = j => !!j.application_status && j.application_status !== 'to-apply';

@@ -26,9 +26,14 @@ def freshness(posted_date: str | None, today: date) -> str:
 SINCE = {"24h": 1, "3d": 3, "7d": 7, "14d": 14, "30d": 30}
 
 
+def touched(lead: dict[str, Any]) -> bool:
+    """Touched: saved, a CV made for it, an application or notes (the store's UNTOUCHED_SQL, read from a lead)."""
+    return bool(lead["saved"] or lead["cv_versions"] or lead["application_status"] is not None or (lead["notes"] or "").strip())
+
+
 def within(lead: dict[str, Any], since: str, today: date) -> bool:
-    """Is the job's Last alert inside the window (`SINCE`, or "all")?"""
-    return since == "all" or (today - date.fromisoformat(lead["last_alert"])).days <= SINCE[since]
+    """Is the job's Last alert inside the window (`SINCE`, or "all")? A Touched job always is."""
+    return since == "all" or touched(lead) or (today - date.fromisoformat(lead["last_alert"])).days <= SINCE[since]
 
 
 def job_date(lead: dict[str, Any]) -> str | None:
@@ -108,6 +113,7 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again
     out["scopes"] = scopes(lead)
     out["job_date"] = job_date(lead)
+    out["touched"] = touched(lead)
     out["alert_age"] = (today - date.fromisoformat(lead["last_alert"])).days     # days since its Last alert
     out["has_cv"] = lead["cv_versions"] > 0
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)

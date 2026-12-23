@@ -83,10 +83,44 @@ def test_a_job_announced_again_keeps_its_job_date_and_moves_its_last_alert(clien
     assert (lead["job_date"], lead["last_alert"]) == (day(0).isoformat(), day(20).isoformat())
 
 
-def test_a_job_added_by_hand_counts_from_the_day_it_was_added(client, deps):
-    r = client.post("/api/leads", json={"company": "Hand Made", "title": "Werkstudent Data", "category": "technical"})
+def add_by_hand(client, company: str, title: str = "Werkstudent Data") -> dict:
+    r = client.post("/api/leads", json={"company": company, "title": title, "category": "technical"})
     assert r.status_code == 201, r.text
-    assert r.json()["lead"]["last_alert"] == deps.today().isoformat()
+    return r.json()["lead"]
+
+
+def test_a_job_added_by_hand_counts_from_the_day_it_was_added(client, deps):
+    assert add_by_hand(client, "Hand Made")["last_alert"] == deps.today().isoformat()
+
+
+def test_a_job_added_by_hand_just_before_midnight_counts_from_the_local_day(client, deps, monkeypatch):
+    import time
+
+    from jobhunt.clock import local_day
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    try:
+        deps.clock.now = datetime(2026, 11, 28, 23, 30, tzinfo=timezone.utc)      # 00:30 on the 29th in Berlin
+        assert local_day(deps.clock.now).isoformat() == "2026-11-29"
+        assert add_by_hand(client, "Late Night")["last_alert"] == "2026-11-29"
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+
+def test_an_older_alert_does_not_move_a_hand_added_job_back(client, fetch):
+    fetch(10)
+    lead = add_by_hand(client, "Company Hand", "Werkstudent Hand")
+    fetch(10, mail(5, ("Hand", 4400000020)))
+    assert job(client, "Hand")["id"] == lead["id"] and job(client, "Hand")["last_alert"] == day(10).isoformat()
+
+
+def test_a_touched_job_is_listed_whatever_the_window(client, fetch):
+    fetch(0, mail(0, ("Saved", 4400000030), ("Plain", 4400000031)))
+    patch(client, job(client, "Saved")["id"], saved=True)
+    fetch(20)
+    week = leads(client, since="7d")
+    assert "Company Saved" in week and "Company Plain" not in week
 
 
 # ---- archiving as Stale at the end of a fetch ---------------------------------------------------------------
@@ -146,6 +180,36 @@ def test_a_job_brought_back_from_stale_is_not_archived_again_by_the_next_fetch(c
     client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN)
     assert fetch(32)["archived"] == 0 and not job(client, "Back")["hidden"]
     assert job(client, "Back", archived="stale") is None
+
+
+def test_a_job_brought_back_and_announced_the_same_day_goes_stale_again_later(client, fetch):
+    fetch(0, mail(0, ("Again", 4400000460)))
+    done = fetch(31)
+    client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN)
+    fetch(31, mail(31, ("Again", 4400000460)))          # a new alert on the day it was brought back
+    fetch(62)
+    assert job(client, "Again") is None and job(client, "Again", archived="stale")
+
+
+def test_a_job_added_by_hand_is_never_archived_as_stale(client, fetch):
+    fetch(0)
+    add_by_hand(client, "By Hand")
+    fetch(60)
+    assert not leads(client)["By Hand"]["hidden"]
+
+
+def test_the_last_fetch_remembers_its_undo(client, fetch):
+    fetch(0, mail(0, ("Undone", 4400000470)))
+    done = fetch(31)
+    assert client.get("/api/alerts").json()["last"]["archive_batch"] == done["archive_batch"]
+    restored = client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN).json()["restored"]
+    assert client.get("/api/alerts").json()["last"]["undone"] == restored >= 1
+
+
+def test_the_app_alone_archives_as_stale(client):
+    lead_id = leads(client)["Fabrikam"]["id"]
+    r = client.patch(f"/api/leads/{lead_id}", json={"hidden": True, "archive_reason": "stale"}, headers=ORIGIN)
+    assert r.status_code == 422
 
 
 def test_undo_of_an_unknown_fetch_restores_nothing(client):
@@ -231,4 +295,6 @@ def test_the_old_lists_untouched_jobs_are_archived_as_stale_and_touched_ones_sta
     assert len(by_company) == 7 and store.get_application(by_company["List Applied"]["id"])["status"] == "applied"
     assert by_company["List Only"]["hidden"] and by_company["List Only"]["archive_reason"] == "stale"
     assert {c for c, l in by_company.items() if l["hidden"]} == {"List Only"}
+    assert by_company["List Only"]["archive_batch"] == "migration"              # "Restore these" brings them back at once
+    assert store.undo_archive("migration", "2026-12-23") == 1 and not store.get_lead(by_company["List Only"]["id"])["hidden"]
     assert (tmp_path / f"old.db.bak-v{before}").exists()

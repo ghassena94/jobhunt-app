@@ -179,7 +179,8 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE leads ADD COLUMN archive_batch TEXT;
     ALTER TABLE leads ADD COLUMN kept_on TEXT;
-    UPDATE leads SET hidden = 1, archive_reason = 'stale', archive_note = NULL, archived_on = date('now', 'localtime')
+    UPDATE leads SET hidden = 1, archive_reason = 'stale', archive_note = NULL, archived_on = date('now', 'localtime'),
+                     archive_batch = 'migration'
         WHERE hidden = 0 AND came_in = 'alert'
           AND NOT EXISTS (SELECT 1 FROM json_each(leads.platforms) p WHERE json_extract(p.value, '$.name') LIKE '% alert')
           AND saved = 0 AND trim(notes) = ''
@@ -191,7 +192,7 @@ MIGRATIONS: list[str] = [
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
 STALE_AFTER_DAYS = 30           # an untouched job whose last alert is older than this is archived as Stale
 
-# The day a job last came in: its last alert, or — added by hand, never announced — the day it was added.
+# The day a job last came in: its last alert, or — added by hand before that day was stored — the day it was added.
 LAST_ALERT_SQL = "COALESCE(leads.last_alert, substr(leads.first_seen_at, 1, 10))"
 # Touched: saved, a CV made for it, an application or notes. A touched job is never archived automatically.
 UNTOUCHED_SQL = """leads.saved = 0 AND trim(leads.notes) = ''
@@ -303,7 +304,8 @@ class Store:
         """A job an alert announced (`lead`: LEAD_FIELDS, `posted_date` = the day of the alert). A new job becomes a
         lead. A known one gets the alert's links it lacks and its keys; its last alert moves to this day, and when
         this day is REPOST_AFTER_DAYS or more after the last alert, its history gets a `reposted` entry. A job added
-        by hand has no last alert to compare with: its first alert only sets it. A job archived as Stale that the
+        by hand counts from the day it was added, and an older alert does not move that back; its first alert is no
+        repost. A job archived as Stale that the
         alert moves forward is restored; one archived for another reason stays archived. → (lead id, created)."""
         from .leads.keys import url_key
         keys = sorted(set(keys))
@@ -313,7 +315,8 @@ class Store:
             lead_id = self._lead_of_keys(db, keys)
             if lead_id is None:
                 return self._insert_lead(db, {**lead, "last_alert": day}, keys, now), True
-            old = db.execute("SELECT platforms, last_alert, hidden, archive_reason FROM leads WHERE id=?", (lead_id,)).fetchone()
+            old = db.execute("SELECT platforms, last_alert, hidden, archive_reason, came_in, posted_date FROM leads WHERE id=?",
+                             (lead_id,)).fetchone()
             platforms = json.loads(old["platforms"])
             have = {url_key(p["url"]) or p["url"] for p in platforms}
             platforms += [p for p in lead["platforms"] if (url_key(p["url"]) or p["url"]) not in have]
@@ -322,9 +325,14 @@ class Store:
                        (json.dumps(platforms, ensure_ascii=False), now, max(d for d in (last, day) if d) if (last or day) else None,
                         lead_id))
             db.executemany("INSERT OR IGNORE INTO lead_keys(key, lead_id) VALUES (?, ?)", [(k, lead_id) for k in keys])
-            if day and (not last or day > last) and old["hidden"] and old["archive_reason"] == "stale":
-                db.execute("UPDATE leads SET hidden=0, archive_reason=NULL, archive_note=NULL, archived_on=NULL, "
-                           "archive_batch=NULL WHERE id=?", (lead_id,))      # a repost: the job is fresh again
+            if day and (not last or day > last):
+                # newer than any alert so far: a job kept by the user follows the 30 days again, and a Stale one is fresh
+                db.execute("UPDATE leads SET kept_on=NULL WHERE id=?", (lead_id,))
+                if old["hidden"] and old["archive_reason"] == "stale":
+                    db.execute("UPDATE leads SET hidden=0, archive_reason=NULL, archive_note=NULL, archived_on=NULL, "
+                               "archive_batch=NULL WHERE id=?", (lead_id,))
+            if old["came_in"] == "hand" and last == old["posted_date"]:
+                last = None                     # the day it was added by hand is no alert: its first alert is no repost
             if day and last and (_date.fromisoformat(day) - _date.fromisoformat(last)).days >= REPOST_AFTER_DAYS:
                 db.execute("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, 'reposted', ?)",
                            (lead_id, now, f"{last} → {day}"))
@@ -405,13 +413,13 @@ class Store:
         return self.get_lead(lead_id)
 
     def archive_stale(self, today: str, before: str, batch: str) -> int:
-        """Archive as Stale every job not archived, not Touched, whose last alert is before `before` and that the
-        user has not brought back since that alert. `batch` names this run for `undo_archive`. → how many."""
+        """Archive as Stale every job an alert brought in that is not archived, not Touched, whose last alert is before
+        `before` and that the user has not brought back since that alert (`record_alert` clears `kept_on`). `batch` names this run for `undo_archive`. → how many."""
         with self._tx() as db:
             return db.execute(
                 f"UPDATE leads SET hidden = 1, archive_reason = 'stale', archive_note = NULL, archived_on = ?, archive_batch = ? "
-                f"WHERE hidden = 0 AND {LAST_ALERT_SQL} < ? AND {UNTOUCHED_SQL} "
-                f"AND (kept_on IS NULL OR kept_on < {LAST_ALERT_SQL})", (today, batch, before)).rowcount
+                f"WHERE hidden = 0 AND came_in = 'alert' AND kept_on IS NULL AND {LAST_ALERT_SQL} < ? AND {UNTOUCHED_SQL}",
+                (today, batch, before)).rowcount
 
     def undo_archive(self, batch: str, today: str) -> int:
         """Restore the jobs `archive_stale` archived as `batch` and that are still archived so. → how many."""

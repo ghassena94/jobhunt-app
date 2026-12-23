@@ -47,5 +47,6 @@ def add_job_by_hand(store: Store, *, company: str, title: str, category: str, ur
     return store.add_lead({"company": company, "title": title, "url": url, "category": category,
                            "label": one_line(label), "location": one_line(location),
                            "remote": "", "posted_date": today.isoformat(), "date_approx": True,
-                           "platforms": [{"name": "Link", "url": url}] if url else [], "came_in": "hand"},
+                           "platforms": [{"name": "Link", "url": url}] if url else [], "came_in": "hand",
+                           "last_alert": today.isoformat()},          # the date window counts from the day it was added
                           lead_keys(company, title, [url]), now)

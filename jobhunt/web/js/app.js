@@ -5,7 +5,7 @@ import { putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderHome } from './views/home.js';
-import { renderJobs } from './views/jobs.js';
+import { countFor, renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
@@ -86,7 +86,7 @@ function rerender() {            // keep the scroll position when a card or filt
 function renderSidebar() {
   const c = state.meta?.counts || {};
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v || ''; };
-  set('#n-all', c.all); set('#n-alerts', c.alerts);
+  set('#n-all', countFor({ scope: 'all' })); set('#n-alerts', countFor({ scope: 'alerts' }));   // what the click opens
   set('#n-saved', state.leads.filter(l => l.saved && !l.hidden).length);
   set('#n-archived', state.leads.filter(l => l.hidden).length);
   set('#n-applied', c.applied);
@@ -156,6 +156,7 @@ document.addEventListener('submit', e => {
   if (e.target.id !== 'sf') return;
   e.preventDefault();
   state.F.q = $('#sq').value.trim();
+  if (state.F.q) state.F.since = 'all';                   // a search looks at every date
   state.F.cat = $('#scat').value;
   if (pageHash.startsWith('#/jobs') || pageHash.startsWith('#/saved') || pageHash.startsWith('#/archived')) rerender();
   else location.hash = '#/jobs/all';

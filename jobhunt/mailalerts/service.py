@@ -63,6 +63,14 @@ def forget_read_mails(store: Store) -> None:
     save_state(store, state)
 
 
+def mark_undone(store: Store, batch: str, restored: int) -> None:
+    """The last fetch's archiving was undone: its result says so (`undone`: how many came back)."""
+    state = load_state(store)
+    if (state.get("last") or {}).get("archive_batch") == batch:
+        state["last"]["undone"] = restored
+        save_state(store, state)
+
+
 def since_day(state: dict, today: date) -> date:
     last = state.get("last_day")
     try:

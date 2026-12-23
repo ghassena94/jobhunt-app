@@ -21,7 +21,7 @@ export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open dr
 const PAGES = { home: 'Home', jobs: 'Jobs', saved: 'Saved', archived: 'Archived', pipeline: 'Pipeline', cvs: 'CVs', settings: 'Settings' };
 function backLabel(hash) {
   const [view, scope] = hash.replace(/^#\/?/, '').split('/');
-  if (view === 'jobs') return { all: 'All jobs', berlin: 'Berlin', remote: 'Remote (DE)', alerts: 'From alerts' }[scope] || 'Jobs';
+  if (view === 'jobs') return { all: 'All jobs', alerts: 'From alerts' }[scope] || 'Jobs';
   return PAGES[view] || 'Back';
 }
 

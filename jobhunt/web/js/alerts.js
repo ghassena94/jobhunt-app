@@ -43,7 +43,7 @@ function summary(r) {
     : r.mails ? `No new jobs in ${r.mails} new alert e-mail${r.mails === 1 ? '' : 's'}` : 'No new alert e-mails since the last fetch';
   const bad = Object.entries(r.unreadable || {}).filter(([, n]) => n);
   const ss = r.stepstone || {};
-  return head + (r.archived ? ` · ${r.archived} job${r.archived === 1 ? '' : 's'} archived as stale` : '') + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '')
+  return head + (r.archived ? ` · ${r.archived} job${r.archived === 1 ? '' : 's'} archived as stale${r.undone != null ? ` (undone: ${r.undone} back)` : ''}` : '') + (bad.length ? ` — ${bad.map(([s, n]) => `${n} ${s} e-mail${n === 1 ? '' : 's'} could not be read`).join(', ')}` : '')
     + (ss.unresolved ? ` — ${ss.unresolved} StepStone job${ss.unresolved === 1 ? '' : 's'} skipped (StepStone did not say which job the link means)` : '')
     + (ss.waiting ? ` — ${ss.waiting} more StepStone job${ss.waiting === 1 ? '' : 's'} wait: fetch again` : '');
 }
@@ -78,7 +78,7 @@ export async function fetchNewJobs(button) {
 async function undoArchive(r) {
   let done;
   try { done = await api('POST', '/alerts/undo-archive', { batch: r.archive_batch }); } catch (e) { return toast(e.message); }
-  await loadAll();
+  await loadAll();                // the meta too: the Archived view and Settings say it was undone
   document.dispatchEvent(new Event('jobhunt:leads'));
   toast(`${done.restored} job${done.restored === 1 ? '' : 's'} back in your lists`);
 }
@@ -95,6 +95,8 @@ export async function alertsCard() {
 }
 
 document.addEventListener('click', async e => {
+  const undo = e.target.closest('[data-undo-batch]');
+  if (undo) { undo.disabled = true; return undoArchive({ archive_batch: undo.dataset.undoBatch }); }
   const fetchBtn = e.target.closest('[data-fetch-jobs]');
   if (fetchBtn) { e.preventDefault(); return fetchNewJobs(fetchBtn); }
   const card = e.target.closest('[data-alerts]');

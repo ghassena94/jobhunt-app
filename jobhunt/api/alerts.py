@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..careers import seed_sources
 from ..errors import ApiError
 from ..mailalerts.imap import MailError, check_login
-from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state
+from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state, mark_undone
 
 router = APIRouter(prefix="/api")
 ADDRESS = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
@@ -87,4 +87,6 @@ class UndoArchive(BaseModel):
 def undo_archive(body: UndoArchive, request: Request):
     """Undo of a fetch: the jobs it archived as Stale come back (its `archive_batch`), and no others."""
     deps = request.app.state.deps
-    return {"restored": deps.store.undo_archive(body.batch, deps.today().isoformat())}
+    restored = deps.store.undo_archive(body.batch, deps.today().isoformat())
+    mark_undone(deps.store, body.batch, restored)
+    return {"restored": restored}

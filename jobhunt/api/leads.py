@@ -27,7 +27,7 @@ class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     saved: bool | None = None
     hidden: bool | None = None                  # archived — `archive_reason` says why
-    archive_reason: Literal["stale", "gone", "not_for_me", "other"] | None = None
+    archive_reason: Literal["gone", "not_for_me", "other"] | None = None      # "stale" is the app's alone
     archive_note: str | None = Field(default=None, max_length=300)
     notes: str | None = None
     category: Literal["technical", "hybrid", "business"] | None = None

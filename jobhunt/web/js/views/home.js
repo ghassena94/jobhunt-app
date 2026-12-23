@@ -2,6 +2,7 @@ import { esc, toast } from '../util.js';
 import { fetchJobsButton } from '../alerts.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
+import { countFor } from './jobs.js';
 import { CATEGORY, alertOnly, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
@@ -133,17 +134,16 @@ export function renderHome(main) {
   const jobs = state.leads.filter(j => !j.hidden);
   const open = jobs.filter(j => !isApplied(j));
   const newest = (a, b) => a.alert_age - b.alert_age || b.id - a.id;
-  const fresh = open.filter(j => !alertOnly(j) && j.alert_age <= 7).sort(newest);
+  const fresh = open.filter(j => j.alert_age <= 7).sort(newest);
   const alerts = open.filter(alertOnly).sort(newest);
-  const n = f => jobs.filter(f).length;
   main.innerHTML = `<div class="top" style="padding-bottom:0"><button class="burger" id="burger" aria-label="Menu">☰</button><span style="flex:1"></span>${fetchJobsButton}${addJobButton}</div>
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · Berlin &amp; remote across Germany · max 20 h/week</p>${searchBar(true)}</section>
   ${setupHtml()}
   <div id="today">${todayHtml()}</div>
   <div class="stats">
-    <div class="stat" data-go="fresh"><b>${n(j => j.alert_age <= 7)}</b><span>🟢 Alert in the last 7 days</span></div>
-    <div class="stat" data-go="alerts"><b>${n(alertOnly)}</b><span>From alerts</span></div>
+    <div class="stat" data-go="fresh"><b>${countFor({ scope: 'all', since: '7d', max20: false, hasPay: false })}</b><span>🟢 Alert in the last 7 days</span></div>
+    <div class="stat" data-go="alerts"><b>${countFor({ scope: 'alerts', max20: false, hasPay: false })}</b><span>From alerts</span></div>
     <div class="stat" data-go="saved"><b>${jobs.filter(j => j.saved).length}</b><span>Saved</span></div>
     <div class="stat" data-go="pipeline"><b>${state.leads.filter(isApplied).length}</b><span>Applied</span></div>
   </div>

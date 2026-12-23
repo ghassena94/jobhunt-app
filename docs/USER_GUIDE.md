@@ -161,18 +161,19 @@ click — the message says when more wait ("fetch again"). StepStone cuts long t
 7 days · 14 days · 30 days · All* change the window. The window counts from a job's **Last alert** — the newest
 day any alert announced it (a job you added by hand: the day you added it). Each card still shows its **Job
 date** — the first alert, or the date its posting gives — and *last alert …* when an alert announced it again
-later. **Saved** and **Archived** show every date.
+later. **Saved** and **Archived** show every date, a job you touched (saved, a CV, an application, notes) is
+always listed, and a search looks at every date.
 
-At the end of every **📬 Fetch new jobs**, a job whose Last alert is **more than 30 days** old is archived as
+At the end of every **📬 Fetch new jobs**, a job from an alert whose Last alert is **more than 30 days** old is archived as
 **Stale** — unless you touched it: saved it, made a CV for it, have an application for it or wrote notes on it
-(opening it does not count). The message says *N jobs archived as stale* with **Undo**, which brings back exactly
-those jobs. A Stale job comes back by itself when an alert announces it again; one you archived yourself (not
+(opening it does not count). A job you added by hand is never archived by itself. The message says *N jobs archived as stale* with **Undo**, which brings back exactly
+those jobs; the Archived view keeps **Undo last archive** for the last fetch. A Stale job comes back by itself when an alert announces it again; one you archived yourself (not
 for me, gone, other) stays archived. A job you restore is not archived again until a newer alert announces it.
 
 **🗄 Archived** in the sidebar lists every archived job, filtered by reason, each with **Restore**. The old
 *Berlin* and *Remote (DE)* lists are gone: those jobs came from a one-off search, not from alerts, and the ones
 you had not touched were archived as Stale when you updated — your saved ones, the ones with a CV, an application
-or notes stay.
+or notes stay, and **Restore these N** in the Archived view brings them all back.
 
 ## A job from LinkedIn: find the company's own posting (1 minute, no AI)
 

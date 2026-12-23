@@ -164,8 +164,9 @@ class Twins:
         return best["id"] == lead["id"]
 
     def put_away(self, lead: dict) -> bool:
-        """Did the user apply to this job or hide it — under any of its leads?"""
-        return any(l["hidden"] or l["application_status"] not in (None, "to-apply") for l in self._all(lead))
+        """Did the user apply to this job or archive it — under any of its leads? Archived as Stale by the app is not
+        the user's doing."""
+        return any((l["hidden"] and l.get("archive_reason") != "stale") or l["application_status"] not in (None, "to-apply") for l in self._all(lead))
 
     def touched(self, lead: dict) -> bool:
         """… or do anything else with it: saved it, made a CV for it."""
