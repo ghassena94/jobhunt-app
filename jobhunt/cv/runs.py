@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from ..ai import AIError
-from ..posting import PostingError, fetch_for_lead, save_posting
+from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
 from .ats import ats_check
@@ -84,9 +84,10 @@ class RunService:
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
                  default_language: Callable[[], str] = lambda: "auto",
-                 default_layout: Callable[[], Layout] = Layout):
+                 default_layout: Callable[[], Layout] = Layout, max_hours: Callable[[], int] = lambda: MAX_HOURS):
         self.default_language = default_language                       # Settings: what "Auto" means
         self.default_layout = default_layout                           # Settings: link texts and section titles
+        self.max_hours = max_hours                                     # the Profile's: the posting check reads it
         self.fetch_posting = fetch_posting
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
@@ -477,7 +478,7 @@ class RunService:
             log.exception("posting fetch crashed for lead %s", lead["id"])
             return None
         return save_posting(self.store, lead["id"], found.text[:200_000], "fetched", self._now(), url=found.url,
-                            meta=getattr(found, "meta", None))
+                            meta=getattr(found, "meta", None), max_hours=self.max_hours())
 
     def _fail(self, run_id: int, code: str, message: str) -> None:
         self.store.update_run(run_id, status="failed", error_code=code, error_message=message,

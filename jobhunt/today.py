@@ -134,7 +134,8 @@ def for_a_working_student(lead: dict, candidate: CandidateProfile | None = None)
     candidate = candidate or CandidateProfile()
     text = f"{lead['title']} {lead.get('label') or ''}"
     not_for_a_student = re.compile(_NOT_FOR_A_STUDENT.format(hours=candidate.too_many_hours()), re.IGNORECASE)
-    return not (lead["posting_warning"] or not working_student_check(text).ok or not_for_a_student.search(text))
+    return not (lead["posting_warning"] or not working_student_check(text, max_hours=candidate.max_hours).ok
+                or not_for_a_student.search(text))
 
 
 class Twins:

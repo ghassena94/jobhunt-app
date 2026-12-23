@@ -87,3 +87,30 @@ def test_the_alert_filter_keeps_munich_jobs_and_drops_berlin_only_ones(deps, cli
 def test_remote_means_remote_in_the_profiles_country(country, location, remote):
     from jobhunt.mailalerts.rules import is_remote
     assert is_remote(location, country) is remote
+
+
+HOURS_POSTING = ("Werkstudent Data Engineering (m/w/d). Umfang: 18-20 Stunden pro Woche während des Semesters. "
+                 "Du arbeitest mit Python und SQL und bist an einer Hochschule eingeschrieben.")
+
+
+def test_the_posting_check_follows_the_profiles_max_hours(client):
+    client.put("/api/settings", json={"alert_places": ["Munich"], "max_hours": 16})
+    fresh(client)
+    lead = add_job(client, "Hours GmbH", location="München")
+    posting = client.put(f"/api/leads/{lead['id']}/posting", json={"text": HOURS_POSTING}).json()["posting"]
+    assert posting["ws_check"]["ok"] is False and posting["ws_check"]["hours"] == "18–20 h/week"
+    assert "at most 16 h/week" in posting["ws_check"]["reasons"][0]
+    assert section(client, "start") == []
+    client.put("/api/settings", json={"max_hours": 20})                   # a change of the Profile checks again
+    check = client.get(f"/api/leads/{lead['id']}").json()["posting"]["ws_check"]
+    assert check == {"ok": True, "reasons": [], "hours": "18–20 h/week"}
+    assert [i["company"] for i in section(client, "start")] == ["Hours GmbH"]
+    client.put("/api/settings", json={"max_hours": 12})
+    assert client.get(f"/api/leads/{lead['id']}").json()["posting"]["ws_check"]["ok"] is False
+    assert section(client, "start") == []
+
+
+def test_a_title_with_more_hours_than_the_profile_is_no_working_student_job_for_today():
+    from jobhunt.posting.check import working_student_check
+    assert working_student_check("Werkstudent (18 h/Woche)").ok is True
+    assert working_student_check("Werkstudent (18 h/Woche)", max_hours=16).ok is False

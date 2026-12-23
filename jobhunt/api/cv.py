@@ -347,7 +347,7 @@ def put_posting(lead_id: int, body: PostingBody, request: Request):
     if not text:
         deps.store.delete_posting(lead_id)
         return {"posting": None, "auto_analysis": False}
-    posting = save_posting(deps.store, lead_id, text, "pasted", deps.stamp())
+    posting = save_posting(deps.store, lead_id, text, "pasted", deps.stamp(), max_hours=deps.candidate().max_hours)
     return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
@@ -363,7 +363,7 @@ def fetch_posting_route(lead_id: int, request: Request):
     except PostingError as exc:
         raise ApiError(409, "posting_blocked", str(exc)) from None
     posting = save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched",
-                           deps.stamp(), url=found.url, meta=getattr(found, "meta", None))
+                           deps.stamp(), url=found.url, meta=getattr(found, "meta", None), max_hours=deps.candidate().max_hours)
     return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
@@ -403,7 +403,7 @@ def posting_inbox(body: InboxBody, request: Request):
         raise ApiError(403, "bad_token", "This did not come from your JobHunt bookmarklet — copy it again from Settings.")
     url = body.url.strip()
     try:
-        lead_id, posting = hand_over(deps.store, url, body.text, deps.stamp())
+        lead_id, posting = hand_over(deps.store, url, body.text, deps.stamp(), deps.candidate().max_hours)
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     if lead_id is None:

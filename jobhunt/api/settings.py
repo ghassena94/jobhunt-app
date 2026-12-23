@@ -57,6 +57,9 @@ async def put_settings(request: Request):
     if (before.alert_places, before.alert_remote, before.remote_country) != (after.alert_places, after.alert_remote, after.remote_country):
         from ..mailalerts.service import forget_read_mails
         forget_read_mails(deps.store)                                   # jobs the old places skipped can come in now
+    if before.max_hours != after.max_hours:
+        from ..posting import recheck_hours
+        recheck_hours(deps.store, after.max_hours)                      # the stored postings' hours, against the new limit
     return _view(deps)
 
 

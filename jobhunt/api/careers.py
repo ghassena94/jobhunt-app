@@ -80,11 +80,11 @@ def choose_company_posting(lead_id: int, body: LinkBody, request: Request):
     try:
         found = deps.fetch_posting(url)                         # the page that was picked — under the guard, like any job link
         posting = save_posting(deps.store, lead_id, found.text[:MAX_POSTING], "fetched", deps.stamp(), url=found.url,
-                               meta=getattr(found, "meta", None))
+                               meta=getattr(found, "meta", None), max_hours=deps.candidate().max_hours)
     except PostingError as exc:
         text = careers.offer_text(deps.store, url, deps.clock())
         if len(text) >= MIN_CHARS:
-            posting = save_posting(deps.store, lead_id, text, "fetched", deps.stamp(), url=url)
+            posting = save_posting(deps.store, lead_id, text, "fetched", deps.stamp(), url=url, max_hours=deps.candidate().max_hours)
         else:
             problem = f"Could not read the posting from that page ({exc}). Open it and paste the text here."
     except Exception:
