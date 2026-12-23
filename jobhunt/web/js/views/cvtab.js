@@ -418,11 +418,13 @@ async function poll() {
   ctx.run = run;
   if (run.status === 'done') {
     stopPolling();
-    await reloadDetail();
-    if (run.version_id) await selectVersion(run.version_id);
+    try {                                                        // a failed reload must not leave "Working…" on screen
+      await reloadDetail();
+      if (run.version_id) await selectVersion(run.version_id);
+      toast(`CV v${ctx.version.n} is ready`);
+    } catch { toast('The CV is ready, but it could not be loaded — reload the page'); }
     ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home; the AI counter
-    toast(`CV v${ctx.version.n} is ready`);
     return render();
   }
   if (run.status === 'failed') { stopPolling(); return render(); }
@@ -462,6 +464,12 @@ export async function renderCvTab(body, drawerCtx) {
   if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
   else if (!ctx.run && ctx.detail.failed_run) { ctx.run = ctx.detail.failed_run; render(); }   // why the last one failed, in full
 }
+
+// The list's run watcher (state.watchRuns) saw a run end. If this tab still shows that run as working — its own
+// one-second poll was stopped while the run went on — ask once more, so the CV appears without a reload.
+document.addEventListener('jobhunt:runs', () => {
+  if (ctx?.run && ['queued', 'running'].includes(ctx.run.status) && !timer && $('#dbody')) poll().catch(() => {});
+});
 
 $('#drawer').addEventListener('input', e => {
   if (!ctx) return;
