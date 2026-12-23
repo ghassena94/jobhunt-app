@@ -51,7 +51,7 @@ function aiCard() {
         <div><b>Use my ChatGPT subscription</b> <span class="note">(OpenAI's Codex CLI)</span>
           <p class="note">No API key: CVs are generated through your Codex login with your ChatGPT plan and count against its Codex limits. JobHunt never sees your credentials.</p>
           <p><span class="chip ${codex.ok ? 'good' : 'listed'}">${codex.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${codex.version ? `version ${esc(codex.version)}` : esc(codex.detail || '')}</span></p>
-          ${codex.ok ? '<p class="note">If a test says you are not logged in: open a terminal and run <code>codex login</code>.</p>' : ''}
+          ${codex.ok ? '<p class="note">If a test says you are not logged in: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt codex login --device-auth</code> and follow the link it prints.</p>' : ''}
         </div></label>
     </div>
     <div class="ctlrow">

@@ -205,7 +205,7 @@ def test_chatgpt_subscription_is_connected_when_codex_answers_its_version(paths,
 def test_chatgpt_subscription_not_logged_in_is_an_actionable_test_result(paths, clock, monkeypatch, tmp_path):
     client = codex_client(paths, clock, monkeypatch, tmp_path, mode="not_logged_in")
     result = client.post("/api/settings/test", json={}).json()
-    assert (result["ok"], result["code"]) == (False, "provider_auth") and "`codex login`" in result["message"]
+    assert (result["ok"], result["code"]) == (False, "provider_auth") and "codex login --device-auth" in result["message"]
     assert client.get("/api/settings").json()["ai_tested"] is False
 
 

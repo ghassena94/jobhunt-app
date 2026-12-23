@@ -52,6 +52,8 @@ def overrides(argv) -> dict:
 def test_argv_stdin_cwd_and_environment_of_the_child(cli, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-proj-STRAYKEY000000000000")
     monkeypatch.setenv("CODEX_API_KEY", "sk-STRAY-CODEX-KEY")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-STRAY-ANTHROPIC-KEY")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "stray-anthropic-token")
     monkeypatch.setenv("KEEP_ME", "yes")
     result, seen = cli(model="gpt-6.3-astra")
     assert result.data == {"ok": True}
@@ -69,7 +71,8 @@ def test_argv_stdin_cwd_and_environment_of_the_child(cli, monkeypatch):
     assert REQ.user not in " ".join(argv) and seen["stdin"] == REQ.user  # the prompt goes over stdin
     assert seen["cwd_files"] == [] and Path(seen["cwd"]) != Path.cwd()   # the schema file is not in it
     assert not Path(seen["cwd"]).exists()                               # the temp dir is gone afterwards
-    assert "OPENAI_API_KEY" not in seen["env"] and "CODEX_API_KEY" not in seen["env"]
+    for name in ("OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        assert name not in seen["env"], name
     assert seen["env"]["KEEP_ME"] == "yes" and "PATH" in seen["env"]
 
 
@@ -118,7 +121,47 @@ def test_not_logged_in_and_401_tell_the_user_to_run_codex_login(cli):
     for mode in ("not_logged_in", "auth"):
         outcome, _ = cli(mode)
         assert type(outcome) is AIAuthError, mode
-        assert "`codex login`" in outcome.user_message
+        assert "`docker compose exec jobhunt codex login --device-auth`" in outcome.user_message
+
+
+@pytest.mark.parametrize("text", [
+    "Not logged in. Run `codex login` or set CODEX_API_KEY.",
+    "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header",
+    "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.",
+    "Your access token could not be refreshed. Please log out and sign in again.",
+])
+def test_real_auth_messages_are_auth_errors(text):
+    with pytest.raises(AIAuthError):
+        CodexCliProvider._raise_failure(text)
+
+
+@pytest.mark.parametrize("text", [
+    "unexpected status 500 Internal Server Error: Unknown error, request id: req_8401f2",
+    "unexpected status 502 Bad Gateway: Unknown error, cf-ray: 94012ab401c",
+    "stream disconnected before completion: see your login page for plans",
+    "unexpected status 400 Bad Request: the field 'login' is invalid",
+])
+def test_other_failures_that_mention_401_or_login_are_not_auth_errors(text):
+    with pytest.raises(AIUnavailable):
+        CodexCliProvider._raise_failure(text)
+
+
+def test_a_full_context_window_is_not_a_cut_off_answer_and_a_content_filter_is_a_refusal():
+    with pytest.raises(AIUnavailable):
+        CodexCliProvider._raise_failure("Codex ran out of room in the model's context window. Start a new thread "
+                                        "or clear earlier history before retrying.")
+    with pytest.raises(AIRefused):
+        CodexCliProvider._raise_failure("stream disconnected before completion: Incomplete response returned, "
+                                        "reason: content_filter")
+    with pytest.raises(AITruncated):
+        CodexCliProvider._raise_failure("Incomplete response returned, reason: max_output_tokens")
+
+
+def test_a_system_prompt_too_long_for_one_argument_is_a_clear_error_and_nothing_runs(cli):
+    from dataclasses import replace
+    outcome, seen = cli(req=replace(REQ, system="x" * 140_000))
+    assert type(outcome) is AIUnavailable and outcome.maybe_sent is False
+    assert "too long" in outcome.user_message and seen is None
 
 
 def test_a_plan_without_codex_is_an_auth_error_that_says_so(cli):

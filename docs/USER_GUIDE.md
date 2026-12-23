@@ -63,7 +63,9 @@ What to know:
    to **connected**. If it says you are not logged in: run `claude` in a terminal, then `/login`.
 
    **No Claude plan, but ChatGPT?** Choose **Use my ChatGPT subscription** instead. It runs OpenAI's Codex
-   CLI (`codex`) with your ChatGPT login: run `codex login` once in a terminal, then **Test connection**.
+   CLI (`codex`, already in the Docker image) with your ChatGPT login: in a terminal in the JobHunt folder run
+   `docker compose exec jobhunt codex login --device-auth` once, open the link it prints and enter the code,
+   then **Test connection**.
    The model list then shows the Codex models of a ChatGPT plan (default `gpt-6.2-sol`), and each request
    counts against your plan's Codex limits. `JOBHUNT_CODEX_BIN` points the app at another `codex` binary.
 4. While you are in Settings, scroll to **Application facts** (the fifth box): earliest start, hours per
@@ -629,7 +631,8 @@ full.
 
 Built and tested against a stand-in for `codex`; the first real run is yours.
 
-1. In a terminal: `codex login` (sign in with ChatGPT).
+1. In a terminal in the JobHunt folder: `docker compose exec jobhunt codex login --device-auth` (sign in with
+   ChatGPT at the link it prints).
 2. Settings → **Use my ChatGPT subscription** → **Test connection** → expect *connected*.
 3. Make one CV with it. If the test or the CV fails, keep the message: it says whether the login, the plan's
    limit or the answer was the problem.

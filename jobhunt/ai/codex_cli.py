@@ -1,16 +1,17 @@
 """CodexCliProvider — "Use my ChatGPT subscription": structured output through OpenAI's Codex CLI.
 
 The app never sees credentials: it runs `codex exec` (non-interactive) with the user's own ChatGPT login
-(`codex login`). The call reads the prompt from stdin, answers in the request's JSON schema
+(`codex login --device-auth`, in the container). The call reads the prompt from stdin, answers in the request's JSON schema
 (`--output-schema`), runs in an empty working directory with a read-only sandbox, no approvals, no shell
 tool, no web search, no user config (so no MCP servers of the user's), no saved session, and an environment
-without OpenAI API keys (so the subscription is used, not a stray key).
+without OpenAI or Anthropic API keys (so the subscription is used, not a stray key).
 
 Flags checked against the openai/codex source (codex-rs/exec/src/cli.rs, exec_events.rs,
 protocol/src/error.rs, cli/src/login.rs) and developers.openai.com/codex on 23 Dec 2026.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -24,19 +25,27 @@ from . import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest
                AITruncated, AIUnavailable, ProviderStatus)
 
 TIMEOUT_S = 300
-STRIPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY")
+# No API key of either vendor reaches the child: the subscription login is used, and nothing else leaks to it
+STRIPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 # Codex's `model_reasoning_effort` levels depend on the model and plan: the app asks for at most `high`.
 EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
-LOGIN_HELP = ("Codex is not logged in to your ChatGPT account. Open a terminal, run `codex login`, "
-              "and try again.")
+LOGIN_HELP = ("Codex is not logged in to your ChatGPT account. In a terminal in the JobHunt folder run "
+              "`docker compose exec jobhunt codex login --device-auth`, and try again.")
 NOT_FOUND = "Codex CLI not found — install the Codex CLI (or set JOBHUNT_CODEX_BIN), then try again."
-_LOGIN = re.compile(r"not logged in|log ?in|401|unauthori[sz]ed|authenticat|refresh token|token (has )?expired|"
-                    r"invalid api key|credential", re.IGNORECASE)
+# Only Codex's own auth texts (exec/src/lib.rs, login/src/auth/manager.rs) and an HTTP 401 *status* ("unexpected
+# status 401 Unauthorized: …", protocol/src/error.rs) — not a "401" in a request id or "login" in other text.
+_LOGIN = re.compile(r"\bnot logged in\b|\bstatus:? 401\b|\b401 unauthorized\b|"
+                    r"access token could not be refreshed|please (log out and )?sign in again", re.IGNORECASE)
 _NOT_IN_PLAN = re.compile(r"upgrade to plus", re.IGNORECASE)
 _RATE = re.compile(r"usage limit|rate.?limit|too many requests|\b429\b|quota exceeded", re.IGNORECASE)
 # Not seen in a real run yet: how Codex words a refusal or a cut-off answer is a guess ("connection refused" is not one).
-_REFUSED = re.compile(r"refusal|model refused|declined to", re.IGNORECASE)
-_TRUNCATED = re.compile(r"max_output_tokens|context window|incomplete response|truncat", re.IGNORECASE)
+_REFUSED = re.compile(r"refusal|model refused|declined to|reason: content_filter", re.IGNORECASE)
+# A cut-off answer; a prompt too big for the context window is not one (it stays a plain failure with its text).
+_TRUNCATED = re.compile(r"max_output_tokens|incomplete response returned|truncat", re.IGNORECASE)
+# Linux caps one argv element at 128 KiB (MAX_ARG_STRLEN, with its NUL); the system prompt is one element.
+MAX_ARG_BYTES = 128 * 1024 - 1
+TOO_LONG = ("The instructions for this request are too long for the Codex CLI (over 128 KB in one argument). "
+            "Shorten the CV bank or the job text, or use another AI connection.")
 
 
 class CodexCliProvider:
@@ -86,14 +95,19 @@ class CodexCliProvider:
                 tempfile.TemporaryDirectory(prefix="jobhunt-codex-") as cwd:
             schema_file = Path(schema_dir) / "schema.json"          # outside the (empty) working directory
             schema_file.write_text(json.dumps(req.schema), encoding="utf-8")
+            argv = self.argv(req, str(schema_file))
+            if any(len(arg.encode("utf-8")) > MAX_ARG_BYTES for arg in argv):
+                raise AIUnavailable(TOO_LONG)
             try:
-                proc = self.runner(self.argv(req, str(schema_file)), input=req.user, capture_output=True,
+                proc = self.runner(argv, input=req.user, capture_output=True,
                                    text=True, timeout=self.timeout, cwd=cwd, env=self._env())
             except FileNotFoundError:
                 raise AIUnavailable(NOT_FOUND) from None
             except subprocess.TimeoutExpired:
                 raise AITimeout() from None
             except OSError as exc:
+                if exc.errno == errno.E2BIG:                        # the whole argv and environment over the limit
+                    raise AIUnavailable(TOO_LONG) from None
                 raise AIUnavailable(f"Codex CLI could not be started ({type(exc).__name__}).") from None
 
         events = _events(proc.stdout or "")
