@@ -132,7 +132,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (action === 'bank-entry') {
     const ok = await confirmDialog({ title: 'Save this project to your bullet bank?', ok: 'Save to bank',
-      text: `“${d.title}” — its heading and its bullets as this CV prints them — is written into master_cv.tex as a new entry.\n\nThe file is changed on this Mac only; Commit & push offers it the next time.` });
+      text: `“${d.title}” — its heading and its bullets as this CV prints them — is written into master_cv.tex as a new entry.\n\nThe file is changed on this Mac only: JobHunt never commits or pushes it.` });
     if (!ok) return;
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/entries/bank`, { entry_id: d.id }));
     if (r) { toast(`“${d.title}” is in your bullet bank — every CV from now on can use it`); await hooks.show(ctx.versionId); hooks.render(); }

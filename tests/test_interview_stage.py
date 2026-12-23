@@ -1,5 +1,5 @@
-"""T156–T158 — the interview stage: an application that is in an interview is not nudged like one nobody answered;
-it has a date (place, interviewer), Today counts down to it and links the Prep tab, the calendar file has the event,
+"""The interview stage: an application that is in an interview is not nudged like one nobody answered;
+it has a date (place, interviewer), Today counts down to it and links the Prep tab,
 and the e-mail the app drafts is the one the stage needs (a thank-you after the interview, a follow-up some days
 later). Literal dates; the fixture clock is 2026-11-28 12:00 UTC."""
 from datetime import date
@@ -12,7 +12,6 @@ from jobhunt.letters import write_follow_up
 from jobhunt.profile import load_profile
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
-from tests.test_calendar import events as ics_events, ics
 from tests.test_pipeline_board import at, board, events, put
 from tests.test_today import line, today
 
@@ -33,7 +32,6 @@ def test_an_application_in_an_interview_is_not_nudged_to_follow_up(client, clock
     at(clock, 2026, 12, 6)
     assert board(client)[MUELLER]["follow_up_due"] is False and board(client)[MUELLER]["nudge"] is None
     assert line(client, "follow_ups", MUELLER) is None
-    assert not [e for e in ics_events(ics(client)) if e[0].startswith(f"UID:jobhunt-followup-{lead['id']}@")]
     put(client, lead, status="applied")                                     # back to waiting: a follow-up in a week, as for any
     at(clock, 2026, 12, 13)
     assert board(client)[MUELLER]["follow_up_due"] is True
@@ -45,7 +43,7 @@ def test_an_interview_without_a_date_asks_for_the_date(client, clock):
     put(client, lead, status="interview")
     assert line(client, "interviews", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": lead["title"], "category": lead["category"],
-        "detail": "in the interview stage — no date yet: add it for the countdown, the calendar and the thank-you",
+        "detail": "in the interview stage — no date yet: add it for the countdown and the thank-you",
         "action": {"label": "Set the date", "href": f"#/lead/{lead['id']}/activity"}}
 
 
@@ -138,27 +136,6 @@ def test_news_after_the_interview_ends_the_follow_up_reminder(client, clock):
     assert line(client, "follow_ups", MUELLER) is None
     at(clock, 2026, 12, 14)                                                 # a quiet week after that news
     assert line(client, "follow_ups", MUELLER) is not None
-
-
-# ---- the calendar file ---------------------------------------------------------------------------------------
-
-def test_the_calendar_file_has_the_interview_with_its_time_and_place(client, clock):
-    for app in client.get("/api/applications").json()["applications"]:
-        put(client, {"id": app["lead_id"]}, status="rejected")
-    lead = lead_of(client, MUELLER)
-    interview(client, lead)
-    assert ics_events(ics(client)) == [
-        [f"UID:jobhunt-interview-{lead['id']}@jobhunt.local", "DTSTAMP:20261128T120000Z",
-         "DTSTART;TZID=Europe/Berlin:20261203T140000", "DTEND;TZID=Europe/Berlin:20261203T150000",
-         f"SUMMARY:Interview: {MUELLER} — {lead['title']}",
-         f"DESCRIPTION:With Frau Weber. Prepare: http://127.0.0.1:8765/#/lead/{lead['id']}/prep",
-         "LOCATION:Zoom — https://zoom.example/j/1",
-         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:Interview tomorrow: {MUELLER}", "TRIGGER:-P1D", "END:VALARM",
-         "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:Interview in 30 minutes: {MUELLER}", "TRIGGER:-PT30M", "END:VALARM"]]
-    put(client, lead, interview={"at": "2026-12-04", "place": "", "interviewer": ""})
-    assert ics_events(ics(client))[0][2:6] == ["DTSTART;VALUE=DATE:20261204", "DTEND;VALUE=DATE:20261205",
-                                              f"SUMMARY:Interview: {MUELLER} — {lead['title']}",
-                                              f"DESCRIPTION:Prepare: http://127.0.0.1:8765/#/lead/{lead['id']}/prep"]
 
 
 # ---- the e-mails ---------------------------------------------------------------------------------------------

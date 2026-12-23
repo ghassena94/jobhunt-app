@@ -28,8 +28,8 @@ def _repo_step(cv_repo: Path, tectonic: dict[str, Any]) -> dict[str, Any]:
     title = "Check your CV repo"
     if not Path(cv_repo).is_dir():                              # a new install (iteration 11): nothing is connected yet
         return _step("cv_repo", "Connect your CV", False,
-                     "Connect your Overleaf project (or a GitHub repository, or a folder on this Mac) — JobHunt reads your CV "
-                     "from it and puts the tailored CVs back.", {"label": "Connect your CV", "href": CONNECT})
+                     f"No folder at {cv_repo} — choose the folder on this Mac that holds your CV (a GitHub clone or plain "
+                     "files). JobHunt reads your CV from it.", {"label": "Connect your CV", "href": CONNECT})
     if not (cv_repo / "master_cv.tex").is_file():
         return _step("cv_repo", "Import your CV", False,
                      f"Connected: {cv_repo} — but there is no bullet bank in it yet. JobHunt reads your CV and proposes one; "

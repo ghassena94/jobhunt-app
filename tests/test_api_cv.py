@@ -40,7 +40,7 @@ def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
     assert version["notes"] == [] and "guard" not in version and "said" not in version
     assert version["changes"]["summary"]["status"] == "kept"
     assert version["dropped"] == [] and version["comment"] == "emphasize Odoo"
-    assert version["draft"]["rationale"] == "fake" and version["saved_folder"] is None
+    assert version["draft"]["rationale"] == "fake" and version["saved"] is False
     pdf = client.get(f"/api/cv-versions/{version['id']}/pdf")
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
     assert pdf.headers["content-disposition"].startswith("inline")

@@ -1,8 +1,6 @@
-"""CV workspace routes (iteration 11): where the CV repo comes from — connect, check, forget the token.
-The token is write-only: no answer of these routes contains it."""
+"""CV repo folder routes: what state the folder is in, and "Import your CV" — a bullet bank written into the
+folder when the candidate clicks. Nothing here runs git."""
 from __future__ import annotations
-
-from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,26 +12,12 @@ from ..cvimport.service import UnknownSource
 from ..cvimport.source import MAX_BYTES
 from ..cvimport.write import WriteError
 from ..errors import ApiError
-from ..gitrepo import GitError, explain
-from ..workspace import WorkspaceError
 
 router = APIRouter(prefix="/api/workspace")
 
 
-class Connection(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: Literal["overleaf", "github", "local"]
-    address: str = Field(default="", max_length=600)       # the Git address, or the folder's path
-    token: str = Field(default="", max_length=400)
-
-    def __repr__(self) -> str:                             # never the token
-        return f"Connection(kind={self.kind!r})"
-
-    __str__ = __repr__
-
-
 def view(deps) -> dict:
-    return {**deps.workspaces.status(), "token": deps.workspaces.token_view()}
+    return deps.cv_folder.status()
 
 
 @router.get("")
@@ -41,35 +25,7 @@ def get_workspace(request: Request):
     return view(request.app.state.deps)
 
 
-@router.post("/check")
-def check(body: Connection, request: Request):
-    """Can the repository be reached with this token? Saves nothing."""
-    try:
-        return request.app.state.deps.workspaces.check(body.kind, body.address, body.token)
-    except WorkspaceError as exc:
-        return {"ok": False, "message": str(exc)}
-
-
-@router.post("/connect")
-def connect(body: Connection, request: Request):
-    deps, state = request.app.state.deps, request.app.state
-    try:
-        result = deps.workspaces.connect(body.kind, body.address, body.token)
-    except WorkspaceError as exc:
-        raise ApiError(409, "workspace_failed", str(exc)) from None
-    from ..cvrepo import read_cv_repo
-    state.repo_error = read_cv_repo(deps)                 # tracker.md of the new folder, at once
-    return {**view(deps), "pull": result["pull"]}
-
-
-@router.delete("/token")
-def forget_token(request: Request):
-    deps = request.app.state.deps
-    deps.workspaces.forget_token()
-    return view(deps)
-
-
-# ---- import any CV (T95) ---------------------------------------------------------------------------------
+# ---- import any CV ---------------------------------------------------------------------------------------
 
 class WorkspaceFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -158,30 +114,11 @@ def check_proposal(body: ReviewBody, request: Request):
 def write(body: WriteBody, request: Request):
     deps, state = request.app.state.deps, request.app.state
     try:
-        source = state.cv_import.source(body.source_id)
         written = state.cv_import.write(body.source_id, body.proposal, body.allow_added)
     except UnknownSource:
         raise _gone() from None
     except WriteError as exc:
         raise ApiError(409, "import_refused", str(exc)) from None
-    if source.kind == "tex":
-        deps.workspaces.set_main_tex(source.name)
     from ..cvrepo import read_cv_repo
     state.repo_error = read_cv_repo(deps)
     return {"written": written, "workspace": view(deps)}
-
-
-@router.post("/import/publish")
-def publish_bank(request: Request):
-    """Commit the files of the import and push them — to Overleaf, for an Overleaf workspace. A click, like every push."""
-    deps, service = request.app.state.deps, request.app.state.cv_import
-    if not deps.git.is_repo():
-        raise ApiError(409, "git_failed", f"{deps.cv_repo()} is not a git repository — there is nowhere to push to")
-    try:
-        files = deps.git.status(service.written_paths())
-        if not files and deps.git.unpushed() == 0:
-            return {"pushed": [], "message": "Nothing to push — the bullet bank is already there."}
-        deps.git.commit_push(files, "Add bullet bank (imported by JobHunt)")
-    except GitError as exc:
-        raise ApiError(409, "git_failed", explain(exc, deps.workspaces.kind())) from None
-    return {"pushed": files, "message": f"Pushed {len(files)} files to {deps.workspaces.status()['remote'] or 'the remote'}."}

@@ -6,15 +6,25 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 
 ---
 
+> **Removed (#22).** Applications live in the database only. Gone: the Application folder
+> (`application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex`, `cv.pdf`, the letter and the
+> answers), `tracker.md` read and written (`leads/tracker.py`, `leads/trackermd.py`), **Commit & push** and the git
+> token, the Overleaf / GitHub workspace clone, the calendar file (`ics.py`), **Show in Finder** (`reveal.py`) and the
+> Research view (`web/js/research.js`, `web/js/md.js`, the reports dir). The migration drops `applications.folder`
+> and `tracker_row`, turns `cv_versions.saved_folder` into `saved` and deletes `app_state.bank_edited`; old
+> `config.json` keys (`git_token`, `workspace`, `fact_check`, `strict_names`) are dropped when the file is read.
+> The only git left is Pull on start and Pull now (`gitrepo.SubprocessGitRepo.pull_ff`). Text below that describes
+> these pieces is history.
+
 ## 1. Glossary (domain terms — use these names in code, tests and UI)
 
 | Term | Meaning |
 |---|---|
-| **CV repo** | The folder of the **CV workspace** — for the owner the private git repo `jobHunt/` (renamed from `cv_auto_edit/`; synced to Overleaf through GitHub). Holds `resume.cls`, the Bank, Base CVs, lead lists, tracker and Application folders. The app reads it and writes only: Application folders, `application_cvs/tracker.md`, `application_cvs/job_leads_app.md` — and one bullet into `master_cv.tex` when the user clicks **Add to bank** (T104). |
-| **CV workspace** | Where the CV repo comes from (iteration 11): `overleaf` (cloned from `git.overleaf.com` into `<data dir>/workspace/`), `github` (cloned the same way) or `local` (a folder on this Mac — the owner's `../jobHunt`). One seam: `workspace.Workspaces`. |
+| **CV repo** | A folder on this Mac that holds the CV — for the owner `../jobHunt`, a clone of the private GitHub repo. Holds `resume.cls`, the Bank and the Base CVs. The app reads it, pulls it (fast-forward only) and writes into it only on a click: **Import your CV** (the Bank, three Base CVs, `resume.cls`) and **Add to bank** / a project written into `master_cv.tex`. It never commits or pushes. |
+| **CV folder** | `workspace.CvFolder(paths, config)`: which folder is the CV repo (`JOBHUNT_CV_REPO`, else `config.cv_repo`, else `<app root>/../jobHunt`) and its state — `not_found` · `needs_import` (no Bank and Base CVs yet) · `ready`. |
 | **Bank** | `master_cv.tex` — every true bullet, bullet alternative, summary and skill. The only source of facts. |
 | **Base CV** | `application_cvs/<category>/base_cv.tex` — the default 1-page selection for a Category. Starting point and diff baseline for every tailored CV. |
-| **Category** | `technical` \| `hybrid` \| `business`. Chooses the Base CV and the output folder. |
+| **Category** | `technical` \| `hybrid` \| `business`. Chooses the Base CV. |
 | **Profile** | The parsed, structured form of Bank + one Base CV (header, entries, bullets with stable ids, skills, summaries). |
 | **Entry** | One `rSubsection` (a degree, a job, a project): fixed header facts (title, dates, organisation, place) + bullets. Header facts never pass through the AI. |
 | **Rich text** | The app's only inline text format: plain Unicode plus `**bold**`. Parsed from TeX, sent to/received from the AI, rendered back to TeX. |
@@ -23,9 +33,8 @@ Vocabulary: *module, interface, seam, adapter, depth* are used as defined in `.c
 | **Origin** | Where a lead was seen: `{list, num}` — e.g. `berlin #12`. A lead can have several. |
 | **Posting** | Full text of the job ad for a lead (fetched or pasted). Untrusted input. |
 | **Freshness** | Age bucket computed at read time from the newest posting date the lead is known to have (`newest_posted`: its own date or a later one from a repost, T42): `this week` / `1–2 weeks` / `2–4 weeks` / `older` / `unknown`. |
-| **Application** | The candidate's pursuit of a lead: status, dates, next step, follow-up date, folder. One per lead. |
-| **Status** | `to-apply` · `applied` · `interview` · `offer` · `rejected` · `ghosted` (same as `tracker.md`). |
-| **Application folder** | `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>/` with `job.md`, `cv.tex` (+ `cv.pdf`, `cover_letter.md`, `cover_letter.tex`, `form_answers.md`, and the two **upload files**). |
+| **Application** | The candidate's pursuit of a lead: status, dates, next step, follow-up date, notes, interview. One per lead. Lives only in the database — no folder or file in the CV repo. |
+| **Status** | `to-apply` · `applied` · `interview` · `offer` · `rejected` · `ghosted`. |
 | **Upload files** | The two PDFs a portal asks for, named for the recruiter: `<Last>_<First>_CV_<Company>.pdf` and `<Last>_<First>_Anschreiben_<Company>.pdf` (German letter) / `…_Cover_Letter_…` (English). T69. |
 | **Apply pack** | One run that leaves a lead with a CV version, a cover letter and form answers — making only what is missing (T33). |
 | **Form answers** | Short, fact-checked answers to the questions of an application form: three standard ones plus those the user pastes. |
@@ -127,16 +136,14 @@ jobhunt-app/
     uploadnames.py         header_name(), upload_names() — `Aicha_Ghassen_CV_Siemens.pdf` / `…_Anschreiben_…` (T69); pure
     letterpdf.py           render_letter(), compile_letter(), ensure_pdf(), posting_address() — the cover letter as a one-page PDF in the CV's design (T69)
     pack.py                write_form_answers(), make_documents() — the apply pack (T33)
-    reveal.py              target(), FinderReveal, RecordingReveal — "Show in Finder" for a saved application (T78): `open -R`, argument list
     linkedin.py            write_profile_kit(), checked_kit(), bank_headline(), bank_skills() — the LinkedIn profile kit (T79)
-    library.py             list_cvs(), cv_pdf(), list_reports(), read_report()   (CVs + Research views)
+    library.py             list_cvs(), cv_pdf(), cv_ats()   (CVs view: the base documents of the CV repo)
     locks.py               named(key), write_whole(path, data) — one lock per document, a file written whole (T150)
     today.py               today_view(), mark_seen() — the Today list of Home (T36)
     setup.py               first_run() — the three first-run steps of Home (T49)
-    ics.py                 calendar_file() — deadlines and follow-ups as an .ics download (T37)
     api/bank.py            /bank/entries, /bank/bullets/preview, /bank/bullets (T104)
     api/{leads,cv,applications,settings,extras,docs,library,sync}.py   (extras: fit analysis, keyword coverage; docs: cover letter, interview prep; sync: import, add job)
-    web/index.html  web/app.css  web/js/*.js   (js/md.js: the app's own small markdown renderer — no vendored library)
+    web/index.html  web/app.css  web/js/*.js
   tests/  fixtures/cv_repo/ (synthetic persona, see §9)  fake_bin/claude
   scripts/smoke.py  scripts/screenshot.py
   data/                    gitignored: jobhunt.db, cv/, build/, logs/
@@ -148,8 +155,7 @@ jobhunt-app/
 |---|---|---|
 | App home (secrets) | `~/.jobhunt/` (0700) with `config.json` (0600) | `JOBHUNT_HOME` |
 | Data dir | `<app root>/data/` | `JOBHUNT_DATA_DIR` |
-| CV repo | `<app root>/../jobHunt` | `config.workspace` (a connected Overleaf / GitHub clone under `<data dir>/workspace/`), `config.cv_repo`, `JOBHUNT_CV_REPO` (wins) |
-| Reports dir | `<app root>/../reports` | `JOBHUNT_REPORTS_DIR` |
+| CV repo | `<app root>/../jobHunt` | `config.cv_repo` (an absolute folder that exists), `JOBHUNT_CV_REPO` (wins) |
 | Port | `8765` | `JOBHUNT_PORT` |
 | Binaries | `claude`, `tectonic` on PATH | `JOBHUNT_CLAUDE_BIN`, `JOBHUNT_TECTONIC_BIN` |
 | Provider (tests only) | from config | `JOBHUNT_PROVIDER=fake` |
@@ -407,6 +413,9 @@ Owns the executor; loads lead/posting/profile, calls `generate_cv`, stores the v
 `RunService.run_now(lead_id, …, pack=)` (T38) is `start` without the executor: the run is made in the caller's thread and its id returned when it has finished.
 
 ### 3.12 `leads.importer`
+
+> **Removed (#22).** `export_tracker` and the reading of `tracker.md` are gone: an Application is made in the app only.
+
 ```python
 def import_all(cv_repo: Path, store: Store, today: date, *, now=None, pulled=False) -> ImportStats    # idempotent
 def export_tracker(cv_repo: Path, store: Store) -> None                    # rewrites the table in tracker.md, keeps the text above it
@@ -416,6 +425,13 @@ def add_manual_lead(cv_repo, store, *, company, title, category, url="", locatio
 See §4.3 for parsing and dedupe rules.
 
 ### 3.13 `applications`
+
+> **Removed (#22).** Now: `save_version(version_id, *, store, clock) -> dict` marks the version chosen and returns the
+> Application (a new one is `to-apply`); `set_status(...)` and `followed_up(...)` take no `cv_repo` and write no file.
+> `folder_slug`, `publish`, `publishable_changes` and the git seam's `status` / `unpushed` / `commit_push` are gone;
+> `gitrepo.GitRepo` is `is_repo`, `remote`, `pull_ff`. The checklist's steps are `cv_saved` ("CV chosen for the
+> application"), `cover_letter`, `portal_opened`, `applied`, `follow_up`. The block below is history.
+
 ```python
 def save_version(version_id, *, store, cv_repo, data_dir, clock) -> Path   # writes folder, upserts application (to-apply), exports tracker
 def folder_slug(text) -> str                                         # folder-name part: ASCII words joined by '-', ≤40 chars, umlauts transliterated
@@ -665,6 +681,11 @@ reached, when the status is `applied`, no follow-up date is set, the last event 
 
 ### 3.15 `workspace`, `secrets`, `gitrepo` — where the CV repo comes from (iteration 11)
 
+> **Removed (#22).** The clone of an Overleaf / GitHub project, its token (`secrets` keeps only the Gmail app
+> password) and git with credentials are gone. `workspace.CvFolder(paths, config)` resolves the folder
+> (`JOBHUNT_CV_REPO`, `config.cv_repo`, `<app root>/../jobHunt`) and its state `not_found` · `needs_import` ·
+> `ready`; the user chooses the folder in Settings or on **Connect your CV**. The rest of this section is history.
+
 **Seam: the CV workspace.** `workspace.Workspaces(paths, config, tokens)` answers one question for the rest of the app — *which folder is the CV repo?* (`folder()`, behind `Deps.cv_repo()`) — and owns how it got there.
 
 | Kind | Folder | Remote access |
@@ -695,7 +716,7 @@ reached, when the status is `applied`, no follow-up date is set, the last event 
 - `reworded` — every word is there, but the string is not one passage of the source nor up to three passages of three words or more. Listed, not blocking: restructuring is the job.
 - `left_out(…)` — source lines of four words or more of which less than half is in the proposal.
 
-`write_bank(folder, proposal)` renders `master_cv.tex` and three identical `base_cv.tex` through `richtext.rich_to_tex` (so nothing of the CV can be TeX code), loads them with `load_profile` in a temp dir before anything is kept, writes `tracker.md` and the bundled `resume.cls` only when missing, and refuses an existing bank. `problems()` says what the format needs first (a name, a summary, unique entry titles).
+`write_bank(folder, proposal)` renders `master_cv.tex` and three identical `base_cv.tex` through `richtext.rich_to_tex` (so nothing of the CV can be TeX code), loads them with `load_profile` in a temp dir before anything is kept, writes the bundled `resume.cls` only when missing (five files at most, no `tracker.md`), and refuses an existing bank. `problems()` says what the format needs first (a name, a summary, unique entry titles).
 
 **An entry without bullets** (a degree with nothing under it) is written with the line `profile.HEADER_ONLY` as its body — LaTeX refuses a list without an `\item`, with any `resume.cls`; the line switches that one error off inside the entry. The parser skips it, and `render._drafted` prints such an entry of the Base CV whatever the draft says (there is nothing to choose), at its place in the Bank's order. An entry whose bullets a draft dropped is left out as before.
 
@@ -807,12 +828,19 @@ bullet_id)` checks that it is one and calls `add_bullets(version_id, [], replace
 Error codes shown to the user with an action: `no_provider`/`provider_auth` (→ Settings), `provider_rate_limited`, `provider_refused`, `provider_unavailable`, `provider_timeout`, `invalid_output`, `compile_failed` (log tail, "report this"), `profile_error`, `interrupted`.
 
 ### 4.2 Save, track, publish
+
+> **Removed (#22).** **Save** is now *Use for the application*: it marks the version chosen and creates the
+> Application, writing nothing into the CV repo; the PDF is downloaded from the CV tab. Status changes write no file.
+> **Commit & push** is gone. The Save and Commit & push items below are history; Mark applied and Pipeline hold.
 - **Save** (`POST /api/cv-versions/{id}/save`): folder = `application_cvs/<category>/<YYYY-MM>_<Company>_<Role>` with `YYYY-MM` = today, `Company`/`Role` = `slug()` (ASCII letters/digits, words joined by `-`, ≤40 chars each; gender suffixes like `(m/w/d)` dropped). Reuses the lead's existing folder if it has one; a name collision with another lead gets `-2`. Writes `cv.tex`, `cv.pdf`, the same PDF under its upload name (`Aicha_Ghassen_CV_Siemens.pdf`, T69 — `cv.pdf` stays: Overleaf and the tracker know it; an older upload name of the CV is removed) and `job.md` (the `_template/job.md` structure filled with link, location, found-via platforms, pasted Posting, "Key requirements → what I highlighted" from the Change report/rationale; an existing `job.md`'s "Notes / interview log" section is preserved). The Posting is written as a markdown blockquote so that nothing in it can start a section; the existing "Applied on" and "Contact" values are kept too. A stored folder must be exactly `<category>/<name>` inside `application_cvs/` (`PathNotAllowed` otherwise). Upserts the Application (`to-apply`), rewrites `tracker.md`. Nothing is committed.
 - **Mark applied / status change** (`PUT /api/leads/{id}/application`): sets status; **asks before applying twice (T43):** when the job becomes a sent application (`applied` / `interview` / `offer` from none or `to-apply`) while another job of the same company (`company_key`) has an application beyond `to-apply`, `set_status` raises `AlreadyApplied(other, company)` and changes nothing → `409 already_applied` with `also_applied` beside the error; `confirm_duplicate: true` in the body applies. The page goes through `web/js/applications.js` (`putApplication`), which asks once and repeats the request; `applied` sets `applied_on = today` and `follow_up_on = today + 7 days` unless given; appends an event; rewrites `tracker.md`. Events (the timeline): `status` (`applied → interview`), `next_step`, `follow_up` (`2026-12-07 → 2026-12-12`; not for a date given while creating or applying), `note` (first 200 chars), besides `cv_saved` and `pushed`; saving unchanged values adds nothing. Further event kinds: `portal_opened` (the job page was opened from the checklist; recorded once, `POST /leads/{id}/portal-opened`), `letter_saved`, `answers_saved`. `applications.apply_checklist(lead_id, store)` derives the six steps of the Activity tab from versions, events, documents and the application row (T25).
 - **Pipeline** (`GET /api/applications` = `applications.pipeline_view`; since T37 each Application also has `closes_on` / `closes_in_days`, and the `to-apply` ones come first — soonest deadline on top, then those without one, then passed ones): every Application with `follow_up_due` (date reached, status `applied`/`interview`), `days_quiet` (days since the newest event, else the applied / created date) and `possibly_ghosted` (status `applied`, quiet > 21 days). The board moves a card with drag and drop or its status menu (both `PUT …/application`); a due card offers "Done · +7 days", a quiet one "Mark ghosted"; Home shows a "Follow-ups due" row.
 - **Commit & push** (explicit button, confirmation dialog listing files from `GET /api/git/status`): `git pull --ff-only` → `git add -- <changed files under the app's own paths>` → `git commit -m "Add CV: <Company> – <Role>" -- <the same files>` (so files the user staged himself are not swept in) → `git push`. Any step failing stops and shows git's output (`409 git_failed`). Nothing changed → "Nothing to publish" without running a changing command; nothing changed but a commit is waiting (an earlier push failed) → pull + push. The message names the given lead, else the only Application whose folder changed, else `Add CVs: <n> applications` / `Update application tracker`. Event `pushed` on every lead whose folder was in the commit. Success toast: "Now in Overleaf: Menu → GitHub → Pull GitHub changes".
 
 ### 4.3 Import leads (idempotent)
+
+> **Removed (#22).** `tracker.md` is no longer read; what is said below about its rows is history.
+
 **T202:** only `job_leads_app.md`, `job_leads_alerts.md` and `tracker.md` are read (`importer.LIST_FILES`). `job_leads.md` and `job_leads_remote.md` (`RETIRED_FILES`) were filled once by a manual search and are retired: a lead that has an origin in a list the import does not read keeps that origin, and the fields and links that list gave it wherever it precedes the lists read now (`_keep_unread`), and is never marked gone (`Store.mark_gone(keep=…)`). `import_all(lists=…)` can still read them — the tests and the smoke harness use it to start from a store that holds those leads, as the user's does.
 
 Sources and columns (rows match `^\| \d+ \|`, cells split on `" | "`, sections `## Technical|Hybrid|Business`):
@@ -847,16 +875,16 @@ leads(id PK, company, title, url, category, category_override NULL (set by PATCH
 lead_keys(key PK, lead_id FK)
 postings(lead_id PK FK, text, source 'fetched'|'pasted', url, fetched_at, ws_check JSON, facts JSON,
          language 'de'|'en'|'' (looked at, neither)|NULL (not read yet — backfilled at start; T63))
-applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, folder, notes, updated_at, created_on, tracker_row,
+applications(lead_id PK FK, status, applied_on, next_step, follow_up_on, notes, updated_at, created_on,
              interview JSON NULL)      -- T156, migration 12: {at "YYYY-MM-DD[THH:MM]", place, interviewer, thanked_on, followed_up_on}
 lead_people(lead_id PK FK, contacts JSON NULL, documents JSON NULL)   -- T165–T166: the user's contact list (NULL: the posting's), the ticked documents
-events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV saved, pushed, notes
+events(id PK, lead_id FK, at, kind, detail)            -- status changes, CV chosen (`cv_saved`), notes; older timelines also hold `pushed`, `letter_saved`
 cv_runs(id PK, lead_id FK, parent_version_id NULL, comment, language, category, provider, model,
         status, stage, error_code, error_message, created_at, finished_at,
         pack INT, pack_questions JSON NULL, pack_result JSON NULL,        -- apply-pack runs (T33)
         stated JSON NULL)        -- T135, migration 11: the sentences of `comment` the user ticked "I did this"; NULL = a run from before ticks
 cv_versions(id PK, lead_id FK, run_id FK, n, category, language, draft JSON, tex TEXT, pdf_path,
-            guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved_folder NULL, created_at,
+            guard JSON, changes JSON, dropped JSON, model, fallback_used INT, saved INT (chosen for the application), created_at,
             ats JSON NULL (T40; NULL = stored before the check, computed when read),
             layout JSON NULL (T99: what this CV changes on top of the default of Settings; NULL = nothing),
             outcome JSON NULL (T102: {not_done, proposed, applied, language}; NULL = made before iteration 12; read with
@@ -869,7 +897,6 @@ project_ideas(id PK, lead_id FK, data JSON {title, what_to_build, tools, shows, 
 project_drafts(id PK, lead_id FK, idea_id FK NULL, data JSON {said, source, project, added, from_bullet, written, used_in}, model, created_at, updated_at)
 app_state(key PK, value)                               -- `today_seen_at` (T36), `pack_queue` (T41: the shortlist queue as JSON),
                                                        -- `best5_pick` (T164: {"week", "leads"} — the week's five, written when Today is read),
-                                                       -- `bank_edited` (T104: "Add to bank" changed master_cv.tex since the last push)
 lead_history(id PK, lead_id FK, at, kind 'reposted'|'gone'|'relisted', detail)   -- what an import would otherwise overwrite (T39)
 company_sources(company PK, kind, slug, url, origin 'leads'|'confirmed'|'user', at)   -- T183, migration 13: company = `company_key`; kind = a board of `careers.PROVIDERS` or 'site'
 lead_links(lead_id PK FK, url, at)                     -- T183: the job's page at the company, picked by the user ("This is the job")
@@ -886,12 +913,9 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | Method & path | Purpose |
 |---|---|
 | `GET /health` | `{ok, version}` |
-| `GET /workspace` | the CV workspace: kind, state, folder, remote (host and path), `.tex` files found, token `{stored, hint, where}` — never the token |
-| `POST /workspace/check` | `{kind, address, token}` → reachable? branches. Saves nothing |
-| `POST /workspace/connect` | validate → check → clone / pull → remember; 409 `workspace_failed` with the reason |
-| `DELETE /workspace/token` | forget the token |
+| `GET /workspace` | the CV folder: `{state, folder, configured, pinned, has_application_cvs, tex_files}` |
 | `POST /workspace/import/read` | `{file}` (a workspace `.tex`) or the file as the body (`?name=`) → what was read, under a `source_id` |
-| `POST /workspace/import/propose` · `/check` · `/write` · `/publish` | proposal + findings · findings of an edited proposal · write the bank (409 `import_refused`) · commit & push the bank's files |
+| `POST /workspace/import/propose` · `/check` · `/write` | proposal + findings · findings of an edited proposal · write the bank into the CV folder (409 `import_refused`); nothing is committed or pushed |
 | `GET /meta` | counts, provider status (`connected`, name, model), last import, CV repo path/health, tool checks (tectonic, claude), `setup` (T49: `setup.first_run` → `{needed, done, steps: [{key ai \| cv_repo \| first_cv, title, done, detail, action {label, href} \| null}]}`; `needed` until an AI is connected and one CV version exists — then `steps` is empty and nothing is computed) |
 | `GET /leads` | all non-gone leads (client filters/sorts, as today) with flags, Freshness, scopes, application status, `has_cv` |
 | `GET /leads/{id}` | lead + posting + application + events + versions (summaries) + latest analysis + docs; `posting_outlook` (T82): `posting.fetch_outlook(lead)` → `{fetchable, never, hosts}` — could a run read the posting from the job's own links (no request is made) |
@@ -922,35 +946,31 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 | `POST /cv-versions/{id}/edit {op, …}` | **T201** the user's own edit → `{version_id}` — a new version made by the app, no AI request, the Bank not written. `op`: `delete_bullet {bullet_id}` · `delete_entry {entry_id}` (any entry; T195's ✕ is this) · `delete_section {section}` (`summary` · `skills` · `education` · `work` · `projects:<section title>`) · `edit_bullet {bullet_id, text}` · `edit_summary {text}` · `rename_entry {entry_id, title?, right?, line2_left?, line2_right?}` (a `cv_entries` heading for a Bank entry) · `add_bullet {entry_id, text}` · `add_entry {section, section_title?, title, right?, line2_left?, line2_right?, bullets?}` · `move_bullet` / `move_entry {…, direction: up\|down}` (`cv.edit.apply_edit`, pure). `409 edit_refused` (unknown id, empty text, nothing would change, cannot move further). The version view carries `editor` (sections → entries → bullets as printed, `local`, `in_bank`) and `pages` |
 | `POST /cv-versions/{id}/entries/bank {entry_id}` | **T201** “Save to bank” of a CV-local project: `bank.add_entry` with its heading and bullets as printed → the diff; `409 already_in_bank` · `edit_refused` (not a project / no such section). A bullet of a Bank entry goes through `POST /bank/bullets` |
 | `POST /projects/drafts/{id}/use {version_id, replaces?}` | **T112** a new CV version with the project, no AI request → `{version_id}`; `409 not_written` · `entry_refused`; nothing is dropped to fit (T199). **T196** `replaces`: project entries of that CV it takes the place of (they leave the CV, not the Bank; `outcome.applied` says “Replaced “A” with “B””); `[]` = next to them; left out = the draft's `rejects` — the Bank's projects its “You said” turns down (`projects.rejected_projects`: a sentence names the project by two words of its title and that sentence or its neighbour says no / instead / another / better; deterministic, a default for the button). `409 entry_refused` for an entry that is no project of that CV. The version view's `project_entries` carry `planned` (`profile.planned`: the header says “(Planned)” or a bullet “not yet built”) |
-| `POST /cv-versions/{id}/save` | write Application folder → `{folder, path, application, letter}` — also the CV under its upload name (T69); a letter the job already has is saved with it (`letter: {saved_path, saved_pdf, pdf_error}` or null) |
+| `POST /cv-versions/{id}/save` | choose this version for the application → `{version_id, application}`: marks the version `saved`, creates a `to-apply` Application when the job has none, event `cv_saved` "v{n}" the first time. Writes no file. The PDF is downloaded with `GET /leads/{id}/upload/cv.pdf?version_id=` under its upload name |
 | `GET /applications` · `PUT /leads/{id}/application` | pipeline data (`applications` — since T123 each with `days_since_applied` and `nudge`: 7 \| 14 \| null — and `reply_rates`: per CV category `{category, sent, replied, interviews, rate}`, "all" last) · status/dates/next step |
 | `POST /cv-versions/{id}/duplicates/drop {bullet_id}` | **T121 / T129** "keep one": a new version without that bullet → `{version_id}`; `409 not_a_duplicate`; no AI request. `GET /cv-versions/{id}` → `duplicates: [{kind: "project" \| "entry" \| "comment", either, bullet_id (the one taken out), text, entry, project_entry_id, project, project_bullet_id (the one that stays), project_text}]`; with `either` the body may name either of the two |
 | `PUT /projects/ideas/{id}/todo {build_by}` · `POST /projects/ideas/{id}/todo/postpone` | **T132** "Build by <date>" (`""` drops the plan; today … today + 365, else `422`) → `{idea}` with `todo: {build_by, set_on, done_on}` · "Not yet · +7" (`409 not_planned`). No AI request; the idea's stored data, no migration. `POST /leads/{id}/projects/drafts` sets `done_on` when the draft is the user's own text for that idea, and answers `422` before a request for a text that states nothing (a plan, an instruction) |
 | `POST /leads/{id}/application/followed-up` | **T130** "Done · +7": follow_up_on = today + 7, one `followed_up` event → `{application, events}`; `409 not_open` |
 | `GET` · `POST /cv-versions/{id}/interview-prep` | **T122** the stored sheet of that version (`{prep}` or null) · one AI request (`cv_prep`): `{prep: {language, version_id, version_n, stories: [{bullet_id, entry, text, from_comment, question, follow_up, situation, task, action, result, unverified}]}}`; stored as doc kind `cv_prep:<version id>` |
 | `POST /import {pull}` · `GET /import/status` | Sync → `{pull: {ok, output} \| null, import, error}` · last stats + alerts status + last pull |
-| `GET /git/status?lead_id=` · `POST /git/commit-push {lead_id?}` | `{repo, files, unpushed, message, detail}` — what a publish would commit · explicit publish → `{pushed, files, message, output, reminder, detail}` |
 | `GET /settings/health` | CV repo (with `remote`, T85: `gitrepo.shown_remote` of `origin` — host and path, credentials never), profile health per Category (bullets per entry or the `ProfileError`), tool checks (tectonic, claude) |
 | `GET /settings` · `PUT /settings` · `POST /settings/test` | public view · `{provider?, anthropic_api_key?, model?, cv_repo?, pull_on_start?, auto_analyse?, application_facts?, ai_daily_budget?, strict_names?, default_language?}` (key write-only; `""` deletes it) · one tiny `ask` round-trip |
 | `POST /leads/{id}/analysis` · `POST /leads/{id}/cover-letter` · `POST /leads/{id}/interview-prep` | enhancements (synchronous, ≤ 120 s) |
-| `PUT /leads/{id}/cover-letter {text}` · `POST /leads/{id}/cover-letter/save` | keep the user's edit (re-checked) · write `cover_letter.md`, `cover_letter.tex` and the PDF under its upload name into the Application folder → `{cover_letter, path, pdf_error}` (`409 no_application` before a CV is saved; a letter that does not compile is saved as text and `pdf_error` says why) |
+| `PUT /leads/{id}/cover-letter {text}` | keep the user's edit (re-checked); the letter's PDF is made and downloaded through `/leads/{id}/cover-letter/pdf` |
 | `POST /leads/{id}/cover-letter/pdf` · `GET /leads/{id}/cover-letter/pdf[?download=1]` | **T69** compile the letter (always) → `{cover_letter}` with `pdf: {pages, one_page, layout, filename, ats, recipient, …}` · the PDF, inline or as an attachment under its upload name; compiled only if text, recipient, header or day changed. `409 no_cover_letter` · `409 compile_failed` (with the log's tail) |
 | `PUT /leads/{id}/cover-letter/recipient {text}` | the lines above the date (at most six); empty → the company and the posting's address again |
 | `POST /leads/{id}/cover-letter/put-back {finding}` | **T73** `letters.put_back`: the sentence that finding removed returns to its place; the finding becomes a warning; `409 nothing_to_put_back`. No AI |
 | `GET /leads/{id}/upload/cv.pdf[?version_id=]` | the CV as an attachment under its upload name: the version given, else the saved one, else the newest |
-| `POST /leads/{id}/form-answers {questions?, comment?, language?}` · `POST /leads/{id}/form-answers/save` | write the answers (stored as doc `form_answers`, replaces the last) · write `form_answers.md` into the Application folder (`409 no_application` before a CV is saved, `409 no_form_answers`) |
+| `POST /leads/{id}/form-answers {questions?, comment?, language?}` | write the answers (stored as doc `form_answers`, replaces the last); copied from their tab |
 | `POST /leads/{id}/apply-pack {comment?, language?, category?, questions?}` | **Apply pack** → `202 {run_id}`, polled like a CV run. The run makes the CV only if the lead has no version yet, then `make_documents` (stages `letter`, `answers`). `GET /cv-runs/{id}` carries `pack: bool` and `pack_result: {cv: made\|kept, letter: made\|kept\|failed, answers: made\|failed, errors}`; `version_id` is null when the CV was kept. A failing CV fails the run as usual; a failing letter or answers step does not |
 | `GET /pack-queue?n=` · `POST /pack-queue {n}` · `DELETE /pack-queue` | **Shortlist packs (T38)**, `cv.shortlist.PackQueue`: `{queue: {status idle\|running\|done\|cancelled, items[{lead_id, company, title, fit_score, status queued\|running\|done\|failed\|skipped\|cancelled, run_id, result, error}], started_at, finished_at}, candidates[]}` · start packs for the top `n` (1–10, default 5) candidates → `202`; `409 queue_busy` while one runs, `409 nothing_to_prepare` · cancel: queued jobs become `cancelled`, the running one finishes. Candidates: saved, not hidden, not applied to, not complete (CV + letter + answers), not queued, deadline not passed; **jobs closing within 7 days first, soonest first (T44)**, then best analysis score, then the list's fit label; each carries `closes_in_days`. Each job is an ordinary apply-pack run made with `RunService.run_now` (the caller's thread); a job submits the next one when it has finished, so the queue never uses more than one of the two workers. **Kept in the store (T41):** the view is written to `app_state.pack_queue` on every change; `PackQueue.resume()` at start (after `RunService.recover()`) loads it — a queue that was `running` goes on: the job that was being written is queued again (its run was failed as `interrupted`; a pack run makes only what is missing, so nothing is made twice), finished jobs stay, `resumed_at` is set; a cancelled or finished queue is only shown; an unreadable state is an idle queue. **Never without a click (T51):** the stored view carries `touched_at` (its last change); a queue found `running` at start goes on only when that is 0–10 minutes old (`RESUME_WITHIN`), otherwise — also without `touched_at` or with one in the future — it becomes `paused` (`stopped_at` = the last change): nothing is submitted, `POST /pack-queue/resume` → `PackQueue.go_on()` (`409 not_paused` otherwise), `DELETE /pack-queue` drops the waiting jobs, `POST /pack-queue` answers `409 queue_busy`; `shortlist.paused_note(store)` gives Today `notes[]` the question "Resume preparing 3 packs?" with `actions[{label, method, path}]`. When a job's turn comes the queue looks at the lead again: applied to, unsaved or hidden since → `skipped` without an AI request (REVIEW SPEC-10). `shortlist.finished_note(store, since)` gives Today one line (`notes[]`: "Your shortlist finished [after a restart]: 3 packs are ready to review, 1 could not be made.") for a queue that finished after the "Seen" mark |
 | `POST /pack-queue/resume` | go on with a paused queue (T51: found unfinished at start; T59: paused for the budget). `409 not_paused`; `409 budget_reached` while today's requests are used up — nothing is sent. The queue view has `paused_for: "restart" \| "budget" \| null`. |
 | `GET /cvs` · `GET /cvs/{name}/pdf` | `library.list_cvs`: general CV, Bank, three Base CVs, saved tailored CVs (`name`, `kind`, `title`, `path`, `lead_id`, `pdf_url`) · `library.cv_pdf`: a tailored CV's own up-to-date `cv.pdf`, else compiled on demand and cached as `data/cv/base/<name>-<tex mtime>-<resume.cls mtime>.pdf` — **one request compiles a document, the others wait for it and take its file** (`locks.named`, T150; the file is written whole under a partial name of its own and the current version is never deleted: parallel requests used to delete the PDF another was being served from — a 500 now and then). The letter's PDF (`letterpdf.ensure_pdf`) follows the same three rules, per lead; `404` unknown name, `502 compile_failed` · `GET /cvs/{name}/ats` → `{name, ats}`: that PDF read back (T40) |
-| `GET /calendar.ics` | `ics.calendar_file(store, today, now, base_url)` (T37): an iCalendar file (attachment `jobhunt.ics`) with one all-day event per deadline of a job that is saved or `to-apply` (not hidden, not applied to, not passed; alarm 09:00 the day before) and one per follow-up date of an open application. UIDs `jobhunt-deadline-<lead>` / `jobhunt-followup-<lead>` are stable, so a newer file updates the events. CRLF, 75-octet folding, TEXT escaping; nothing is sent anywhere |
 | `GET /today` · `POST /today/seen` · `POST /today/unsave-closed` · `POST /today/best5/seen` | the Today view (T36) · move the "new since" mark to now, returns the view · remove the saved jobs of the `closed` section from Saved (T45) → the view plus `removed` · put this week's best five away until Monday (T133, `app_state.best5_seen_week`) → the view |
 | `POST /today/best5/prepare` | "Prepare all five" (T140): the best five as the server computes them now are saved and queued in the pack queue (`PackQueue.start(lead_ids=…)`) → `202 {queue, …view}` · `409 nothing_to_prepare` · `409 queue_busy`. The only AI requests of the list are spent after this click; the `best5` section of `GET /today` says before it what it costs: `prepare: {label, path, jobs, no_posting, requests (3 per job that has its posting), requests_max, left}`. **T152 — body `{without_posting?: "ask" \| "skip" \| "title_only"}`** (default "ask"): the jobs of the five without a stored posting are read from their job pages first (`fetch_for_lead`, two links at most, never LinkedIn; no AI). The five are then looked at again: a job whose freshly read posting rules it out (full-time, an internship, > 20 h) is left out (`ruled_out`; `409 nothing_to_prepare` when none is left). If a posting is still missing, "ask" answers `200 {ask: {jobs, with_posting, missing: [{lead_id, company, title, why, href}], ruled_out, requests, requests_title_only, left}, …view}`, keeps the question in `app.state.prepare_ask` and saves, queues and sends nothing; "skip" / "title_only" answer **that question** (its jobs — never a list from the page, never the five as they are by then; `409 ask_first` without one): "skip" queues the jobs that have a posting (`202 {queue, skipped, …view}`; `409 no_postings` when none has), "title_only" — the user's explicit choice — queues all of them |
-| `POST /applications/reveal {path}` | **T78** show a saved application in Finder: `path` relative to `application_cvs/` — `<category>/<folder>` (the upload CV inside it is selected) or `<category>/<folder>/<file>`. `reveal.target` confines it like Save (`_confined`; no link, no `..`, no absolute path, the file must exist) → `400 path_not_allowed` / `404`; then `Deps.reveal(path)` = macOS `open -R <abs path>` (argument list, no shell) → `{revealed, dry_run}`; `501 not_supported` off macOS, `500 reveal_failed` — both with the path to copy. `JOBHUNT_NO_REVEAL=1` records instead of running |
 | `GET /linkedin` · `POST /linkedin {language: en\|de, category?, focus?, stated?}` | **T79** the stored kits per language + LinkedIn's limits · write the kit for one language (one AI request, counted; **T149**: `focus` is an instruction — `stated` are the sentences of it the user ticked as a fact, each a piece of the focus line, else `422 not_your_text` before the request; only they are an allowed source beside the Bank): `{kit: {language, focus, stated, category, headline, about, roles[{entry_id, section, title, organisation, dates, text}], skills[], findings[], model, made_at}}`; stored in `app_state` under `linkedin_kit:<language>` |
 | `GET /leads/{id}/company-posting` · `POST …/search` · `PUT …/source {url}` · `POST …/choose {url}` · `DELETE …/link` | **T183** what is remembered about where the company lists this job (no request; also `company_posting` of `GET /leads/{id}`) · the click: ask the board(s) (`careers.search`) · remember the company's careers page (`422` for no http(s) link or LinkedIn's) · "this is the job": `lead_links`, the company's source when the link is a board's (`origin: confirmed`), then the picked page through `Deps.fetch_posting` (`careers.pickable`: no user name, no local or private host, not LinkedIn — `422`) → `{lead, posting, problem, company_posting, auto_analysis}` — a page that can not be read: the listing's description, else `posting: null` and `problem` |
 | `POST /today/best5/company-postings` | **T183** the search for every open job of the week's five that has no posting and no link the app may read (as the server computes the five) → `{results: [{lead_id, title, …search}], requests}`; nothing is stored about a job |
-| `GET /reports` · `GET /reports/{name}` | the `*.md` files of the reports dir · one as `{name, title, markdown}` (data; rendered in the browser by `web/js/md.js`, which escapes everything and emits only its own tags, links `http(s)` only) |
 
 ---
 
@@ -958,13 +978,13 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 
 - **Network surface.** Bind `127.0.0.1` only. Middleware rejects requests whose `Host` is not `127.0.0.1:<port>`/`localhost:<port>` (DNS-rebinding) and any non-GET without header `X-JobHunt: 1` or with an `Origin` other than the app's own (CSRF from other sites). No CORS headers. Response header `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'` (no inline scripts, no third-party hosts), plus `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: no-referrer` on every response: no other site can show the app in a frame and have a click land on "Make CV" or "Commit & push" (review 2); the app frames its own PDFs.
 - **Secrets.** API key only in `~/.jobhunt/config.json` (0600, dir 0700), written atomically. Never returned by any endpoint (only `has_key` + `key_hint` = first 7 and last 4 chars), never logged (logging filter replaces `sk-ant-[A-Za-z0-9_-]+` with `sk-ant-***`; request bodies of `/settings` are not logged), never passed to subprocesses (the CLI adapter strips it from the env). The subscription path stores nothing: credentials stay inside Claude Code.
-- **Git token (iteration 11).** One place — Keychain or `config.json` 0600 (§3.15). Write-only through the API (`Connection.__repr__` hides it, a 422 never echoes input); reaches git through the environment of one process; the user's credential helpers are off for those calls; masked in `GitError`, in logs and in `redact`. An address with a secret in it is refused before anything is run. `clean_remote` also refuses `-…` and `ext::` addresses (option and transport injection); every git call is an argument list with `--` before the address.
+- **No git credentials.** The app holds no git token; Pull uses the Mac's own git access. An old `git_token` in `config.json` is dropped when the file is read.
 - **Imported files.** A CV file is data: `.tex` is parsed, never compiled; `\input` only resolves files inside the workspace folder (`service._inside`: resolved path under the resolved root, `.tex`/`.sty`/`.cls`, ≤ 1 MB); uploads ≤ 10 MB, text ≤ 60 000 characters, `.docx` XML ≤ 8 MB without DOCTYPE/entities, nesting of TeX groups capped. What is written back goes through `rich_to_tex`, so a bullet that reads `\input{/etc/passwd}` is printed, not executed. The CV text sent to the AI cannot close the prompt's `<cv>` delimiter.
 - **Untrusted text → AI.** Lead fields and Postings are attacker-controllable. They are delimited and declared data in the prompt, but safety does not rely on that: the AI can only return a schema-bound draft whose facts are checked against the Bank, whose markup is escaped, and whose headers are not AI-written. Worst case of a prompt injection = odd wording, visible in the Change report.
 - **Untrusted text → LaTeX.** All AI and lead text goes through `rich_to_tex`/`tex_escape`; tectonic runs without shell-escape, with a timeout, in a throwaway dir. The cover letter's PDF (T69) is the same: letter text (the AI's or the user's), job title, company and the recipient lines — which may come from the posting — are escaped character by character, line breaks are `\newline`, and a test pins the set of commands a letter body may contain. Only the preamble is copied as it is: it is the user's own Base CV.
 - **Untrusted text → file names (T69).** The upload names are built by `uploadnames` from the CV header's name and the lead's company: ASCII letters and digits joined by `_`, nothing else. `applications._extra_file` accepts only such a name ending in `.pdf` / `.tex`, never `cv.tex` / `cv.pdf`, never through a symbolic link, and every target of a save is checked before the first file is written. The `Content-Disposition` of the downloads carries the same names.
 - **Untrusted text → browser.** UI inserts text with `textContent`/an `esc()` helper only; report markdown is rendered by the app's own `js/md.js` (every character escaped first, only its own tags come out, so raw HTML in a report is shown as text) under the CSP above; link `href`s are allowed only for `http(s):`.
-- **Filesystem.** Folder names come from `slug()` (no dots, slashes, or leading dashes); every write path is resolved and asserted to be inside the CV repo's `application_cvs/` or the data dir. No symbolic link on the way (T48, REVIEW SEC-7): `applications._confined` refuses a symlinked `application_cvs/`, category folder or Application folder, and `_own_file` a `cv.tex` / `cv.pdf` / `job.md` / `cover_letter.md` / `form_answers.md` that is a link — `PathNotAllowed`, checked for all files of a save before the first is written. PDFs are served by id lookup, never by client-supplied path.
+- **Filesystem.** The app writes into the CV repo only on a click (Import your CV, Add to bank, a project written to the bank), always inside the CV folder; everything else — versions, PDFs, letters, Applications — stays in the data dir.
 - **Subprocesses.** `tectonic`, `claude`, `git` are called with argument lists (no shell), fixed binaries, timeouts. Prompts go via stdin. Git touches only explicit paths, never `add -A`, never force-push, only on an explicit click.
 - **Posting fetch (SSRF).** `http/https` only; hostname resolved and refused if loopback/private/link-local; redirects followed manually (max 3) with the same check; 10 s timeout; 2 MB cap; no cookies; a plain browser-like User-Agent with no personal data; at most three links of one lead per user click (no crawling); `trust_env` off (no proxy or `.netrc` credentials); only `text/html` and `application/pdf` are read. The address is checked before the request and again when the connection is made: the app's own client (`fetch.own_client`) connects through `VettedBackend`, which looks the name up at that moment, requires every answer to be public and opens the socket to that address — there is no second lookup a rebinding DNS could answer differently (review 2; before it this was an accepted limit, REVIEW SEC-4). TLS still names the host of the link.
 - **Job boards (T183).** The second kind of outbound request: `posting.fetch_page` — the same guard as the posting fetch (`_download`: http/https, public addresses, redirects by hand and checked, `VettedBackend`, 2 MB, no cookies), 5 s, any status is an answer. The addresses are built by the app from a fixed list of seven hosts and a name made of `[a-z0-9-]` (from the company's name) or taken from a link that matches a board's pattern (`board_of`: host and the path's start only); nothing a board answers is requested during a search. `_checked` refuses `linkedin.com` for every request — also when a redirect leads there. robots.txt of each host is read first and obeyed (agent `JobHunt`, else `*`). A listing is untrusted: parsed with patterns / `json.loads`, capped (300 offers, 12 000 characters of description, kept for student jobs only), an offer needs an `https://` link, and the page shows it through `esc` / `safeUrl`. A request is made only on a click (`POST`), never by a `GET`, at start or by an import (which only reads the leads' links to seed `company_sources`). "This is the job" takes a link the user chose (a candidate, or pasted): it is fetched through the same guard like any job link. No AI is involved.
@@ -979,8 +999,7 @@ JSON everywhere; errors are `{"error": {"code": str, "message": str}}` with a fi
 (title · organisation · dates from the Bank, the text from the AI), Skills as chips, then the fact check's list;
 every block has its character count against LinkedIn's limit (red when over) and **Copy**. Right: the focus
 line, EN / DE, Business / Hybrid / Technical, **Write kit** / **Write again**. Read-only texts; nothing is sent
-to LinkedIn. **Show in Finder (T78)** is a small button after every "Saved: `application_cvs/…`" (CV studio,
-letter tab, answers tab) and on each tailored card of the CVs view; the letter's PDF panel shows "a line runs
+to LinkedIn. The letter's PDF panel shows "a line runs
 out of the margin — see below" beside "1 page ✓" when `pdf.margin` is not empty (T76).
 
 ---
@@ -989,7 +1008,7 @@ out of the margin — see below" beside "1 page ✓" when `pdf.margin` is not em
 
 Keep the dashboard's visual language exactly: background `#191919`, sidebar `#141414`, panels `#222`, lime accent `#9cee69` with ink `#0f1a07`, category colours (technical lime, hybrid `#6ec8ff`, business `#ffb86b`), 14 px radius, pill search, chips, job cards with coloured thumb + initials avatar. `web/app.css` starts as a copy of the `<style>` block of `dashboard/template.html`.
 
-**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · LinkedIn (T79) · Research · *(bottom)* Sync status ("Sync · 12 min ago · 3 new" — one line, T85; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, the repository `origin` points to, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
+**Sidebar:** Home · *Jobs:* All / Berlin / Remote (DE) / From alerts / Saved · *Applications:* Pipeline / CVs · LinkedIn · *(bottom)* Sync status ("Sync · 12 min ago · 3 new" — one line, T85; a click opens the Sync dialog: per-list rows / new / merged / gone, alerts status, the repository `origin` points to, **Import again**, **Pull from GitHub & import**) and **Settings** with a connection dot (lime = AI connected, amber = not connected).
 
 **Home:** hero + pill search, the **first-run card** (T49, while `meta.setup.needed`: "Set up JobHunt · 1 of 3 done" — connect an AI → check your CV repo (folder found, the three Profiles parse, tectonic found; says how many bullets the Bank has) → make your first CV (opens the best fresh lead's CV tab); the first undone step has the primary button), **Today** (T36), stat tiles (Berlin, Remote, This week, High fit, Saved, Applied), rows: "Fresh this week · strong fit", "New from your alerts", "Remote picks".
 
@@ -1035,8 +1054,8 @@ Toasts as today (lime pill, bottom centre). Responsive rules of the dashboard ar
 2. **Guard heuristics** — the `experience` rule (T35) judges a sentence by word lists (usage, work, studying, denial) in two languages: it can miss a claim worded differently and flag an honest one (two such cases from the first real run are fixed, VERIFICATION §6); it is a warning for that reason and never removes anything. The `term` rule can false-positive (e.g. a hyphenated compound) or miss lower-case tools. Errors only cause a revert to the user's own bullet, so the failure mode is "less tailored", never "false claim".
 3. **German CVs** — entry titles stay in the Bank's language; `drift` is off for `de`, `new-capitalised` works there by context only (T60, §3.7); a reverted bullet falls back to English with a `language` warning in Fact check; a weaker variant is replaced by the better Bank wording only through one extra AI call (repair round) that translates it, otherwise it stays with a `variant` warning. Acceptable for v1; a bilingual Bank is the real fix (out of scope).
 3a. **Import heuristics (iteration 11)** — the TeX reader is not TeX: a CV built on its own macros (`\newcommand{\entry}…`) is read as text and needs the AI; a two-column PDF may come out interleaved (then many items are "not word for word" — listed, not blocking). The diff check proves that no *word* was added; it cannot prove that words were not attached to the wrong entry — the review screen is for that. Tailored CVs do not look like a moderncv / Awesome-CV original (D-32).
-3b. **Overleaf** — the real `git.overleaf.com` was not contacted by any test or script (rule of the iteration); the token path is proven against a Basic-auth git server on loopback. Overleaf's branch is `master` and it refuses force pushes and some file names; the app never forces. One workspace at a time; the store (`jobhunt.db`) is not keyed by workspace, so leads of a former workspace stay listed.
+3b. **Another CV folder** — the store (`jobhunt.db`) is not keyed by CV folder, so leads and Applications made with a former folder stay listed after `cv_repo` changes.
 4. **Posting fetch** — LinkedIn and several boards block automated reads; paste is the dependable path.
 5. **Tectonic** needs network on its very first run to fetch its bundle (already primed on this machine).
 6. **Subscription limits** — `claude -p` shares the user's plan limits and its output shape may change between CLI versions; the adapter checks `--version` and fails with a clear message.
-7. **Two writers of `tracker.md`** (the app and the Claude Code workflow in the CV repo): the app rewrites the table from the DB after importing it; a hand edit made between an import and the next app write could be lost. Mitigation: re-import right before every export.
+7. **`tracker.md` and Application folders of older versions** stay in the CV repo as they are; the app no longer reads or writes them.

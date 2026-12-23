@@ -87,9 +87,9 @@ def mueller(client):
     return lead_of(client, MUELLER)
 
 
-def test_checklist_of_an_untouched_lead_has_six_open_steps_in_order(deps, mueller):
+def test_checklist_of_an_untouched_lead_has_five_open_steps_in_order(deps, mueller):
     checklist = apply_checklist(mueller["id"], deps.store)
-    assert [s["key"] for s in checklist["steps"]] == ["cv_saved", "pushed", "cover_letter", "portal_opened", "applied", "follow_up"]
+    assert [s["key"] for s in checklist["steps"]] == ["cv_saved", "cover_letter", "portal_opened", "applied", "follow_up"]
     assert not any(steps(checklist).values()) and checklist["next"] == "cv_saved"
     assert all(s["label"] for s in checklist["steps"])
 
@@ -100,14 +100,13 @@ def test_checklist_follows_the_stored_facts_step_by_step(client, deps, clock, mu
     assert steps(apply_checklist(lead_id, deps.store))["cv_saved"] is False            # made, not saved
     client.post(f"/api/cv-versions/{version['id']}/save")
     now = apply_checklist(lead_id, deps.store)
-    assert steps(now) == {"cv_saved": True, "pushed": False, "cover_letter": False, "portal_opened": False,
-                          "applied": False, "follow_up": False} and now["next"] == "pushed"
+    assert steps(now) == {"cv_saved": True, "cover_letter": False, "portal_opened": False,
+                          "applied": False, "follow_up": False} and now["next"] == "cover_letter"
 
-    deps.store.add_event(lead_id, clock().isoformat(), "pushed", "Add application: Müller")
     client.post(f"/api/leads/{lead_id}/cover-letter", json={})
     assert client.post(f"/api/leads/{lead_id}/portal-opened").status_code == 200
     now = apply_checklist(lead_id, deps.store)
-    assert steps(now) == {"cv_saved": True, "pushed": True, "cover_letter": True, "portal_opened": True,
+    assert steps(now) == {"cv_saved": True, "cover_letter": True, "portal_opened": True,
                           "applied": False, "follow_up": False} and now["next"] == "applied"
 
     client.put(f"/api/leads/{lead_id}/application", json={"status": "applied"})
@@ -119,20 +118,18 @@ def test_checklist_follows_the_stored_facts_step_by_step(client, deps, clock, mu
     assert steps(apply_checklist(lead_id, deps.store))["follow_up"] is False
 
 
-def test_cv_saved_again_after_the_push_is_not_pushed_yet(client, deps, clock, mueller):
+def test_the_cv_step_names_the_last_version_chosen(client, deps, clock, mueller):
     lead_id = mueller["id"]
     client.post(f"/api/cv-versions/{make_cv(client, lead_id, category='hybrid')['id']}/save")
-    deps.store.add_event(lead_id, "2026-11-28T12:00:01+00:00", "pushed", "Add application")
-    assert steps(apply_checklist(lead_id, deps.store))["pushed"] is True
-    clock.now = clock.now.replace(hour=13)
     client.post(f"/api/cv-versions/{make_cv(client, lead_id, category='hybrid')['id']}/save")
-    assert steps(apply_checklist(lead_id, deps.store))["pushed"] is False
+    step = apply_checklist(lead_id, deps.store)["steps"][0]
+    assert (step["key"], step["done"], step["detail"]) == ("cv_saved", True, "v2")
 
 
 def test_lead_detail_carries_the_checklist_and_opening_the_portal_is_an_event(client, mueller):
     lead_id = mueller["id"]
     detail = client.get(f"/api/leads/{lead_id}").json()
-    assert detail["checklist"]["next"] == "cv_saved" and len(detail["checklist"]["steps"]) == 6
+    assert detail["checklist"]["next"] == "cv_saved" and len(detail["checklist"]["steps"]) == 5
     r = client.post(f"/api/leads/{lead_id}/portal-opened")
     assert steps(r.json()["checklist"])["portal_opened"] is True
     client.post(f"/api/leads/{lead_id}/portal-opened")                                 # a second click is not a second event

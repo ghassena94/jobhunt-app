@@ -202,16 +202,7 @@ def write_form_answers(lead: LeadInfo, posting_text: str | None, profile: Profil
 
 def answers_doc(answers: FormAnswers, questions: Sequence[str], comment: str, stated: Sequence[str] = ()) -> dict:
     """Form answers as they are stored (doc `form_answers`)."""
-    return {**answers.model_dump(), "questions": clean_questions(questions), "comment": comment, "stated": list(stated), "saved_path": None}
-
-
-def answers_markdown(lead: dict, answers: Sequence[dict]) -> str:
-    """`form_answers.md`: one section per question."""
-    parts = [f"# Form answers — {one_line(lead['company'])} — {one_line(lead['title'])}"]
-    for item in answers:
-        parts.append(f"## {one_line(item['question'])}")
-        parts.append(one_line(item["answer"]) or "_No answer yet._")
-    return "\n\n".join(parts) + "\n"
+    return {**answers.model_dump(), "questions": clean_questions(questions), "comment": comment, "stated": list(stated)}
 
 
 def make_documents(lead: dict, info: LeadInfo, posting_text: str | None, profile: Profile, provider: AIProvider, *, store,

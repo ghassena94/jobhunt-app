@@ -1,8 +1,8 @@
 // Answers tab — answers to the questions of an application form: three standard ones and up to
 // five the user pastes. Written from the bullet bank like the letter; plain text to copy into the form. Every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { esc, notesBox, factsNote, revealButton, toast } from '../util.js';
-import { act, api } from '../api.js';
+import { esc, notesBox, factsNote, toast } from '../util.js';
+import { api } from '../api.js';
 import { state } from '../state.js';
 
 const lang = ctx => ctx.answersLanguage || 'auto';
@@ -12,7 +12,6 @@ const words = text => (text.trim().match(/\S+/g) || []).length;
 const findingsBox = doc => notesBox(doc.findings, 'Nothing to note.', 'you paste');
 
 function answersPane(doc, ctx) {
-  const lead = ctx.detail.lead, app = ctx.detail.application;
   if (!doc) {
     return `<div class="panel"><div class="tag">Form answers</div>
       <p class="note">Most application portals ask the same things. Press “Write answers” and you get short, true answers to copy into the form: why this company, why you, a relevant project — plus the questions you paste from the form on the right.</p></div>`;
@@ -23,14 +22,10 @@ function answersPane(doc, ctx) {
         <div class="acts"><button class="btn" data-answer-copy="${i}">Copy</button><span class="note">${words(a.answer)} words</span></div>`
         : '<p class="note amber">No answer — your bullet bank and your comment do not say this. Write it yourself, or put the fact into the comment and write again.</p>'}
     </li>`;
-  const saved = !!doc.saved_path;
   return `<div class="panel"><div class="tag">Form answers · ${esc(doc.language === 'de' ? 'German' : 'English')}</div>
       <ol class="qas">${doc.answers.map(qa).join('')}</ol>
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
         <button class="btn" id="answers-copy-all">Copy all</button>
-        <button class="btn ${app?.folder && !saved ? 'pri' : ''}" id="answers-save" ${app?.folder ? '' : 'disabled'}>Save next to the CV</button>
-        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(doc.saved_path)}</code> ${revealButton(doc.saved_path)}`
-          : app?.folder ? 'Not in the application folder yet.' : `<a href="#/lead/${lead.id}/cv">Save a CV to applications</a> first — the answers go into the same folder.`}</span>
       </div></div>`;
 }
 
@@ -63,7 +58,7 @@ export function renderAnswersTab(body, ctx) {
 const asText = doc => doc.answers.map(a => `${a.question}\n${a.answer || '—'}`).join('\n\n');
 
 export async function answersClick(e, ctx, rerender) {
-  const t = e.target.closest('[data-answers-lang],[data-answer-copy],#answers-write,#answers-copy-all,#answers-save');
+  const t = e.target.closest('[data-answers-lang],[data-answer-copy],#answers-write,#answers-copy-all');
   if (!t) return false;
   const doc = ctx.detail.docs.form_answers;
   if (t.dataset.answersLang) { ctx.answersLanguage = t.dataset.answersLang; rerender(); return true; }
@@ -71,12 +66,6 @@ export async function answersClick(e, ctx, rerender) {
     const text = t.id === 'answers-copy-all' ? asText(doc) : doc.answers[Number(t.dataset.answerCopy)].answer;
     try { await navigator.clipboard.writeText(text); toast(t.id === 'answers-copy-all' ? 'All answers copied' : 'Answer copied'); }
     catch { toast('The browser did not allow copying — select the text and press ⌘C'); }
-    return true;
-  }
-  if (t.id === 'answers-save') {
-    const r = await act(api('POST', `/leads/${ctx.leadId}/form-answers/save`, {}));
-    if (r) { ctx.detail.docs.form_answers = r.form_answers; toast(`Saved to application_cvs/${r.form_answers.saved_path}`); }
-    rerender();
     return true;
   }
   if (t.id === 'answers-write') {

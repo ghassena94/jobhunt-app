@@ -54,7 +54,6 @@ def paths(tmp_path: Path, cv_repo: Path) -> Paths:
         home=tmp_path / "home",
         data_dir=tmp_path / "data",
         cv_repo=cv_repo,
-        reports_dir=tmp_path / "reports",
         port=8765,
     )
     # the jobs a user already has, in the database
@@ -80,9 +79,6 @@ def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw)
     kw.setdefault("fetch_posting", no_network)
     kw.setdefault("fetch_page", no_network)
     kw.setdefault("resolve_alert_link", lambda link: None)      # T203: no test asks click.stepstone.de
-    if "reveal" not in kw:                      # no test opens a Finder window (T78)
-        from jobhunt.reveal import RecordingReveal
-        kw["reveal"] = RecordingReveal()
     return Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
 
 

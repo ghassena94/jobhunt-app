@@ -1,11 +1,10 @@
 // CV studio — the drawer's CV tab: Generate, progress, PDF, what changed, keywords, ATS, regenerate.
 import { commentChanged, languageNote } from '../language.js';
-import { $, esc, revealButton, toast } from '../util.js';
+import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, awaitAnalysis, refreshMeta, state } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
-import { publishDialog } from '../publish.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
@@ -46,9 +45,10 @@ function pdfPane() {
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
       ${pagesMark(ctx.version)}${marginMark(ctx.version)}${atsMark(ctx.version)}${ctx.version?.language === 'de' ? '<span class="chip" title="German CV">DE</span>' : ''}
-      <span class="vacts">${ctx.version ? (ctx.version.saved_folder
-        ? `<span class="chip app" title="This version is in application_cvs/${esc(ctx.version.saved_folder)}">saved ✓</span>${revealButton(ctx.version.saved_folder)}`
-        : '<button class="btn pri" data-save title="Writes cv.tex, cv.pdf (also under its upload name), job.md — and the cover letter if the job has one — into your CV repo and adds the job to tracker.md. Nothing is committed.">Save to applications</button>') : ''}
+      <span class="vacts">${ctx.version ? (ctx.version.saved
+        ? '<span class="chip app" title="This version is the CV of your application">chosen ✓</span>'
+        : '<button class="btn pri" data-save title="Marks this version as the CV you send, and adds the job to your applications (to apply). No file is written.">Use for the application</button>') : ''}
+      <a class="btn" id="cv-download" href="/api/leads/${ctx.leadId}/upload/cv.pdf?version_id=${ctx.versionId}" download title="Download this PDF under the name a recruiter files it by">Download PDF</a>
       <a class="btn" href="/api/cv-versions/${ctx.versionId}/pdf" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
     <iframe class="pdf" title="CV preview" src="/api/cv-versions/${ctx.versionId}/pdf#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
   </div>`;
@@ -78,7 +78,7 @@ function packBox() {
   const failed = Object.keys(p.errors || {}).length;
   return `<div class="okbox ${failed ? 'warn' : ''}" id="pack-result"><b>Apply pack ${failed ? 'is partly ready' : 'is ready'}</b>
     <ul class="plain pack">
-      <li class="ok"><b>CV</b> ${p.cv === 'kept' ? 'kept — the job already had one' : 'made'} — read it on the left, then “Save to applications”.</li>
+      <li class="ok"><b>CV</b> ${p.cv === 'kept' ? 'kept — the job already had one' : 'made'} — read it on the left, then “Use for the application”.</li>
       ${line('Cover letter', p.letter, 'letter', p.errors?.letter)}
       ${line('Form answers', p.answers, 'answers', p.errors?.answers)}
     </ul></div>`;
@@ -325,16 +325,15 @@ function reviewPane() {
     </details>`;
 }
 
-// the shown version is saved — say what comes next where the eye is, not at the end of the column
+// the shown version is chosen for the application — say what comes next where the eye is, not at the end of the column
 function nextStrip() {
   const v = ctx.version, d = ctx.detail;
-  if (!v?.saved_folder) return '';
+  if (!v?.saved) return '';
   const steps = Object.fromEntries((d.checklist?.steps || []).map(s => [s.key, s.done]));
   const open = (d.checklist?.steps || []).filter(s => !s.done).length;
   const letter = `<a class="btn ${steps.cover_letter ? '' : 'pri'}" href="#/lead/${ctx.leadId}/letter">${steps.cover_letter ? 'Cover letter' : 'Next: cover letter →'}</a>`;
   const list = `<a class="btn ${steps.cover_letter && open ? 'pri' : ''}" href="#/lead/${ctx.leadId}/activity">${steps.applied ? 'Checklist' : steps.cover_letter ? 'Next: apply — checklist →' : 'Apply checklist'}</a>`;
-  const push = steps.pushed ? '' : '<button class="btn" data-publish title="Commits the saved files and pushes them to GitHub — after you confirm">Commit &amp; push…</button>';
-  return `<div class="okbox nextstrip" id="cv-next"><span>✓ v${v.n} is saved${open ? ` · ${open} step${open === 1 ? '' : 's'} left on the checklist` : ' · checklist complete'}</span><span class="acts">${letter}${list}${push}</span></div>`;
+  return `<div class="okbox nextstrip" id="cv-next"><span>✓ v${v.n} is your CV for this application${open ? ` · ${open} step${open === 1 ? '' : 's'} left on the checklist` : ' · checklist complete'}</span><span class="acts">${letter}${list}</span></div>`;
 }
 
 // where the requests are spent, how many of today's are used
@@ -497,7 +496,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-publish],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-pack,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // nothing is written before the second click
     const o = ctx.version.outcome;
@@ -565,16 +564,7 @@ $('#drawer').addEventListener('click', async e => {
     if (!r) return;
     await reloadDetail();
     await selectVersion(ctx.versionId);
-    toast(r.letter?.pdf_error ? 'CV saved — the letter’s PDF could not be made (see the Cover letter tab)'
-      : r.letter?.saved_pdf ? `CV and cover letter saved to application_cvs/${r.folder}` : `Saved to application_cvs/${r.folder}`);
-    return render();
-  }
-  if (t.dataset.publish !== undefined) {
-    const done = await publishDialog(ctx.leadId);
-    if (!done) return;
-    ctx.published = done;
-    await reloadDetail();
-    toast(`✓ Pushed “${done.message || 'earlier commit'}”. ${done.reminder || ''}`);
+    toast(`v${ctx.version.n} is the CV of your application — download it with “Download PDF”`);
     return render();
   }
   if (t.dataset.useKeyword) {                   // no request — the feedback box gets the line, the user regenerates

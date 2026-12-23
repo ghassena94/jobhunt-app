@@ -1,5 +1,5 @@
-"""Routes of the documents around an application: cover letter (T21), form answers (T33), follow-up
-(T25) and interview prep (T22). The language of each is `Deps.language` — the one rule (T63). Thin: each validates, calls one function of `letters` / `pack` / `prep` /
+"""Routes of the documents around an application: cover letter, form answers, follow-up
+and interview prep. The language of each is `Deps.language` — the one rule. Thin: each validates, calls one function of `letters` / `pack` / `prep` /
 `applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..ai import AIError
-from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, NoApplication, PathNotAllowed, interview_day, save_cover_letter, save_form_answers
+from ..applications import INTERVIEW_FOLLOW_UP_DAYS, THANK_YOU_DAYS, interview_day
 from ..contacts import first_contact, match_contact, people_view
 from ..language import form_of_address
 from ..cv.commentfacts import said_sentences
@@ -20,7 +20,7 @@ from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
 from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
 from ..uploadnames import header_name, upload_names
-from ..pack import MAX_QUESTION_CHARS, answers_doc, answers_markdown, write_form_answers
+from ..pack import MAX_QUESTION_CHARS, answers_doc, write_form_answers
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
 from .extras import ai_failed
@@ -109,7 +109,7 @@ def put_sentence_back(lead_id: int, body: PutBackBody, request: Request):
         changed = put_back(doc, body.finding)
     except NothingToPutBack:
         raise ApiError(409, "nothing_to_put_back", "That finding removed no sentence — or the sentence is back already.") from None
-    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "saved_path", "saved_pdf", "pdf")})
+    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "pdf")})
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
@@ -121,7 +121,7 @@ def _letter(deps, lead_id: int) -> dict:
 
 
 def _header(deps, lead: dict, profile) -> str:
-    """The letter's header is the CV's (T99): the link texts of Settings, and what the job's newest CV changed."""
+    """The letter's header is the CV's: the link texts of Settings, and what the job's newest CV changed."""
     from ..cv.layout import Layout, apply_links
     layout = deps.default_layout()
     versions = deps.store.list_versions(lead["id"])
@@ -134,7 +134,7 @@ def _header(deps, lead: dict, profile) -> str:
 
 
 def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:
-    """The PDF of the stored letter (T69), compiled if it has to be; the letter's doc then carries what
+    """The PDF of the stored letter, compiled if it has to be; the letter's doc then carries what
     came out (`pdf`). Returns (doc, files). Raises ApiError (the Bank can not be read) and CompileError."""
     profile = _profile(deps, lead)
     names = upload_names(candidate_name(profile), lead["company"], doc.get("language") or "en")
@@ -190,7 +190,7 @@ def put_recipient(lead_id: int, body: RecipientBody, request: Request):
     _lead(deps, lead_id)
     doc = _letter(deps, lead_id)
     lines = clean_recipient(body.text)
-    deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None, saved_pdf=None)
+    deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None)
     return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
 
 
@@ -203,7 +203,7 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
         name = ""
     letter = docs.get("cover_letter") or {}
     names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting, follow_cv=True).language)
-    saved = [v for v in versions if v.get("saved_folder")]
+    saved = [v for v in versions if v["saved"]]
     chosen = (saved or versions or [None])[-1]
     return {"cv": names.cv, "letter": names.letter, "cv_version_id": chosen["id"] if chosen else None,
             "recipient": clean_recipient(letter.get("recipient")) or default_recipient(lead["company"], (posting or {}).get("text"))}
@@ -211,13 +211,14 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
 
 @router.get("/leads/{lead_id}/upload/cv.pdf")
 def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None):
-    """The CV as a download under its recruiter name: the version given, else the saved one, else the newest."""
+    """The CV as a download under its recruiter name: the version given, else the one chosen for the application,
+    else the newest."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     versions = deps.store.list_versions(lead_id)
     if version_id is not None:
         versions = [v for v in versions if v["id"] == version_id]
-    chosen = ([v for v in versions if v.get("saved_folder")] or versions or [None])[-1]
+    chosen = ([v for v in versions if v["saved"]] or versions or [None])[-1]
     version = deps.store.get_version(chosen["id"]) if chosen else None
     if version is None:
         raise not_found("CV")
@@ -227,40 +228,6 @@ def get_upload_cv(lead_id: int, request: Request, version_id: int | None = None)
         raise not_found("PDF")
     name = upload_names(header_name(version["tex"]), lead["company"], version.get("language") or "en").cv
     return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
-
-
-def save_letter_files(deps, lead: dict, doc: dict) -> dict:
-    """Write the letter into the application folder: `cover_letter.md`, and — when it compiles —
-    `cover_letter.tex` and the PDF under its recruiter name. Returns {cover_letter, path, pdf_error}.
-    Raises NoApplication, PathNotAllowed; a letter that does not compile is still saved as text."""
-    files, pdf_name, pdf_error = {}, None, None
-    try:
-        doc, stored = letter_pdf(deps, lead, doc)
-        pdf_name = doc["pdf"]["filename"]
-        files = {"cover_letter.tex": stored.tex.read_bytes(), pdf_name: stored.pdf.read_bytes()}
-    except CompileError as exc:
-        pdf_error = _compile_failed(exc).message
-    except ApiError as exc:                                   # the Bank can not be read: the text is still the user's
-        pdf_error = exc.message
-    path = save_cover_letter(lead["id"], doc["text"], store=deps.store, cv_repo=deps.cv_repo(), clock=deps.clock, files=files)
-    folder = deps.store.get_application(lead["id"])["folder"]
-    deps.store.update_doc(doc["id"], saved_path=f"{folder}/{path.name}", saved_pdf=f"{folder}/{pdf_name}" if pdf_name else None)
-    return {"cover_letter": deps.store.latest_doc(lead["id"], "cover_letter"), "path": str(path), "pdf_error": pdf_error}
-
-
-@router.post("/leads/{lead_id}/cover-letter/save")
-def save_letter(lead_id: int, request: Request):
-    """Write the letter next to the saved CV: the text, its tex and the PDF a portal wants (T69)."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    doc = _letter(deps, lead_id)
-    try:
-        return save_letter_files(deps, lead, doc)
-    except NoApplication:
-        raise ApiError(409, "no_application", "Save a CV to applications first — the letter is stored in the "
-                       "same folder, next to cv.pdf.") from None
-    except PathNotAllowed:
-        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
 
 
 Question = Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
@@ -293,45 +260,25 @@ def make_form_answers(lead_id: int, body: AnswersBody, request: Request):
                                                result.model, deps.stamp())}
 
 
-@router.post("/leads/{lead_id}/form-answers/save")
-def save_answers(lead_id: int, request: Request):
-    """Write form_answers.md next to the saved CV."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    doc = deps.store.latest_doc(lead_id, "form_answers")
-    if doc is None:
-        raise ApiError(409, "no_form_answers", "There are no form answers yet — write them first.")
-    try:
-        path = save_form_answers(lead_id, answers_markdown(lead, doc["answers"]), store=deps.store, cv_repo=deps.cv_repo(),
-                                 clock=deps.clock)
-    except NoApplication:
-        raise ApiError(409, "no_application", "Save a CV to applications first — the answers are stored in the "
-                       "same folder, next to cv.pdf.") from None
-    except PathNotAllowed:
-        raise ApiError(400, "path_not_allowed", "That folder is outside application_cvs/ — nothing was written") from None
-    deps.store.update_doc(doc["id"], saved_path=f"{deps.store.get_application(lead_id)['folder']}/{path.name}")
-    return {"form_answers": deps.store.latest_doc(lead_id, "form_answers"), "path": str(path)}
-
-
 class FollowUpBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     language: Literal["auto", "en", "de"] = "auto"
-    kind: Literal["auto", "status", "thank_you", "after_interview"] = "auto"      # T157
+    kind: Literal["auto", "status", "thank_you", "after_interview"] = "auto"
 
 
 def mail_kind(application: dict, today) -> str:
-    """The e-mail an application needs now (T157): a thank-you on the day of the interview and the two after it
+    """The e-mail an application needs now: a thank-you on the day of the interview and the two after it
     (unless one was sent), a follow-up about the interview later; before an interview — or without one — the
     question about the application."""
     if application.get("status") != "interview":
         return "status"
     day = interview_day(application.get("interview"))
     if day is None or day > today:
-        return "before"                 # T177: somebody answered — before the interview there is nothing to chase
+        return "before"                 # somebody answered — before the interview there is nothing to chase
     after = (today - day).days
     if after <= THANK_YOU_DAYS and not application["interview"].get("thanked_on"):
         return "thank_you"
-    # between the thank-you and the day a follow-up is fine there is nothing to send (review 18)
+    # between the thank-you and the day a follow-up is fine there is nothing to send
     return "after_interview" if after >= INTERVIEW_FOLLOW_UP_DAYS else "wait"
 
 
@@ -370,13 +317,13 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
 
 
 def mail_contact(deps, lead_id: int, application: dict, kind: str) -> dict[str, str]:
-    """Whom a follow-up or a thank-you is addressed to (T166) — {name, email}: after an interview the interviewer,
+    """Whom a follow-up or a thank-you is addressed to — {name, email}: after an interview the interviewer,
     when the user named one; else the first person among the job's contacts (the posting's, or the user's own)."""
     meeting = application.get("interview") or {}
     lead = deps.store.get_lead(lead_id)
     people = people_view(deps.store, lead, deps.store.get_posting(lead_id))
     if kind != "status" and meeting.get("interviewer"):
-        # T177: the interviewer is one of the job's contacts — their address is known; nobody's address is guessed
+        # the interviewer is one of the job's contacts — their address is known; nobody's address is guessed
         known = match_contact(meeting["interviewer"], people["contacts"])
         return {"name": meeting["interviewer"], "email": (known or {}).get("email", "")}
     person = first_contact(people)
@@ -413,7 +360,7 @@ def make_prep(lead_id: int, request: Request, body: PrepBody | None = None):
     return {"interview_prep": with_bullets(stored, profile)}
 
 
-# ---- interview prep for one CV version, line by line (T122) ---------------------------------------------------
+# ---- interview prep for one CV version, line by line ---------------------------------------------------
 
 def _cv_prep_kind(version_id: int) -> str:
     return f"cv_prep:{version_id}"

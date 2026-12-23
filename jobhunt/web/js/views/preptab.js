@@ -7,14 +7,14 @@ import { refreshMeta, state } from '../state.js';
 import { rich } from '../diff.js';
 
 // T122 — the CV you send, line by line: the question each bullet invites and the STAR story to have ready. The
-// sheet belongs to one CV version — the one that was saved for the application (the CV you send), else the newest;
+// sheet belongs to one CV version — the one chosen for the application (the CV you send), else the newest;
 // another version can be chosen (T131). It is read once per version, without an AI request.
 function cvPrepPanel(body, ctx, connected) {
-  const versions = ctx.detail.versions || [], saved = versions.filter(x => x.saved_folder);
+  const versions = ctx.detail.versions || [], saved = versions.filter(x => x.saved);
   const sent = saved[saved.length - 1], v = versions.find(x => x.id === ctx.cvPrepPick) || sent || versions[versions.length - 1];
   const pick = versions.length > 1 ? `<div class="acts" id="cvprep-versions" style="align-items:center;margin:6px 0"><span class="note">For which CV?</span>
-      ${versions.map(x => `<button class="btn sm ${x.id === v.id ? 'pri' : ''}" data-cvprep-version="${x.id}" ${ctx.cvPrepping ? 'disabled' : ''} title="${x.saved_folder ? 'Saved to your applications — the CV you send' : 'Not saved'}">v${x.n}${x.saved_folder ? ' · saved' : ''}</button>`).join('')}
-      <span class="note">${sent ? (v.id === sent.id ? 'the CV you saved for this application' : `not the one you saved (v${sent.n})`) : 'none is saved yet — the newest is taken'}</span></div>` : '';
+      ${versions.map(x => `<button class="btn sm ${x.id === v.id ? 'pri' : ''}" data-cvprep-version="${x.id}" ${ctx.cvPrepping ? 'disabled' : ''} title="${x.saved ? 'Chosen for the application — the CV you send' : 'Not chosen'}">v${x.n}${x.saved ? ' · chosen' : ''}</button>`).join('')}
+      <span class="note">${sent ? (v.id === sent.id ? 'the CV you chose for this application' : `not the one you chose (v${sent.n})`) : 'none is chosen yet — the newest is taken'}</span></div>` : '';
   if (!v) return `<div class="panel" id="cvprep"><div class="tag">Your CV, line by line</div>
       <p class="note">Make a CV for this job first — then you can prepare the story behind each of its bullets.</p></div>`;
   if (ctx.cvPrepFor !== v.id) {

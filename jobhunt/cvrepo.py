@@ -1,5 +1,5 @@
-"""The CV repo, read only: `git pull --ff-only`, and what the app reads from it besides the Bank — the
-applications of tracker.md. Used at start (`create_app`) and by the CV-repo routes; nothing here is a route."""
+"""The CV repo, read only: `git pull --ff-only`, and the check that it is there. Used at start (`create_app`) and
+by the CV-repo routes; nothing here is a route."""
 from __future__ import annotations
 
 import logging
@@ -27,18 +27,21 @@ def pull_cv_repo(deps: Deps) -> dict[str, Any]:
 
 
 def read_cv_repo(deps: Deps) -> str | None:
-    """Read tracker.md into the Applications, and note where companies list their own jobs. A missing or broken
-    CV repo is reported, never fatal: → the error, or None."""
+    """Check that the CV repo is there, and note where companies list their own jobs. A missing CV repo is
+    reported, never fatal: → the error, or None."""
     cv_repo = deps.cv_repo()
-    if not (cv_repo / "application_cvs").is_dir():
-        return f"CV repo not found at {cv_repo}"
+    if not cv_repo.is_dir():
+        return f"CV repo not found at {cv_repo}"                            # a folder without a bank is one import away, not missing
     try:
         from .careers import seed_sources
-        from .leads.tracker import import_tracker
-        now = stamp(deps.clock())
-        import_tracker(cv_repo, deps.store, now)
-        seed_sources(deps.store, now)                       # where a company lists its own jobs, from the jobs' links
+        seed_sources(deps.store, stamp(deps.clock()))                       # where a company lists its own jobs, from the jobs' links
     except Exception as exc:  # the app must still start so the user can fix the path in Settings
         log.exception("reading the CV repo failed")
         return f"Reading the CV repo failed: {exc}"
     return None
+
+
+def can_pull(deps: Deps) -> bool:
+    """Pull only a CV repo the app has set up (a bank or `application_cvs/`) that is a git repository of its own."""
+    from .workspace import is_cv_repo
+    return deps.git is not None and is_cv_repo(deps.cv_repo()) and deps.git.is_repo()

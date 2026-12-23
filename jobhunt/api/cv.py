@@ -341,7 +341,6 @@ def save_entry_to_bank(version_id: int, body: EntryBankBody, request: Request):
         raise ApiError(422, "invalid_request", str(exc)) from None
     except ProfileError as exc:
         raise ApiError(409, "profile_error", f"Your bullet bank could not be read: {exc}") from None
-    deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
     return {"entry_id": addition.entry_id, "entry": addition.entry, "section": addition.section, "bullet_ids": addition.bullet_ids,
             "diff": addition.diff, "file": bank.BANK_FILE}
 

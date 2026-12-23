@@ -1,6 +1,6 @@
 // Cover letter tab — the AI writes it from the bullet bank and the posting, the user edits. Plain text; every string is escaped.
 import { commentChanged, languageNote } from '../language.js';
-import { $, esc, notesBox, factsNote, revealButton, toast } from '../util.js';
+import { $, esc, notesBox, factsNote, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { confirmDialog } from '../dialog.js';
 import { state } from '../state.js';
@@ -47,14 +47,13 @@ function pdfPanel(ctx, letter, dirty) {
 const findingsBox = letter => notesBox(letter.findings, 'Nothing to note.', 'you send it', true);
 
 export function renderLetterTab(body, ctx) {
-  const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead, app = ctx.detail.application;
+  const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead;
   const connected = !!state.meta?.provider?.connected;
   const text = ctx.letterDraft ?? (letter ? letter.text : '');
   const dirty = !!letter && ctx.letterDraft != null && ctx.letterDraft.trim() !== letter.text;
   const canWrite = connected && !ctx.lettering;
   const hint = !connected ? '<p class="note amber">Connect an AI in <a href="#/settings">Settings</a> to have the letter written — or type your own on the left.</p>'
     : !ctx.detail.posting ? `<p class="note amber">No posting yet — the letter is written from the job title only. <a href="#/lead/${lead.id}/posting">Paste the posting</a> for a better one.</p>` : '';
-  const saved = letter?.saved_path && !dirty;
   body.innerHTML = `<div class="studio letter">
     <div class="side2"><div class="panel">
       <div class="tag">Cover letter${letter ? ` · ${esc(letter.language === 'de' ? 'German' : 'English')} · ${words(text)} words` : ''}</div>
@@ -62,9 +61,6 @@ export function renderLetterTab(body, ctx) {
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
         <button class="btn ${dirty || (!letter && text.trim()) ? 'pri' : ''}" id="letter-keep" ${dirty || (!letter && text.trim()) ? '' : 'disabled'}>Save edits</button>
         <button class="btn" id="letter-copy" ${text.trim() ? '' : 'disabled'}>Copy</button>
-        <button class="btn ${letter && app?.folder && !saved ? 'pri' : ''}" id="letter-save" ${text.trim() && app?.folder ? '' : 'disabled'} title="Writes cover_letter.md, cover_letter.tex and the PDF under its upload name into the application folder. Nothing is committed.">Save next to the CV</button>
-        <span class="note">${saved ? `Saved: <code>application_cvs/${esc(letter.saved_pdf || letter.saved_path)}</code> ${revealButton(letter.saved_pdf || letter.saved_path)}`
-          : app?.folder ? 'Not in the application folder yet.' : `<a href="#/lead/${lead.id}/cv">Save a CV to applications</a> first — the letter goes into the same folder.`}</span>
       </div>
     </div>${letter ? pdfPanel(ctx, letter, dirty) : `<div class="panel" id="letter-pdf-later"><div class="tag">PDF for the upload</div>
       <p class="note">Comes after the text: once a letter is written (“Write letter” on the right) or typed and saved, this box sets it as a one-page PDF in your CV’s design — Recipient, <b>Make PDF</b>, <b>Download both</b>.</p></div>`}</div>
@@ -117,7 +113,7 @@ function download(href) {
 }
 
 export async function letterClick(e, ctx, rerender) {
-  const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-save,#letter-pdf,#letter-both');
+  const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-pdf,#letter-both');
   if (!t) return false;
   if (t.dataset.letterLang) { ctx.letterLanguage = t.dataset.letterLang; rerender(); return true; }
   const current = ctx.detail.docs.cover_letter;
@@ -156,18 +152,6 @@ export async function letterClick(e, ctx, rerender) {
   }
   if (t.id === 'letter-keep') {
     if (await keep(ctx)) toast('Edits saved');
-    rerender();
-    return true;
-  }
-  if (t.id === 'letter-save') {
-    if (dirty && !await keep(ctx)) return true;
-    if (!await keepRecipient(ctx)) return true;
-    const r = await act(api('POST', `/leads/${ctx.leadId}/cover-letter/save`, {}));
-    if (r) {
-      ctx.detail.docs.cover_letter = r.cover_letter;
-      ctx.pdfError = r.pdf_error || '';
-      toast(r.pdf_error ? 'The text was saved — the PDF could not be made' : `Saved to application_cvs/${r.cover_letter.saved_pdf || r.cover_letter.saved_path}`);
-    }
     rerender();
     return true;
   }

@@ -1,5 +1,5 @@
 """The jobs every test starts with (tests/fixtures/leads.json): written straight into the database, the way the
-app stores them. Lead ids follow the order of the file, starting at 1."""
+app stores them. Lead ids follow the order of the file, starting at 1. Two of them already have an Application."""
 from __future__ import annotations
 
 import json
@@ -22,3 +22,15 @@ def seed_leads(store: Store, now: str) -> None:
                 db.executemany("INSERT INTO lead_history(lead_id, at, kind, detail) VALUES (?, ?, ?, ?)",
                                [(lead_id, h["at"], h["kind"], h["detail"]) for h in lead["history"]])
             db.close()
+
+    by_company = {lead["company"]: lead["id"] for lead in store.list_leads()}
+    for company, fields in APPLICATIONS.items():
+        store.upsert_application(by_company[company], now=now, **fields)
+
+
+# the Applications the candidate already had before the first test
+APPLICATIONS = {
+    "Wingtip Consulting": {"status": "applied", "applied_on": "2026-11-20", "created_on": "2026-11-20",
+                           "next_step": "Follow up on 2026-11-27"},
+    "Humongous Insurance": {"status": "rejected", "applied_on": "2026-11-10", "created_on": "2026-11-10"},
+}

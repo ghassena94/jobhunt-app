@@ -24,7 +24,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_REPO = ROOT / "tests" / "fixtures" / "cv_repo"
-FIXTURE_REPORTS = ROOT / "tests" / "fixtures" / "reports"
 FIXTURE_IMPORT = ROOT / "tests" / "fixtures" / "import"
 
 
@@ -60,8 +59,8 @@ class Server:
     def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False,
                  now: str | None = None) -> None:
         self.now = now                    # T170: the moment the process's clock stands at (JOBHUNT_NOW); None: the real clock
-        # fresh (iteration 11): a new install — no CV repo anywhere; `self.overleaf` is a bare repository that stands in
-        # for an Overleaf project (branch master, one main.tex in moderncv). Nothing of the user's is near it.
+        # fresh: a new install — no CV repo chosen yet; `self.my_cv` is a folder with the candidate's own CV (one main.tex
+        # in moderncv) and no bullet bank. Nothing of the user's is near it.
         self.fresh = fresh
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
         # T59: a scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
@@ -70,7 +69,7 @@ class Server:
         self.provider = provider          # None: a first start — no AI connected (T49)
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
-        self.overleaf = self.tmp / "overleaf" / "64f0c2a9b1d3e45f67a8b9c0"
+        self.my_cv = self.tmp / "my-cv"
         self.cv_repo = self.tmp / "cv_repo"
         self.port = free_port()
         self.base = f"http://127.0.0.1:{self.port}"
@@ -81,7 +80,6 @@ class Server:
         if not self.fresh:
             shutil.copytree(FIXTURE_REPO, self.cv_repo)
             self._jobs_in_the_database()
-        shutil.copytree(FIXTURE_REPORTS, self.tmp / "reports")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBHUNT_", "ANTHROPIC_"))}
         env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")       # the user's git config plays no part
         self.git_env = env.copy()
@@ -93,21 +91,13 @@ class Server:
                          ("push", "-q", "-u", "origin", "main")):
                 self.run_git(self.cv_repo, *args)
         if self.fresh:
-            self.overleaf.parent.mkdir(parents=True)
-            seed = self.tmp / "overleaf-seed"
-            seed.mkdir()
-            shutil.copy(FIXTURE_IMPORT / "moderncv.tex", seed / "main.tex")
-            self.run_git(self.tmp, "init", "-q", "--bare", "-b", "master", str(self.overleaf))
-            for args in (("init", "-q", "-b", "master"), ("add", "-A"),
-                         ("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.org", "commit", "-q", "-m", "Created in Overleaf"),
-                         ("push", "-q", str(self.overleaf), "master")):
-                self.run_git(seed, *args)
+            self.my_cv.mkdir()
+            shutil.copy(FIXTURE_IMPORT / "moderncv.tex", self.my_cv / "main.tex")
         else:
             env.update(JOBHUNT_CV_REPO=str(self.cv_repo))
         env.update(JOBHUNT_PORT=str(self.port), JOBHUNT_KEYCHAIN="0",          # the real Keychain is never touched
                    JOBHUNT_DATA_DIR=str(self.tmp / "data"), JOBHUNT_HOME=str(self.tmp / "home"),
-                   JOBHUNT_REPORTS_DIR=str(self.tmp / "reports"), JOBHUNT_NO_FETCH="1",
-                   JOBHUNT_NO_REVEAL="1")
+                   JOBHUNT_NO_FETCH="1")
         if self.provider:
             env.update(JOBHUNT_PROVIDER=self.provider)
         if self.now:

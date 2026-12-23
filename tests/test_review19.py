@@ -200,20 +200,6 @@ def test_sentence_ends_after_a_single_capital_and_before_a_word_that_begins_like
     assert sentences("z. B. Python. Dr. J. Weber kommt am 3. März.") == ["z. B. Python.", "Dr. J. Weber kommt am 3. März."]
 
 
-# suspected by the review, confirmed here
-def test_the_link_the_user_picked_is_not_where_the_job_was_found(paths, clock):
-    """`job.md` says "Found via:" — the lists' platforms, not the page the user picked for the posting."""
-    from tests.conftest import make_client, make_deps
-    deps = make_deps(paths, clock)
-    client = make_client(deps)
-    job = linkedin_job(client)
-    client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": "https://contentbird.jobs.personio.de/job/2902984"})
-    stored = deps.store.get_lead(job["id"])
-    assert stored["platforms"][0]["name"] == "Company site"
-    from jobhunt.applications import found_via_of
-    assert found_via_of(stored) == "Link"
-
-
 def test_this_is_the_job_fetches_the_page_that_was_picked(paths, clock):
     """Also for a job that has another link the app may read: the picked page is the one that is read."""
     from jobhunt.posting import PostingText

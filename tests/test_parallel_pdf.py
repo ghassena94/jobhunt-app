@@ -16,7 +16,6 @@ import pypdf
 
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.library import cv_pdf
-from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
 from tests.test_api_leads import lead_of
 from tests.test_api_letterpdf import write_letter
@@ -47,10 +46,9 @@ def together(calls):
 
 def test_six_parallel_requests_for_one_document_compile_it_once(cv_repo, tmp_path):
     compiler, data = SlowCompiler(), tmp_path / "data"
-    store = Store(tmp_path / "t.db")
 
     def read():
-        return cv_pdf("general", cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler).read_bytes()
+        return cv_pdf("general", cv_repo=cv_repo, data_dir=data, compiler=compiler).read_bytes()
 
     got = together([read] * 6)
     assert len(compiler.calls) == 1                                     # the others waited and took the cached file
@@ -60,9 +58,8 @@ def test_six_parallel_requests_for_one_document_compile_it_once(cv_repo, tmp_pat
 
 def test_two_documents_do_not_wait_for_each_other(cv_repo, tmp_path):
     compiler, data = SlowCompiler(wait=0.3), tmp_path / "data"
-    store = Store(tmp_path / "t.db")
     began = time.monotonic()
-    together([lambda name=name: cv_pdf(name, cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler) for name in ("general", "bank")])
+    together([lambda name=name: cv_pdf(name, cv_repo=cv_repo, data_dir=data, compiler=compiler) for name in ("general", "bank")])
     assert len(compiler.calls) == 2 and time.monotonic() - began < 0.55      # side by side, not one after the other
 
 
@@ -84,14 +81,13 @@ def test_pdf_and_ats_in_parallel_after_the_cache_is_deleted(paths, clock):
 
 def test_a_new_version_of_the_document_replaces_the_cached_one_and_only_that(cv_repo, tmp_path):
     compiler, data = FakeCompiler(), tmp_path / "data"
-    store = Store(tmp_path / "t.db")
-    first = cv_pdf("general", cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler)
-    other = cv_pdf("bank", cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler)
+    first = cv_pdf("general", cv_repo=cv_repo, data_dir=data, compiler=compiler)
+    other = cv_pdf("bank", cv_repo=cv_repo, data_dir=data, compiler=compiler)
     tex = cv_repo / "main.tex"
     os.utime(tex, ns=(tex.stat().st_atime_ns, tex.stat().st_mtime_ns + 10 ** 9))
-    second = cv_pdf("general", cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler)
+    second = cv_pdf("general", cv_repo=cv_repo, data_dir=data, compiler=compiler)
     assert second != first and second.is_file() and not first.exists() and other.is_file()
-    assert cv_pdf("general", cv_repo=cv_repo, store=store, data_dir=data, compiler=compiler) == second and len(compiler.calls) == 3
+    assert cv_pdf("general", cv_repo=cv_repo, data_dir=data, compiler=compiler) == second and len(compiler.calls) == 3
 
 
 # ---- the letter's PDF: the same shape ---------------------------------------------------------------------------------

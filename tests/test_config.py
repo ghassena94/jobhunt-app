@@ -1,4 +1,4 @@
-"""S8 — ConfigStore in a temp home: file modes, atomic update, masking, env fallback."""
+"""ConfigStore in a temp home: file modes, atomic update, masking, env fallback."""
 import json
 import logging
 import stat
@@ -37,7 +37,7 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
         "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2", "cv_repo": None,
         "pull_on_start": True, "alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True,
         "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
-        "default_language": "auto", "ai_tested": None, "workspace": None, "git_token": None,
+        "default_language": "auto", "ai_tested": None,
         "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
     assert [p.name for p in home.iterdir()] == ["config.json"]   # no temp file left behind
     assert ConfigStore(home).load() == config                    # a new store reads the same
@@ -54,6 +54,27 @@ def test_a_config_file_with_the_old_fact_check_switches_still_loads(tmp_path):
     store.update(weekly_goal=4)
     saved = json.loads((home / "config.json").read_text())
     assert saved["weekly_goal"] == 4 and "fact_check" not in saved and "strict_names" not in saved
+
+
+def test_an_old_config_with_the_removed_git_and_workspace_keys_loads_and_drops_them(tmp_path):
+    """Settings the app no longer has (the Git token, the Overleaf workspace, the fact-check switches) load without
+    error, never show, and are gone from the file after the next save."""
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    old = {"git_token": "olp_Ab3dEf6hIj9kLmN0pQrStUvWxYz12345",
+           "workspace": {"kind": "overleaf", "url": "https://git.overleaf.com/0123456789abcdef01234567"},
+           "fact_check": True, "strict_names": False, "weekly_goal": 3, "cv_repo": str(tmp_path / "cv")}
+    (home / "config.json").write_text(json.dumps(old))
+    (home / "config.json").chmod(0o600)
+    store = ConfigStore(home)
+    config = store.load()
+    assert (config.weekly_goal, config.cv_repo) == (3, str(tmp_path / "cv"))
+    removed = {"git_token", "workspace", "fact_check", "strict_names"}
+    assert not removed & set(store.public_view()) and "olp_" not in str(store.public_view()) + repr(config)
+    store.update(weekly_goal=4)
+    saved = json.loads((home / "config.json").read_text())
+    assert (saved["weekly_goal"], saved["cv_repo"]) == (4, str(tmp_path / "cv"))
+    assert not removed & set(saved) and "olp_" not in (home / "config.json").read_text()
 
 
 def test_update_changes_only_what_is_given_and_tightens_loose_modes(tmp_path):

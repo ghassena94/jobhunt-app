@@ -38,7 +38,6 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     JOBHUNT_HOST=0.0.0.0 \
-    JOBHUNT_NO_REVEAL=1 \
     JOBHUNT_LOG_LEVEL=info
 
 CMD ["python", "-m", "jobhunt"]

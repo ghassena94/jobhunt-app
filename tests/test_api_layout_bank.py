@@ -6,7 +6,7 @@ from jobhunt.profile import bullet_id, load_profile
 from jobhunt.store import Store
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_git_publish import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
+from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
 from tests.test_profile import ACME, BSC
 
 FACT = "Built a data quality pipeline that validates nightly exports."
@@ -230,18 +230,16 @@ def test_a_proposed_bullet_is_in_the_bank_only_after_the_click(client, deps, cv_
     assert client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"][0]["in_bank"] is True
 
 
-def test_a_bank_the_app_changed_is_part_of_the_next_commit_and_push(app, cv_repo, remote):
-    """Nothing leaves the Mac without the click — and a bullet added here must reach Overleaf with it."""
+def test_add_to_bank_changes_the_file_on_this_mac_and_never_commits_or_pushes(app, cv_repo, remote, recorder):
+    """The bullet is written into master_cv.tex; nothing is added, committed or pushed."""
     deps, client = app
-    assert client.get("/api/git/status").json()["files"] == []
+    head = git(remote, "rev-parse", "main")
+    recorder.commands.clear()
     assert client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT}).status_code == 200
-    status = client.get("/api/git/status").json()
-    assert (status["files"], status["message"]) == (["master_cv.tex"], "Add to bullet bank: 1 file")
-    pushed = client.post("/api/git/commit-push", json={}).json()
-    assert pushed["pushed"] is True and pushed["files"] == ["master_cv.tex"]
-    assert "\\item " + FACT in git(remote, "show", "main:master_cv.tex")
-    (cv_repo / "master_cv.tex").write_text("% my own edit\n" + (cv_repo / "master_cv.tex").read_text())
-    assert client.get("/api/git/status").json()["files"] == []            # an edit by hand is still the user's to commit
+    assert "\\item " + FACT in (cv_repo / "master_cv.tex").read_text()
+    assert git(cv_repo, "status", "--porcelain").splitlines() == [" M master_cv.tex"]
+    assert git(remote, "rev-parse", "main") == head
+    assert not [c for c in recorder.commands if c and c[0] in ("add", "commit", "push")]
 
 
 def test_the_cover_letter_has_the_header_of_the_cv(client, deps):
@@ -292,13 +290,6 @@ def test_a_proposal_added_in_other_words_counts_as_added_and_is_not_carried_twic
     v2 = make_cv(client, lead_id, comment="shorter", parent_version_id=v1["id"])
     assert "<comment_bullets>" not in provider.requests[-1].user
     assert [p for p in v2["outcome"]["proposed"] if not p["in_bank"]] == []
-
-
-def test_only_a_bank_the_app_wrote_is_offered_for_the_push(app, cv_repo, remote):
-    deps, client = app
-    client.post("/api/bank/bullets", json={"entry_id": ACME, "text": FACT})
-    (cv_repo / "master_cv.tex").write_text("% my own edit\n" + (cv_repo / "master_cv.tex").read_text())
-    assert client.get("/api/git/status").json()["files"] == []            # no longer the file the app wrote: the user's to commit
 
 
 def test_a_layout_change_that_changes_nothing_makes_no_version_and_keeps_what_was_not_done(client, deps):

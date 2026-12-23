@@ -1,5 +1,5 @@
-"""T33 — apply pack. S1-style at `pack.write_form_answers` (fake provider), S9 at
-`applications.save_form_answers` (temp CV repo), S2 for the routes and the pack run."""
+"""Apply pack. S1-style at `pack.write_form_answers` (fake provider), S2 for the routes and the pack run. The
+answers live in the database; nothing is written into the CV repo."""
 import pytest
 
 from jobhunt.ai import AIRateLimited
@@ -10,7 +10,7 @@ from jobhunt.prompts import LeadInfo
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_applications import FOLDER, MUELLER
+from tests.test_applications import MUELLER, snapshot
 from tests.test_letters import AGENTS, ODOO
 
 LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation",
@@ -121,8 +121,9 @@ def mueller(client):
     return lead
 
 
-def test_write_and_save_form_answers_over_http(client, deps, paths, clock, mueller):
+def test_write_and_keep_form_answers_over_http(client, deps, paths, clock, mueller):
     lead_id = mueller["id"]
+    before = snapshot(deps.paths.cv_repo)
     assert client.get(f"/api/leads/{lead_id}").json()["docs"]["form_answers"] is None
     r = client.post(f"/api/leads/{lead_id}/form-answers", json={"questions": ["When can you start?"], "language": "en",
                                                                  "comment": "start in January"})
@@ -130,40 +131,28 @@ def test_write_and_save_form_answers_over_http(client, deps, paths, clock, muell
     made = r.json()["form_answers"]
     assert [a["question"] for a in made["answers"]] == EN + ["When can you start?"]
     assert made["questions"] == ["When can you start?"] and made["comment"] == "start in January"
-    assert (made["model"], made["saved_path"], made["created_at"]) == ("fake-1", None, "2026-11-28T12:00:00+00:00")
-
-    r = client.post(f"/api/leads/{lead_id}/form-answers/save")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "no_application"
+    assert (made["model"], made["created_at"]) == ("fake-1", "2026-11-28T12:00:00+00:00") and "saved_path" not in made
 
     again = make_client(make_deps(paths, clock))                       # stored: survives a restart
     assert again.get(f"/api/leads/{lead_id}").json()["docs"]["form_answers"]["answers"] == made["answers"]
 
     version = make_cv(client, lead_id, category="hybrid")
     client.post(f"/api/cv-versions/{version['id']}/save")
-    r = client.post(f"/api/leads/{lead_id}/form-answers/save")
-    assert r.status_code == 200 and r.json()["form_answers"]["saved_path"] == f"{FOLDER}/form_answers.md"
-    text = (deps.paths.cv_repo / "application_cvs" / FOLDER / "form_answers.md").read_text(encoding="utf-8")
-    assert text.startswith("# Form answers — Müller & Söhne GmbH — Werkstudent (m/w/d) KI/Agenten\n\n## Why do you want to work at Müller & Söhne GmbH?\n\n")
-    assert text.count("\n## ") == 4 and "## When can you start?" in text
-    assert deps.store.list_events(lead_id)[-1]["kind"] == "answers_saved"
+    assert client.post(f"/api/leads/{lead_id}/form-answers/save").status_code in (404, 405)    # no save next to the CV
+    assert snapshot(deps.paths.cv_repo) == before
 
 
-def test_scripted_answers_are_written_to_the_file_as_they_are(client, deps, mueller):
+def test_scripted_answers_are_stored_as_they_are(client, deps, mueller):
     provider = FakeProvider({"form_answers": {"language": "en", "answers": [WHY, "", ODOO]}})
     deps.provider_factory = lambda: provider
-    version = make_cv(client, mueller["id"], category="hybrid")
-    client.post(f"/api/cv-versions/{version['id']}/save")
-    client.post(f"/api/leads/{mueller['id']}/form-answers", json={"language": "en"})    # Auto would be German: the job title is (T63)
-    client.post(f"/api/leads/{mueller['id']}/form-answers/save")
-    assert (deps.paths.cv_repo / "application_cvs" / FOLDER / "form_answers.md").read_text(encoding="utf-8") == (
-        "# Form answers — Müller & Söhne GmbH — Werkstudent (m/w/d) KI/Agenten\n\n"
-        f"## {EN[0]}\n\n{WHY}\n\n## {EN[1]}\n\n_No answer yet._\n\n## {EN[2]}\n\n{ODOO}\n")
+    client.post(f"/api/leads/{mueller['id']}/form-answers", json={"language": "en"})    # Auto would be German: the job title is
+    answers = client.get(f"/api/leads/{mueller['id']}").json()["docs"]["form_answers"]["answers"]
+    assert [(a["question"], a["answer"]) for a in answers] == [(EN[0], WHY), (EN[1], ""), (EN[2], ODOO)]
 
 
 def test_form_answer_errors_are_clear(client, paths, clock, mueller):
     lead_id = mueller["id"]
     assert client.post("/api/leads/99999/form-answers", json={}).status_code == 404
-    assert client.post(f"/api/leads/{lead_id}/form-answers/save").json()["error"]["code"] == "no_form_answers"
     assert client.post(f"/api/leads/{lead_id}/form-answers", json={"language": "fr"}).status_code == 422
     assert client.post(f"/api/leads/{lead_id}/form-answers", json={"questions": ["x" * 301]}).status_code == 422
     assert client.post(f"/api/leads/{lead_id}/form-answers", json={"questions": ["q"] * 21}).status_code == 422

@@ -121,9 +121,9 @@ def meta(request: Request):
         "counts": counts(deps.store.list_leads()),
         "setup": first_run(provider=provider, cv_repo=repo, tectonic=tools["tectonic"], store=deps.store, today=deps.today()),
         "last_fetch": load_state(deps.store, deps.paths.home).get("last"),
-        "cv_repo": {"path": str(repo), "ok": (repo / "application_cvs").is_dir(),
+        "cv_repo": {"path": str(repo), "ok": (_workspace(deps) or {}).get("state", "ready" if repo.is_dir() else "not_found") == "ready",
                     "error": request.app.state.repo_error},
-        "workspace": _workspace(deps),                                   # where the CV repo comes from, and its state (T97)
+        "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
         "tools": tools,
@@ -133,10 +133,10 @@ def meta(request: Request):
 
 
 def _workspace(deps) -> dict | None:
-    if deps.workspaces is None:
+    if deps.cv_folder is None:
         return None
-    status = deps.workspaces.status()
-    return {key: status[key] for key in ("kind", "state", "configured", "remote")}
+    status = deps.cv_folder.status()
+    return {key: status[key] for key in ("state", "configured")}
 
 
 def provider_status(deps) -> dict:

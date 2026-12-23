@@ -57,7 +57,6 @@ def add_bullet(body: BulletBody, request: Request):
     """The user clicked "Add to bank": one \\item is written into master_cv.tex. Not committed."""
     deps = request.app.state.deps
     addition = _do(bank.add_bullet, request, body)
-    deps.store.set_state(bank.EDITED, bank.fingerprint(deps.cv_repo()))      # the next Commit & push offers exactly this file
     if body.version_id is not None and body.proposed_id:
         deps.store.mark_proposal_added(body.version_id, body.proposed_id, addition.bullet_id)
     return _view(addition)

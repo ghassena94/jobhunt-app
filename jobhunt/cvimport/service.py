@@ -1,4 +1,4 @@
-"""The import as the routes use it: read → propose → review → write → publish, over one workspace folder.
+"""The import as the routes use it: read → propose → review → write, over the CV repo folder.
 
 What was read is kept here, in memory, under an id — the text the check compares against never comes back from
 the browser. A restart forgets it; the wizard then reads the file again."""
@@ -13,11 +13,10 @@ from .check import blocking, findings, left_out
 from .model import ImportProposal
 from .propose import clean, propose
 from .source import CvSource, SourceError, read_source
-from .write import WriteError, bank_files, problems, write_bank
+from .write import WriteError, problems, write_bank
 
 MAX_INPUT_BYTES = 1024 * 1024
 KEPT = 4
-BANK_PATHS = (*bank_files(ImportProposal(name="x")), "application_cvs/tracker.md", "resume.cls")
 
 
 class UnknownSource(Exception):
@@ -97,7 +96,3 @@ class ImportService:
             raise WriteError(f"{len(added)} item{'s' if len(added) != 1 else ''} say something your CV does not: {words[:300]}. "
                              "Change or remove them — or confirm that they are true and yours.")
         return write_bank(self._folder(), proposal)
-
-    def written_paths(self) -> list[str]:
-        folder = self._folder()
-        return [rel for rel in BANK_PATHS if (folder / rel).is_file()]

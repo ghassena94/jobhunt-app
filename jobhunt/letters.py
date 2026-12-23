@@ -302,25 +302,23 @@ def put_back(doc: dict, index: int) -> dict:
         if other.get("action") == "removed" and other.get("sentence") == sentence:
             claim = other.get("message", "").split(" The sentence was removed:")[0]
             other.update(action="flagged", severity="warning", sentence="", message=f"{PUT_BACK} {claim}".strip())
-    return {**doc, "text": "\n\n".join(blocks), "findings": findings, "edited": True, "saved_path": None,
-            "saved_pdf": None, "pdf": None}
+    return {**doc, "text": "\n\n".join(blocks), "findings": findings, "edited": True, "pdf": None}
 
 
 def letter_doc(letter: CoverLetter, comment: str, stated: Sequence[str] = ()) -> dict:
-    """A freshly written letter as it is stored (doc `cover_letter`): not edited, not saved yet."""
-    return {**letter.model_dump(), "comment": comment, "stated": list(stated), "saved_path": None, "edited": False}
+    """A freshly written letter as it is stored (doc `cover_letter`): not edited yet."""
+    return {**letter.model_dump(), "comment": comment, "stated": list(stated), "edited": False}
 
 
 def keep_edit(store, lead_id: int, text: str, now: str, *, language: str | None = None) -> dict:
     """Keep the user's edit of the cover letter, or a letter typed by hand. The letter's language is the text's
     (`language.detect`), else the one it had, else `language` (the one rule's answer for a first letter). It is the
-    user's text: no finding stays, and it is no longer "saved" — the files in the CV repo have the old text (and the
-    PDF made from it is the old one). Returns the stored doc."""
+    user's text: no finding stays, and the PDF made from the old text is dropped. Returns the stored doc."""
     doc = store.latest_doc(lead_id, "cover_letter")
     # the language is the text's own when that is clear (a letter typed in German was stored as English — an English
     # date, subject and file name on a German letter), else the one it had
     language = detect(text) or (doc["language"] if doc else language) or "en"
-    changes = {"text": text, "findings": [], "saved_path": None, "saved_pdf": None, "pdf": None, "edited": True,
+    changes = {"text": text, "findings": [], "pdf": None, "edited": True,
                "language": language}
     if doc is None:
         store.add_doc(lead_id, "cover_letter", {"comment": "", **changes}, None, now)

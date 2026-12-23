@@ -139,7 +139,6 @@ def test_a_year_no_calendar_has_is_refused(client):
     put(client, lead, status="applied")
     for bad in ("9999-12-31T23:30", "9999-12-31", "0001-01-01"):
         assert client.put(f"/api/leads/{lead['id']}/application", json={"interview": {"at": bad}}).status_code == 422, bad
-    assert client.get("/api/calendar.ics").status_code == 200
 
 
 # 15–18 — words

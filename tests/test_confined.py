@@ -1,76 +1,11 @@
-"""T48 — REVIEW SEC-7 (S9): nothing is written through a symbolic link in the CV repo; REVIEW STD-6
-(S2): a CV file that is there but can not be read is the user's `profile_error`, not `internal`."""
-import shutil
-
+"""A CV file that is there but can not be read is the user's `profile_error`, not `internal` (S2)."""
 import pytest
 
-from jobhunt.applications import PathNotAllowed, save_cover_letter, save_version
 from tests.test_api_cv import start
 from tests.test_api_leads import lead_of
-from tests.test_applications import FOLDER, MUELLER, kw, mueller  # noqa: F401  (fixture)
 
 
-def test_a_symlinked_category_folder_is_refused_and_nothing_lands_outside(client, deps, cv_repo, mueller, tmp_path):  # noqa: F811
-    lead, version = mueller
-    outside = tmp_path / "elsewhere"
-    shutil.move(str(cv_repo / "application_cvs" / "hybrid"), str(outside))
-    (cv_repo / "application_cvs" / "hybrid").symlink_to(outside, target_is_directory=True)
-    before = sorted(p.name for p in outside.iterdir())
-    with pytest.raises(PathNotAllowed):
-        save_version(version["id"], **kw(deps))
-    assert sorted(p.name for p in outside.iterdir()) == before
-    assert deps.store.get_application(lead["id"]) is None
-
-
-def test_an_application_folder_that_became_a_symlink_is_refused(client, deps, cv_repo, mueller, tmp_path):  # noqa: F811
-    lead, version = mueller
-    folder = save_version(version["id"], **kw(deps))
-    outside = tmp_path / "elsewhere"
-    shutil.move(str(folder), str(outside))
-    folder.symlink_to(outside, target_is_directory=True)
-    (outside / "cv.tex").write_text("untouched", encoding="utf-8")
-    with pytest.raises(PathNotAllowed):
-        save_version(version["id"], **kw(deps))
-    with pytest.raises(PathNotAllowed):
-        save_cover_letter(lead["id"], "Dear team,\n\nHello.", store=deps.store, cv_repo=deps.paths.cv_repo, clock=deps.clock)
-    assert (outside / "cv.tex").read_text(encoding="utf-8") == "untouched"
-    assert not (outside / "cover_letter.md").exists()
-
-
-@pytest.mark.parametrize("name", ["cv.tex", "cv.pdf", "job.md"])
-def test_a_file_of_the_folder_that_is_a_symlink_is_not_written_through(client, deps, cv_repo, mueller, tmp_path, name):  # noqa: F811
-    lead, version = mueller
-    folder = save_version(version["id"], **kw(deps))
-    secret = tmp_path / "secret.txt"
-    secret.write_text("untouched", encoding="utf-8")
-    (folder / name).unlink()
-    (folder / name).symlink_to(secret)
-    with pytest.raises(PathNotAllowed):
-        save_version(version["id"], **kw(deps))
-    assert secret.read_text(encoding="utf-8") == "untouched"
-
-
-def test_a_symlink_named_cover_letter_is_not_written_through(client, deps, cv_repo, mueller, tmp_path):  # noqa: F811
-    lead, version = mueller
-    folder = save_version(version["id"], **kw(deps))
-    secret = tmp_path / "secret.txt"
-    secret.write_text("untouched", encoding="utf-8")
-    (folder / "cover_letter.md").symlink_to(secret)
-    with pytest.raises(PathNotAllowed):
-        save_cover_letter(lead["id"], "Dear team,\n\nHello.", store=deps.store, cv_repo=deps.paths.cv_repo, clock=deps.clock)
-    assert secret.read_text(encoding="utf-8") == "untouched"
-
-
-def test_the_save_route_says_path_not_allowed(client, deps, cv_repo, mueller, tmp_path):  # noqa: F811
-    lead, version = mueller
-    outside = tmp_path / "elsewhere"
-    shutil.move(str(cv_repo / "application_cvs" / "hybrid"), str(outside))
-    (cv_repo / "application_cvs" / "hybrid").symlink_to(outside, target_is_directory=True)
-    r = client.post(f"/api/cv-versions/{version['id']}/save")
-    assert r.status_code == 400 and r.json()["error"]["code"] == "path_not_allowed"
-
-
-# ---- STD-6 -----------------------------------------------------------------------------------------
+# ---- the bank -----------------------------------------------------------------------------------------
 
 def test_a_bank_that_is_there_but_can_not_be_read_fails_the_run_as_profile_error(client, cv_repo):
     bank = cv_repo / "master_cv.tex"

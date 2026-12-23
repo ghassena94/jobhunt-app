@@ -285,7 +285,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     for app in board:                                         # … and the ones without a date: nothing else would ask
         if app["status"] == "interview" and not app["interview"]:
             sections["interviews"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
-                                                "in the interview stage — no date yet: add it for the countdown, the calendar and the thank-you",
+                                                "in the interview stage — no date yet: add it for the countdown and the thank-you",
                                                 "Set the date", "activity"))
             listed.add(app["lead_id"])
 

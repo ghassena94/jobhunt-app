@@ -4,8 +4,8 @@ Only on the user's click, only one `\\item` at a time, only into an entry the Ba
 entry's "% --- alternatives ---" line when it has one, else as its last bullet. The text is the user's (they
 read and edited it): it goes through `rich_to_tex`, so nothing typed can become a TeX command. The new file
 must parse and hold exactly that one bullet more, or nothing is written; the write is atomic. `preview`
-returns the same change as a diff without writing. Nothing is committed — the next "Commit & push" offers
-the file.
+returns the same change as a diff without writing. Nothing is committed or pushed: the file changes on this Mac
+only.
 
 T108 (closes IDEA #123): `add_entry` writes a whole new project entry — one `rSubsection` with its bullets,
 after the last entry of a project section the Bank has (or in a new "Projects" section before the skills when
@@ -15,7 +15,6 @@ escaped, and the new file must parse to the old Bank plus exactly that, or nothi
 from __future__ import annotations
 
 import difflib
-import hashlib
 import os
 import threading
 import re
@@ -32,7 +31,6 @@ from .richtext import _braced, rich_to_tex, tex_to_rich
 from .words import slug
 
 BANK_FILE = "master_cv.tex"
-EDITED = "bank_edited"                  # store state: the app changed the Bank since the last push
 
 
 class UnknownEntry(LookupError):
@@ -385,13 +383,3 @@ def add_bullets(cv_repo: Path, entry_id: str, texts) -> EntryAddition:
         addition = preview_bullets(cv_repo, entry_id, texts)
         _write(cv_repo, addition.new_text)
         return addition
-
-
-def fingerprint(cv_repo: Path) -> str:
-    """The Bank file as it is now — which folder, which bytes. Stored after "Add to bank": Commit & push offers
-    master_cv.tex only while it is still exactly the file the app wrote (an edit by hand is the user's to commit)."""
-    path = Path(cv_repo) / BANK_FILE
-    try:
-        return f"{path.resolve()}:{hashlib.sha256(path.read_bytes()).hexdigest()}"
-    except OSError:
-        return ""

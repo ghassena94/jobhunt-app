@@ -1,11 +1,10 @@
 """Two things at once on the same data: two fetches or hand-adds of one job must make one lead (the look-up and the
-insert are one step), and two changes of applications must not write tracker.md through the same temporary file.
+insert are one step), and changes of applications at the same time must all reach the database.
 Real threads."""
 import threading
 from datetime import date
 
 from jobhunt.applications import set_status
-from jobhunt.leads.trackermd import parse_tracker_line, split_tracker
 from jobhunt.store import Store
 
 TODAY = date(2026, 11, 28)
@@ -47,16 +46,13 @@ def test_the_same_job_from_several_threads_is_one_lead(tmp_path):
     assert len(store.list_leads()) == 100
 
 
-def test_status_changes_at_the_same_time_all_reach_tracker_md(cv_repo, tmp_path, clock):
+def test_status_changes_at_the_same_time_all_reach_the_database(tmp_path, clock):
     store = Store(tmp_path / "jobhunt.db")
     from tests.seed import seed_leads
     seed_leads(store, "2026-11-28T12:00:00+00:00")
     leads = [l for l in store.list_leads() if l["application_status"] is None][:THREADS]
     assert len(leads) == THREADS
-    raised = together(lambda i: set_status(leads[i]["id"], "applied", confirm_duplicate=True, store=store,
-                                           cv_repo=cv_repo, clock=clock))
+    raised = together(lambda i: set_status(leads[i]["id"], "applied", confirm_duplicate=True, store=store, clock=clock))
     assert raised == []
-    _, lines, _ = split_tracker((cv_repo / "application_cvs" / "tracker.md").read_text(encoding="utf-8"))
-    in_file = {(row["company"], row["status"]) for row in map(parse_tracker_line, lines) if row}
-    assert {(l["company"], "applied") for l in leads} <= in_file
-    assert not list((cv_repo / "application_cvs").glob("*.tmp"))
+    stored = {(a["company"], a["status"]) for a in store.list_applications()}
+    assert {(l["company"], "applied") for l in leads} <= stored

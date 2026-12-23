@@ -1,6 +1,6 @@
 # JobHunt
 
-Local web app for a working-student job hunt: leads from the CV repo's markdown lists, one-click
+Local web app for a working-student job hunt: jobs kept in the app's database, one-click
 tailored CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
 test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
 Branches (`master` stable, `develop` for new work) and a map of the history by iteration:
@@ -8,26 +8,20 @@ Branches (`master` stable, `develop` for new work) and a map of the history by i
 
 ## Getting started
 
-**First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — start to "Commit & push to
-Overleaf" in ten short steps, and the two checks only you can do. The guide was walked literally as a
+**First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — from the first start to a sent
+application in short steps, and the two checks only you can do. The guide was walked literally as a
 first-time user before the first real session; what that found and what was changed is in
 [`docs/UX_WALKTHROUGH.md`](docs/UX_WALKTHROUGH.md).
 
 > **The CV repo was renamed** (29 November 2026): on GitHub `ghassena94/jobHunt`, on this Mac the folder
-> `../jobHunt` — the app's default, nothing to set. **Settings → CV workspace** and the
-> **Commit & push** dialog show where git goes (`github.com/ghassena94/jobHunt`). If one of them shows the old name:
+> `../jobHunt` — the app's default, nothing to set. **Settings → CV repo** shows where Pull gets updates from
+> (`github.com/ghassena94/jobHunt`). If it shows the old name:
 > `git -C ../jobHunt remote set-url origin https://github.com/ghassena94/jobHunt.git`.
-> **Overleaf** has its own link to GitHub and may need it made again (Menu → GitHub → unlink, then link the
-> project to `ghassena94/jobHunt`).
 
-**A new setup — your CV is an Overleaf project?** The app opens **Connect your CV** by itself:
-1. In Overleaf copy the project's Git address (**Menu → Git**, `https://git.overleaf.com/<project id>`) and
-   make a token (**Account settings → Git integration**).
-2. In JobHunt choose **Overleaf**, paste both, **Connect**.
-3. **Import your CV** → read the proposed bullet bank → **Write the bullet bank** → **Commit & push to Overleaf**.
-
-Details: [`docs/USER_GUIDE.md` → Connect your Overleaf CV](docs/USER_GUIDE.md#connect-your-overleaf-cv-a-new-setup--5-minutes) and
-[Connect your CV](#connect-your-cv) below.
+**A new setup?** The app opens **Connect your CV** by itself: give the full path of the folder on this Mac that
+holds your CV (a GitHub clone or plain files), **Check** it, then **Import your CV** → read the proposed bullet
+bank → **Write the bullet bank**. The files are written into that folder only; commit them there yourself when
+you want them on GitHub. Details: [Connect your CV](#connect-your-cv) below.
 
 On a first start **Home shows a three-step card — "Set up JobHunt"** — and the steps below are its steps.
 It disappears after your first CV.
@@ -51,30 +45,27 @@ It disappears after your first CV.
    "emphasize Odoo"), **Generate**. Without a posting, Generate first reads it from the job's link (no AI request); when
    that fails or only a LinkedIn link exists, the app asks before it spends a request on a title-only CV.
    Review *What changed* (every change the AI or the app made) and *Keywords*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
-   the text a company's applicant-tracking system reads from it), then **Save to applications** — a strip above the
-   Make CV box then says what is next (cover letter, checklist, Commit & push). **Commit & push…** publishes it
-   to GitHub/Overleaf — only when you click and confirm, and the dialog names the repository.
+   the text a company's applicant-tracking system reads from it), then **Use for the application** — the
+   application is kept in the app's database, nothing is written into your CV repo. **Download PDF** gives you the
+   CV. A strip above the Make CV box then says what is next (cover letter, checklist).
    Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
    and short answers to the usual form questions; paste the form's own questions into the **Answers**
    tab first. Start date, hours and pay are written only as your Application facts (or the comment) state them.
 4. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
    jobs closing this week, applications ready to send, leads that are new since you last pressed
    **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — the best
-   of your leads** instead. **Calendar file** (there and on the Pipeline) downloads your
-   deadlines and follow-up dates as `jobhunt.ics` for your calendar app; download it again after
-   changes, the events are updated, not doubled.
+   of your leads** instead.
 5. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
    design (your header, the date, a subject line), and **Download both** gives you
    `Aicha_Ghassen_CV_<Company>.pdf` and `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` in
-   English) — your name as the CV's header has it. **Save** puts the same files into the application folder.
-6. **Find the files.** **Show in Finder** beside every "Saved: …" opens the application folder with the PDF
-   selected (macOS).
-7. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV → published →
-   cover letter → job page → applied → follow-up date) and, once applied, a follow-up e-mail draft.
+   English) — your name as the CV's header has it. The files go to your Downloads; nothing is saved into the CV repo.
+6. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV chosen → cover letter →
+   job page → applied → follow-up date) and, once applied, a follow-up e-mail draft. Status, dates and notes
+   live in the app's database only.
 
 Good to know:
 
-- **The app pulls your CV repo when it starts** (`git pull --ff-only` in the CV workspace — `../jobHunt`, or the app's copy of a connected Overleaf project, in the
+- **The app pulls your CV repo when it starts** (`git pull --ff-only` in the CV repo — `../jobHunt` by default — in the
   background, fast-forward only — it never merges, commits or pushes on its own, and a failed pull
   changes nothing). Turn it off in **Settings → Automatic steps → "Pull the CV repo from GitHub when JobHunt
   starts"**; **Pull now** there pulls on demand.
@@ -173,16 +164,14 @@ It starts again by itself whenever Docker Desktop runs, until `./docker.sh stop`
 `JOBHUNT_PORT=9000 ./docker.sh` (the app answers only when the port is the same inside and outside).
 
 **What the container sees.** The whole JobHunting folder is mounted at its own path, so `data/`, the CV repo
-(`../jobHunt`) and `../reports` are the same files `./run.sh` uses; `~/.jobhunt` (settings, API key) and
-`~/.gitconfig` (your name for commits) are mounted too. The port is open to this Mac only.
+(`../jobHunt`) are the same files `./run.sh` uses; `~/.jobhunt` (settings, API key) and
+`~/.gitconfig` are mounted too. The port is open to this Mac only.
 
 **What differs from `./run.sh`:**
 
-- **No macOS Keychain.** A secret kept there (the Gmail app password, a Git token) is not read: enter it
+- **No macOS Keychain.** A secret kept there (the Gmail app password) is not read: enter it
   once more in **Settings**; it is then kept in `~/.jobhunt/config.json` (0600).
-- **Pushing the CV repo** needs a Git token in Settings — the Mac's saved git login is not in the container.
-  Committing works without one.
-- **Show in Finder** opens nothing.
+- **Pull** of a private CV repo needs a git login the container has — the Mac's saved one is not in it.
 - **Use my Claude subscription** is not available (no Claude Code CLI in the image): use an API key.
 
 ## Start without Docker
@@ -213,9 +202,8 @@ uv run pytest -q -m "not tectonic"
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
 `tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
 languages; the two companies renamed). No test reads
-the real CV repo. Overleaf is a local bare repository in the tests; the token path runs against a git HTTP server on
-127.0.0.1 inside the test process (`tests/git_http.py`) — nothing leaves the machine — and the Keychain is a
-stand-in binary (`tests/fake_bin/security`). `JOBHUNT_NO_REVEAL=1` makes "Show in Finder" open nothing (the two scripts below set it).
+the real CV repo. Pull runs against a local bare repository — nothing leaves the machine — and the Keychain is a
+stand-in binary (`tests/fake_bin/security`).
 This repository contains no personal data beyond those facts.
 
 ## Verify
@@ -225,23 +213,21 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # import → Make CV → 1-page PDF → save → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → Today → calendar → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → a claim the bank does not support kept and shown in What changed
+uv run python scripts/smoke.py        # jobs in the database → Make CV → 1-page PDF → use it for the application (the CV repo stays byte for byte as it was) → download → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → Today → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → import of a CV from a local folder → add to bank written locally, nothing committed or pushed → a claim the bank does not support kept and shown in What changed → SMOKE OK (56 steps)
 ```
 
-`screenshot.py` clicks through the app like a user — Make CV, Commit & push (to a bare repository
-inside its temp dir, never a real remote), Posting, Fit, Keywords, apply checklist and follow-up draft,
-the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs, Research,
+`screenshot.py` clicks through the app like a user — Make CV, Posting, Fit, Keywords, apply checklist and follow-up draft,
+the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs,
 the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
 application facts, a flagged experience claim, Today, the repost chips,
 the ATS tab, the "apply twice" question, "Closed or gone" on Today,
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
 sheet's "Not in your bullet bank" line, the language line of the CV and
 letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
-link past its margin, "Show in Finder" (answered, not opened), Settings — and a
+link past its margin, Settings — and a
 first start without an AI (its own server) for the setup card, and — on a third server — **the first session as
 the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
-question before a title-only pack, the strip after Save, the letter, the checklist that knows about it, Commit &
-push from the checklist with the repository named, Sync, the announced fit analysis; each check is a finding of
+question before a title-only pack, the strip after choosing the CV, the letter, the checklist that knows about it, Sync, the announced fit analysis; each check is a finding of
 `docs/UX_WALKTHROUGH.md`) — and writes 93 PNGs from `home.png` to `connect-9-docx-added.png` (the last ten are the **Connect your CV** wizard on a fresh install — `scripts/screenshot.py --connect` runs only those); two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
 rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
@@ -250,30 +236,20 @@ Both scripts exit non-zero with a one-line reason.
 
 ## Connect your CV
 
-The **CV workspace** is where the CV repo comes from — one of three sources (**Settings → CV workspace →
-Change source**, or `#/connect`):
+The **CV repo** is a folder on this Mac that holds your CV — by default `../jobHunt`, a clone of your GitHub
+repository. Choose another in **Settings → CV repo** or with **Connect your CV** (`#/connect`: Folder → Check →
+Import). `JOBHUNT_CV_REPO` overrides both. JobHunt reads the folder, pulls it (fast-forward only), and writes
+into it only when you click **Add to bank** or import your CV. It never commits or pushes: commit in the
+folder yourself when you want the change on GitHub.
 
-| Source | What happens | Access |
-|---|---|---|
-| **Overleaf** (default for a new setup) | `https://git.overleaf.com/<project id>` is cloned into `data/workspace/`; pulled on start; **Commit & push** goes straight to the Overleaf project | an Overleaf **Git authentication token** (user name `git`); needs an Overleaf plan with Git access |
-| **GitHub repository** | cloned into `data/workspace/` the same way | the access your Mac's git already has (optionally a token) |
-| **A folder on this Mac** | used as it is — the owner's `../jobHunt`; an install without a workspace in its config is this, with no migration | — |
-
-**The token** is kept in the macOS Keychain (`security`, service "JobHunt"; it is handed over on standard
-input, never as an argument) or, when the Keychain is not there or refuses, in `~/.jobhunt/config.json` (0600).
-It reaches git through the environment of the one process that talks to the server and an inline credential
-helper — it is never part of a URL, of `.git/config`, of an argument, a log line or an API answer, and the
-Mac's own credential helpers are switched off for these calls so it is not copied into a second store.
-`JOBHUNT_KEYCHAIN=0` keeps it out of the Keychain.
-
-**Import any CV.** A workspace without `master_cv.tex` is one import away: the wizard reads the user's `.tex`
+**Import any CV.** A folder without `master_cv.tex` is one import away: the wizard reads the user's `.tex`
 (resume.cls in the app's format — exactly; moderncv and Awesome-CV — by their macros, with the files they
 `\input`; any other class — as text), a PDF or a `.docx`, and proposes a bullet bank. Formats the app reads
 itself cost no AI request; the others cost one. The file that was read is the truth: every word and number
 of the proposal must stand in it (`cvimport/check.py`) — added words block the write until the user states
 them as their own; words put together anew are listed; lines that were dropped are listed. The bank is written
 in the app's format beside the user's file (never over it, never over an existing bank). Tailored CVs are
-typeset with the workspace's `resume.cls`, else with the app's bundled one (`jobhunt/assets/resume.cls`).
+typeset with the folder's `resume.cls`, else with the app's bundled one (`jobhunt/assets/resume.cls`).
 
 ## Connect an AI
 
@@ -281,12 +257,9 @@ Open **Settings** in the app: paste an Anthropic API key (stored only in `~/.job
 mode 0600) or choose **Use my Claude subscription**, which runs your local Claude Code CLI
 (`claude -p`) — no key, and the app never sees your credentials.
 
-## Publish and sync
+## Sync
 
-- **Commit & push…** (on the Activity checklist, above the Make CV box and in a saved CV's box) shows the files
-  and the repository (`origin`, host and path — a token in the URL is never shown) first and publishes only after you confirm:
-  `git pull --ff-only`, `add` of exactly those files, `commit`, `push`. Nothing else in the CV repo is touched.
-- **Pull now** (Settings → Automatic steps) pulls the CV repo and reads `tracker.md` again. With "pull on start"
+- **Pull now** (Settings → Automatic steps) pulls the CV repo (`git pull --ff-only`) — the only git the app runs. With "pull on start"
   the CV repo is pulled in the background each time JobHunt starts. Jobs are not in the CV repo: they live in the
   app's database.
 - **Fetch from job link** reads a posting from the company's site when it allows it; LinkedIn is never

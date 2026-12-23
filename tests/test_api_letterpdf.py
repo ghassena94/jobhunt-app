@@ -1,18 +1,16 @@
-"""T69 — ready-to-upload files over HTTP (S2) and in the application folder (S9): the letter PDF, the
-recruiter's file names, Save, the downloads."""
+"""Ready-to-upload files over HTTP (S2): the letter PDF, the recruiter's file names, the CV chosen for the
+application, the downloads. Nothing is written into the CV repo."""
 import io
-import os
 
 import pypdf
 import pytest
 
-from jobhunt.applications import PathNotAllowed, save_cover_letter
 from jobhunt.cv.ats import extract_text
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
 from tests.test_api_cv import make_cv
 from tests.test_api_leads import lead_of
-from tests.test_applications import FOLDER, MUELLER
+from tests.test_applications import MUELLER, snapshot
 
 CV_NAME = "Example_Alex_CV_Mueller_Soehne.pdf"
 LETTER_EN = "Example_Alex_Cover_Letter_Mueller_Soehne.pdf"
@@ -38,10 +36,6 @@ def saved_cv(client, lead_id, **body):
     r = client.post(f"/api/cv-versions/{version['id']}/save")
     assert r.status_code == 200, r.text
     return version, r.json()
-
-
-def folder_of(deps):
-    return deps.paths.cv_repo / "application_cvs" / FOLDER
 
 
 # ---- the letter PDF ------------------------------------------------------------------------------
@@ -143,103 +137,23 @@ def test_cv_download_has_the_recruiters_name_and_prefers_the_saved_version(clien
     assert client.get(f"/api/leads/{other['id']}/upload/cv.pdf?version_id={v2['id']}").status_code == 404
 
 
-# ---- Save ----------------------------------------------------------------------------------------
+# ---- choosing the CV for the application ---------------------------------------------------------
 
-def test_saving_the_cv_also_writes_it_under_the_recruiters_name(client, deps, mueller):
-    version, _ = saved_cv(client, mueller["id"])
-    folder = folder_of(deps)
-    assert sorted(p.name for p in folder.iterdir()) == [CV_NAME, "cv.pdf", "cv.tex", "job.md"]
-    assert (folder / CV_NAME).read_bytes() == (folder / "cv.pdf").read_bytes()
-
-
-def test_saving_the_letter_writes_text_tex_and_the_named_pdf(client, deps, mueller):
+def test_choosing_the_cv_writes_nothing_into_the_cv_repo(client, deps, mueller):
     lead_id = mueller["id"]
+    before = snapshot(deps.paths.cv_repo)
     write_letter(client, lead_id, "de")
-    saved_cv(client, lead_id)
-    r = client.post(f"/api/leads/{lead_id}/cover-letter/save")
-    assert r.status_code == 200, r.text
-    doc = r.json()["cover_letter"]
-    assert doc["saved_path"] == f"{FOLDER}/cover_letter.md" and doc["saved_pdf"] == f"{FOLDER}/{LETTER_DE}"
-    assert r.json()["pdf_error"] is None
-    folder = folder_of(deps)
-    assert sorted(p.name for p in folder.iterdir()) == [LETTER_DE, CV_NAME, "cover_letter.md", "cover_letter.tex", "cv.pdf", "cv.tex", "job.md"]
-    assert (folder / LETTER_DE).read_bytes() == client.get(f"/api/leads/{lead_id}/cover-letter/pdf").content
-    tex = (folder / "cover_letter.tex").read_text(encoding="utf-8")
-    assert "% jobhunt: cover letter" in tex and "Bewerbung als Werkstudent KI/Agenten" in tex
-    assert [e["kind"] for e in deps.store.list_events(lead_id)][-1] == "letter_saved"
+    version, answer = saved_cv(client, lead_id)
+    assert answer["version_id"] == version["id"] and answer["application"]["status"] == "to-apply"
+    assert "letter" not in answer
+    assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
+    assert client.get(f"/api/leads/{lead_id}/upload/cv.pdf").headers["content-disposition"] == f'attachment; filename="{CV_NAME}"'
+    assert client.get(f"/api/leads/{lead_id}/cover-letter/pdf").headers["content-disposition"] == f'inline; filename="{LETTER_DE}"'
+    assert snapshot(deps.paths.cv_repo) == before
+    assert client.get(f"/api/cv-versions/{version['id']}").json()["saved"] is True
 
 
-def test_one_save_of_the_cv_takes_the_letter_along(client, deps, mueller):
-    lead_id = mueller["id"]
-    write_letter(client, lead_id)
-    _, answer = saved_cv(client, lead_id)
-    assert answer["letter"] == {"saved_path": f"{FOLDER}/cover_letter.md", "saved_pdf": f"{FOLDER}/{LETTER_EN}", "pdf_error": None}
-    assert {LETTER_EN, CV_NAME, "cover_letter.md"} <= {p.name for p in folder_of(deps).iterdir()}
-    assert client.get(f"/api/leads/{lead_id}").json()["docs"]["cover_letter"]["saved_pdf"] == f"{FOLDER}/{LETTER_EN}"
-    other = lead_of(client, "Northwind AG")                                # a job without a letter: nothing about one
-    version = make_cv(client, other["id"])
-    assert client.post(f"/api/cv-versions/{version['id']}/save").json()["letter"] is None
-
-
-def test_a_letter_in_the_other_language_replaces_the_file_of_the_first(client, deps, mueller):
-    lead_id = mueller["id"]
-    write_letter(client, lead_id, "en")
-    saved_cv(client, lead_id)
-    client.post(f"/api/leads/{lead_id}/cover-letter/save")
-    mine = folder_of(deps) / "Zeugnis_Anschreiben.txt"
-    mine.write_text("my own file")
-    write_letter(client, lead_id, "de")
-    client.post(f"/api/leads/{lead_id}/cover-letter/save")
-    names = {p.name for p in folder_of(deps).iterdir()}
-    assert LETTER_DE in names and LETTER_EN not in names and mine.name in names and CV_NAME in names
-
-
-def test_a_letter_that_does_not_compile_is_still_saved_as_text(client, paths, clock, deps, mueller):
-    lead_id = mueller["id"]
-    write_letter(client, lead_id)
-    saved_cv(client, lead_id)
-    broken = make_client(make_deps(paths, clock, compiler=FakeCompiler(fail_with="! Emergency stop.")))
-    broken.put(f"/api/leads/{lead_id}/cover-letter", json={"text": "Dear team,\n\nA new text.\n\nBest,\nAlex Example"})
-    r = broken.post(f"/api/leads/{lead_id}/cover-letter/save")
-    assert r.status_code == 200 and r.json()["cover_letter"]["saved_path"] == f"{FOLDER}/cover_letter.md"
-    assert r.json()["cover_letter"]["saved_pdf"] is None and "Emergency stop" in r.json()["pdf_error"]
-    assert (folder_of(deps) / "cover_letter.md").read_text(encoding="utf-8").startswith("Dear team,\n\nA new text.")
-
-
-def test_named_files_never_follow_a_link_out_of_the_folder(client, deps, tmp_path, mueller):
-    lead_id = mueller["id"]
-    saved_cv(client, lead_id)
-    outside = tmp_path / "outside.pdf"
-    outside.write_bytes(b"mine")
-    folder = folder_of(deps)
-    os.symlink(outside, folder / LETTER_EN)
-    with pytest.raises(PathNotAllowed):
-        save_cover_letter(lead_id, "Dear team,\n\nHello.", store=deps.store, cv_repo=deps.paths.cv_repo, clock=deps.clock,
-                          files={LETTER_EN: b"%PDF-1.4 new"})
-    assert outside.read_bytes() == b"mine" and not (folder / "cover_letter.md").exists()      # checked before anything is written
-    (folder / LETTER_EN).unlink()
-    (folder / CV_NAME).unlink()
-    os.symlink(outside, folder / CV_NAME)
-    version = make_cv(client, lead_id, category="hybrid")
-    assert client.post(f"/api/cv-versions/{version['id']}/save").status_code == 400
-    assert outside.read_bytes() == b"mine"
-
-
-def test_file_names_in_save_are_only_names(client, deps, mueller):
-    saved_cv(client, mueller["id"])
-    for name in ("../x.pdf", "a/b.pdf", ".hidden.pdf", "", "cv.tex", "job.md", "x.sh"):
-        with pytest.raises(PathNotAllowed):
-            save_cover_letter(mueller["id"], "Dear team,\n\nHello.", store=deps.store, cv_repo=deps.paths.cv_repo, clock=deps.clock,
-                              files={name: b"x"})
-
-
-def test_publish_takes_the_named_files_with_the_application_folder(client, deps, mueller):
-    from jobhunt.applications import _own_paths
-    saved_cv(client, mueller["id"])
-    assert f"application_cvs/{FOLDER}" in _own_paths(deps.store, deps.paths.cv_repo)       # the folder as a whole: every file in it
-
-
-# ---- T76: the margin (REVIEW I3-11) ---------------------------------------------------------------
+# ---- the margin ---------------------------------------------------------------
 
 def test_the_pdf_of_a_letter_with_an_unbreakable_word_says_so(paths, clock, mueller):
     deps = make_deps(paths, clock, compiler=FakeCompiler(max_word=60))
