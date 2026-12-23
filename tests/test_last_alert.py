@@ -1,4 +1,4 @@
-"""The Last alert of a Job: the Jobs list filters by it, a Job untouched for more than 30 days after it is archived
+"""The Last alert of a Job: the Jobs list filters by it, a Job untouched for more than 60 days after it is archived
 as Stale at the end of "Fetch new jobs" (with an Undo), a repost brings a Stale Job back, and archived Jobs are found
 only in the Archived view. Gmail is a fake, the clock is fixed."""
 from __future__ import annotations
@@ -125,14 +125,14 @@ def test_a_touched_job_is_listed_whatever_the_window(client, fetch):
 
 # ---- archiving as Stale at the end of a fetch ---------------------------------------------------------------
 
-def test_an_untouched_job_is_archived_as_stale_31_days_after_its_last_alert_not_30(client, fetch):
+def test_an_untouched_job_is_archived_as_stale_61_days_after_its_last_alert_not_60(client, fetch):
     fetch(0, mail(0, ("Old", 4400000200)))
-    fetch(30)
+    fetch(60)
     assert not job(client, "Old")["hidden"]
-    done = fetch(31)
+    done = fetch(61)
     assert done["archived"] >= 1 and job(client, "Old") is None
     lead = job(client, "Old", archived="stale")
-    assert lead["hidden"] and lead["archive_reason"] == "stale" and lead["archived_on"] == day(31).isoformat()
+    assert lead["hidden"] and lead["archive_reason"] == "stale" and lead["archived_on"] == day(61).isoformat()
 
 
 @pytest.mark.parametrize("touch", ["saved", "cv", "application", "notes"])
@@ -147,14 +147,14 @@ def test_each_way_of_touching_a_job_keeps_it_from_being_archived(client, fetch, 
         assert client.put(f"/api/leads/{lead['id']}/application", json={"status": "to-apply"}).status_code == 200
     else:
         patch(client, lead["id"], notes="call Anna first")
-    fetch(45)
+    fetch(90)
     assert not job(client, "Kept")["hidden"]
 
 
 def test_opening_a_job_does_not_touch_it(client, fetch):
     fetch(0, mail(0, ("Read", 4400000350)))
     assert client.get(f"/api/leads/{job(client, 'Read')['id']}").status_code == 200
-    fetch(31)
+    fetch(61)
     assert job(client, "Read") is None and job(client, "Read", archived="stale")
 
 
@@ -162,8 +162,8 @@ def test_undo_restores_exactly_the_jobs_that_fetch_archived(client, fetch):
     fetch(0, mail(0, ("First", 4400000401)), mail(5, ("Second", 4400000402), ("Third", 4400000403)))
     not_mine = job(client, "Third")
     patch(client, not_mine["id"], hidden=True, archive_reason="not_for_me")
-    early = fetch(31)                                   # First goes stale
-    late = fetch(36)                                    # Second goes stale
+    early = fetch(61)                                   # First goes stale
+    late = fetch(66)                                    # Second goes stale
     assert early["archived"] >= 1 and late["archived"] == 1 and early["archive_batch"] != late["archive_batch"]
 
     r = client.post("/api/alerts/undo-archive", json={"batch": late["archive_batch"]}, headers=ORIGIN)
@@ -176,31 +176,31 @@ def test_undo_restores_exactly_the_jobs_that_fetch_archived(client, fetch):
 
 def test_a_job_brought_back_from_stale_is_not_archived_again_by_the_next_fetch(client, fetch):
     fetch(0, mail(0, ("Back", 4400000450)))
-    done = fetch(31)
+    done = fetch(61)
     client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN)
-    assert fetch(32)["archived"] == 0 and not job(client, "Back")["hidden"]
+    assert fetch(62)["archived"] == 0 and not job(client, "Back")["hidden"]
     assert job(client, "Back", archived="stale") is None
 
 
 def test_a_job_brought_back_and_announced_the_same_day_goes_stale_again_later(client, fetch):
     fetch(0, mail(0, ("Again", 4400000460)))
-    done = fetch(31)
+    done = fetch(61)
     client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN)
-    fetch(31, mail(31, ("Again", 4400000460)))          # a new alert on the day it was brought back
-    fetch(62)
+    fetch(61, mail(61, ("Again", 4400000460)))          # a new alert on the day it was brought back
+    fetch(122)
     assert job(client, "Again") is None and job(client, "Again", archived="stale")
 
 
 def test_a_job_added_by_hand_is_never_archived_as_stale(client, fetch):
     fetch(0)
     add_by_hand(client, "By Hand")
-    fetch(60)
+    fetch(90)
     assert not leads(client)["By Hand"]["hidden"]
 
 
 def test_the_last_fetch_remembers_its_undo(client, fetch):
     fetch(0, mail(0, ("Undone", 4400000470)))
-    done = fetch(31)
+    done = fetch(61)
     assert client.get("/api/alerts").json()["last"]["archive_batch"] == done["archive_batch"]
     restored = client.post("/api/alerts/undo-archive", json={"batch": done["archive_batch"]}, headers=ORIGIN).json()["restored"]
     assert client.get("/api/alerts").json()["last"]["undone"] == restored >= 1
@@ -222,12 +222,12 @@ def test_undo_of_an_unknown_fetch_restores_nothing(client):
 def test_a_repost_brings_a_stale_job_back_but_not_one_archived_as_not_for_me(client, fetch):
     fetch(0, mail(0, ("Stale", 4400000501), ("Mine", 4400000502)))
     patch(client, job(client, "Mine")["id"], hidden=True, archive_reason="not_for_me")
-    fetch(31)
+    fetch(61)
     assert job(client, "Stale", archived="stale")
-    fetch(33, mail(33, ("Stale", 4400000501), ("Mine", 4400000502)))
+    fetch(63, mail(63, ("Stale", 4400000501), ("Mine", 4400000502)))
     back = job(client, "Stale")
-    assert back and not back["hidden"] and back["archive_reason"] is None and back["last_alert"] == day(33).isoformat()
-    assert job(client, "Mine") is None and job(client, "Mine", archived="not_for_me")["last_alert"] == day(33).isoformat()
+    assert back and not back["hidden"] and back["archive_reason"] is None and back["last_alert"] == day(63).isoformat()
+    assert job(client, "Mine") is None and job(client, "Mine", archived="not_for_me")["last_alert"] == day(63).isoformat()
 
 
 # ---- the Archived view --------------------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def test_a_repost_brings_a_stale_job_back_but_not_one_archived_as_not_for_me(cli
 def test_archived_jobs_are_only_in_the_archived_view_filtered_by_reason_and_restore_brings_them_back(client, fetch):
     fetch(0, mail(0, ("Gone", 4400000601), ("Bored", 4400000602)))
     patch(client, job(client, "Gone")["id"], hidden=True, archive_reason="gone")
-    fetch(31)                                           # Bored goes stale
+    fetch(61)                                           # Bored goes stale
     assert job(client, "Gone") is None and job(client, "Bored") is None
     archived = leads(client, archived="any")
     assert {"Company Gone", "Company Bored"} <= set(archived) and all(l["hidden"] for l in archived.values())
@@ -250,7 +250,7 @@ def test_archived_jobs_are_only_in_the_archived_view_filtered_by_reason_and_rest
 
 def test_archived_jobs_are_not_on_today(client, fetch):
     fetch(0, mail(0, ("Quiet", 4400000701)))
-    fetch(31)
+    fetch(61)
     assert "Company Quiet" not in json.dumps(client.get("/api/today").json())
 
 
@@ -272,7 +272,7 @@ def test_the_old_lists_untouched_jobs_are_archived_as_stale_and_touched_ones_sta
         db.executescript(sql)
     db.execute(f"PRAGMA user_version = {before}")
     rows = [  # company, label, platforms, saved, notes, last alert
-        ("List Only", "Backend", '[{"name": "LinkedIn", "url": "https://x/1"}]', 0, "", "2026-11-20"),
+        ("List Only", "Backend", '[{"name": "LinkedIn", "url": "https://x/1"}]', 0, "", "2025-11-20"),   # older than 60 days
         ("List Saved", "Backend", '[{"name": "Jobware", "url": "https://x/2"}]', 1, "", "2026-11-20"),
         ("List Noted", "Backend", '[{"name": "Jobware", "url": "https://x/3"}]', 0, "ask Bob", None),
         ("List Applied", "Backend", '[{"name": "Jobware", "url": "https://x/4"}]', 0, "", "2026-11-20"),
@@ -298,3 +298,40 @@ def test_the_old_lists_untouched_jobs_are_archived_as_stale_and_touched_ones_sta
     assert by_company["List Only"]["archive_batch"] == "migration"              # "Restore these" brings them back at once
     assert store.undo_archive("migration", "2026-12-23") == 1 and not store.get_lead(by_company["List Only"]["id"])["hidden"]
     assert (tmp_path / f"old.db.bak-v{before}").exists()
+
+
+def test_the_update_to_60_days_brings_back_the_stale_jobs_under_60_days_and_nothing_else(tmp_path):
+    from jobhunt.store import MIGRATIONS, Store
+    before = next(i for i, sql in enumerate(MIGRATIONS) if "-60 days" in sql)
+    path = tmp_path / "older.db"
+    db = sqlite3.connect(path)
+    for sql in MIGRATIONS[:before]:
+        db.executescript(sql)
+    db.execute(f"PRAGMA user_version = {before}")
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()
+    rows = [  # company, archive reason, batch, last alert
+        ("Stale 40", "stale", "2026-12-23T11:26:39+00:00", ago(40)),
+        ("Stale 60", "stale", "migration", ago(60)),
+        ("Stale 61", "stale", "2026-12-23T11:26:39+00:00", ago(61)),
+        ("Old List 400", "stale", "migration", ago(400)),
+        ("Not For Me 10", "not_for_me", None, ago(10)),
+        ("Gone 10", "gone", None, ago(10)),
+    ]
+    for company, reason, batch, last in rows:
+        db.execute("INSERT INTO leads(company, title, category, platforms, last_alert, came_in, hidden, archive_reason, "
+                   "archived_on, archive_batch, first_seen_at, last_seen_at) VALUES (?, 'Werkstudent', 'technical', '[]', ?, "
+                   "'alert', 1, ?, '2026-12-23', ?, '2026-10-01T08:00:00Z', '2026-10-01T08:00:00Z')", (company, last, reason, batch))
+    db.commit()
+    db.close()
+
+    store = Store(path)
+    by_company = {l["company"]: l for l in store.list_leads()}
+    assert len(by_company) == len(rows)
+    back = {c for c, l in by_company.items() if not l["hidden"]}
+    assert back == {"Stale 40", "Stale 60"}
+    for company in back:
+        lead = by_company[company]
+        assert (lead["archive_reason"], lead["archived_on"], lead["archive_batch"], lead["kept_on"]) == (None, None, None, None)
+    assert by_company["Stale 61"]["archive_reason"] == "stale" and by_company["Old List 400"]["archive_batch"] == "migration"
+    assert by_company["Not For Me 10"]["archive_reason"] == "not_for_me" and by_company["Gone 10"]["archive_reason"] == "gone"
+    assert (tmp_path / f"older.db.bak-v{before}").exists()

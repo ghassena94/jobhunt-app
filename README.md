@@ -134,7 +134,7 @@ Good to know:
   lists, nothing is deleted, and **🗄 Archived** in the sidebar brings it back with **Restore**.
 - **The jobs list counts from the Last alert** (the newest alert for a job; a job added by hand: the day you added
   it): the last 7 days by default, *24 h* to *All* on the buttons. Every **Fetch new jobs** archives as **Stale** the
-  alert jobs whose Last alert is more than 30 days old and that you never saved, made a CV for, applied to or noted —
+  alert jobs whose Last alert is more than 60 days old and that you never saved, made a CV for, applied to or noted —
   **Undo** in its message brings exactly those back, and a new alert for a Stale job brings it back by itself.
 
 ## Start with Docker

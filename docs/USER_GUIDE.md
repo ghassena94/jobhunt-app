@@ -167,7 +167,7 @@ date** — the first alert, or the date its posting gives — and *last alert �
 later. **Saved** and **Archived** show every date, a job you touched (saved, a CV, an application, notes) is
 always listed, and a search looks at every date.
 
-At the end of every **📬 Fetch new jobs**, a job from an alert whose Last alert is **more than 30 days** old is archived as
+At the end of every **📬 Fetch new jobs**, a job from an alert whose Last alert is **more than 60 days** old is archived as
 **Stale** — unless you touched it: saved it, made a CV for it, have an application for it or wrote notes on it
 (opening it does not count). A job you added by hand is never archived by itself. The message says *N jobs archived as stale* with **Undo**, which brings back exactly
 those jobs; the Archived view keeps **Undo last archive** for the last fetch. A Stale job comes back by itself when an alert announces it again; one you archived yourself (not
