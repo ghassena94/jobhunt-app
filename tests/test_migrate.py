@@ -135,3 +135,126 @@ def test_the_command_line_prints_no_secret(tmp_path):
     assert "CV repo" in done.stdout and "copied" in done.stdout
     assert KEY not in done.stdout + done.stderr and "olp_" not in done.stdout + done.stderr
     assert (old["data"] / "cv_repo" / "master_cv.tex").is_file()
+
+
+def test_the_old_database_with_its_write_ahead_log_is_never_changed(tmp_path):
+    """The old app may still have it open: rows only in the -wal must arrive, and jobhunt.db, -wal and -shm stay byte
+    for byte as they were."""
+    import sqlite3
+    old = old_install(tmp_path)
+    live = sqlite3.connect(old["data"] / "jobhunt.db")
+    live.execute("PRAGMA wal_autocheckpoint=0")
+    live.execute("INSERT INTO app_state(key, value) VALUES ('only-in-the-wal', 'yes')")
+    live.commit()
+    try:
+        wal = old["data"] / "jobhunt.db-wal"
+        assert wal.stat().st_size > 0 and (old["data"] / "jobhunt.db-shm").exists()
+        before = snapshot(old["data"])
+        target = Paths.from_env({"JOBHUNT_DATA_DIR": str(tmp_path / "new-data")}, app_root=old["app"])
+        report = migrate(target, old_home=old["home"], old_data=old["data"])
+        assert report.finished and ("database", f"copied from {old['data']}") in report.lines
+        assert snapshot(old["data"]) == before
+        copy = sqlite3.connect(target.db_path)
+        assert copy.execute("SELECT value FROM app_state WHERE key='only-in-the-wal'").fetchone() == ("yes",)
+        assert copy.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 16
+        copy.close()
+        assert not list(target.data_dir.glob("*.migrating"))
+    finally:
+        live.close()
+
+
+def test_a_cv_repo_copy_that_failed_part_way_is_finished_by_the_next_run(tmp_path):
+    old = old_install(tmp_path)
+    target = Paths.from_env({}, app_root=old["app"])
+    locked = old["repo"] / "master_cv.tex"
+    locked.chmod(0)
+    try:
+        first = migrate(target, old_home=old["home"], keychain=keychain())
+    finally:
+        locked.chmod(0o644)
+    assert not first.finished and "CV repo" in first.problems
+    assert not (target.cv_repo / "master_cv.tex").exists() and not list(target.cv_repo.rglob("*.migrating"))
+    second = migrate(target, old_home=old["home"], keychain=keychain())
+    assert second.finished and ("CV repo", f"copied from {old['repo']} (without .git)") in second.lines
+    assert snapshot(target.cv_repo) == {k: v for k, v in snapshot(old["repo"]).items() if not k.startswith(".git/")}
+
+
+def test_a_database_left_half_written_is_copied_again(tmp_path):
+    old = old_install(tmp_path)
+    target = Paths.from_env({"JOBHUNT_DATA_DIR": str(tmp_path / "new-data")}, app_root=old["app"])
+    target.data_dir.mkdir(parents=True)
+    (target.data_dir / "jobhunt.db.migrating").write_bytes(b"half a database")     # a run that was stopped
+    assert migrate(target, old_home=old["home"], old_data=old["data"]).finished
+    from jobhunt.store import Store
+    assert len(Store(target.db_path).list_leads()) == 16 and not (target.data_dir / "jobhunt.db.migrating").exists()
+
+
+def test_what_a_first_start_made_is_replaced_by_the_old_install(tmp_path):
+    """The app was started once before migrating: an empty database, its own bookmarklet token. Those are replaced."""
+    import dataclasses
+    old = old_install(tmp_path)
+    target = Paths.from_env({"JOBHUNT_DATA_DIR": str(tmp_path / "new-data")}, app_root=old["app"])
+    deps = make_deps(dataclasses.replace(target, tectonic_bin=sys.executable), FixedClock(), provider_override=None)
+    client = make_client(deps)
+    client.get("/api/meta")
+    deps.config.inbox_token()
+    from jobhunt.config import Config
+    ConfigStore(target.home)._write(Config())                                     # settings as a first start leaves them
+    assert target.db_path.exists() and (target.home / "inbox_token").exists()
+    report = migrate(target, old_home=old["home"], old_data=old["data"], keychain=keychain())
+    assert report.finished, report.text()
+    assert ("database", f"copied from {old['data']}") in report.lines
+    assert ("inbox_token", "copied (over the one this install made at its first start)") in report.lines
+    assert (target.home / "inbox_token").read_text() == "an-inbox-token-of-the-old-install\n"
+    assert ConfigStore(target.home).load().anthropic_api_key == KEY
+    from jobhunt.store import Store
+    assert len(Store(target.db_path).list_leads()) == 16
+
+
+def test_what_the_user_already_did_in_data_is_kept_and_the_run_is_not_done(tmp_path):
+    old = old_install(tmp_path)
+    target = Paths.from_env({"JOBHUNT_DATA_DIR": str(tmp_path / "new-data")}, app_root=old["app"])
+    from jobhunt.store import Store
+    from tests.conftest import NOW
+    from tests.seed import seed_leads
+    from jobhunt.clock import stamp
+    seed_leads(Store(target.db_path), stamp(NOW))
+    ConfigStore(target.home).update(weekly_goal=2)
+    report = migrate(target, old_home=old["home"], old_data=old["data"], keychain=keychain(None))
+    assert not report.finished and {"database", "settings"} <= set(report.problems)
+    assert ConfigStore(target.home).load().weekly_goal == 2
+    assert ConfigStore(target.home).load().anthropic_api_key == KEY                # the missing key was added
+    assert KEY not in report.text()
+
+
+def test_an_old_config_that_no_longer_validates_still_brings_its_secrets(tmp_path):
+    old = old_install(tmp_path)
+    raw = json.loads((old["home"] / "config.json").read_text())
+    (old["home"] / "config.json").write_text(json.dumps({**raw, "model": "claude-retired-1", "weekly_goal": "seven"}))
+    target = Paths.from_env({}, app_root=old["app"])
+    report = migrate(target, old_home=old["home"], keychain=keychain())
+    assert report.finished
+    line = dict(report.lines)["settings"]
+    assert "without" in line and "model" in line and "weekly_goal" in line
+    config = ConfigStore(target.home).load()
+    assert (config.anthropic_api_key, config.gmail_address, config.gmail_app_password) == (KEY, "me@gmail.com", PASSWORD)
+    assert config.alert_places == ["Berlin", "Potsdam"]
+
+
+def test_an_old_config_that_can_not_be_read_is_said_and_not_called_missing(tmp_path):
+    old = old_install(tmp_path)
+    (old["home"] / "config.json").write_text("{not json")
+    target = Paths.from_env({}, app_root=old["app"])
+    report = migrate(target, old_home=old["home"], keychain=keychain())
+    line = dict(report.lines)["settings"]
+    assert not report.finished and line.startswith("NOT copied") and "no config.json" not in line
+
+
+def test_the_command_line_says_not_finished_and_fails_when_a_part_was_skipped(tmp_path):
+    old = old_install(tmp_path)
+    (old["home"] / "config.json").write_text("{not json")
+    env = {**os.environ, "HOME": str(tmp_path / "home"), "JOBHUNT_DATA_DIR": str(old["data"])}
+    env.pop("JOBHUNT_HOME", None), env.pop("JOBHUNT_CV_REPO", None)
+    done = subprocess.run([sys.executable, "-m", "jobhunt", "migrate", "--no-keychain", "--from-cv-repo", str(old["repo"])],
+                          cwd=APP, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 1 and "Not finished" in done.stdout and "Done" not in done.stdout

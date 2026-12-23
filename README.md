@@ -142,17 +142,23 @@ folder is `data/home`, so the CLI logins are kept with the rest of your data.
 ### Moving an install from before the data/ folder
 
 An older JobHunt kept its settings and secrets in `~/.jobhunt`, the mailbox password in the macOS Keychain and the CV
-in `../jobHunt`. Run once, on that computer, in this folder:
+in `../jobHunt`. **Migrate before the first `docker compose up`**, with the old app stopped. Run once, on that
+computer, in this folder:
 
 ```sh
 ./run.sh migrate        # = uv run python -m jobhunt migrate
 ```
 
-It copies `~/.jobhunt/config.json` (without the settings that are gone), the bookmarklet's token, the alert state,
-the Keychain's mailbox password and `../jobHunt` (without `.git`) into `data/`, prints what it did (never a secret)
-and changes nothing in the old places. A second run changes nothing. Afterwards the app works only from `data/`;
-`../jobHunt` stays on disk untouched. `--from-home`, `--from-cv-repo`, `--from-data` and `--no-keychain` change
-what it reads (`./run.sh migrate --help`).
+It copies `~/.jobhunt/config.json` (without the settings that are gone or no longer valid — the API key and the mailbox
+always come along), the bookmarklet's token, the alert state, the Keychain's mailbox password and `../jobHunt`
+(without `.git`) into `data/`, and prints what it did (never a secret). The old places are only read: not a byte of
+them changes, not even of the old database and its `-wal`/`-shm`. Every file is copied under a temporary name and
+renamed when complete, so an interrupted run is finished by the next one; a second run of a finished migration changes
+nothing. If the app was started before: what a first start made by itself (an empty database, default settings, a new
+bookmarklet token) is replaced; what you already changed in `data/` is kept, and the run ends with **Not finished**
+(exit code 1), naming each part it did not copy and what to do. Afterwards the app works only from `data/`;
+`../jobHunt` stays on disk untouched. `--from-home`, `--from-cv-repo`, `--from-data` and `--no-keychain` change what it
+reads (`./run.sh migrate --help`).
 
 ## Development
 
