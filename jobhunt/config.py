@@ -28,6 +28,8 @@ class Paths:
     cv_repo: Path                   # the CV repo: data/cv_repo (read; written only by "Add to bank" and the CV import)
     port: int = DEFAULT_PORT
     host: str = "127.0.0.1"                 # the address uvicorn binds (JOBHUNT_HOST; 0.0.0.0 inside Docker only)
+    public_host: str | None = None          # one more name the app answers to, `pr54.localhost` (JOBHUNT_PUBLIC_HOST;
+                                            # only scripts/dev/try-pr.sh sets it, and only a *.localhost name)
     claude_bin: str = "claude"
     codex_bin: str = "codex"                # OpenAI's Codex CLI ("Use my ChatGPT subscription"; JOBHUNT_CODEX_BIN)
     tectonic_bin: str = "tectonic"
@@ -49,6 +51,7 @@ class Paths:
             cv_repo=path("JOBHUNT_CV_REPO", data_dir / "cv_repo"),
             port=int(env.get("JOBHUNT_PORT") or DEFAULT_PORT),
             host=env.get("JOBHUNT_HOST") or "127.0.0.1",
+            public_host=public_host_of(env.get("JOBHUNT_PUBLIC_HOST") or None),
             claude_bin=env.get("JOBHUNT_CLAUDE_BIN") or "claude",
             codex_bin=env.get("JOBHUNT_CODEX_BIN") or "codex",
             tectonic_bin=env.get("JOBHUNT_TECTONIC_BIN") or "tectonic",
@@ -59,6 +62,19 @@ class Paths:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "jobhunt.db"
+
+
+_PREVIEW_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.localhost(?::[0-9]{1,5})?")
+
+
+def public_host_of(value: str | None) -> str | None:
+    """JOBHUNT_PUBLIC_HOST as the Host header carries it: a `*.localhost` name (browsers send those to this computer
+    only, so the DNS-rebinding guard holds), with a port when the proxy is not on 80. Raises ValueError for anything else."""
+    if value is None:
+        return None
+    if not _PREVIEW_NAME.fullmatch(value):
+        raise ValueError(f"JOBHUNT_PUBLIC_HOST must be a name like pr54.localhost, not {value[:80]!r}")
+    return value
 
 
 # What only the user knows about an application (start, hours, pay …), stated in a cover letter. One line each; empty = not stated.

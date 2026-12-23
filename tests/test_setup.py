@@ -56,7 +56,8 @@ def test_a_fresh_data_folder_opens_the_flow_with_five_steps_in_order(fresh):
 
 def test_uploading_a_student_cv_leads_to_a_saved_bank_kept_in_data(tmp_path, clock):
     deps, client = new_install(tmp_path, clock, provider="fake")
-    read = client.post("/api/workspace/import/read?name=Mia CV.docx", content=student_cv(),
+    cv = student_cv()                    # built once: a .docx carries the time it was made, to the second
+    read = client.post("/api/workspace/import/read?name=Mia CV.docx", content=cv,
                        headers={"Content-Type": "application/octet-stream"})
     assert read.status_code == 200, read.text
     proposed = client.post("/api/workspace/import/propose", json={"source_id": read.json()["source_id"]}).json()
@@ -64,7 +65,7 @@ def test_uploading_a_student_cv_leads_to_a_saved_bank_kept_in_data(tmp_path, clo
     wrote = client.post("/api/workspace/import/write", json={"source_id": read.json()["source_id"], "proposal": proposal})
     assert wrote.status_code == 200, wrote.text
     cv_repo = tmp_path / "jobhunt-app" / "data" / "cv_repo"
-    assert (cv_repo / "master_cv.tex").is_file() and (cv_repo / "Mia_CV.docx").read_bytes() == student_cv()
+    assert (cv_repo / "master_cv.tex").is_file() and (cv_repo / "Mia_CV.docx").read_bytes() == cv
     assert "Mia_CV.docx" in wrote.json()["written"]
     step = steps(client)["cv"]
     assert step["done"] is True and step["action"] is None and "bullets" in step["detail"]

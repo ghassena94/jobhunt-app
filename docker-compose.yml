@@ -13,7 +13,7 @@ services:
       TZ: ${TZ:-Europe/Berlin}
     ports:
       # Only this computer can reach it. Host and container port must match: the app only answers to
-      # Host 127.0.0.1:<port> / localhost:<port>.
+      # Host 127.0.0.1:<port> / localhost:<port> (and the pr<N>.localhost name scripts/dev/try-pr.sh sets).
       - "127.0.0.1:${JOBHUNT_PORT:-8765}:${JOBHUNT_PORT:-8765}"
     volumes:
       - ./data:/app/data                       # everything the app keeps
