@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from ..ai import AIError, ask
-from ..config import MODELS
+from ..config import models_for
 from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
 from ..errors import ApiError
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
@@ -26,7 +26,7 @@ class Ping(BaseModel):
 
 def _view(deps) -> dict[str, Any]:
     from ..candidate import CandidateProfile
-    return {**deps.config.public_view(), "models": list(MODELS), "profile": CandidateProfile.of(deps.config.load()).view(),
+    return {**deps.config.public_view(), "models": list(models_for(deps.config.load().provider)), "profile": CandidateProfile.of(deps.config.load()).view(),
             "ai_usage": deps.budget.usage() if deps.budget is not None else None}
 
 
@@ -132,13 +132,16 @@ def _profile_health(cv_repo: Path, category: str) -> dict[str, Any]:
 
 
 def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
-    """Are the binaries there? `versions` also runs `claude --version` (Settings only)."""
+    """Are the binaries there? `versions` also runs `claude --version` and `codex --version` (Settings only)."""
     tectonic = shutil.which(deps.paths.tectonic_bin)
     claude = shutil.which(deps.paths.claude_bin)
+    codex = shutil.which(deps.paths.codex_bin)
     checks = {
         "tectonic": {"ok": bool(tectonic), "detail": tectonic or "tectonic not found — start JobHunt with Docker (it is in the image), or install tectonic for ./run.sh"},
         "claude": {"ok": bool(claude), "version": None,
                    "detail": claude or "Claude Code CLI not found (only needed for “Use my Claude subscription”)"},
+        "codex": {"ok": bool(codex), "version": None,
+                  "detail": codex or "Codex CLI not found (only needed for “Use my ChatGPT subscription”)"},
     }
     if versions and claude:
         from ..ai.claude_cli import ClaudeCliProvider
@@ -148,6 +151,14 @@ def tool_checks(deps, versions: bool = False) -> dict[str, Any]:
             checks["claude"]["version"] = status.detail.removeprefix("Claude Code CLI ").split(" · ")[0]
         else:
             checks["claude"]["detail"] = status.detail
+    if versions and codex:
+        from ..ai.codex_cli import CodexCliProvider
+        status = CodexCliProvider(deps.paths.codex_bin, deps.config.load().model).check()
+        checks["codex"]["ok"] = status.ok
+        if status.ok:
+            checks["codex"]["version"] = status.detail.removeprefix("Codex CLI ").split(" · ")[0]
+        else:
+            checks["codex"]["detail"] = status.detail
     return checks
 
 

@@ -206,6 +206,21 @@ def cli_client(paths, clock, monkeypatch, tmp_path, mode="structured", answer=No
     return client
 
 
+def codex_client(paths, clock, monkeypatch, tmp_path, mode="structured", answer=None):
+    """A client whose AI is "Use my ChatGPT subscription" through the fake `codex` executable."""
+    import dataclasses
+    import json
+    from pathlib import Path
+    fake = str(Path(__file__).parent / "fake_bin" / "codex")
+    monkeypatch.setenv("FAKE_CODEX_MODE", mode)
+    monkeypatch.setenv("FAKE_CODEX_RECORD", str(tmp_path / "codex-record.json"))
+    if answer is not None:
+        monkeypatch.setenv("FAKE_CODEX_ANSWER", json.dumps(answer))
+    client = make_client(make_deps(dataclasses.replace(paths, codex_bin=fake), clock, provider_override=None))
+    assert client.put("/api/settings", json={"provider": "codex_cli"}).status_code == 200
+    return client
+
+
 # ---- setup --------------------------------------------------------------------------------
 
 def setup(client) -> dict:

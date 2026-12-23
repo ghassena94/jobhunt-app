@@ -4,7 +4,7 @@ import shutil
 import stat
 
 from tests.conftest import make_client, make_deps
-from tests.helpers import KEY, cli_client
+from tests.helpers import KEY, cli_client, codex_client
 
 
 def mode(path) -> int:
@@ -102,7 +102,7 @@ def test_health_shows_the_profile_per_category_and_the_tools(client, cv_repo):
     assert (technical["bullets"], technical["alternatives"], technical["base_bullets"]) == (23, 8, 15)
     assert [e["bullets"] for e in technical["entries"]] == [1, 4, 6, 7, 3, 1, 1]
     assert health["tools"]["tectonic"]["ok"] is bool(shutil.which("tectonic"))
-    assert set(health["tools"]) == {"tectonic", "claude"}
+    assert set(health["tools"]) == {"tectonic", "claude", "codex"}
 
 
 def test_health_names_the_file_and_line_of_a_bank_error(client, cv_repo):
@@ -130,7 +130,7 @@ def test_claude_subscription_not_logged_in_is_an_actionable_test_result(paths, c
     client = cli_client(paths, clock, monkeypatch, tmp_path, mode="auth")
     result = client.post("/api/settings/test", json={}).json()
     assert (result["ok"], result["code"]) == (False, "provider_auth")
-    assert "run `claude`" in result["message"] and "/login" in result["message"]
+    assert "exec jobhunt claude`" in result["message"] and "/login" in result["message"]
 
 
 def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):
@@ -160,3 +160,73 @@ def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path
     assert version["model"] == "claude-fable-5-2" and version["draft"]["rationale"] == "Kept the base CV."
     seen = json.loads((tmp_path / "claude-record.json").read_text())
     assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"] and "<bank>" in seen["argv"][seen["argv"].index("--system-prompt") + 1]
+
+
+# ---- "Use my ChatGPT subscription" (the fake `codex` executable) ---------------------------------
+
+def test_chatgpt_subscription_offers_the_codex_models_and_switching_back_gives_claude_ones(paths, clock, monkeypatch, tmp_path):
+    client = codex_client(paths, clock, monkeypatch, tmp_path)
+    settings = client.get("/api/settings").json()
+    assert settings["provider"] == "codex_cli" and settings["model"] == "gpt-6.2-sol"      # its own default
+    assert settings["models"] == ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"]
+    assert client.put("/api/settings", json={"model": "gpt-6.3-astra"}).json()["model"] == "gpt-6.3-astra"
+    r = client.put("/api/settings", json={"model": "claude-opus-5-5"})                      # not a Codex model
+    assert r.status_code == 422 and "gpt-6.2-sol" in r.json()["error"]["message"]
+    back = client.put("/api/settings", json={"provider": "claude_cli"}).json()
+    assert back["model"] == "claude-fable-5-2" and back["models"][0] == "claude-fable-5-2"
+    assert client.put("/api/settings", json={"provider": "codex_cli", "model": "claude-opus-5-5"}).status_code == 422
+
+
+def test_chatgpt_subscription_is_connected_when_codex_answers_its_version(paths, clock, monkeypatch, tmp_path):
+    client = codex_client(paths, clock, monkeypatch, tmp_path)
+    assert client.get("/api/meta").json()["provider"] == {
+        "connected": True, "name": "codex_cli", "model": "gpt-6.2-sol", "detail": "Codex CLI 0.160.0 · gpt-6.2-sol"}
+    codex = client.get("/api/settings/health").json()["tools"]["codex"]
+    assert codex["ok"] is True and codex["version"] == "0.160.0"
+    assert client.get("/api/settings").json()["ai_tested"] is False
+    result = client.post("/api/settings/test", json={}).json()
+    assert (result["ok"], result["provider"], result["model"]) == (True, "codex_cli", "gpt-6.2-sol")
+    assert client.get("/api/settings").json()["ai_tested"] is True
+
+
+def test_chatgpt_subscription_not_logged_in_is_an_actionable_test_result(paths, clock, monkeypatch, tmp_path):
+    client = codex_client(paths, clock, monkeypatch, tmp_path, mode="not_logged_in")
+    result = client.post("/api/settings/test", json={}).json()
+    assert (result["ok"], result["code"]) == (False, "provider_auth") and "codex login --device-auth`" in result["message"]
+    assert client.get("/api/settings").json()["ai_tested"] is False
+
+
+def test_missing_codex_is_reported_in_meta_and_health(paths, clock, tmp_path):
+    import dataclasses
+    client = make_client(make_deps(dataclasses.replace(paths, codex_bin=str(tmp_path / "nope")), clock,
+                                   provider_override=None))
+    client.put("/api/settings", json={"provider": "codex_cli"})
+    provider = client.get("/api/meta").json()["provider"]
+    assert provider["connected"] is False and "not found" in provider["detail"]
+    codex = client.get("/api/settings/health").json()["tools"]["codex"]
+    assert codex["ok"] is False and "ChatGPT subscription" in codex["detail"]
+
+
+def test_setup_card_names_the_chatgpt_subscription(paths, clock, monkeypatch, tmp_path):
+    from tests.helpers import steps
+    client = codex_client(paths, clock, monkeypatch, tmp_path)
+    assert steps(client)["ai"]["detail"] == "Connected: your ChatGPT subscription · gpt-6.2-sol"
+
+
+def test_make_cv_runs_through_the_codex_cli(paths, clock, monkeypatch, tmp_path, cv_repo):
+    import json
+
+    from jobhunt.profile import load_profile
+    from tests.helpers import lead_of
+    draft = load_profile(cv_repo, "technical").base_draft.model_dump()
+    draft["rationale"] = "Kept the base CV."
+    client = codex_client(paths, clock, monkeypatch, tmp_path, answer=draft)
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo."})
+    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Odoo"}).json()["run_id"]
+    run = client.get(f"/api/cv-runs/{run_id}").json()
+    assert (run["status"], run["provider"], run["error"]) == ("done", "codex_cli", None)
+    assert client.get(f"/api/cv-versions/{run['version_id']}").json()["model"] == "gpt-6.2-sol"
+    seen = json.loads((tmp_path / "codex-record.json").read_text())
+    assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"]
+    assert any(arg.startswith("developer_instructions=") and "<bank>" in arg for arg in seen["argv"])

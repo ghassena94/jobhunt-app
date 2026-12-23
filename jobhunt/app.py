@@ -108,7 +108,8 @@ class Deps:
         from .workspace import CvFolder
         config = ConfigStore(paths.home, env)
         deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config, cv_folder=CvFolder(paths, config),
-                   provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin),
+                   provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin,
+                                                                    codex_bin=paths.codex_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
                    executor=executor)
         deps.fetch_posting = fetch_posting or (_no_fetch if paths.no_fetch else _fetch)

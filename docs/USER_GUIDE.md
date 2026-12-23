@@ -69,6 +69,11 @@ What to know about the CV upload:
 While you are in Settings, fill in **Application facts**: earliest start, hours per week, pay expectation, notice
 period → **Save facts**. Cover letters may state these — and only these.
 
+**No Claude plan, but ChatGPT?** In Settings choose **Use my ChatGPT subscription**. It runs OpenAI's Codex CLI,
+which is in the Docker image: log in once with `docker compose exec jobhunt codex login --device-auth`, then press
+**Test connection**. The model list then shows the Codex models of a ChatGPT plan, and each request counts against
+your plan's Codex limits.
+
 Each "Generate", "Analyse fit" or letter is one or a few requests against your Claude
 plan. The app makes a request only when you press such a button — with **one exception it tells you about**:
 when you store the posting of a job you have **saved**, its fit analysis runs by itself (one request; the
@@ -612,6 +617,15 @@ It was not possible while the app was built, so the first time is the test. It i
 
 The key is stored only in `data/settings/config.json` (readable by you alone) and is never shown again in
 full.
+
+### B. Your ChatGPT subscription (Codex CLI)
+
+Built and tested against a stand-in for `codex`; the first real run is yours.
+
+1. In a terminal: `docker compose exec jobhunt codex login --device-auth` (sign in with ChatGPT).
+2. Settings → **Use my ChatGPT subscription** → **Test connection** → expect *connected*.
+3. Make one CV with it. If the test or the CV fails, keep the message: it says whether the login, the plan's
+   limit or the answer was the problem.
 
 Note: the app typesets with tectonic; another LaTeX tool (pdfLaTeX in an online editor) can break a page one
 line differently. If you send a PDF made elsewhere, look at it once before sending.

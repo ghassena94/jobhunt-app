@@ -12,20 +12,22 @@ let L = null;          // GET /settings/layout — the header links and section 
 let testResult = null;
 let root = null;
 
-const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-5-5': 'strong, lower cost', 'claude-sonnet-5-5': 'fast, lowest cost' };
+const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-5-5': 'strong, lower cost', 'claude-sonnet-5-5': 'fast, lowest cost',
+  'gpt-6.2-sol': 'everyday work (default)', 'gpt-6.3-astra': 'most capable, uses more of your plan', 'gpt-6-luna': 'fast, also on Free and Go' };
 
 function aiCard() {
   const p = state.meta?.provider || {};
   const cli = H?.tools?.claude || {};
+  const codex = H?.tools?.codex || {};
   // "connected" means a request went through. A provider that is only chosen (CLI found, key saved) says so.
-  // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the two cards: nothing to test here.
+  // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the cards: nothing to test here.
   const proven = S.ai_tested || testResult?.ok === true || (p.connected && p.name !== S.provider);
   const keyState = S.has_key
     ? `<span class="chip good">${esc(S.key_hint)}</span> <span class="note">${S.key_source === 'env' ? 'from environment (ANTHROPIC_API_KEY)' : 'saved in data/'}</span>`
     : '<span class="note">No key saved.</span>';
   return `<div class="panel">
     <div class="tag">AI connection <span class="chip ${p.connected && proven ? 'good' : 'listed'}" id="ai-badge" style="margin-left:6px">${!p.connected ? 'not connected' : proven ? 'connected' : 'chosen — not tested yet'}</span></div>
-    <p class="note" id="ai-detail">${!S.provider && !p.connected ? 'No AI connected yet — choose one of the two below, then press Test connection.'
+    <p class="note" id="ai-detail">${!S.provider && !p.connected ? 'No AI connected yet — choose one below, then press Test connection.'
       : `${esc(p.detail || '')}${p.connected && !proven ? ' — press <b>Test connection</b> once: it sends one small request and shows whether your login works.' : ''}`}</p>
     <div class="radios">
       <label class="rcard ${S.provider === 'anthropic' ? 'on' : ''}">
@@ -43,6 +45,13 @@ function aiCard() {
           <p class="note">No API key: CVs are generated through your Claude Code login and count against your plan. JobHunt never sees your credentials.</p>
           <p><span class="chip ${cli.ok ? 'good' : 'listed'}">${cli.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${cli.version ? `version ${esc(cli.version)}` : esc(cli.detail || '')}</span></p>
           ${cli.ok ? '<p class="note">Log in once: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt claude</code>, then type <code>/login</code> and follow the link. The login is kept in <code>data/</code>.</p>' : ''}
+        </div></label>
+      <label class="rcard ${S.provider === 'codex_cli' ? 'on' : ''}">
+        <input type="radio" name="provider" value="codex_cli" ${S.provider === 'codex_cli' ? 'checked' : ''}>
+        <div><b>Use my ChatGPT subscription</b> <span class="note">(OpenAI's Codex CLI)</span>
+          <p class="note">No API key: CVs are generated through your Codex login with your ChatGPT plan and count against its Codex limits. JobHunt never sees your credentials.</p>
+          <p><span class="chip ${codex.ok ? 'good' : 'listed'}">${codex.ok ? 'CLI found' : 'CLI not found'}</span> <span class="note">${codex.version ? `version ${esc(codex.version)}` : esc(codex.detail || '')}</span></p>
+          ${codex.ok ? '<p class="note">If a test says you are not logged in: in a terminal in the JobHunt folder run <code>docker compose exec jobhunt codex login --device-auth</code>. The login is kept in <code>data/</code>.</p>' : ''}
         </div></label>
     </div>
     <div class="ctlrow">
