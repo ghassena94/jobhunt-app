@@ -158,7 +158,7 @@ def create_app(deps: Deps) -> FastAPI:
     app = FastAPI(title="JobHunt", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.deps = deps
     port = deps.paths.port
-    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"} | ({deps.paths.public_host} if deps.paths.public_host else set())
     origins = {f"http://{h}" for h in hosts}
 
     @app.middleware("http")

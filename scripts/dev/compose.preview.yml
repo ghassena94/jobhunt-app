@@ -1,0 +1,20 @@
+# Development only — laid over a PR's own docker-compose.yml by scripts/dev/try-pr.sh:
+#   docker compose -p pr<N> -f docker-compose.yml -f <this file> up -d --build
+# It names the container for the proxy (compose.dev.yml) and lets the app answer to that name.
+# PREVIEW_NAME (pr<N>), PREVIEW_HOST (pr<N>.localhost[:port]) and JOBHUNT_PORT come from try-pr.sh.
+services:
+  jobhunt:
+    environment:
+      JOBHUNT_PUBLIC_HOST: ${PREVIEW_HOST:?set by scripts/dev/try-pr.sh}
+    labels:
+      - "jobhunt.preview=${PREVIEW_NAME:?set by scripts/dev/try-pr.sh}"
+      - "traefik.enable=true"
+      - "traefik.http.routers.${PREVIEW_NAME}.rule=Host(`${PREVIEW_NAME}.localhost`)"
+      - "traefik.http.routers.${PREVIEW_NAME}.entrypoints=web"
+      - "traefik.http.services.${PREVIEW_NAME}.loadbalancer.server.port=${JOBHUNT_PORT}"
+    networks: [default, preview]
+
+networks:
+  preview:
+    name: jobhunt-preview
+    external: true

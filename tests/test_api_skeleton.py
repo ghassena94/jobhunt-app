@@ -1,4 +1,10 @@
 """The HTTP shell: health, security middleware, error envelope."""
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import make_client
 from jobhunt.config import Paths
 
 
@@ -100,3 +106,29 @@ def test_shell_and_scripts_load_nothing_from_other_hosts(client):
         assert r.status_code == 200, page
         assert "https://" not in r.text and "http://" not in r.text.replace("http://www.w3.org", ""), page
     assert "javascript" in client.get("/js/app.js").headers["content-type"]
+
+
+# ---- a preview name for trying a PR (scripts/dev/try-pr.sh): JOBHUNT_PUBLIC_HOST ---------------------------
+
+def _preview_client(deps, public_host):
+    return make_client(dataclasses.replace(deps, paths=dataclasses.replace(deps.paths, public_host=public_host)))
+
+
+def test_the_preview_name_is_accepted_only_when_it_is_set(deps):
+    preview = _preview_client(deps, "pr54.localhost")
+    assert preview.get("/api/health", headers={"Host": "pr54.localhost"}).status_code == 200
+    assert preview.post("/api/health", headers={"Host": "pr54.localhost", "Origin": "http://pr54.localhost"}).status_code == 405
+    assert preview.get("/api/health", headers={"Host": "pr55.localhost"}).json()["error"]["code"] == "bad_host"
+    assert preview.get("/api/health", headers={"Host": "evil.example"}).json()["error"]["code"] == "bad_host"
+    assert preview.get("/api/health").status_code == 200                      # 127.0.0.1:<port> still works
+
+    plain = _preview_client(deps, None)
+    assert plain.get("/api/health", headers={"Host": "pr54.localhost"}).json()["error"]["code"] == "bad_host"
+
+
+def test_a_preview_name_must_be_a_localhost_name():
+    for bad in ("evil.example", "pr54.localhost.evil.example", "localhost", "a b.localhost", "PR54.localhost:abc"):
+        with pytest.raises(ValueError):
+            Paths.from_env({"JOBHUNT_PUBLIC_HOST": bad}, app_root=Path("/x"))
+    assert Paths.from_env({"JOBHUNT_PUBLIC_HOST": "pr54.localhost:8080"}, app_root=Path("/x")).public_host == "pr54.localhost:8080"
+    assert Paths.from_env({}, app_root=Path("/x")).public_host is None

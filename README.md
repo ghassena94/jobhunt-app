@@ -187,6 +187,23 @@ JOBHUNT_PROVIDER=fake JOBHUNT_CV_REPO=tests/fixtures/cv_repo JOBHUNT_DATA_DIR=/t
 
 `JOBHUNT_DATA_DIR`, `JOBHUNT_CV_REPO` and `JOBHUNT_HOME` move the data folder, the CV repo and the settings.
 
+### Try a pull request beside your own app
+
+```sh
+scripts/dev/try-pr.sh 54          # check PR 54 out and start it → http://pr54.localhost
+scripts/dev/try-pr.sh 54          # again after new commits: updates and rebuilds it
+scripts/dev/try-pr.sh list        # what runs now
+scripts/dev/try-pr.sh 54 down     # stop it; removes its worktree, containers, image and data
+```
+
+Each PR runs from its own git worktree (`../jh-pr<N>`) as its own compose project with its own empty `data/`, so
+your app on 8765 and your data are never touched; `http://127.0.0.1:<8000+N>` reaches it as well. A small Traefik
+proxy (`scripts/dev/compose.dev.yml`, on 127.0.0.1:80; `JOBHUNT_PROXY_PORT=8080` moves it) routes the `pr<N>.localhost`
+names: browsers send every `*.localhost` name to this computer. It starts with the first PR and stops with the last.
+The app answers to that name only because the script sets `JOBHUNT_PUBLIC_HOST` (a `*.localhost` name and nothing
+else); without it the app answers to `127.0.0.1:<port>` and `localhost:<port>` only, as before. A PR older than this
+feature has no name: use its port. macOS, Linux or Git Bash; it needs git and Docker.
+
 ## Test
 
 ```sh
