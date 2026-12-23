@@ -1,4 +1,4 @@
-"""T122 — interview prep for one CV version, line by line: for every bullet the CV prints, the question it invites
+"""Interview prep for one CV version, line by line: for every bullet the CV prints, the question it invites
 and the STAR story the candidate must be able to tell — and a bullet that comes from a comment (not in the bank) is
 marked "be ready to explain". Advice for the user's eyes; one AI request; nothing reaches a CV or the bank."""
 import pytest
@@ -8,11 +8,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.prep import AskedCvPrep, CvLine, cv_prep
 from jobhunt.profile import load_profile
 from jobhunt.prompts import LeadInfo
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_api_projects import counted, used
-from tests.test_projects import SUPPORTED, UNSUPPORTED, _schemas
-from tests.test_real_run_v7 import V7
+from tests.helpers import SUPPORTED, UNSUPPORTED, V7, _schemas, budget_used, counted, lead_of, make_cv
 
 LEAD = LeadInfo(company="Globex", title="Working Student Data", label="Data", location="Berlin")
 LINES = [CvLine(bullet_id="a#1", entry="Acme Motors", text="Built AI agents with **Claude Code** to automate support workflows."),
@@ -83,18 +79,18 @@ def test_prep_for_a_cv_version_costs_one_request_and_marks_the_fact_of_a_comment
     version = make_cv(client, lead_id, comment=V7, language="en")
     [fact] = version["outcome"]["proposed"]
     assert client.get(f"/api/cv-versions/{version['id']}/interview-prep").json() == {"prep": None}
-    spent, bank = used(deps), (cv_repo / "master_cv.tex").read_bytes()
+    spent, bank = budget_used(deps), (cv_repo / "master_cv.tex").read_bytes()
     r = client.post(f"/api/cv-versions/{version['id']}/interview-prep", json={})
     assert r.status_code == 200, r.text
     prep = r.json()["prep"]
-    assert used(deps) == spent + 1 and provider.requests[-1].task == "cv_prep"
+    assert budget_used(deps) == spent + 1 and provider.requests[-1].task == "cv_prep"
     printed = [b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]]
     assert [s["bullet_id"] for s in prep["stories"]] == printed and (prep["version_id"], prep["version_n"]) == (version["id"], version["n"])
     explain = [s for s in prep["stories"] if s["from_comment"]]
     assert [s["bullet_id"] for s in explain] == [fact["bullet_id"]] and explain[0]["text"] == fact["text"]
     assert prep["language"] == "en" and prep["model"]
     assert client.get(f"/api/cv-versions/{version['id']}/interview-prep").json()["prep"] == prep       # stored: reading costs nothing
-    assert used(deps) == spent + 1 and (cv_repo / "master_cv.tex").read_bytes() == bank
+    assert budget_used(deps) == spent + 1 and (cv_repo / "master_cv.tex").read_bytes() == bank
     # another version of the job has its own sheet
     other = make_cv(client, lead_id, comment="shorter", language="en", parent_version_id=version["id"])
     assert client.get(f"/api/cv-versions/{other['id']}/interview-prep").json() == {"prep": None}

@@ -30,7 +30,7 @@ function setupHtml() {
 
 // ---- Today: what to do today, each line with its one next action -----------------------------
 const TODAY_ICON = { interviews: '🎤', follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', closed: '🚪' };
-const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDate = iso => new Date(iso + 'T' + '12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 // A line has one next action (the row is its link). One kind of line has a second click that acts at once:
 // `second` — "Done · +7" after a follow-up, "Not yet · +7" for a planned project.

@@ -1,4 +1,4 @@
-"""Add to my bullet bank (T104) — the one place the app writes a fact into `master_cv.tex`.
+"""Add to my bullet bank — the one place the app writes a fact into `master_cv.tex`.
 
 Only on the user's click, only one `\\item` at a time, only into an entry the Bank already has: before the
 entry's "% --- alternatives ---" line when it has one, else as its last bullet. The text is the user's (they
@@ -7,7 +7,7 @@ must parse and hold exactly that one bullet more, or nothing is written; the wri
 returns the same change as a diff without writing. Nothing is committed or pushed: the file changes on this Mac
 only.
 
-T108 (closes IDEA #123): `add_entry` writes a whole new project entry — one `rSubsection` with its bullets,
+`add_entry` writes a whole new project entry — one `rSubsection` with its bullets,
 after the last entry of a project section the Bank has (or in a new "Projects" section before the skills when
 it has none) — and `add_bullets` several bullets into one entry. Same rules: only on the click, everything
 escaped, and the new file must parse to the old Bank plus exactly that, or nothing is written.
@@ -195,7 +195,7 @@ def add_bullet(cv_repo: Path, entry_id: str, text: str) -> Addition:
         return addition
 
 
-# ---- a new entry, or several bullets at once (T108) ---------------------------------------------------
+# ---- a new entry, or several bullets at once ---------------------------------------------------
 
 MAX_ENTRY_BULLETS = 3
 MAX_HEADER = 80                         # a title or a type line

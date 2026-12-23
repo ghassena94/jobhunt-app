@@ -1,4 +1,4 @@
-"""The people of a job (T166): the recruiter or hiring manager a posting names — with an e-mail address and a LinkedIn
+"""The people of a job: the recruiter or hiring manager a posting names — with an e-mail address and a LinkedIn
 profile when it gives them — and the user's own list once they edit it. Follow-ups and thank-yous are addressed to
 them. `people_search` is a link to LinkedIn's people search for the company: a URL the user opens, nothing is fetched."""
 from __future__ import annotations
@@ -20,7 +20,7 @@ _NOT_A_PERSON_MAIL = re.compile(r"^(?:datenschutz|privacy|dsgvo|gdpr|no-?reply|n
 _SHARED_MAIL = re.compile(r"^(?:jobs?|karriere|career|careers|bewerbung\w*|recruiting|hr|personal|talent|people|info|kontakt|contact|hello|hallo)\b",
                           re.IGNORECASE)
 _TITLE = r"(?:(?:Frau|Herrn?|Ms\.?|Mrs\.?|Mr\.?|Mx\.?|Dr\.?|Prof\.?)\s+)"
-# T176: a name is written in its own letters ("Özlem Yılmaz", "Łukasz Żółkowski", "Søren Ångström") — every capital and
+# A name is written in its own letters ("Özlem Yılmaz", "Łukasz Żółkowski", "Søren Ångström") — every capital and
 # small letter of the Latin scripts, not only the German ones — and may carry particles ("van der Berg", "de la Cruz")
 _UP = "".join(c for c in map(chr, range(0x41, 0x250)) if c.isupper())
 _LOW = "".join(c for c in map(chr, range(0x61, 0x250)) if c.islower())
@@ -30,7 +30,7 @@ _LAST = rf"(?:{_PARTICLE}\s+)?{_WORD}"
 _NAME = rf"(?:{_TITLE}+{_LAST}(?:\s+{_LAST}){{0,2}}|{_WORD}\s+{_LAST}(?:\s+{_LAST})?)"
 # a word for a person ("Ansprechpartnerin: …", "Hiring Manager: …") — and a looser word for getting in touch ("Kontakt",
 # "reach out to"), after which a name counts only with a title, a role behind it or an address that carries it
-# (review 18: "Contact Us Today", "Kontakt: Berlin Mitte", "Kontakt: Deutsche Bahn AG" named "people")
+# ("Contact Us Today", "Kontakt: Berlin Mitte", "Kontakt: Deutsche Bahn AG" named "people")
 _PERSON_KEY = (r"(?:ansprechpartner(?:[:*_/]?in)?|ansprechperson|kontaktperson|contact\s+person|your\s+contact|recruiter(?:[:*_/]?in)?|"
                r"hiring\s+manager|talent\s+(?:acquisition\s+)?(?:manager|partner))")
 _LOOSE_KEY = (r"(?:kontakt|contact|fragen\s+beantwortet\s+(?:dir|ihnen|euch)(?:\s+gerne?)?|"
@@ -98,7 +98,7 @@ def _surname(words: list[str]) -> str:
 
 
 def surname_greeting(greeting: str, names) -> str:
-    """T176: a greeting never says "Frau <first name>". Where it does — a title, then the first name of a person in
+    """A greeting never says "Frau <first name>". Where it does — a title, then the first name of a person in
     `names` and nothing of their family name — the first name is replaced by the family name ("Sehr geehrte Frau
     Özlem," → "Sehr geehrte Frau Yılmaz,"). "Liebe Özlem," (no title) and a greeting with the whole name stay."""
     known = [name_words(name) for name in names]
@@ -113,7 +113,7 @@ def surname_greeting(greeting: str, names) -> str:
 
 
 def match_contact(name: str, contacts: list[dict[str, str]]) -> dict[str, str] | None:
-    """T177: the one contact that is the person `name` — the same family name and no other first name ("Frau Weber",
+    """The one contact that is the person `name` — the same family name and no other first name ("Frau Weber",
     "Jana Weber" and "Dr. Weber" are "Frau Dr. Jana Weber"; "Petra Weber" is not). None: nobody, or more than one."""
     fold = lambda n: [w.casefold() for w in name_words(n)]
     asked = fold(name)

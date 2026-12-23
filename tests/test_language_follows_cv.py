@@ -1,14 +1,11 @@
 """A letter follows its CV: when the job already has a CV, "Auto" for the letter,
-the prep sheet and the follow-up is the CV's language. Pure for `resolve`, S2 for the routes."""
+the prep sheet and the follow-up is the CV's language. Pure for `resolve`, over HTTP for the routes."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.language import describe, resolve
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_language import ENGLISH, GERMAN, asked_languages, paste
-
+from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, lead_of, make_cv, paste
 
 # ---- resolve --------------------------------------------------------------------------------------
 
@@ -76,7 +73,7 @@ def test_the_button_and_a_comment_overrule_the_cv(wired):
 def test_the_newest_cv_decides_and_without_a_cv_the_posting_does(wired):
     client, _, _ = wired
     lead = lead_of(client, "Northwind AG")
-    paste(client, lead["id"], GERMAN)
+    paste(client, lead["id"], GERMAN_POSTING)
     assert client.post(f"/api/leads/{lead['id']}/cover-letter", json={}).json()["cover_letter"]["language"] == "de"     # no CV yet
     make_cv(client, lead["id"], language="de")
     make_cv(client, lead["id"], language="en")                                # v2, the one that will be sent
@@ -88,7 +85,7 @@ def test_the_cv_run_itself_does_not_follow_an_older_cv(wired):
     lead = lead_of(client, "Northwind AG")
     paste(client, lead["id"], ENGLISH)
     make_cv(client, lead["id"], language="de")
-    assert make_cv(client, lead["id"])["language"] == "en"                    # a new CV on Auto: the posting, as before (T63)
+    assert make_cv(client, lead["id"])["language"] == "en"                    # a new CV on Auto: the posting, as before
 
 
 def test_the_lead_says_what_auto_means_for_the_documents_before_a_request_is_spent(wired):

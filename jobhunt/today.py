@@ -138,7 +138,7 @@ def for_a_working_student(lead: dict) -> bool:
 
 
 class Twins:
-    """One job that came from two sources is two leads in the store (a real merge is IDEAS #37). For what
+    """One job that came from two sources is two leads in the store (a real merge is not built yet). For what
     Today suggests they are one job: the lead the user has done most with stands for it (applied, then a CV, saved, a
     posting, the older one), and what they did with one counts for the other."""
 

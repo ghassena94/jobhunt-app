@@ -1,4 +1,4 @@
-"""T26 — posting from the browser (S2): the bookmarklet's hand-over route. Nothing is fetched."""
+"""Posting from the browser (over HTTP): the bookmarklet's hand-over route. Nothing is fetched."""
 import json
 import stat
 from urllib.parse import unquote
@@ -6,7 +6,7 @@ from urllib.parse import unquote
 import pytest
 
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
+from tests.helpers import lead_of
 
 TEXT = ("Working Student (f/m/d) - AI agent development. You build agents with us, 16-20 hours per week during the "
         "semester. You are enrolled at a university in Berlin and know Python.")

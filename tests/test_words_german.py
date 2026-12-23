@@ -1,4 +1,4 @@
-"""T53 — S10, pure: German word forms and compounds in keyword matching (`words`), and what keyword
+"""Pure: German word forms and compounds in keyword matching (`words`), and what keyword
 coverage and the ATS check make of them. No dictionary, no model: the same input gives the same answer."""
 import pytest
 

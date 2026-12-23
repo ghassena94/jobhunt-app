@@ -1,6 +1,6 @@
 """`read_source` — the user's own CV as text: a `.tex` (any class), a PDF, a `.docx`, plain text.
 
-The text that comes out is **the truth** for the import (SPEC D-31): everything a proposed bullet bank says
+The text that comes out is **the truth** for the import: everything a proposed bullet bank says
 must stand in it. For LaTeX of a class whose macros name the parts, `outline` is a first structure that needs
 no AI."""
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""S7 — AnthropicProvider.complete_json with a fake client at the SDK boundary. No network."""
+"""AnthropicProvider.complete_json with a fake client at the SDK boundary. No network."""
 import json
 from contextlib import contextmanager
 from types import SimpleNamespace as NS
@@ -7,11 +7,10 @@ import anthropic
 import httpx2
 import pytest
 
-from jobhunt.ai import (AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest,
-                        AITimeout, AITruncated, AIUnavailable, ask, provider_factory)
+from jobhunt.ai import AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AITimeout, AITruncated, AIUnavailable, ask, provider_factory
 from jobhunt.ai.anthropic_api import AnthropicProvider
 from jobhunt.config import Config
-from tests.test_ai import GOOD, Recipe
+from tests.helpers import GOOD, Recipe
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}

@@ -16,7 +16,7 @@ class BulletChange(BaseModel):
     status: BulletStatus
     before: str | None = None       # base wording (reworded / removed / dropped) or the rejected text (reverted)
     after: str | None = None        # the text in the CV, if the bullet is in it
-    from_comment: bool = False      # states something the candidate said in a comment, not (yet) the Bank (T101)
+    from_comment: bool = False      # states something the candidate said in a comment, not (yet) the Bank
 
 
 class EntryChanges(BaseModel):

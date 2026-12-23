@@ -33,7 +33,7 @@ def closing_of(profile, closing, language="en"):
 def test_a_closing_is_a_closing_line_and_the_name(profile, closing):
     text, findings = closing_of(profile, closing)
     assert text == "Kind regards,\nAlex Example"
-    # one finding, or two since T77: the P.S. with the invented referral is also a `contact` finding
+    # one finding, or two: the P.S. with the invented referral is also a `contact` finding
     assert findings and {(f.where, f.action) for f in findings} == {("closing", "removed")}
 
 

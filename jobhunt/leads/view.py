@@ -1,4 +1,4 @@
-"""Read-time derivations for a lead: Freshness and scopes are never stored (DESIGN §5)."""
+"""Read-time derivations for a lead: Freshness and scopes are never stored."""
 from __future__ import annotations
 
 import re

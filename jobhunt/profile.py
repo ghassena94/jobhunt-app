@@ -26,12 +26,12 @@ _BEGIN_SECTION = re.compile(r"^\\begin\{rSection\}\{(.*)\}$")
 _ALTERNATIVES = re.compile(r"^%\s*-+\s*alternatives\s*-+\s*$", re.IGNORECASE)
 _ALT_SUMMARY = re.compile(r"^%\s*([^:%]+):\s*(.+)$")
 # "% variant-of: <first words of another bullet of the entry>" / "% not-a-variant[: <first words>]",
-# on the line after the bullet they are about. They overrule `words.same_point` (T27).
+# on the line after the bullet they are about. They overrule `words.same_point`.
 _MARKER = re.compile(r"^%\s*(variant-of|not-a-variant)\s*(?::\s*(.*))?$", re.IGNORECASE)
 _SKILL_LINE = re.compile(r"^\\textbf\{(.+?):\}\s*(.*)$", re.DOTALL)
 
 
-# The body of an entry without bullets (iteration 11 — a degree with nothing under it): LaTeX refuses a list
+# The body of an entry without bullets (a degree with nothing under it): LaTeX refuses a list
 # without an \item, with any resume.cls; this line switches that one error off inside the entry.
 HEADER_ONLY = r"\expandafter\let\csname @noitemerr\endcsname\relax"
 
@@ -48,7 +48,7 @@ class Bullet:
     entry_id: str
     text: str                 # rich text
     alternative: bool         # listed after the "% --- alternatives ---" marker
-    origin: str = "bank"      # "bank" | "base" (a Base CV bullet that is not in the Bank) | "comment" (T101)
+    origin: str = "bank"      # "bank" | "base" (a Base CV bullet that is not in the Bank) | "comment"
 
 
 @dataclass
@@ -73,7 +73,7 @@ _NOT_BUILT = re.compile(r"\b(?:not\s+yet\s+built|not\s+built\s+yet|yet\s+to\s+be
 
 def planned(entry: "Entry | None") -> bool:
     """A project the candidate has not built yet — its header says "(Planned)" or a bullet says "not yet built".
-    Such an entry is the first to go when the page is full, and it never costs a line of real work (T197)."""
+    Such an entry is the first to go when the page is full, and it never costs a line of real work."""
     return entry is not None and entry.section == "projects" and bool(
         any(_PLANNED_HEADER.search(t or "") for t in (entry.title, entry.right, entry.line2_left))
         or any(_NOT_BUILT.search(b.text) for b in entry.bullets))
@@ -154,7 +154,7 @@ class Profile:
         return False if a in entry.distinct or b in entry.distinct else None
 
     def with_bullets(self, extra) -> "Profile":
-        """A copy of this Profile with bullets the candidate stated in a comment (T101): `extra` is
+        """A copy of this Profile with bullets the candidate stated in a comment: `extra` is
         (entry id, text) pairs. They get the id they would have in the Bank and the origin "comment"; one the
         Profile already has, or of an entry it does not have, is left out. The Profile itself is not changed."""
         entries = copy.deepcopy(self.entries)
@@ -172,7 +172,7 @@ class Profile:
         return dataclasses.replace(self, entries=entries, vocabulary=self.vocabulary | vocabulary(texts))
 
     def with_cv(self, draft) -> "Profile":
-        """A copy of this Profile as one CV version sees it (T200): with the entries that CV has of its own
+        """A copy of this Profile as one CV version sees it: with the entries that CV has of its own
         (`cv_entries`, ids "cv-…"), the headings it prints for Bank entries, and its own bullets (ids "…#cv-…",
         their text is the draft's) — origin "cv". `draft` is a CvDraft or its stored dict. The Bank is not changed,
         and the Profile itself neither; a draft with nothing of its own gives this Profile back."""
@@ -216,7 +216,7 @@ class Profile:
             return False
         declared = self.declared(a, b)
         if declared is None and (first.origin == "comment") != (second.origin == "comment"):
-            return False                      # a fact stated in a comment is never a variant of a Bank bullet (T101)
+            return False                      # a fact stated in a comment is never a variant of a Bank bullet
         return same_point(first.text, second.text) if declared is None else declared
 
 
@@ -440,7 +440,7 @@ def _read(path: Path) -> ParsedCv:
         raise ProfileError(str(path), 0, "file not found")
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:              # there, but not readable: the user's to fix (REVIEW STD-6)
+    except (OSError, UnicodeDecodeError) as exc:              # there, but not readable: the user's to fix
         raise ProfileError(str(path), 0, f"can not be read ({type(exc).__name__}: {exc})") from None
     return parse_cv_tex(text, str(path))
 

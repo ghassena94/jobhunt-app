@@ -4,8 +4,7 @@ Nothing is committed or pushed."""
 import pytest
 
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_import_source import FIXTURES, docx_of
+from tests.helpers import FIXTURES, docx_of, make_cv
 
 BANK = ["application_cvs/business/base_cv.tex", "application_cvs/hybrid/base_cv.tex", "application_cvs/technical/base_cv.tex",
         "master_cv.tex", "resume.cls"]

@@ -1,32 +1,13 @@
-"""S2 — Make CV over HTTP: runs, progress, versions, PDF, posting, error mapping."""
+"""Make CV over HTTP: runs, progress, versions, PDF, posting, error mapping."""
 import io
 
 import pypdf
 import pytest
 
-from jobhunt.ai.fake import INVENTED, FakeProvider
+from jobhunt.ai.fake import INVENTED
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
-
-
-def start(client, lead_id, **body):
-    """Starts a run."""
-    r = client.post(f"/api/leads/{lead_id}/cv-runs", json=body)
-    assert r.status_code == 202, r.text
-    return r.json()["run_id"]
-
-
-def make_cv(client, lead_id, **body) -> dict:
-    run = client.get(f"/api/cv-runs/{start(client, lead_id, **body)}").json()
-    assert run["status"] == "done", run
-    return client.get(f"/api/cv-versions/{run['version_id']}").json()
-
-
-def with_provider(deps) -> FakeProvider:
-    provider = FakeProvider()
-    deps.provider_factory = lambda: provider
-    return provider
+from tests.helpers import lead_of, make_cv, start, with_provider
 
 
 def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
@@ -122,7 +103,7 @@ def test_compile_failure_is_mapped_and_a_cv_that_is_too_long_is_kept_with_its_pa
     run = client.get(f"/api/cv-runs/{start(client, lead_id)}").json()
     assert run["error"]["code"] == "compile_failed" and "Undefined control sequence" in run["error"]["message"]
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(lines_per_page=3)))
-    version = make_cv(client, lead_id)                                 # T199: nothing is cut, nothing fails
+    version = make_cv(client, lead_id)                                 # nothing is cut to fit a page, nothing fails
     assert version["pages"] == 5 and version["dropped"] == []
     assert any("5 pages long" in line and "nothing was cut" in line for line in version["outcome"]["applied"])
 

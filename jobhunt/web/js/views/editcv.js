@@ -1,4 +1,4 @@
-// T201 — "Edit this CV", a panel of the CV studio: the CV as it is printed, piece by piece. Every click that changes
+// "Edit this CV", a panel of the CV studio: the CV as it is printed, piece by piece. Every click that changes
 // something makes a new version at once (POST /cv-versions/<id>/edit) — the app does it, no AI request, and the bullet
 // bank is not written: what is typed here belongs to this CV only, until "Save to bank".
 import { $, esc, toast } from '../util.js';

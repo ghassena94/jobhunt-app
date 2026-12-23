@@ -1,6 +1,6 @@
 """Interview prep — likely questions, each tied to the Bank bullets that answer it, questions to
 ask, and gaps to prepare (`interview_prep`, per job) — and, for one CV version, line by line: the question every
-printed bullet invites and the STAR story the candidate must be able to tell (`cv_prep`, T122). Advice for the
+printed bullet invites and the STAR story the candidate must be able to tell (`cv_prep`). Advice for the
 user's eyes only; nothing here reaches a CV."""
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ class AskedSheet(BaseModel):
 
 
 class PrepSheet(BaseModel):
-    language: str = "en"        # the language the sheet was asked for (T63) — the app's choice, not the AI's
+    language: str = "en"        # the language the sheet was asked for — the app's choice, not the AI's
     questions: list[PrepQuestion]
     questions_to_ask: list[str]
     gaps: list[PrepGap]
@@ -137,7 +137,7 @@ def with_bullets(sheet: dict | None, profile: Profile | None) -> dict | None:
     return out
 
 
-# ---- one CV version, line by line (T122) -----------------------------------------------------------------
+# ---- one CV version, line by line -----------------------------------------------------------------
 
 MAX_LINES = 40
 

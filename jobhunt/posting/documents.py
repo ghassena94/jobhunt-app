@@ -1,4 +1,4 @@
-"""Required documents (T165) — what a posting asks the applicant to send, read from its text: CV, cover letter (or the
+"""Required documents — what a posting asks the applicant to send, read from its text: CV, cover letter (or the
 note that none is needed), certificates, a transcript of records, a certificate of enrolment, a portfolio, references,
 a work permit — and what it wants stated (salary expectation, earliest start). Deterministic; each one only if the
 posting says so, with the sentence that says it. The Apply checklist shows them (`applications.apply_checklist`)."""
@@ -30,7 +30,7 @@ _DOCUMENTS: tuple[tuple[str, str, re.Pattern, bool], ...] = (
     ("start", "Earliest start date", re.compile(r"\b(?:frühest\w*\s*(?:möglich\w*\s+)?)(?:eintritts?\w*|starttermin|start)\b|\beintrittstermin\w*\b|"
                                                 r"\bearliest\s+(?:possible\s+)?start(?:ing)?\s+date\b", re.I), False),
 )
-# "not needed" belongs to the document it stands with (review 18): directly before it ("kein Anschreiben", "do not
+# "not needed" belongs to the document it stands with: directly before it ("kein Anschreiben", "do not
 # require a cover letter", "verzichten auf Anschreiben und Zeugnisse") or directly after it ("… ist nicht nötig")
 _ARTICLE = r"(?:(?:ein\w*|dein\w*|ihr\w*|eure?\w*|an?|your|the|der|die|das|den)\s+)?"
 _NOT_BEFORE = re.compile(r"(?:\b(?:kein\w*|no|without)\s+(?:\w+\s+)?|\b(?:do|does)\s+not\s+(?:require|need|want|expect)\s+(?:an?\s+|your\s+|any\s+)?"
@@ -40,7 +40,7 @@ _NOT_BEFORE = re.compile(r"(?:\b(?:kein\w*|no|without)\s+(?:\w+\s+)?|\b(?:do|doe
 _BE = r"(?:(?:ist|sind|is|are|wäre\w*|would\s+be)\s+)"
 _PLURAL = re.compile(r"^\s*(?:sind|are|wären|können|can|dürfen|may)\b", re.I)
 _NOT_AFTER = re.compile(rf"^\s*(?:\([^)]*\)\s*)?{_BE}?(?:nicht|not)\s+(?:nötig|notwendig|erforderlich|required|needed|necessary)", re.I)
-# T174 — optional: "(optional)", "ggf. ein Anschreiben", "references if available", "… sind keine Pflicht", "nice to have"
+# Optional: "(optional)", "ggf. ein Anschreiben", "references if available", "… sind keine Pflicht", "nice to have"
 _OPTIONAL_WORD = (r"(?:optional\b|freiwillig\b|kein\w*\s+(?:pflicht|muss|voraussetzung)|not\s+(?:mandatory|a\s+must|obligatory)|(?:an?\s+)?nice[\s-]to[\s-]have"
                   r"|(?:an?|ein)\s+plus\b|(?:,\s*)?(?:if|when|where)\s+(?:available|applicable|you\s+have\s+(?:one|them|any))"
                   r"|(?:,\s*)?(?:falls|wenn|sofern|soweit)\s+vorhanden)")

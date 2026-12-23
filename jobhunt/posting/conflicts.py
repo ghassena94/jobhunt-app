@@ -1,4 +1,4 @@
-"""Where a posting and the user's application facts disagree (T182) — one line each in the Apply checklist: the
+"""Where a posting and the user's application facts disagree — one line each in the Apply checklist: the
 posting starts on 1 January and the facts say 1 February; the posting says 20 h a week and the facts say 10. Read
 from the posting's text and the facts as the user typed them; where either names no day or no number there is
 nothing to compare and nothing is said. A line is a hint to look — nothing is changed, hidden or sent because of it."""

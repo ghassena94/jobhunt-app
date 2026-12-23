@@ -1,4 +1,4 @@
-"""T108 — a new project entry in the bullet bank (closes IDEA #123): `bank.preview_entry` / `add_entry` write one
+"""A new project entry in the bullet bank: `bank.preview_entry` / `add_entry` write one
 `rSubsection` into a project section of master_cv.tex, `preview_bullets` / `add_bullets` several bullets into an
 entry it has. Same safeguards as "Add to bank": the new file must parse with exactly that more and nothing else
 changed, line ends and a link are kept, nothing typed becomes a TeX command."""
@@ -6,7 +6,7 @@ import pytest
 
 from jobhunt import bank
 from jobhunt.profile import bullet_id, load_profile, parse_cv_tex
-from tests.test_profile import BSC, HABIT, TRIAGE
+from tests.helpers import BSC, HABIT, TRIAGE
 
 TITLE = "End-to-End Data Cleaning Pipeline"
 TYPE = "Data Quality / Machine Learning"

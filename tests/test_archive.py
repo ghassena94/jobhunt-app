@@ -1,4 +1,4 @@
-"""T186: archive a job — because it is no longer available or because the user will not apply to it — and restore it."""
+"""Archive a job — because it is no longer available or because the user will not apply to it — and restore it."""
 from __future__ import annotations
 
 H = {"x-jobhunt": "1"}
@@ -38,12 +38,12 @@ def test_an_unknown_reason_is_refused(client, deps):
 
 
 def test_the_page_scripts_are_checked_again_on_every_load(client):
-    """T187: a browser that cached old modules showed no Archive button after the restart."""
+    """A browser that cached old modules showed no Archive button after the restart."""
     assert client.get("/js/drawer.js").headers.get("cache-control") == "no-cache"
 
 
 def test_the_page_loads_its_scripts_under_an_address_of_this_build(client):
-    """T187: a new address per build — the browser can not run the modules of an older one."""
+    """A new address per build — the browser can not run the modules of an older one."""
     html = client.get("/").text
     import re
     src = re.search(r'src="(/v/[0-9a-f]{12}/js/app\.js)"', html).group(1)

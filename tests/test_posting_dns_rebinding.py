@@ -1,6 +1,6 @@
-"""Independent review 2 — DNS rebinding against the posting fetcher: the host name was checked with
+"""DNS rebinding against the posting fetcher: the host name was checked with
 one DNS answer and the connection was then made with another one, so a name that first answers with
-a public address and then with 127.0.0.1 reached a service on this machine. S10, with a listener on
+a public address and then with 127.0.0.1 reached a service on this machine. Tested with a listener on
 the loopback interface standing in for that service (nothing leaves the machine)."""
 import socket
 import threading
@@ -8,8 +8,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from jobhunt.posting import PostingBlocked, fetch_posting
 import jobhunt.posting.fetch as fetch_module
+from jobhunt.posting import PostingBlocked, fetch_posting
 
 PUBLIC_IP = "93.184.216.34"
 SECRET = "internal admin page " * 40

@@ -1,5 +1,5 @@
 """The working-student check: what rules a job out — more than 20 h a week, full-time, internship only.
-Deterministic and literal (DESIGN §4.4)."""
+Deterministic and literal."""
 from __future__ import annotations
 
 import re

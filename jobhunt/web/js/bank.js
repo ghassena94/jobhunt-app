@@ -1,4 +1,4 @@
-// T104 — "Add to my bullet bank": the user reads and edits the bullet, sees the change to master_cv.tex as a
+// "Add to my bullet bank": the user reads and edits the bullet, sees the change to master_cv.tex as a
 // diff, and only the second click writes it. Nothing is sent to an AI; nothing is committed.
 import { esc, toast } from './util.js';
 import { act, api } from './api.js';

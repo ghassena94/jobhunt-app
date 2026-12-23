@@ -1,13 +1,9 @@
-"""T103–T104 over HTTP — the layout of a CV version (per CV and the default of Settings), what a version
+"""Over HTTP: the layout of a CV version (per CV and the default of Settings), what a version
 tells about the requests of its comment, and "Add to my bullet bank"."""
 
-from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import bullet_id, load_profile
 from jobhunt.store import Store
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
-from tests.test_profile import ACME, BSC
+from tests.helpers import ACME, BSC, app, git, lead_of, make_cv, recorder, remote, scripted_provider  # noqa: F401 — fixtures: the CV repo as a git repository
 
 FACT = "Built a data quality pipeline that validates nightly exports."
 
@@ -16,17 +12,6 @@ def northwind(client) -> int:
     return lead_of(client, "Northwind AG")["id"]
 
 
-def scripted(deps, **extras) -> FakeProvider:
-    """The fake's own answer (the base draft) plus the given request fields."""
-    plain = FakeProvider()
-
-    def respond(req):
-        answer = plain._default(req)
-        return {**answer, **extras} if req.task == "cv_draft" else answer
-
-    provider = FakeProvider(respond)
-    deps.provider_factory = lambda: provider
-    return provider
 
 
 # ---- what a version tells ---------------------------------------------------------------------------
@@ -63,6 +48,7 @@ def test_a_version_made_before_the_columns_existed_reads_like_one_without_reques
 
 def test_the_store_migrates_a_database_of_the_version_before(tmp_path):
     import sqlite3
+
     from jobhunt.store import MIGRATIONS
     path = tmp_path / "old.db"
     db = sqlite3.connect(path)
@@ -79,7 +65,7 @@ def test_the_store_migrates_a_database_of_the_version_before(tmp_path):
 # ---- layout of one CV, without an AI request ----------------------------------------------------------
 
 def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
-    provider = scripted(deps)
+    provider = scripted_provider(deps)
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="emphasize Odoo")
     asked = len(provider.requests)
@@ -98,7 +84,7 @@ def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
 
 
 def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comment(client, deps):
-    provider = scripted(deps)
+    provider = scripted_provider(deps)
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="emphasize Odoo")
     v2_id = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"section_titles": {"AI Projects": "Projects"}}).json()["version_id"]
@@ -138,7 +124,7 @@ def test_the_default_layout_is_a_setting_and_is_checked(client):
 # ---- not done, as data --------------------------------------------------------------------------------
 
 def test_what_was_not_done_is_part_of_the_version(client, deps):
-    scripted(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
+    scripted_provider(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
                               "how_to_fix": "Change the class file.", "kind": "layout"}],
              layout_requests=[{"kind": "link_label", "target": "xing", "label": "Xing"}])
     version = make_cv(client, northwind(client), comment="two columns, and a Xing link")
@@ -147,7 +133,7 @@ def test_what_was_not_done_is_part_of_the_version(client, deps):
 
 
 def test_a_revision_is_told_what_the_version_before_left_undone(client, deps):
-    provider = scripted(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
+    provider = scripted_provider(deps, not_done=[{"request": "a two-column layout", "reason": "The template has one column.",
                                          "how_to_fix": "Change the class file.", "kind": "layout"}])
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="two columns")
@@ -219,7 +205,7 @@ def test_latex_typed_into_the_bullet_is_text_not_a_command(client, cv_repo):
 
 def test_a_proposed_bullet_is_in_the_bank_only_after_the_click(client, deps, cv_repo):
     text = "Built an end to end pipeline to test data cleaning."
-    scripted(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
+    scripted_provider(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
     lead_id = northwind(client)
     bank = (cv_repo / "master_cv.tex").read_bytes()
     v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
@@ -255,7 +241,7 @@ def test_the_cover_letter_has_the_header_of_the_cv(client, deps):
     assert "\\href{https://github.com/alex-example}{GitHub}" in letter and "\\begin{rSection}" not in letter
 
 
-# ---- found by the review of iteration 12 -------------------------------------------------------------
+# ---- found in review -------------------------------------------------------------------------------
 
 def test_a_file_with_windows_line_ends_gets_one_line_more_and_keeps_the_others(client, cv_repo):
     path = cv_repo / "master_cv.tex"
@@ -278,7 +264,7 @@ def test_a_linked_bank_file_stays_a_link(client, cv_repo, tmp_path):
 
 def test_a_proposal_added_in_other_words_counts_as_added_and_is_not_carried_twice(client, deps):
     text = "Built an end to end pipeline to test data cleaning."
-    scripted(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
+    scripted_provider(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
     edited = "Built an **end-to-end pipeline** to test data cleaning."
@@ -286,14 +272,14 @@ def test_a_proposal_added_in_other_words_counts_as_added_and_is_not_carried_twic
                                                "proposed_id": v1["outcome"]["proposed"][0]["bullet_id"]})
     assert r.status_code == 200, r.text
     assert client.get(f"/api/cv-versions/{v1['id']}").json()["outcome"]["proposed"][0]["in_bank"] is True
-    provider = scripted(deps)
+    provider = scripted_provider(deps)
     v2 = make_cv(client, lead_id, comment="shorter", parent_version_id=v1["id"])
     assert "<comment_bullets>" not in provider.requests[-1].user
     assert [p for p in v2["outcome"]["proposed"] if not p["in_bank"]] == []
 
 
 def test_a_layout_change_that_changes_nothing_makes_no_version_and_keeps_what_was_not_done(client, deps):
-    scripted(deps, not_done=[{"request": "bigger font", "reason": "The font is fixed.", "how_to_fix": "Change resume.cls.", "kind": "layout"}])
+    scripted_provider(deps, not_done=[{"request": "bigger font", "reason": "The font is fixed.", "how_to_fix": "Change resume.cls.", "kind": "layout"}])
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="bigger font")
     r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "linkedin.com/in/alex-example"}})

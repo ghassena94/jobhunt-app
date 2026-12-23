@@ -1,4 +1,4 @@
-// T191 — "Fetch new jobs": read the new job-alert e-mails (LinkedIn, Indeed, Glassdoor, StepStone) and add their jobs. No AI.
+// "Fetch new jobs": read the new job-alert e-mails (LinkedIn, Indeed, Glassdoor, StepStone) and add their jobs. No AI.
 // The mailbox is connected once (Gmail address + Google app password, kept in the Keychain); the password never
 // comes back from the server.
 import { esc, toast } from './util.js';

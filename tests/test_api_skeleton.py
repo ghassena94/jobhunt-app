@@ -1,4 +1,4 @@
-"""S2 — the HTTP shell: health, security middleware, error envelope."""
+"""The HTTP shell: health, security middleware, error envelope."""
 from jobhunt.config import Paths
 
 

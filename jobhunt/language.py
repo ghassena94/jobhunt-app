@@ -51,7 +51,7 @@ _ASKS = {code: re.compile(rf"\b{name}e?[rsnm]?\s+{_THING}\b|\b{_THING}\s+(?:auf|
                           rf"\bins\s+{name}e\b", re.IGNORECASE) for code, name in _NAME_OF.items()}
 # "in German", "auf Deutsch" alone — a request only where nothing follows that it describes ("in German
 # universities", "in English-speaking teams") and the clause does not speak about what the candidate can do
-# ("fluent in German", "my thesis was written in English") — independent review 3
+# ("fluent in German", "my thesis was written in English")
 _BARE = {code: re.compile(rf"\b(?:auf|in)\s+{name}\b(?![-/])(?!\s+(?!please\b|pls\b|plz\b|thanks\b|thx\b|danke\b|bitte\b|and\b|und\b|but\b|aber\b|with\b|mit\b|"
                           rf"schreiben\b|verfassen\b|formulieren\b|halten\b|not\b|nicht\b|instead\b|for\b|für\b|only\b|nur\b|too\b|"
                           rf"auch\b|as\b|wie\b|because\b|weil\b|da\b|so\b|,)[^\W\d_])", re.IGNORECASE)
@@ -59,13 +59,13 @@ _BARE = {code: re.compile(rf"\b(?:auf|in)\s+{name}\b(?![-/])(?!\s+(?!please\b|pl
 _ABOUT_ME = re.compile(r"\b(?:fluen\w+|fließend\w*|flüssig\w*|speak\w*|spoke\w*|sprech\w*|spreche|spricht|studied|stud(?:y|ies)|"
                        r"studier\w*|thesis|abschlussarbeit|kommunizier\w*|communicat\w+|level|niveau|\w*kenntnisse|skills|taught|"
                        r"worked|gearbeitet|[abc][12]|native|muttersprach\w*|proficien\w+|certificate|zertifikat\w*)\b", re.IGNORECASE)
-# A language that is refused (T128): "dont write it in german", "skip the German version", "not German", "instead of
+# A language that is refused: "dont write it in german", "skip the German version", "not German", "instead of
 # German". With two languages, refusing one asks for the other — unless the clause speaks about a skill or the posting.
 _NO = (r"(?:not|nicht|no|kein\w*|never|nie|don'?t|doesn'?t|won'?t|do\s+not|skip|avoid|without|ohne|instead\s+of|rather\s+than|"
        r"anything\s+but|statt|anstatt|anstelle\s+von)")
 # The refusal must govern the language itself: between it and the language only the words of the request ("dont
 # write it in german", "I do not want a German CV") — not "ohne Foto auf Deutsch", "don't forget to write it in
-# German", "no reason not to …", "why not in German?" (review 15).
+# German", "no reason not to …", "why not in German?".
 _BETWEEN = (r"(?:(?:write|make|want|have|use|send|do|put|get|need|translate|switch|it|this|that|the|a|an|my|cv|resume|letter|me|to|"
             r"into|please|bitte|schreib\w*|mach\w*|es|den|das|die|der|einen?|will|möchte|haben)\s+){0,5}")
 _NOT = re.compile(rf"(?<!reason\s)(?<!why\s)(?<!warum\s)\b{_NO}\s+{_BETWEEN}$", re.IGNORECASE)
@@ -78,7 +78,7 @@ _ABOUT_IT = re.compile(r"\b(?:posting|job\s+ad|ad|company|team|role|they|website
                        re.IGNORECASE)
 
 
-# More ways to say it (T120, the independent tester's list): "make it English", "English please", "bitte Deutsch",
+# More ways to say it (the list a tester typed): "make it English", "English please", "bitte Deutsch",
 # "translate it into German", "use German", "language: German", and the name alone. Never after a possessive ("my
 # German, please") and never where a noun follows that the language describes ("use German keywords").
 _ITEM = rf"(?:it|this|that|everything|all|es|alles|das|(?:the|this|my|den|das|die|der)\s+{_THING})"
@@ -91,7 +91,7 @@ _MORE = {code: re.compile(
     rf"\b{_THING}\s+(?:should|must|shall|has\s+to|needs\s+to)\s+be\s+(?:in\s+)?{name}e?[rsnm]?\b{_PLEASE}|"         # "the CV should be English"
     rf"\b(?:use|prefer|bevorzuge|nimm)\s+{name}e?[rsnm]?\b{_PLEASE}|"
     # "write English", "dont do german" — never what somebody can do ("I can write German", "we do German reports")
-    # only as an instruction: the first words of the clause, or after "please" / "don't" (review 16)
+    # only as an instruction: the first words of the clause, or after "please" / "don't"
     rf"(?:^\W*|(?<=\bplease\s)|(?<=\bbitte\s)|(?<=\bdont\s)|(?<=\bdon't\s)|(?<=\bdo\snot\s))(?:write|do|schreib\w*)\s+(?:(?:it|this|es)\s+)?{name}e?[rsnm]?\b{_PLEASE}|"
     rf"(?<![\w-])(?:language|sprache)\s*(?:[:=–-]|should\s+be|shall\s+be|must\s+be|is|soll\s+\w+\s+sein|ist|to)?\s*{name}e?[rsnm]?\b{_PLEASE}(?!\s*,)|"
     rf"^\W*{name}\W*$", re.IGNORECASE) for code, name in _NAME_OF.items()}
@@ -141,11 +141,11 @@ def _asks_for(code: str, clause: str) -> bool:
 
 
 # What is conceded about the posting or the company says nothing about the text to write: "… even though the posting
-# is German", "Although the company is German, …" (T137) — the concession runs to the next comma or the clause's end.
+# is German", "Although the company is German, …" — the concession runs to the next comma or the clause's end.
 _SUBJECT_OF = r"(?:posting|job\s+ad|ad|advert|job|role|company|team|anzeige|stellenanzeige|stelle|firma|ausschreibung)"
 _CONCEDED = re.compile(rf"\b(?:even\s+though|even\s+if|although|though|whereas|despite|obwohl|auch\s+wenn|obgleich|trotz)\b"
                        # … to the thing conceded and what is said of it ("the posting is German", "die Anzeige englisch ist") —
-                       # the request may follow without a comma (review 16); else to the next comma or the clause's end
+                       # the request may follow without a comma; else to the next comma or the clause's end
                        rf"(?:[^,]*?\b{_SUBJECT_OF}\b(?:\s+(?:is|are|was|ist|war)\s+(?:in\s+|auf\s+)?{_ANY}\b|\s+{_ANY}\s+(?:ist|war)\b)?\s*,?|[^,]*,?)",
                        re.IGNORECASE)
 # "<language> posting, but …": the posting described, then the request
@@ -178,7 +178,7 @@ _TALKS_OF_LANGUAGE = re.compile(r"\b(?:language|sprache|translate[ds]?|übersetz
 def language_ish(comment: str | None, language: str) -> str | None:
     """The part of a comment that talks about the language of the text although the app reads no request in it — or
     None. "german is fine" on an English CV, "change language", "bitte übersetzen": nothing the app may guess, and
-    nothing it may pass over in silence either (T137) — a CV run lists it as "not done". Not what speaks of the
+    nothing it may pass over in silence either — a CV run lists it as "not done". Not what speaks of the
     candidate ("my German skills") or of languages as a subject ("programming languages"), and not a language the
     text is in anyway."""
     if asked_in_comment(comment) or unclear_request(comment):
@@ -228,7 +228,7 @@ def detect(text: str | None) -> str | None:
     return language
 
 
-# ---- du or Sie (T160) -----------------------------------------------------------------------------------------
+# ---- du or Sie -----------------------------------------------------------------------------------------
 # lower case, or with a capital as German postings write it ("Du", "Dein") — not "DU", not "du-Kultur", "Dir.", "per du"
 _DU = re.compile(r"(?<!per\s)(?<![\w-])(?:[dD]u|[dD]ich|[dD]ir|[dD]ein(?:e[mnrs]?)?|[eE]uch|[eE]uer|[eE]ure[mnrs]?)(?![\w.-]|\s+Pont)")
 # a heading of a formal posting: "Ihre Aufgaben", "Ihr Profil" — formal also at the start of a line
@@ -251,7 +251,7 @@ def form_of_address(text: str | None) -> str | None:
     return None
 
 
-# T181: one form of address per document. A German text that is written in "du" has no "Sie / Ihnen / Ihr" (with a
+# One form of address per document. A German text that is written in "du" has no "Sie / Ihnen / Ihr" (with a
 # capital, inside a sentence — at its start "Sie" may be "she" and "Ihr" is the plural of "du"), one in "Sie" no "du".
 _IHNEN = re.compile(r"\bIhnen\b")
 
@@ -265,7 +265,7 @@ def address_mix(text: str | None, expected: str) -> list[str]:
     return [m.group() for m in _DU.finditer(text)]
 
 
-# ---- dates (T181) ---------------------------------------------------------------------------------------------
+# ---- dates ---------------------------------------------------------------------------------------------
 MONTH_NAMES = {"en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                       "November", "December"),
                "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
@@ -288,7 +288,7 @@ def natural_dates(text: str, language: str) -> str:
     return _ISO_DAY.sub(written, text or "")
 
 
-# ---- per cent (T162) ------------------------------------------------------------------------------------------
+# ---- per cent ------------------------------------------------------------------------------------------
 _PERCENT = re.compile(r"(?<=\d)[ \u00a0\u202f]*%(?!\w)")        # not "100%ig", not the "%20" of a link
 
 
@@ -345,7 +345,7 @@ def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", po
         return Resolved(wanted, "comment")
     if previous in LANGUAGES:
         return Resolved(previous, "previous")
-    if cv_language in LANGUAGES:                # T70: the letter is sent with this CV — one application, one language
+    if cv_language in LANGUAGES:                # The letter is sent with this CV — one application, one language
         return Resolved(cv_language, "cv")
     if default in LANGUAGES:
         return Resolved(default, "default")
@@ -386,7 +386,7 @@ def for_lead(lead: dict, posting: dict | None, default: str, asked: str = "auto"
 
 def choices(lead: dict, posting: dict | None, default: str, cv_language: str | None = None) -> dict:
     """What the lead detail carries: the posting's language, the default, and what each button gives — for a
-    CV (`choices`) and for the documents that follow the job's CV when it has one (`documents`, T70)."""
+    CV (`choices`) and for the documents that follow the job's CV when it has one (`documents`)."""
     return {"posting": (posting or {}).get("language"), "default": default, "cv": cv_language if cv_language in LANGUAGES else None,
             "choices": {asked: view(for_lead(lead, posting, default, asked)) for asked in ("auto", *LANGUAGES)},
             "documents": {asked: view(for_lead(lead, posting, default, asked, cv_language=cv_language))

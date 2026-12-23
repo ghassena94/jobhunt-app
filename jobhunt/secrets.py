@@ -133,7 +133,7 @@ class PreferKeychain:
 
 
 def gmail_passwords(paths: Paths, config: ConfigStore) -> TokenStore:
-    """The Google app password of the job-alert mailbox (T191): the Keychain, else config.json (0600)."""
+    """The Google app password of the job-alert mailbox: the Keychain, else config.json (0600)."""
     file = FileTokens(config, "gmail_app_password")
     keychain = KeychainTokens(paths.security_bin, account=GMAIL_ACCOUNT)
     return PreferKeychain(keychain, file) if paths.keychain and keychain.available() else file

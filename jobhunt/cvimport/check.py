@@ -1,4 +1,4 @@
-"""The diff check of an import (SPEC D-31): the text that was read is the truth; a proposed bullet bank may
+"""The diff check of an import: the text that was read is the truth; a proposed bullet bank may
 restructure it and add nothing.
 
 `findings(proposal, source_text)` — per string of the proposal:

@@ -1,4 +1,4 @@
-"""Upload names — what the two PDFs of an application are called when a recruiter saves them (T69).
+"""Upload names — what the two PDFs of an application are called when a recruiter saves them.
 
 `Aicha_Ghassen_CV_Siemens.pdf`, `Aicha_Ghassen_Anschreiben_Siemens.pdf` (German letter) /
 `Aicha_Ghassen_Cover_Letter_Siemens.pdf` (English): last name, first names, what it is, the company.

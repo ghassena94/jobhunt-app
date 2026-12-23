@@ -47,18 +47,18 @@ class FakeProvider:
     - `cv_draft`: the JSON between <base_draft> and </base_draft> of the user prompt, unchanged.
       Directives inside <comment>: `[fake:invent]` adds a false bullet, `[fake:long]` adds every
       Bank alternative (forces Tighten), `[fake:wide]` puts a 130-letter word into the first work
-      bullet (a line past the margin, T52), `[fake:refuse]` raises AIRefused; the word
+      bullet (a line past the margin), `[fake:refuse]` raises AIRefused; the word
       "German" / "deutsch" (or <language>de</language>) sets the draft's language to "de".
       What the comment and the feedback ask of the page or state as a fact is recognised by a few
-      plain patterns (T99–T102, `_requests`): "the link of LinkedIn … only" → a `link_label` request,
+      plain patterns (`_requests`): "the link of LinkedIn … only" → a `link_label` request,
       "delete the AI from AI Projects" / "leave them only as projects" → a `section_title` request,
       "I have built …" → a proposed bank bullet in the candidate's own words, used in the entry it fits
       best ("add an end to end pipeline …" likewise: the thing itself); "search" in the newest message → a
       `not_done` item that points to "Projects for this job".
     - `cv_carry_out`: the JSON between <draft> and </draft>, unchanged.
-    - `project_ideas` (T109): two projects to build around the first gaps of the posting (the technologies it
+    - `project_ideas`: two projects to build around the first gaps of the posting (the technologies it
       names and the Bank lacks), none whose title is in <known_ideas>.
-    - `project_entry` (T110): the text of <said> as an entry in its own words — the title is its first noun
+    - `project_entry`: the text of <said> as an entry in its own words — the title is its first noun
       phrase, one bullet; `[fake:embellish]` in <said> adds a tool, a number and a rank nobody wrote. Without a
       <said>: the project of <idea> as it is described there.
     - any other task: a small object valid for the request's schema.
@@ -106,7 +106,7 @@ class FakeProvider:
             return self._cover_letter(req)
         if req.task == "interview_prep":
             return self._interview_prep(req)
-        if req.task == "cv_prep":            # T122: one story per line of <cv>, from the line's own words
+        if req.task == "cv_prep":            # One story per line of <cv>, from the line's own words
             return {"stories": [{"bullet_id": line["bullet_id"],
                                  "question": f"Tell us more about this: {re.sub(r'[*]+', '', line['text'])[:80]}",
                                  "follow_up": "What was the hardest part of it?",
@@ -143,7 +143,7 @@ class FakeProvider:
                 free = unused.get(entry["entry_id"], [])
                 source = free.pop(0)["id"] if free else "invented#000000"
                 entry["bullets"].append({"source_id": source, "text": INVENTED, "priority": 2})
-        if "[fake:wide]" in comment:              # one word no line can hold: sticks out of the right margin (T52)
+        if "[fake:wide]" in comment:              # one word no line can hold: sticks out of the right margin
             entry = next((e for e in draft["entries"] if e["entry_id"].startswith("work-") and e["bullets"]), None)
             if entry is not None:
                 entry["bullets"][0]["text"] = entry["bullets"][0]["text"].rstrip(".") + " " + WIDE_WORD + "."
@@ -154,7 +154,7 @@ class FakeProvider:
                         entry["bullets"].append({"source_id": bullet["id"], "text": bullet["text"], "priority": 5})
         return self._requests(req, draft, bank, comment)
 
-    # ---- what a comment asks beyond the bullets (T99–T102) ---------------------------------------------
+    # ---- what a comment asks beyond the bullets ---------------------------------------------
     _SITES = {"linkedin": "LinkedIn", "github": "GitHub", "gitlab": "GitLab", "xing": "XING"}
     _DID = re.compile(r"\bi\s+(?:have\s+|'ve\s+)?(?:also\s+)?(\w+)\s+([^.\n]{12,})", re.IGNORECASE)
     _ADD = re.compile(r"\badd\s+(an?\s+[^.\n]{12,})", re.IGNORECASE)
@@ -181,7 +181,7 @@ class FakeProvider:
                 continue
             f, r, t = re.escape(first.casefold()), re.escape(rest.casefold()), re.escape(section["title"].casefold())
             renamed = re.search(rf"rename\s+(?:the\s+)?(?:section\s+)?[\"“']?{t}[\"”']?\s+(?:to|as|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
-            if not renamed:                               # "change the section name from AI-projects to projects" (run v7)
+            if not renamed:                               # "change the section name from AI-projects to projects" (a real comment)
                 loose = r"[\s-]+".join(re.escape(word) for word in section["title"].casefold().split())
                 renamed = re.search(rf"(?:change|rename)\s+(?:the\s+)?section\s+(?:name|title)\s+from\s+[\"“']?{loose}[\"”']?\s+"
                                     rf"(?:to|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
@@ -214,7 +214,7 @@ class FakeProvider:
 
             home = max(entries, key=fit)
             proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
-        # "add an end to end pipeline to test …" (run v7): the thing itself, in the candidate's words
+        # "add an end to end pipeline to test …" (a real comment): the thing itself, in the candidate's words
         for tick in ticks if entries else []:               # a ticked thing without a verb: "an end to end pipeline to test …"
             if not cls._DID.search(tick) and not cls._ADD.search(tick) and re.match(r"\s*(?:an?|the|my)\s+\S", tick, re.IGNORECASE):
                 facts += f"\nadd {tick}"
@@ -326,7 +326,7 @@ class FakeProvider:
         name, day = _between(req.user, "candidate") or "", _between(req.user, "applied_on") or ""
         title, company = job.get("title", "the position"), job.get("company", "your company")
         kind, met, contact = _between(req.user, "kind"), _between(req.user, "interview_on") or "", _between(req.user, "contact")
-        if kind in ("thank_you", "after_interview"):          # T157: after an interview
+        if kind in ("thank_you", "after_interview"):          # After an interview
             thanks = kind == "thank_you"
             if (_between(req.user, "language") or "auto") == "de":
                 first = (f"vielen Dank für das Gespräch am {met} zur Stelle {title} bei {company}." if thanks else
@@ -365,7 +365,7 @@ class FakeProvider:
                       "talking_points": "Situation, what you did yourself, the result — in a few sentences."}
                      for e in bank.get("entries", []) if e.get("section") in ("work", "projects") and e.get("bullets")]
         gaps = cls._fit_analysis(req)["gaps"]
-        if "[fake:claim]" in (_between(req.user, "posting") or "") and questions:      # T66: something the Bank does not state
+        if "[fake:claim]" in (_between(req.user, "posting") or "") and questions:      # Something the Bank does not state
             questions[0]["talking_points"] += " Say that you cut handling time by 73% across 4000 tickets."
         return {"questions": questions[:6],
                 "questions_to_ask": [f"What would my first project at {job.get('company', 'your company')} be?",
@@ -378,7 +378,7 @@ class FakeProvider:
     def _fit_analysis(req: AIRequest) -> dict:
         """A plausible analysis without a model: keywords are the Bank's skills and well-known
         technology names found in the posting — plus what a line "Stichworte: …" / "Keywords: …" of the
-        posting lists (T53: German word forms); the score is the share the Bank has."""
+        posting lists (German word forms); the score is the share the Bank has."""
         from ..cv.plaintext import KNOWN_TECH
         from ..posting import working_student_check
         from ..words import tokens
@@ -403,7 +403,7 @@ class FakeProvider:
                 "category_suggestion": "technical", "red_flags": list(check.reasons),
                 "summary": f"Fake analysis: your bank has {len(matched)} of the {total} keywords found in the posting."}
 
-    # ---- projects for a job (T109, T110) ------------------------------------------------------------------
+    # ---- projects for a job ------------------------------------------------------------------
     @classmethod
     def _project_ideas(cls, req: AIRequest) -> dict:
         gaps = [g.strip() for g in (_between(req.user, "gaps") or "").split(",") if g.strip()] or cls._fit_analysis(req)["gaps"]

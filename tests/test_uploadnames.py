@@ -1,4 +1,4 @@
-"""T69 — the names a recruiter expects on the two PDFs. Pure."""
+"""The names a recruiter expects on the two PDFs. Pure."""
 import re
 
 import pytest

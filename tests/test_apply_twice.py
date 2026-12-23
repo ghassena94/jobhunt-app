@@ -1,11 +1,8 @@
-"""S2 / S9: a second application to one company needs a second, informed click."""
+"""A second application to one company needs a second, informed click."""
 import pytest
 
 from jobhunt.applications import AlreadyApplied, set_status
-from tests.test_api_leads import lead_of
-from tests.test_applications import snapshot
-from tests.test_pipeline_board import events, put
-from tests.test_today import add_job
+from tests.helpers import add_job, events, lead_of, put, snapshot
 
 FIRST = {"title": "Working Student Solutions Engineering", "status": "applied", "applied_on": "2026-11-20"}
 

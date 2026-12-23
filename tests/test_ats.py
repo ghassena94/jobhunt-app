@@ -1,4 +1,4 @@
-"""T40 — the ATS readability check: a CV PDF is read back the way a machine reads it.
+"""The ATS readability check: a CV PDF is read back the way a machine reads it.
 
 Pure tests give `read_back` the literal text an extractor returned; a few go through a real PDF
 (`text_pdf` → pypdf); the `tectonic` tests compile the fixture CVs and a German CV for real and fail
@@ -10,54 +10,9 @@ import pytest
 
 from jobhunt.cv.ats import ats_check, extract_text, read_back
 from jobhunt.cv.compile import FakeCompiler, TectonicCompiler, text_pdf
+from tests.helpers import CLEAN, TEX
 
 from .conftest import TECTONIC
-
-TEX = r"""\documentclass{resume}
-\usepackage[T1]{fontenc}
-\name{\Large ALEX EXAMPLE}
-\address{+49 30 0000000 \ \href{mailto:alex@example.com}{alex@example.com}}
-
-\begin{document}
-
-%----------------------------------------------------------------------
-\begin{rSection}{Kurzprofil}
-Masterstudent mit Erfahrung in \textbf{Python} und Qualitätssicherung.
-\end{rSection}
-
-\begin{rSection}{Berufserfahrung}
-
-\begin{rSubsection}{Werkstudent}{Nov 2024 -- heute}{Acme Motors}{Berlin}
-\item Prüfte die Größe der Datensätze für das ,,Händlerportal`` und automatisierte \textbf{Workflows} um 50\%.
-\item Baute CI/CD-Pipelines und eine \textquotedbl{}saubere\textquotedbl{} Stra\ss{}enkarte.
-\end{rSubsection}
-
-\end{rSection}
-
-\begin{rSection}{Kenntnisse}
-\textbf{Programmierung:} Python, SQL \\
-\textbf{Sprachen:} Deutsch (C1)
-\end{rSection}
-
-\end{document}
-"""
-
-# What a healthy PDF of that CV reads as: titles in capitals, a word broken at the line end, the
-# dash and the quotes as the font prints them.
-CLEAN = """ALEX EXAMPLE
-+49 30 0000000 alex@example.com
-KURZPROFIL
-Masterstudent mit Erfahrung in Python und Qualitäts-
-sicherung.
-BERUFSERFAHRUNG
-Werkstudent Nov 2024 – heute
-Acme Motors Berlin
-· Prüfte die Größe der Datensätze für das „Händlerportal“ und automatisierte Workflows um 50%.
-· Baute CI/CD-Pipelines und eine "saubere" Straßenkarte.
-KENNTNISSE
-Programmierung: Python, SQL
-Sprachen: Deutsch (C1)
-"""
 
 
 def rules(report) -> list[tuple[str, str]]:
@@ -229,7 +184,7 @@ def test_a_german_cv_keeps_umlauts_sharp_s_quotes_and_dashes_in_the_real_pdf(cv_
     assert [k.status for k in report.keywords] == ["found", "found"]
 
 
-# ---- S1: every CV the pipeline makes is read back -----------------------------------------------------
+# ---- every CV the pipeline makes is read back -----------------------------------------------------
 
 def _generate(cv_repo, compiler, **request):
     from jobhunt.ai.fake import FakeProvider
@@ -261,11 +216,10 @@ def test_the_report_reads_every_page_of_a_cv_that_is_longer_than_one(cv_repo):
     assert result.ats.ok and result.ats.lines_found == result.ats.lines_total
 
 
-# ---- S2: stored with the version, shown for every document ----------------------------------------------
+# ---- over HTTP: stored with the version, shown for every document ----------------------------------------------
 
 def test_a_version_returns_its_ats_report(client):
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+    from tests.helpers import lead_of, make_cv
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
     ats = version["ats"]
     assert ats["ok"] is True and ats["findings"] == [] and ats["lines_found"] == ats["lines_total"]
@@ -274,10 +228,10 @@ def test_a_version_returns_its_ats_report(client):
 
 def test_a_version_stored_before_the_check_existed_gets_it_when_read(client, deps):
     import sqlite3
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+
+    from tests.helpers import lead_of, make_cv
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
-    with sqlite3.connect(deps.paths.db_path) as db:            # the state of a database written before T40
+    with sqlite3.connect(deps.paths.db_path) as db:            # the state of a database written before the ATS check existed
         db.execute("UPDATE cv_versions SET ats = NULL")
     again = client.get(f"/api/cv-versions/{version['id']}").json()
     assert again["ats"]["ok"] is True and again["ats"]["lines_total"] == version["ats"]["lines_total"]
@@ -285,8 +239,7 @@ def test_a_version_stored_before_the_check_existed_gets_it_when_read(client, dep
 
 def test_a_garbled_version_is_stored_and_says_so(paths, clock):
     from tests.conftest import make_client, make_deps
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+    from tests.helpers import lead_of, make_cv
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(garble=lambda line: line.replace("Docker", "Do¨cker"))))
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
     assert version["ats"]["ok"] is False
@@ -334,6 +287,7 @@ def test_switching_ligatures_off_does_not_push_a_line_over_the_margin(cv_repo, t
     """Found by reading the PDF of a real German run: with a kern after every f, TeX could no longer
     hyphenate "Produktfunktionalität" and two lines stuck out of the right margin."""
     import re
+
     from jobhunt.cv.render import NO_LIGATURES, render_cv
     from jobhunt.profile import load_profile
     profile = load_profile(cv_repo, "technical")

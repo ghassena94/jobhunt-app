@@ -21,7 +21,7 @@ class EntryDraft(BaseModel):
 
 
 class CvEntry(BaseModel):
-    """An entry as THIS CV prints it (T200). Either an entry the CV has of its own — its id starts with "cv-"; the AI
+    """An entry as THIS CV prints it. Either an entry the CV has of its own — its id starts with "cv-"; the AI
     made it because the comment asked (a project split in two, a new heading) or the user added it by hand — or the
     heading this CV prints for a Bank entry (the Bank entry's id). It lives in the CV version only: the Bank is not
     written. `section_title` matters for a project: the section it stands in."""
@@ -49,7 +49,7 @@ class SkillGroupDraft(BaseModel):
 
 
 class ProposedBullet(BaseModel):
-    """A fact the candidate stated in the comment, as a bullet for the Bank (T101). `id` is the AI's own handle
+    """A fact the candidate stated in the comment, as a bullet for the Bank. `id` is the AI's own handle
     ("new-1"): a bullet of the draft that uses the fact carries it as `source_id`."""
 
     id: str
@@ -58,7 +58,7 @@ class ProposedBullet(BaseModel):
 
 
 class NotDone(BaseModel):
-    """One request of the comment or feedback that the AI did not carry out (T102)."""
+    """One request of the comment or feedback that the AI did not carry out."""
 
     request: str
     reason: str
@@ -77,10 +77,10 @@ class CvDraft(BaseModel):
     entries: list[EntryDraft]
     skills: list[SkillGroupDraft]
     rationale: str
-    cv_entries: list[CvEntry] = []                      # T200: entries and headings of this CV only — content, stored
-    layout_requests: list[LayoutRequest] = []           # T99: link texts and section titles — the app applies them
-    proposed_bank_bullets: list[ProposedBullet] = []    # T101: facts of the comment, offered for the Bank
-    not_done: list[NotDone] = []                        # T102: what was asked and not done
+    cv_entries: list[CvEntry] = []                      # Entries and headings of this CV only — content, stored
+    layout_requests: list[LayoutRequest] = []           # Link texts and section titles — the app applies them
+    proposed_bank_bullets: list[ProposedBullet] = []    # Facts of the comment, offered for the Bank
+    not_done: list[NotDone] = []                        # What was asked and not done
 
     def content(self) -> dict:
         """The draft as it is stored and shown in a prompt: the CV's content, without the requests."""

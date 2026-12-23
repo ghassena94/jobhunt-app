@@ -1,4 +1,4 @@
-// T186: archive a job — no longer available, not for me, or a reason in the user's words — and restore it.
+// Archive a job — no longer available, not for me, or a reason in the user's words — and restore it.
 import { esc, toast } from './util.js';
 import { act } from './api.js';
 import { dialog } from './dialog.js';
@@ -6,7 +6,7 @@ import { patchLead, state } from './state.js';
 
 export const REASON = { gone: 'No longer available', not_for_me: 'Not for me', other: 'Other reason' };
 
-// T188: one button that says the state — "Archive", or amber "🗄 Archived · <reason>" that turns into "↩ Restore" on hover.
+// One button that says the state — "Archive", or amber "🗄 Archived · <reason>" that turns into "↩ Restore" on hover.
 export function archiveButton(j, { short = false } = {}) {
   if (!j.hidden) return `<button class="btn arch" data-hide="${j.id}" title="No longer available, or not for you">Archive</button>`;
   const why = REASON[j.archive_reason];

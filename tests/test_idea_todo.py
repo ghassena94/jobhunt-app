@@ -1,11 +1,8 @@
-"""T132 (IDEAS #130) — an idea becomes a to-do with a date: "Build by <date>" on an idea of the Projects panel. Today
+"""An idea becomes a to-do with a date: "Build by <date>" on an idea of the Projects panel. Today
 lists it in its last week and asks on the day: "Done? Write what you built" — which opens the panel with "You said"
 empty. The plan is a date on an idea and nothing else: it is in no CV, no prompt and not in the bank, and what
 the user then writes is checked like any other text. Plans never become facts."""
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import bank_bytes, counted, draft_of, northwind, used
-from tests.test_pipeline_board import at
-from tests.test_today import section
+from tests.helpers import at, bank_bytes, budget_used, counted, draft_of, make_cv, northwind, section
 
 T = {"target": "entry", "section": "AI Projects"}
 
@@ -26,13 +23,13 @@ def builds(client) -> list[dict]:
 
 def test_build_by_sets_a_date_on_the_idea_and_nothing_else(client, deps, cv_repo):
     lead_id, idea = idea_of(client, deps)
-    before, spent = bank_bytes(cv_repo), used(deps)
+    before, spent = bank_bytes(cv_repo), budget_used(deps)
     r = plan(client, idea, "2026-12-12")
     assert r.status_code == 200, r.text
     assert r.json()["idea"]["todo"] == {"build_by": "2026-12-12", "set_on": "2026-11-28", "done_on": None}
     shown = client.get(f"/api/leads/{lead_id}/projects").json()["ideas"][0]
     assert shown["todo"]["build_by"] == "2026-12-12" and shown["title"] == idea["title"]
-    assert used(deps) == spent and bank_bytes(cv_repo) == before
+    assert budget_used(deps) == spent and bank_bytes(cv_repo) == before
     assert plan(client, idea, "").json()["idea"]["todo"] is None                      # the plan is dropped
     for bad in ("2026-11-27", "2028-01-01", "soon", "2026-13-01"):
         assert plan(client, idea, bad).status_code == 422, bad
@@ -95,3 +92,26 @@ def test_a_plan_of_a_hidden_job_is_not_in_today(client, deps, clock):
     assert builds(client)
     client.patch(f"/api/leads/{lead_id}", json={"hidden": True})
     assert builds(client) == []
+
+
+# ---- a to-do keeps its day -----------------------------------------------------------------------------------------
+
+def test_not_yet_never_moves_a_plan_to_an_earlier_day(client, deps):
+    counted(deps)
+    lead_id = northwind(client)
+    idea = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"][0]
+    client.put(f"/api/projects/ideas/{idea['id']}/todo", json={"build_by": "2027-03-01"})
+    r = client.post(f"/api/projects/ideas/{idea['id']}/todo/postpone", json={})
+    assert r.status_code == 200 and r.json()["idea"]["todo"]["build_by"] == "2027-03-08"
+
+
+def test_a_bullet_moved_into_a_project_ends_no_to_do(client, deps):
+    counted(deps)
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, comment="I have painted zebra crossings for 30 llamas", language="en")
+    idea = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"][0]
+    client.put(f"/api/projects/ideas/{idea['id']}/todo", json={"build_by": "2026-12-05"})
+    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"idea_id": idea["id"], "version_id": v1["id"],
+                                                                 "bullet_id": v1["outcome"]["proposed"][0]["bullet_id"]})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/leads/{lead_id}/projects").json()["ideas"][0]["todo"]["done_on"] is None

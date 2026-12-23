@@ -98,19 +98,19 @@ MIGRATIONS: list[str] = [
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE INDEX project_drafts_lead ON project_drafts(lead_id);
     """,
-    # T135: the sentences of the run's comment the user ticked "I did this" (a JSON list). NULL: a run made before
+    # The sentences of the run's comment the user ticked "I did this" (a JSON list). NULL: a run made before
     # ticks existed — the facts it accepted from its comment stay with its versions (`outcome.proposed`).
     """
     ALTER TABLE cv_runs ADD COLUMN stated TEXT;
     """,
-    # T156: the interview of an application (JSON: at, place, interviewer, thanked_on, followed_up_on) — and, T166, the
+    # The interview of an application (JSON: at, place, interviewer, thanked_on, followed_up_on) — and the
     # people of a job (JSON list: name, role, email, linkedin), the user's own once they edit what the posting names;
-    # the documents of the posting the user ticked as ready (T165).
+    # the documents of the posting the user ticked as ready.
     """
     ALTER TABLE applications ADD COLUMN interview TEXT;
     CREATE TABLE lead_people(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), contacts TEXT, documents TEXT);
     """,
-    # T183: where a company lists its own jobs (a job board with its name there, or its careers site — from the
+    # Where a company lists its own jobs (a job board with its name there, or its careers site — from the
     # links of the user's leads, confirmed by the user, or pasted), the link of a job at the company the user picked
     # for a lead (the lists own `leads.platforms`: an import would overwrite it there), and what a public address
     # answered, kept for a day (a board's listing, a robots.txt).
@@ -120,7 +120,7 @@ MIGRATIONS: list[str] = [
     CREATE TABLE lead_links(lead_id INTEGER PRIMARY KEY REFERENCES leads(id), url TEXT NOT NULL, at TEXT NOT NULL);
     CREATE TABLE web_cache(url TEXT PRIMARY KEY, at TEXT NOT NULL, value TEXT NOT NULL);
     """,
-    # T186: a job the user archived (the old "hidden") says why — no longer available, not for them, or something
+    # A job the user archived (the old "hidden") says why — no longer available, not for them, or something
     # else in their words — and since when. A job hidden before has no reason.
     """
     ALTER TABLE leads ADD COLUMN archive_reason TEXT;
@@ -174,7 +174,7 @@ MIGRATIONS: list[str] = [
     """,
 ]
 
-REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
+REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
 
 # The columns a new lead is created with; user state (saved, hidden, notes, category_override) is never in here.
 LEAD_FIELDS = ("company", "title", "url", "category", "label", "location", "remote",
@@ -257,8 +257,8 @@ class Store:
         d["posting_warning"] = bool(check) and not json.loads(check).get("ok", True)
         d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
         d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
-        d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)   # T42
-        # T183: the job's page at the company, picked by the user — the first of the lead's links (the lists' own
+        d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)
+        # The job's page at the company, picked by the user — the first of the lead's links (the lists' own
         # `platforms` column is left alone: the next import writes it again)
         if d["own_url"] and all(p.get("url") != d["own_url"] for p in d["platforms"]):
             d["platforms"] = [{"name": "Company site", "url": d["own_url"]}, *d["platforms"]]
@@ -354,7 +354,7 @@ class Store:
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
                        notes: str | None = None, category: str | None = None, archive_reason: str | None = None,
                        archive_note: str | None = None, archived_on: str | None = None) -> dict[str, Any] | None:
-        """`hidden` is "archived" (T186): archiving stores the reason, the user's note and the day; restoring clears them."""
+        """`hidden` is "archived": archiving stores the reason, the user's note and the day; restoring clears them."""
         changes: dict[str, Any] = {}
         if saved is not None:
             changes["saved"] = int(saved)
@@ -394,7 +394,7 @@ class Store:
     def put_posting(self, lead_id: int, text: str, source: str, at: str, url: str | None = None,
                     ws_check: dict | None = None, facts: dict | None = None, language: str | None = None) -> dict[str, Any]:
         """`language`: what `language.detect` says about the text ("de" | "en" | None = neither); stored as
-        "" when it was looked at and is neither, so the backfill does not look again (T63)."""
+        "" when it was looked at and is neither, so the backfill does not look again."""
         with self._tx() as db:
             db.execute("INSERT INTO postings(lead_id, text, source, url, fetched_at, ws_check, facts, language) "
                        "VALUES (?,?,?,?,?,?,?,?) "
@@ -546,13 +546,13 @@ class Store:
         d = dict(row)
         for key in cls._VERSION_JSON:
             d[key] = json.loads(d[key])
-        d["ats"] = json.loads(d["ats"]) if d["ats"] else None       # None: stored before the ATS check (T40)
-        # T99–T102; a version stored before them changed no layout and has nothing to tell about requests
+        d["ats"] = json.loads(d["ats"]) if d["ats"] else None       # None: stored before the ATS check
+        # layout and outcome: a version stored before they existed changed no layout and has nothing to tell about requests
         d["layout"] = json.loads(d["layout"]) if d["layout"] else {"link_labels": {}, "section_titles": {}}
         d["outcome"] = json.loads(d["outcome"]) if d["outcome"] else {"not_done": [], "proposed": [], "applied": [], "language": None}
         d["fallback_used"] = bool(d["fallback_used"])
         d["saved"] = bool(d["saved"])
-        d["stated"] = json.loads(d["stated"]) if d.get("stated") else []     # T135: what of its comment was ticked "I did this"
+        d["stated"] = json.loads(d["stated"]) if d.get("stated") else []     # What of its comment was ticked "I did this"
         return d
 
     def count_versions(self) -> int:
@@ -568,7 +568,7 @@ class Store:
                     draft: dict, tex: str, pdf_path: str, guard: dict, changes: dict, dropped: list,
                     model: str, fallback_used: bool, now: str, ats: dict | None = None,
                     layout: dict | None = None, outcome: dict | None = None) -> int:
-        """`layout` (T99): what this CV changes on top of the default of Settings; `outcome` (T102): what
+        """`layout`: what this CV changes on top of the default of Settings; `outcome`: what
         became of the requests of its comment."""
         with self._tx() as db:
             cur = db.execute(
@@ -599,7 +599,7 @@ class Store:
         return [{k: v for k, v in self._version(r).items() if k in keep} for r in rows]
 
     def mark_proposal_added(self, version_id: int, proposed_id: str, bank_id: str) -> None:
-        """T104: the proposed bullet of a version was added to the Bank — maybe in other words — as `bank_id`."""
+        """The proposed bullet of a version was added to the Bank — maybe in other words — as `bank_id`."""
         with self._tx() as db:
             row = db.execute("SELECT outcome FROM cv_versions WHERE id=?", (version_id,)).fetchone()
             if row is None or not row["outcome"]:
@@ -610,7 +610,7 @@ class Store:
                     proposed["added_as"] = bank_id
             db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
 
-    # ---- projects for a job (T111): ideas to do, and drafts of the user's own project ---------------------
+    # ---- projects for a job: ideas to do, and drafts of the user's own project ---------------------
     @staticmethod
     def _project(row: sqlite3.Row) -> dict[str, Any]:
         return {**json.loads(row["data"]), **{k: row[k] for k in row.keys() if k != "data"}}
@@ -632,7 +632,7 @@ class Store:
         return self._project(row) if row else None
 
     def update_project_idea(self, idea_id: int, **changes: Any) -> None:
-        """Merge fields into a stored idea (T132: `todo`, the user's plan to build it)."""
+        """Merge fields into a stored idea (`todo`, the user's plan to build it)."""
         with self._tx() as db:
             row = db.execute("SELECT data FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
             if row is not None:
@@ -694,7 +694,7 @@ class Store:
     @staticmethod
     def _application(row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
-        d["interview"] = json.loads(d["interview"]) if d.get("interview") else None      # T156
+        d["interview"] = json.loads(d["interview"]) if d.get("interview") else None
         return d
 
     def find_lead_by_key(self, key: str) -> int | None:
@@ -751,7 +751,7 @@ class Store:
                 "ORDER BY v.created_at DESC, v.id DESC").fetchall()
         return [dict(r) for r in rows]
 
-    # ---- the people and the documents of a job (T165, T166) ----------------------------------
+    # ---- the people and the documents of a job ----------------------------------
     def get_lead_people(self, lead_id: int) -> dict[str, Any]:
         """{"contacts": list | None, "documents": list} — None: the user has not edited the contacts (the posting's count)."""
         with self._tx() as db:
@@ -766,7 +766,7 @@ class Store:
                 if value is not None:
                     db.execute(f"UPDATE lead_people SET {column}=? WHERE lead_id=?", (json.dumps(value, ensure_ascii=False), lead_id))
 
-    # ---- the company's own job pages (T183) ---------------------------------------------------
+    # ---- the company's own job pages ---------------------------------------------------
     def get_company_source(self, company: str) -> dict[str, Any] | None:
         """`company`: `company_key` of its name."""
         with self._tx() as db:

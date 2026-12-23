@@ -1,4 +1,4 @@
-"""Ready-to-upload files over HTTP (S2): the letter PDF, the recruiter's file names, the CV chosen for the
+"""Ready-to-upload files over HTTP: the letter PDF, the recruiter's file names, the CV chosen for the
 application, the downloads. Nothing is written into the CV repo."""
 import io
 
@@ -8,9 +8,7 @@ import pytest
 from jobhunt.cv.ats import extract_text
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER, snapshot
+from tests.helpers import MUELLER, lead_of, make_cv, snapshot, write_letter
 
 CV_NAME = "Example_Alex_CV_Mueller_Soehne.pdf"
 LETTER_EN = "Example_Alex_Cover_Letter_Mueller_Soehne.pdf"
@@ -25,10 +23,6 @@ def mueller(client):
     return lead
 
 
-def write_letter(client, lead_id, language="en", comment=""):
-    r = client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": language, "comment": comment})
-    assert r.status_code == 200, r.text
-    return r.json()["cover_letter"]
 
 
 def saved_cv(client, lead_id, **body):

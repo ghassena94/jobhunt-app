@@ -1,6 +1,5 @@
 """Pull on start and Pull now — the only git the app runs — against a temp git repo with a local bare remote (never
 a real remote). The app never adds, commits or pushes; the routes of the old publish action are gone."""
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -8,51 +7,7 @@ import pytest
 from jobhunt.app import create_app
 from jobhunt.gitrepo import GitError, SubprocessGitRepo
 from tests.conftest import make_client, make_deps
-
-
-def git(cwd: Path, *args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    return done.stdout
-
-
-@pytest.fixture
-def remote(tmp_path, cv_repo, monkeypatch) -> Path:
-    """The fixture CV repo as a git repository whose `origin` is a bare repo in the temp dir."""
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")         # the developer's git config plays no part
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    bare = tmp_path / "remote.git"
-    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
-    git(cv_repo, "init", "-q", "-b", "main")
-    git(cv_repo, "config", "user.name", "Alex Example")
-    git(cv_repo, "config", "user.email", "alex@example.com")
-    git(cv_repo, "add", "-A")
-    git(cv_repo, "commit", "-q", "-m", "CV repo")
-    git(cv_repo, "remote", "add", "origin", str(bare))
-    git(cv_repo, "push", "-q", "-u", "origin", "main")
-    return bare
-
-
-class Recorder:
-    """The real subprocess runner, remembering every git command line."""
-
-    def __init__(self):
-        self.commands: list[list[str]] = []
-
-    def __call__(self, argv, **kw):
-        self.commands.append([a for a in argv[1:] if not a.startswith("core.") and a != "-c"])
-        return subprocess.run(argv, **kw)
-
-
-@pytest.fixture
-def recorder() -> Recorder:
-    return Recorder()
-
-
-@pytest.fixture
-def app(paths, clock, cv_repo, remote, recorder):
-    deps = make_deps(paths, clock, git=SubprocessGitRepo(lambda: cv_repo, runner=recorder))
-    return deps, make_client(deps)
+from tests.helpers import app, git, recorder, remote  # noqa: F401 — fixtures
 
 
 def other_clone_pushes(tmp_path: Path, remote: Path, file: str, text: str) -> None:

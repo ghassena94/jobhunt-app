@@ -13,8 +13,7 @@ from jobhunt.gitrepo import FakeGitRepo
 from jobhunt.store import MIGRATIONS, Store
 from jobhunt.workspace import MAX_TEX_LISTED, tex_files
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import lead_of, make_cv
 
 MUELLER = "Müller & Söhne GmbH"
 FAKE_SECURITY = str(Path(__file__).parent / "fake_bin" / "security")

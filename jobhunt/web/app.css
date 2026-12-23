@@ -21,7 +21,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nav.on{background:#262626;color:#fff}
 .nav svg{width:17px;height:17px;flex:none;opacity:.85}
 .nav .n{margin-left:auto;font-size:12px;color:var(--dim)}
-.nav .n.full{color:#ffcf9a}                                   /* T59: today's AI budget is used up */
+.nav .n.full{color:#ffcf9a}                                   /* Today's AI budget is used up */
 .inp.num{width:84px;flex:none;text-align:right}
 .sect{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);padding:16px 10px 6px}
 .side .foot{margin-top:auto;font-size:11.5px;color:var(--dim);padding:10px}
@@ -153,7 +153,7 @@ h2 a.more:hover{color:var(--text)}
 .pdfpane .nopdf{flex:1;display:grid;place-items:center;text-align:center;background:var(--panel);border:1px dashed #3a3a3a;border-radius:var(--r);padding:24px;line-height:1.6}
 .vbar{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .vbar .f{background:#1f1f1f}
-.vbar .vacts{margin-left:auto;display:flex;gap:6px;align-items:center}   /* T61: Save above the PDF, beside the PDF link */
+.vbar .vacts{margin-left:auto;display:flex;gap:6px;align-items:center}   /* Save above the PDF, beside the PDF link */
 .ok1{font-size:12px;color:var(--accent);margin-left:8px}
 .side2{display:flex;flex-direction:column;gap:12px;min-width:0}
 .panel{background:var(--panel);border:1px solid #2b2b2b;border-radius:var(--r);padding:14px 16px}
@@ -260,7 +260,7 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 .chip.kw.in_cv,.chip.kw.in_bank{background:#9cee6922;color:var(--accent)}
 .chip.kw.in_bank_not_in_cv{background:#6ec8ff1f;color:var(--hyb)}
 .chip.kw.not_in_bank{background:#ffb86b18;color:#ffcf9a}
-.chip.kw.wform{outline:1px dashed currentColor;outline-offset:-1px}   /* T53: matched by word form only */
+.chip.kw.wform{outline:1px dashed currentColor;outline-offset:-1px}   /* Matched by word form only */
 .chip.fitscore{background:#6ec8ff1f;color:var(--hyb);text-decoration:none}
 @media (max-width:820px){.cols2{grid-template-columns:1fr}.fithead{flex-direction:column}}
 
@@ -325,7 +325,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .tab{white-space:nowrap;flex:none}
 @media (max-width:820px){.tabs{padding:10px 12px 0;gap:0}.tab{padding:9px 9px}}
 
-/* apply checklist (T25) */
+/* apply checklist */
 .checklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .checklist li{display:flex;align-items:center;gap:10px;font-size:13px;padding:6px 8px;border-radius:8px}
 .checklist li.next{background:#1c1c1c}
@@ -335,12 +335,12 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .checklist .what{flex:1}
 .checklist .btn{padding:4px 10px;font-size:12px}
 
-/* variant groups (T27) */
+/* variant groups */
 .variants{margin-top:8px;font-size:13px}
 .variants summary{cursor:pointer}
 .variants .vg{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#1c1c1c}
 
-/* posting facts (T28) */
+/* posting facts */
 .chip.fact{background:#6bb6ff1a;color:#a9d4ff}
 .chip.closed{background:#2a2a2a;color:#8d8d8d;text-decoration:line-through}
 
@@ -350,7 +350,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .facts-note{margin-top:10px}
 @media(max-width:620px){.facts{grid-template-columns:1fr}}
 
-/* T36 — Today */
+/* Today */
 .today{background:var(--panel);border:1px solid #2b2b2b;border-radius:var(--r);padding:6px 16px 14px;margin:0 0 18px}
 .today-head{display:flex;align-items:center;gap:12px}
 .today-head h2{margin:10px 0 6px;flex:1;flex-wrap:wrap}
@@ -378,7 +378,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 }
 
 
-/* T39 — repost chips */
+/* Repost chips */
 .chip.repost{background:#6ec8ff22;color:#a9dcff}
 
 /* found in home-narrow.png / saved-narrow.png: on a phone the job title ran under the action button */
@@ -386,7 +386,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .twho span{min-width:0}
 @media (max-width:820px){.twho{align-items:stretch}.twho b{overflow:hidden;text-overflow:ellipsis}}
 
-/* ATS readability (T40) */
+/* ATS readability */
 button.atsmark{background:none;border:0;cursor:pointer;font:inherit;font-size:12px;padding:0}
 button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 .chip.ats{white-space:normal}.chip.ats.ok{background:#9cee6922;color:var(--accent)}.chip.ats.bad{background:#ff7b7b1c}
@@ -402,7 +402,7 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 .tacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .trow.quiet{opacity:.78}.trow.quiet b{font-weight:500}
 
-/* First run (T49) */
+/* First run */
 .setup{background:var(--panel);border:1px solid #9cee6940;border-radius:14px;padding:14px 16px;margin:0 0 18px}
 .setup h2{margin:0}
 .setup-steps{list-style:none;margin:10px 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -417,21 +417,21 @@ button.atsmark.bad,.chip.ats.bad{color:#ff9d9d}
 .setup-steps .btn{white-space:nowrap}
 @media(max-width:640px){.setup-steps li{grid-template-columns:30px minmax(0,1fr)}.setup-steps .btn{grid-column:2;justify-self:start}}
 .atsnote{display:block;margin-top:4px;font-size:11.5px;overflow-wrap:anywhere}
-/* T63: the language a document will be written in, under the language buttons */
+/* The language a document will be written in, under the language buttons */
 .langline{margin:8px 0 0}.langline b{color:var(--text)}
-/* T67: a keyword of the bank this CV does not use is a button that writes into the feedback box */
+/* A keyword of the bank this CV does not use is a button that writes into the feedback box */
 button.chip{font:inherit;font-size:11.5px;border:0;cursor:pointer}
 button.chip.use:hover{background:#6ec8ff38}
 .ta.flash{outline:2px solid var(--hyb);outline-offset:1px;transition:outline-color .6s}
 
-/* ---- T69: the cover letter as a PDF ---- */
+/* ---- The cover letter as a PDF ---- */
 .ta.recipient{min-height:98px;font-size:13px;line-height:1.5}
 iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:var(--r);background:#fff;margin-top:10px}
 #letter-pdf-panel .vacts{margin-left:auto}
 #letter-pdf-panel .upfiles code{font-size:12px}
 .ok1.bad{color:var(--bus)}
 .dim{opacity:.6}
-/* ---- T73: put a removed sentence back ---- */
+/* ---- Put a removed sentence back ---- */
 .btn.sm{padding:3px 9px;font-size:11.5px;margin-top:6px}
 .btn.small{padding:2px 8px;font-size:11px;margin-left:6px;vertical-align:baseline;white-space:nowrap}
 .li-block{margin-bottom:12px}.li-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -440,11 +440,11 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .li-h{font-size:12.5px;font-weight:500;color:var(--muted);margin:18px 0 10px}
 .tag .count{margin-left:8px;text-transform:none;letter-spacing:0;font-size:11px;width:auto}.tag .count.over{color:#ff8a8a}
 
-/* T83: what comes next after "Save to applications" — above the Make CV box */
+/* What comes next after "Save to applications" — above the Make CV box */
 .nextstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .nextstrip .acts{display:flex;gap:8px;flex-wrap:wrap;margin:0}
 .tstart{margin:2px 8px 8px}
-/* ---- Connect your CV (iteration 11): the wizard ---- */
+/* ---- Connect your CV: the wizard ---- */
 .wizard{max-width:860px}
 .wsteps{list-style:none;display:flex;gap:6px;padding:0;margin:0 0 14px;flex-wrap:wrap}
 .wsteps li{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;background:var(--panel);color:var(--muted);font-size:13px}
@@ -471,7 +471,7 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .wbar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid #2e2e2e;padding:12px 0 6px;margin-top:14px}
 @media (max-width:760px){.wrow{flex-direction:column;align-items:stretch}.wfield.narrow{flex:1}}
 
-/* ---- what became of a comment (T99–T104) ---- */
+/* ---- what became of a comment ---- */
 .notdone{border:1px solid #ffd24a88;background:#ffd24a1c;color:#ffe9a3;border-radius:10px;padding:12px 14px;font-size:13px;margin:10px 0}
 .notdone>b{color:#ffdf6b;font-size:13.5px}
 .notdone ul,.factbox ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -494,7 +494,7 @@ pre.diff{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,M
 pre.diff .dadd{color:#b9f293;background:#9cee6914;display:inline-block;width:100%}
 pre.diff .ddel{color:#ff9d9d}
 pre.diff .dat{color:var(--dim)}
-/* T114 — Projects for this job */
+/* Projects for this job */
 .projects ul.ideas,.projects ul.pdrafts{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:10px}
 .projects .idea{border:1px dashed #b388ff66;background:#b388ff10;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
 .projects .idea.on{border-style:solid;border-color:#b388ff}
@@ -511,7 +511,7 @@ pre.diff .dat{color:var(--dim)}
 .projects{container-type:inline-size}
 @container (max-width:620px){.projects .projgrid{grid-template-columns:1fr}.projects .projgrid .ta{min-height:96px}}
 
-/* T130 / T132 / T133: a Today line with a click that acts at once — the row is a box, its first part the link */
+/* A Today line with a click that acts at once — the row is a box, its first part the link */
 .trow.two{grid-template-columns:minmax(0,1fr) auto}
 .trow.two .tlink{display:grid;grid-template-columns:10px minmax(0,1.3fr) minmax(0,1fr);gap:12px;align-items:center;color:inherit;text-decoration:none;min-width:0}
 .trow.two .tacts{flex-wrap:nowrap}
@@ -522,7 +522,7 @@ pre.diff .dat{color:var(--dim)}
   .trow.two .tacts{flex-wrap:wrap;padding-left:22px}
   .trow.two .btn{grid-row:auto;grid-column:auto}
 }
-/* T132: the plan of an idea */
+/* The plan of an idea */
 .projects .idea .plan{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .projects .idea .plan input[type=date]{background:#1c1c1c;color:inherit;border:1px solid #3a3a3a;border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;color-scheme:dark}
 .projects .chip.plan-tag{color:#ffd479;border-color:#ffd47966}
@@ -536,13 +536,13 @@ pre.diff .dat{color:var(--dim)}
 
 .modal .acts{flex-wrap:wrap}
 
-/* ---- iteration 18: the interview stage, the facts card, the week's review, the pipeline on a phone ---- */
+/* ---- The interview stage, the facts card, the week's review, the pipeline on a phone ---- */
 .ktabs{display:none}
 .ktab{background:#1d1d1d;border:1px solid #2c2c2c;color:var(--muted);border-radius:999px;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .ktab span{opacity:.7;margin-left:3px}
 .ktab.on{background:#9cee6922;border-color:var(--accent);color:#eaffdb}
 @media (max-width:820px){
-  /* T171: no board six columns wide on a phone — one column, chosen with the tabs; the page never scrolls sideways */
+  /* No board six columns wide on a phone — one column, chosen with the tabs; the page never scrolls sideways */
   .ktabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
   .ktabs[hidden]{display:none}
   .kanban{grid-template-columns:minmax(0,1fr);overflow-x:visible}
@@ -578,7 +578,7 @@ pre.diff .dat{color:var(--dim)}
 .hyg .pair.conflict{border-color:#ffb86b66}
 .tfacts .twho b,.tfacts .twho span{white-space:normal;overflow:visible}
 
-/* T183: the company's own posting — candidates of a job board, and the box for a pasted careers page */
+/* The company's own posting — candidates of a job board, and the box for a pasted careers page */
 .cp-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .cp-cand{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid #2a2a2a;border-radius:10px;padding:9px 11px}
 .cp-what{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 240px;font-size:13.5px}
@@ -587,7 +587,7 @@ pre.diff .dat{color:var(--dim)}
 .cp-paste .inp{flex:1 1 260px;min-width:0}
 .docs-asked li.opt{color:var(--dim)}
 #checklist .conflict{margin-top:8px}
-/* T188/T189: the archive button shows its state in the app's own colours — the warm "set aside" tint the
+/* The archive button shows its state in the app's own colours — the warm "set aside" tint the
    listed/warning chips use (same recipe as .btn.done: soft fill + faint border), "Restore" on hover looks like any other button */
 .btn.arch{transition:background .18s,border-color .18s,color .18s}
 .btn.arch.on{background:#ffb86b18;border-color:#ffb86b40;color:#ffcf9a}
@@ -603,16 +603,16 @@ pre.diff .dat{color:var(--dim)}
 .card.is-hidden{opacity:.55}
 .card.is-hidden:hover{opacity:.85}
 
-/* T191: a job added by the last “Fetch new jobs” — the accent tint of the app */
+/* A job added by the last “Fetch new jobs” — the accent tint of the app */
 .chip.new{background:#9cee6922;color:var(--accent)}
-/* T195: projects in this CV, each with a ✕ to take it out (no AI) */
+/* Projects in this CV, each with a ✕ to take it out (no AI) */
 .projline{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
 .chip.projchip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:4px 6px 4px 10px}
 .chip.projchip .x{background:none;border:none;color:#9a9a9a;cursor:pointer;font-size:12px;line-height:1;padding:2px 4px;border-radius:999px}
 .chip.projchip .x:hover:not(:disabled){color:#fff;background:#ffffff1a}
 .chip.projchip .x:disabled{opacity:.4;cursor:default}
-/* T196: “Use in this CV … in the place of” — the other projects of the CV as small choices */
-/* T201: “Edit this CV” — the CV piece by piece, each with its small actions */
+/* “Use in this CV … in the place of” — the other projects of the CV as small choices */
+/* “Edit this CV” — the CV piece by piece, each with its small actions */
 .editpanel .edsection{border-top:1px solid #2a2a2a;margin-top:12px;padding-top:10px}
 .editpanel .edsechead,.editpanel .edhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .editpanel .edacts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}

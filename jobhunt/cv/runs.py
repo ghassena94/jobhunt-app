@@ -1,8 +1,8 @@
-"""RunService — CV runs in the background, persisted (DESIGN §3.11).
+"""RunService — CV runs in the background, persisted.
 
 `start` records a queued run and hands the work to the executor; `get` is what the browser polls.
 A run loads lead, Posting and Profile, calls `generate_cv`, stores the CV version (PDF under
-`data/cv/<lead_id>/<n>.pdf`) and maps every failure to an error code the UI knows (DESIGN §4.1).
+`data/cv/<lead_id>/<n>.pdf`) and maps every failure to an error code the UI knows.
 """
 from __future__ import annotations
 
@@ -193,7 +193,7 @@ class RunService:
             raise
 
     def fit(self, version_id: int) -> int:
-        """"Make it fit on one page" (T199): one AI request that revises this version with `FIT_REQUEST` as its
+        """"Make it fit on one page": one AI request that revises this version with `FIT_REQUEST` as its
         feedback. The new version names every bullet it took out or shortened (`_since`). Returns the run's id.
         Raises UnknownVersion, RunConflict."""
         version = self.store.get_version(version_id)
@@ -203,7 +203,7 @@ class RunService:
 
     # ---- bullets of the Bank into one CV, without the AI ------------------------------------
     def drop_duplicate(self, version_id: int, bullet_id: str) -> int:
-        """"Keep only the project" (T121): a new version of that CV without the bullet of a comment that says what
+        """"Keep only the project": a new version of that CV without the bullet of a comment that says what
         a project entry of the Bank in the same CV says — the fact is the Bank's now. No AI request. Raises
         UnknownVersion, EntryRefused (it is no such duplicate), and what `add_bullets` raises."""
         from ..projects import duplicates
@@ -214,7 +214,7 @@ class RunService:
                       if bullet_id == d["bullet_id"] or (d["either"] and bullet_id == d["project_bullet_id"])), None)
         if twice is None:
             raise EntryRefused("This bullet is not a fact of a comment that this CV says twice.")
-        if twice["kind"] == "comment":                          # T129: two comments, one fact — the user chose which one stays
+        if twice["kind"] == "comment":                          # Two comments, one fact — the user chose which one stays
             kept = twice["project_bullet_id"] if bullet_id == twice["bullet_id"] else twice["bullet_id"]
             return self.add_bullets(version_id, [], replaces=[bullet_id], forget={bullet_id: kept},
                                     note="Kept one of two bullets from your comments that said the same thing — no AI request.")
@@ -224,7 +224,7 @@ class RunService:
                                      f"{twice['entry']} said the same and was taken out — no AI request.")
 
     def edit(self, version_id: int, op: dict) -> int:
-        """The user's own edit of a CV version (T201; `cv.edit.apply_edit` says which): a new version of that CV with
+        """The user's own edit of a CV version (`cv.edit.apply_edit` says which): a new version of that CV with
         the edit — rendered and compiled again, no AI request, the Bank not written. What the user adds is of that CV
         only. Returns the new version's id. Raises UnknownVersion, EditRefused, RunConflict, ProfileError,
         CompileError."""
@@ -258,7 +258,7 @@ class RunService:
         """"Use in this CV": a new version of that CV with these Bank bullets added to it — word for word, in
         their entry (a new project entry after the last one of its section) — and the bullets `replaces` taken
         out (a fact of a comment that was moved into the project). Nothing is
-        dropped to keep one page (T199): a longer CV says how many pages it has. `replace_entries` (T196): project entries of that CV the new project takes the place of — they leave
+        dropped to keep one page: a longer CV says how many pages it has. `replace_entries`: project entries of that CV the new project takes the place of — they leave
         the CV (not the Bank) in the same step. No AI request. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
         ProfileError, CompileError."""
         version = self.store.get_version(version_id)
@@ -286,7 +286,7 @@ class RunService:
         if not new and not (gone and note):
             raise EntryRefused("This CV version already has it.")
         base = {e.entry_id: e for e in profile.base_draft.entries}
-        headings = {e.entry_id for e in draft.entries if not e.bullets}        # T201: an entry that is a heading only stays one
+        headings = {e.entry_id for e in draft.entries if not e.bullets}        # An entry that is a heading only stays one
         for entry_draft in draft.entries:
             kept = [b for b in entry_draft.bullets if b.source_id not in gone]
             entry = profile.entry(entry_draft.entry_id)
@@ -344,9 +344,9 @@ class RunService:
                    "proposed": [{**p, "used": p["bullet_id"] in present,
                                  **({"added_as": same_as[p["bullet_id"]]} if p["bullet_id"] in (same_as or {}) else {})}
                                 for p in version["outcome"]["proposed"] if p["bullet_id"] not in forgotten],
-                   # … and one of two facts of comments that said the same is the other one from now on (T129)
+                   # … and one of two facts of comments that said the same is the other one from now on
                    "added": {**version["outcome"].get("added", {}), **forgotten},
-                   # a request to find or add projects — and the AI's "none could be added" (T198) — is settled by
+                   # a request to find or add projects — and the AI's "none could be added" — is settled by
                    # the project the user added themselves
                    "not_done": [n_ for n_ in version["outcome"]["not_done"] if not (new and project_note(n_))]}
         return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
@@ -361,7 +361,7 @@ class RunService:
         return profile.with_bullets([(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"]
                                      if p.get("added_as") not in profile.bullets or p["bullet_id"] in
                                      {b["source_id"] for e in version["draft"]["entries"] for b in e["bullets"]}]
-                                    ).with_cv(version["draft"])          # T200: … and what this CV has of its own
+                                    ).with_cv(version["draft"])          # … and what this CV has of its own
 
     # ---- the job -------------------------------------------------------------------------
     def _chain(self, version: dict[str, Any] | None) -> list[str]:
@@ -490,7 +490,7 @@ def _short(text: str, limit: int = 90) -> str:
 
 
 def _page_note(pages: int) -> list[str]:
-    """T199: nothing is cut to fit — a version that is longer than a page says so."""
+    """Nothing is cut to fit — a version that is longer than a page says so."""
     return [f"The CV is {pages} pages long now — nothing was cut. “Make it fit on one page” shortens it (one AI request), "
             "or take out what you do not need under “Edit this CV”."] if pages > 1 else []
 
@@ -501,7 +501,7 @@ FIT_REQUEST = ("Make it fit on one page. Shorten bullets and take out the least 
 
 def _since(parent: dict, draft: dict, title_of: Callable[[str], str]) -> list[str]:
     """What a revision took out or shortened, bullet by bullet, against the version it revised — in sentences of
-    `outcome.applied` (T199): nothing leaves a CV without being named."""
+    `outcome.applied`: nothing leaves a CV without being named."""
     now = {b["source_id"]: b["text"] for e in draft["entries"] for b in e["bullets"]}
     removed, shortened = [], []
     for entry in parent["entries"]:
@@ -516,7 +516,7 @@ def _since(parent: dict, draft: dict, title_of: Callable[[str], str]) -> list[st
 
 
 def _added_line(title: str, count: int, replaced: Sequence[str]) -> str:
-    """What "Use in this CV" did, in a sentence of `outcome.applied` — a swap names what left the CV (T196)."""
+    """What "Use in this CV" did, in a sentence of `outcome.applied` — a swap names what left the CV."""
     bullets = f"{count} bullet{'s' if count != 1 else ''}, word for word"
     if not replaced:
         return f"Added “{title}” from your bullet bank ({bullets}) — no AI request."
@@ -527,8 +527,8 @@ def _added_line(title: str, count: int, replaced: Sequence[str]) -> str:
 
 def _with_language(outcome: dict[str, Any], resolved, run: dict[str, Any]) -> dict[str, Any]:
     """The outcome with why the CV is in its language — and, when no button decided and the comment asked for a
-    language without saying which one (T120), or talks about the language in words the app reads no request in
-    (T137), that part of it as "not done": never passed over in silence."""
+    language without saying which one, or talks about the language in words the app reads no request in,
+    that part of it as "not done": never passed over in silence."""
     chosen = run["language"] in ("en", "de")
     unclear = None if chosen else unclear_request(run["comment"])
     vague = None if chosen or unclear else language_ish(run["comment"], resolved.language)

@@ -1,4 +1,4 @@
-"""T165–T169 — what else an application needs: the documents the posting asks for in the Apply checklist, the people
+"""What else an application needs: the documents the posting asks for in the Apply checklist, the people
 of the job (read from the posting, the user's to edit; follow-ups and thank-yous are addressed to them; a LinkedIn
 people search as a link, nothing is fetched), one timeline entry per saved letter, reply rates that do not credit a CV
 the app never made, a read-only report on the bullet bank, and Friday's review of the week."""
@@ -7,11 +7,7 @@ import shutil
 from jobhunt.bankhygiene import bank_report
 from jobhunt.contacts import extract_contacts, people_search
 from jobhunt.posting.documents import required_documents
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, events, put
-from tests.test_today import add_job, today
+from tests.helpers import MUELLER, add_job, at, lead_of, make_cv, put, today
 
 POSTING = """Werkstudent (m/w/d) Data & AI — 20 Stunden pro Woche, Berlin.
 
@@ -105,7 +101,7 @@ def test_a_job_shows_the_postings_people_and_the_user_edits_them(client):
 
 
 def test_a_follow_up_is_addressed_to_the_contact_and_a_thank_you_to_the_interviewer(client, clock, deps):
-    from tests.test_api_cv import with_provider
+    from tests.helpers import with_provider
     provider = with_provider(deps)
     lead = lead_of(client, MUELLER)
     client.put(f"/api/leads/{lead['id']}/posting", json={"text": POSTING})

@@ -72,7 +72,7 @@ def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> P
     cached = cache / f"{doc.name}-{version}.pdf"
     if cached.is_file():
         return cached
-    # T150: one request compiles a document, the others wait and take its file. Before, each compiled, all wrote one
+    # One request compiles a document, the others wait and take its file. Before, each compiled, all wrote one
     # `.{pid}.part`, and the cleanup of one deleted the PDF another was being served from (a 500 now and then).
     with named(f"cv_pdf:{cache.resolve()}:{doc.name}"):
         if cached.is_file():                              # made while this request waited
@@ -89,7 +89,7 @@ def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> P
 
 
 def cv_ats(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> dict:
-    """The ATS readability report (T40) of a listed document: its PDF (`cv_pdf`) read back and compared
+    """The ATS readability report of a listed document: its PDF (`cv_pdf`) read back and compared
     with its tex. Raises UnknownDocument, CompileError."""
     from .cv.ats import ats_check
     pdf = cv_pdf(name, cv_repo=cv_repo, data_dir=data_dir, compiler=compiler)

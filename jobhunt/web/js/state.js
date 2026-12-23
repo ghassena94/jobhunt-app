@@ -8,9 +8,9 @@ export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'B
 export const state = {
   leads: [],
   applications: [],
-  replyRates: [],          // T123: per CV category — sent, replied, interviews, rate
+  replyRates: [],          // Per CV category — sent, replied, interviews, rate
   meta: null,
-  today: null,          // GET /today — what to do today (T36)
+  today: null,          // GET /today — what to do today
   // Jobs filters (same set as the old dashboard, plus hideDone)
   F: { scope: 'all', q: '', cat: 'all', age: new Set(), remote: 'all',
        plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, archived: false, max20: false, hasPay: false },
@@ -68,7 +68,7 @@ export async function refreshLead(id) {
 }
 
 // An answer that was asked for before a newer one arrived is dropped: "Seen" must not be undone by
-// the re-read that Home started a moment earlier (found by scripts/screenshot.py).
+// the re-read that Home started a moment earlier (found in a scripted walk through the UI).
 let todayAsked = 0;
 export async function refreshToday() {
   const mine = ++todayAsked;
@@ -83,7 +83,7 @@ export function setToday(view) {
 
 export async function refreshMeta() {
   state.meta = await api('GET', '/meta');
-  document.dispatchEvent(new Event('jobhunt:meta'));              // the sidebar: counts, AI dot, today's AI requests (T59)
+  document.dispatchEvent(new Event('jobhunt:meta'));              // the sidebar: counts, AI dot, today's AI requests
   return state.meta;
 }
 

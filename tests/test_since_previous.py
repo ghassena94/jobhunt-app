@@ -8,9 +8,7 @@ import pytest
 from jobhunt.cv.changes import diff_versions
 from jobhunt.cv.draft import CvDraft
 from jobhunt.profile import load_profile
-from tests.test_api_cv import make_cv
-from tests.test_api_layout_bank import scripted
-from tests.test_api_projects import northwind
+from tests.helpers import make_cv, northwind, scripted_provider
 
 
 @pytest.fixture
@@ -88,7 +86,7 @@ def test_the_page_gets_the_changes_since_the_parent_version(client, deps):
     first = v1["draft"]["skills"][0]
     changed = {**v1["draft"], "skills": [{**first, "items": first["items"] + ["C++"]}, *v1["draft"]["skills"][1:]]}
     changed["entries"] = v1["draft"]["entries"][:-1]
-    scripted(deps, **changed)
+    scripted_provider(deps, **changed)
     v2 = make_cv(client, lead_id, comment="add C++ and drop the last entry", parent_version_id=v1["id"])
     since = v2["since_previous"]
     assert since["n"] == 1 and since["skills"][0]["added"] == ["C++"]

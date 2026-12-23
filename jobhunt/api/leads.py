@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api")
 class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     saved: bool | None = None
-    hidden: bool | None = None                  # archived (T186) — `archive_reason` says why
+    hidden: bool | None = None                  # archived — `archive_reason` says why
     archive_reason: Literal["gone", "not_for_me", "other"] | None = None
     archive_note: str | None = Field(default=None, max_length=300)
     notes: str | None = None
@@ -38,7 +38,7 @@ def today(request: Request):
 
 
 def _checklist(deps, lead_id: int) -> dict:
-    """The Apply checklist with the user's application facts beside the posting (T182)."""
+    """The Apply checklist with the user's application facts beside the posting."""
     return apply_checklist(lead_id, deps.store, my_facts=deps.config.load().application_facts if deps.config is not None else None,
                            today=deps.today())
 
@@ -62,15 +62,15 @@ def get_lead(lead_id: int, request: Request):
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
     detail["checklist"] = _checklist(request.app.state.deps, lead_id)
-    # T183: where the company lists this job itself — what is remembered; a request is made on a click only
+    # Where the company lists this job itself — what is remembered; a request is made on a click only
     detail["company_posting"] = careers.search(detail["lead"], request.app.state.deps.store, None, request.app.state.deps.clock())
-    detail["people"] = people_view(request.app.state.deps.store, detail["lead"], detail["posting"])      # T166
-    # what each language button gives for this job — shown before a request is spent (T63)
+    detail["people"] = people_view(request.app.state.deps.store, detail["lead"], detail["posting"])
+    # what each language button gives for this job — shown before a request is spent
     detail["language"] = choices(detail["lead"], detail["posting"], request.app.state.deps.default_language(),
                                  detail["versions"][-1]["language"] if detail["versions"] else None)
     detail["upload"] = upload_view(request.app.state.deps, detail["lead"], detail["posting"], detail["docs"], detail["versions"])
     detail["auto_analysis"] = auto
-    detail["posting_outlook"] = fetch_outlook(detail["lead"])     # T82: can a run read the posting itself? (no request)
+    detail["posting_outlook"] = fetch_outlook(detail["lead"])     # Can a run read the posting itself? (no request)
     return detail
 
 
@@ -106,7 +106,7 @@ def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
     if (flags.get("archive_reason") or flags.get("archive_note")) and "hidden" not in flags:
         raise ApiError(422, "invalid_request", "A reason is given with archiving: send hidden: true with it.")
     if flags.get("hidden"):
-        flags["archived_on"] = request.app.state.deps.today().isoformat()      # T186: since when it is archived
+        flags["archived_on"] = request.app.state.deps.today().isoformat()      # Since when it is archived
     store.set_lead_flags(lead_id, **flags)
     queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
     return {"lead": shown(store, store.get_lead(lead_id), today(request)), "auto_analysis": queued}
@@ -125,10 +125,10 @@ def meta(request: Request):
                     "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,
-        "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated (T34)
+        "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated
         "tools": tools,
-        "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day} (T59)
-        "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # T86: said on the Posting tab
+        "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day}
+        "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # Said on the Posting tab
     }
 
 
@@ -158,7 +158,7 @@ class DocumentTick(BaseModel):
 
 @router.put("/leads/{lead_id}/documents")
 def put_document(lead_id: int, body: DocumentTick, request: Request):
-    """A document the posting asks for is ready — or not (T165). Only what the app can not see itself."""
+    """A document the posting asks for is ready — or not. Only what the app can not see itself."""
     deps = request.app.state.deps
     try:
         tick_document(lead_id, body.key, body.done, store=deps.store)
@@ -176,7 +176,7 @@ class ContactsBody(BaseModel):
 
 @router.put("/leads/{lead_id}/contacts")
 def put_contacts(lead_id: int, body: ContactsBody, request: Request):
-    """The people of the job as the user wants them (T166): from now on the list is theirs, not the posting's."""
+    """The people of the job as the user wants them: from now on the list is theirs, not the posting's."""
     deps = request.app.state.deps
     lead = deps.store.get_lead(lead_id)
     if lead is None:

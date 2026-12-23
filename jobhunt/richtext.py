@@ -17,7 +17,7 @@ _ESCAPES = {
     # word would change its spelling. \textquotedbl is the T1 font's own straight quote in every language.
     '"': r"\textquotedbl{}",
     "ß": r"\ss{}", "„": ",,", "“": "``", "”": "''", "‘": "`", "’": "'", "—": "---", "…": "...", "€": "EUR",
-    # Review 2 — the same trap for the signs between U+00A0 and U+00BF, × and ÷: the T1 font has other
+    # The same trap for the signs between U+00A0 and U+00BF, × and ÷: the T1 font has other
     # signs in their places (a non-breaking space printed "ă": "50ă%", × printed "Œ", ² "š", · "ů"), and
     # arrows, ≥, •, − or a non-breaking hyphen are not in the font at all (they were not printed). Each
     # is written so that it prints — under tectonic and under pdfLaTeX alike.

@@ -1,30 +1,13 @@
-"""S4 — rich text ⇄ TeX. The escaping is the LaTeX-injection barrier, so the cases are literal."""
+"""LaTeX rendering: rich text ⇄ TeX. The escaping is the LaTeX-injection barrier, so the cases are literal."""
 import re
 
 import pytest
 
 from jobhunt.richtext import rich_to_tex, tex_escape, tex_to_rich
+from tests.helpers import HOSTILE
 
 WHITELIST = (r"\textbf{", r"\&", r"\%", r"\$", r"\#", r"\_", r"\{", r"\}", r"\textbackslash{}",
              r"\textasciitilde{}", r"\textasciicircum{}", r"\textquotedbl{}", r"\ss{}")
-HOSTILE = [
-    r"\input{/etc/passwd}",
-    r"\write18{rm -rf ~}",
-    "$$ x^2_1 $$",
-    "100% & more # tags_here",
-    "**a",
-    "a ** b ** c **",
-    "{}",
-    "~^",
-    "line one\nline two\ttabbed",
-    "bell\x07 and escape\x1b[0m and null\x00",
-    r"\\ \newpage \end{document}",
-    r"**\textbf{nested}** and \href{http://x}{y}",
-    "%% comment that would eat the line",
-    "}{ \\def\\x{y} ^^M",
-    "Müller & Söhne – „Qualität“ 50–90%",
-    'the "Agenten" and "obere" systems, "sauber" — straße',
-]
 
 
 def only_whitelisted_backslashes(tex: str) -> bool:
@@ -93,7 +76,7 @@ def test_characters_the_cv_font_does_not_have_at_their_own_slot_are_spelled_out(
 
 
 def test_straight_double_quote_is_spelled_out_so_german_babel_cannot_read_it_as_an_umlaut_shorthand():
-    # review finding: with [ngerman]{babel} the pair "A prints Ä — a quoted word changed its spelling in the PDF
+    # found in review: with [ngerman]{babel} the pair "A prints Ä — a quoted word changed its spelling in the PDF
     assert tex_escape('"Agenten"') == r"\textquotedbl{}Agenten\textquotedbl{}"
     assert rich_to_tex('**"a"**') == r"\textbf{\textquotedbl{}a\textquotedbl{}}"
     assert tex_to_rich(r"\textquotedbl{}Agenten\textquotedbl{}") == '"Agenten"'

@@ -1,7 +1,7 @@
-"""What a CV version has of its own (T200): entries and bullets that are not in the Bank.
+"""What a CV version has of its own: entries and bullets that are not in the Bank.
 
 The AI may build any CV the comment asks for — a project split in two, a new heading, a bullet moved to another
-entry — and the user may edit a CV by hand (T201). Such an entry gets an id "cv-<slug>", such a bullet
+entry — and the user may edit a CV by hand. Such an entry gets an id "cv-<slug>", such a bullet
 "<entry id>#cv-<hash>"; both are stored in the version's draft (`CvDraft.cv_entries`, the bullets themselves) and
 nowhere else. `Profile.with_cv(draft)` is the Profile that CV is rendered and checked with. The Bank is written only
 when the user says "Save to bank"."""

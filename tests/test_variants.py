@@ -1,11 +1,11 @@
-"""T27 — which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
-and overruled by markers in master_cv.tex. S5 (profile), S2 (health route)."""
+"""Which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
+and overruled by markers in master_cv.tex. Pure for the profile, over HTTP for the health route."""
 import pytest
 
-from jobhunt.prompts import bank_json
 from jobhunt.profile import ProfileError, load_profile, variant_groups
+from jobhunt.prompts import bank_json
 from tests.conftest import bank_id
-from tests.test_profile import ACME, BSC, INITECH
+from tests.helpers import ACME, BSC, INITECH
 
 MIGRATION = "Supported the migration from **Odoo 16 to Odoo 18**"
 MIGRATED = "Migrated and standardized ERP systems"

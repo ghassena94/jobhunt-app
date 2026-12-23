@@ -84,7 +84,7 @@ def get_version(version_id: int, request: Request):
     tex = version.pop("tex")
     version.pop("pdf_path")
     version["coverage"] = version_coverage(version, deps)
-    version["pages"] = version["outcome"].get("pages") or 1          # T199: a version made before was always one page
+    version["pages"] = version["outcome"].get("pages") or 1          # A version made before was always one page
     _with_layout_and_bank(version, deps, tex)
     # what the app did to the AI's draft ("Done by the app" under What changed), lines too wide for the margin and
     # Bank bullets put into a German CV in English
@@ -94,7 +94,7 @@ def get_version(version_id: int, request: Request):
 
 @router.post("/cv-versions/{version_id}/fit", status_code=202)
 def fit_one_page(version_id: int, request: Request):
-    """"Make it fit on one page" (T199): one AI request that shortens this version; the new version names every
+    """"Make it fit on one page": one AI request that shortens this version; the new version names every
     bullet it took out or shortened. Nothing is cut without this request."""
     try:
         return JSONResponse({"run_id": request.app.state.runs.fit(version_id)}, status_code=202)
@@ -105,7 +105,7 @@ def fit_one_page(version_id: int, request: Request):
 
 
 def _editor(version: dict, profile, deps) -> dict:
-    """T201: the CV as it is printed, piece by piece, for "Edit this CV" — every section with its key, every entry
+    """The CV as it is printed, piece by piece, for "Edit this CV" — every section with its key, every entry
     with its heading, every bullet with its id. `local`: of this CV only (not in the bank); `in_bank`: the bank has
     a bullet with this text in that entry / a project with this title by now."""
     try:
@@ -140,9 +140,9 @@ def _stored(version: dict) -> Layout:
 
 
 def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
-    """T99 / T101: what the page prints for every link and section title and where that comes from; for
+    """What the page prints for every link and section title and where that comes from; for
     every fact of a comment, its entry's name and whether the Bank has it by now."""
-    for undone in version["outcome"]["not_done"]:               # T113: a request to find or add projects has its own panel
+    for undone in version["outcome"]["not_done"]:               # A request to find or add projects has its own panel
         undone["projects"] = project_note(undone)
     version["since_previous"] = None
     try:
@@ -174,12 +174,12 @@ def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
                                                                            profile, CvDraft.model_validate(version["draft"]))}
         except ValueError:
             version["since_previous"] = None
-    # T195: the project entries this version prints — each can be taken out with one click, no AI request
+    # The project entries this version prints — each can be taken out with one click, no AI request
     version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
                                   for e in version["draft"]["entries"]
                                   if (entry := profile.entry(e["entry_id"])) is not None and entry.section == "projects"]
     version["editor"] = _editor(version, profile, deps)
-    once: dict[str, dict] = {}                                  # T129: one text, one line — whatever entry an older run put it under
+    once: dict[str, dict] = {}                                  # One text, one line — whatever entry an older run put it under
     for proposed in version["outcome"]["proposed"]:
         first = once.setdefault(normalise_text(proposed["text"]).rstrip("."), proposed)
         first["used"] = bool(first.get("used") or proposed.get("used"))
@@ -190,7 +190,7 @@ def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
         entry = profile.entry(proposed["entry_id"])
         proposed["in_bank"] = proposed["bullet_id"] in profile.bullets or proposed.get("added_as") in profile.bullets
         proposed["entry"] = " · ".join(p for p in (entry.title, entry.line2_left) if p) if entry else proposed["entry_id"]
-    # T121: a fact of a comment that this CV also prints as a project of the Bank
+    # A fact of a comment that this CV also prints as a project of the Bank
     version["duplicates"] = duplicates(version["draft"], version["outcome"]["proposed"], profile.with_bullets(
         [(p["entry_id"], p["text"]) for p in version["outcome"]["proposed"] if p["bullet_id"] not in profile.bullets]))
 
@@ -203,7 +203,7 @@ class LayoutBody(BaseModel):
 
 @router.post("/cv-versions/{version_id}/layout")
 def set_layout(version_id: int, body: LayoutBody, request: Request):
-    """Link texts and section titles of this CV, set by the user (T99): a new version of the same CV, made by
+    """Link texts and section titles of this CV, set by the user: a new version of the same CV, made by
     the app — no AI request. The body is everything this CV changes on top of the default of Settings."""
     try:
         layout = Layout.parse({"link_labels": body.link_labels, "section_titles": body.section_titles})
@@ -230,7 +230,7 @@ class DuplicateBody(BaseModel):
 
 @router.post("/cv-versions/{version_id}/duplicates/drop")
 def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
-    """"Keep only the project" (T121): a new version without the comment's bullet that a project of the same CV
+    """"Keep only the project": a new version without the comment's bullet that a project of the same CV
     repeats — made by the app, no AI request."""
     try:
         return {"version_id": request.app.state.runs.drop_duplicate(version_id, body.bullet_id)}
@@ -247,7 +247,7 @@ def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
 
 
 class EditBody(BaseModel):
-    """One edit of a CV version by hand (T201). Which fields count depends on `op` (`cv.edit.apply_edit`)."""
+    """One edit of a CV version by hand. Which fields count depends on `op` (`cv.edit.apply_edit`)."""
     model_config = ConfigDict(extra="forbid")
     op: Literal["delete_bullet", "delete_entry", "delete_section", "edit_bullet", "edit_summary", "rename_entry", "add_bullet",
                 "add_entry", "move_bullet", "move_entry"]
@@ -266,7 +266,7 @@ class EditBody(BaseModel):
 
 @router.post("/cv-versions/{version_id}/edit")
 def edit_version(version_id: int, body: EditBody, request: Request):
-    """The user edits their CV (T201): delete a bullet, an entry or a section, rewrite a bullet or the summary, change
+    """The user edits their CV: delete a bullet, an entry or a section, rewrite a bullet or the summary, change
     a heading, add a bullet or an entry, move one — a new version made by the app at once. No AI request; the bullet
     bank is not written (what is added is of this CV only, until "Save to bank")."""
     try:
@@ -290,7 +290,7 @@ class EntryBankBody(BaseModel):
 
 @router.post("/cv-versions/{version_id}/entries/bank")
 def save_entry_to_bank(version_id: int, body: EntryBankBody, request: Request):
-    """"Save to bank" of a project this CV has of its own (T201): the entry — its heading and its bullets as this
+    """"Save to bank" of a project this CV has of its own: the entry — its heading and its bullets as this
     version prints them — is written into master_cv.tex, into the project section it stands in. The user's click;
     not committed. (A bullet goes through `POST /bank/bullets`.)"""
     deps = request.app.state.deps
@@ -367,7 +367,7 @@ def fetch_posting_route(lead_id: int, request: Request):
     return {"posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id)}
 
 
-# ---- posting from the browser (T26) ---------------------------------------------------------------
+# ---- posting from the browser ---------------------------------------------------------------
 # The bookmarklet does not talk to this server from the page the user is reading (that page's CSP
 # would block it, and a cross-origin route would need a hole in the CSRF rule). It opens the app
 # with the selected text in the URL fragment; the app's own page posts it here. The token proves

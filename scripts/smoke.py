@@ -56,18 +56,18 @@ def run() -> None:
         check(meta["tools"]["tectonic"]["ok"], "the server does not find tectonic")
         step(f"{len(leads)} jobs in the database, two of them with an application")
         untouched = snapshot(server.cv_repo)                       # the CV repo as it was: the app only reads it
-        # Iteration 10 (docs/UX_WALKTHROUGH.md): what the first session needs from the API
+        # What the first session needs from the API
         start = next(s for s in server.get("/api/today")["sections"] if s["key"] == "start")
-        check(1 <= len(start["items"]) <= 8 and start["items"][0]["action"]["label"] == "Review", f"Today on the first day offers no leads to start with: {start}")     # T84
+        check(1 <= len(start["items"]) <= 8 and start["items"][0]["action"]["label"] == "Review", f"Today on the first day offers no leads to start with: {start}")
         by_company = {l["company"]: l for l in leads}
         outlook = server.get(f"/api/leads/{by_company['Contoso Energy']['id']}")["posting_outlook"]
-        check(outlook == {"fetchable": False, "never": ["LinkedIn"], "hosts": []}, f"a job with only a LinkedIn link: {outlook}")                              # T82
+        check(outlook == {"fetchable": False, "never": ["LinkedIn"], "hosts": []}, f"a job with only a LinkedIn link: {outlook}")
         check(server.get(f"/api/leads/{by_company['Northwind AG']['id']}")["posting_outlook"]["fetchable"], "a job with a job-board link is not worth a fetch")
         status, health = server.get("/api/cv-repo"), server.get("/api/settings/health")
-        check(status["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")                                    # T85
-        check(server.get("/api/settings")["ai_tested"] is False and meta["auto_analyse"] is True, "Settings claims a tested AI on a first start")                # T86
+        check(status["remote"] is None and health["cv_repo"]["remote"] is None, "a CV repo without git has a remote")
+        check(server.get("/api/settings")["ai_tested"] is False and meta["auto_analyse"] is True, "Settings claims a tested AI on a first start")
         step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no remote without git, AI not claimed as tested")
-        setup = meta["setup"]                                       # T49: the fake AI is connected, nothing has been made
+        setup = meta["setup"]                                       # The fake AI is connected, nothing has been made
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [("ai", True), ("cv_repo", True), ("first_cv", False)],
               f"first-run steps before the first CV: {setup}")
         check("23 bullets in your bank" in setup["steps"][1]["detail"] and setup["steps"][2]["action"]["href"].startswith("#/lead/"),
@@ -95,7 +95,7 @@ def run() -> None:
         check("Globex" not in text and "300" not in text, "the invented claim is in the PDF")
         step("the PDF is exactly 1 page, real tectonic output, with nothing the comment did not ask for")
 
-        ats = version["ats"]                                        # T40: the PDF read back the way an ATS reads it
+        ats = version["ats"]                                        # The PDF read back the way an ATS reads it
         check(ats["ok"] and ats["findings"] == [] and ats["lines_found"] == ats["lines_total"] > 20,
               f"the CV is not ATS-readable: {ats['findings']} ({ats['lines_found']}/{ats['lines_total']})")
         check(ats["text"].startswith("ALEX EXAMPLE") and "workflows" in ats["text"] and "ﬂ" not in ats["text"],
@@ -215,7 +215,7 @@ def run() -> None:
         # the application is in the interview stage — there is no follow-up date to set any more
         check(done == ["cv_saved", "cover_letter", "applied"] and checklist["next"] == "portal_opened"
               and "follow_up" not in [s["key"] for s in checklist["steps"]], f"apply checklist: done {done}, next {checklist['next']}")
-        # T177: in the interview stage there is nothing to chase — the server says so; the user's own choice still drafts
+        # In the interview stage there is nothing to chase — the server says so; the user's own choice still drafts
         status, _, raw = server.request("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en"})
         check(status == 409 and b"nothing_to_send" in raw, f"a status e-mail in the interview stage: {status}")
         mail = server.call("POST", f"/api/leads/{lead['id']}/follow-up", {"language": "en", "kind": "status"})["follow_up"]
@@ -290,7 +290,7 @@ def run() -> None:
                                                    "category": "technical"}, expect=201)["lead"]
         check(added["also_applied"] and added["also_applied"]["title"] == "Working Student Solutions Engineering",
               f"the second job of a company applied to: {added['also_applied']}")
-        status, _, raw = server.request("PUT", f"/api/leads/{added['id']}/application", {"status": "applied"})   # T43
+        status, _, raw = server.request("PUT", f"/api/leads/{added['id']}/application", {"status": "applied"})
         check(status == 409 and b"already_applied" in raw and b"Working Student Solutions Engineering" in raw,
               f"a second application at one company was not asked about ({status})")
         check(next(l for l in server.get("/api/leads")["leads"] if l["id"] == added["id"])["application_status"] is None,
@@ -313,7 +313,7 @@ def run() -> None:
         step("history: a job announced again 17 days later is 'reposted' (recorded once) "
              "and fresh from their newest date; a second application at one company is asked about first")
 
-        # ---- iteration 4: closed saved jobs
+        # ---- Closed saved jobs
         gone_by = date.today() - timedelta(days=1)
         server.call("PUT", f"/api/leads/{others['Fabrikam']}/posting",
                     {"text": f"Werkstudent Softwareentwicklung, 20 h/Woche. Bewerbungsfrist: {gone_by:%d.%m.%Y}"})
@@ -327,7 +327,7 @@ def run() -> None:
               "removing a closed job from Saved deleted something")
         step("Today: a saved job whose deadline passed yesterday is under 'Closed or gone'; one click removes it from Saved, nothing is deleted")
 
-        # ---- iteration 5: the margin, German word forms
+        # ---- The margin, German word forms
         free = [l for l in server.get("/api/leads")["leads"] if not l["saved"] and not l["hidden"] and l["application_status"] is None
                 and l["cv_versions"] == 0 and l["scopes"]][:2]
         check(len(free) == 2, f"two untouched leads are needed: {len(free)}")
@@ -348,7 +348,7 @@ def run() -> None:
                     {"text": "Werkstudent KI, 20 h/Woche. Python.\nStichworte: Agenten, Supportworkflows, Kubernetes, Automatisierung, Lagerverwaltung"})
         server.wait_for("the fit analysis with German keywords", lambda: (
             lambda d: d["analysis"] and "Agenten" in d["analysis"]["keywords"] and not d["auto_analysis"]["pending"])(server.get(f"/api/leads/{free[1]['id']}")))
-        german = server.make_cv(free[1]["id"], comment="", language="en")    # an English CV on purpose: Auto would be German (the job title, T63)
+        german = server.make_cv(free[1]["id"], comment="", language="en")    # an English CV on purpose: Auto would be German (the job title)
         cover = {i["keyword"]: (i["status"], i.get("form", False)) for i in server.get(f"/api/cv-versions/{german['id']}")["coverage"]["items"]}
         check(cover.get("Agenten") == ("in_cv", True) and cover.get("Supportworkflows") == ("in_cv", True) and cover.get("Python") == ("in_cv", False)
               and cover.get("Kubernetes") == ("not_in_bank", False), f"German word forms in keyword coverage: {cover}")
@@ -356,7 +356,7 @@ def run() -> None:
         check(ats_kw.get("Agenten") == "word_form" and ats_kw.get("Python") == "found", f"German word forms in the ATS check: {ats_kw}")
         step("keywords: “Agenten” and “Supportworkflows” count as in the CV in another word form (≈), “Python” exactly, “Kubernetes” not at all; the ATS check says word_form")
 
-        # T58: a German keyword that an English CV has in English is a translation, not a gap
+        # A German keyword that an English CV has in English is a translation, not a gap
         items = {i["keyword"]: i for i in server.get(f"/api/cv-versions/{german['id']}")["coverage"]["items"]}
         check(items["Automatisierung"].get("translation") == "automation" and items["Automatisierung"]["status"] == "in_cv",
               f"“Automatisierung” against an English CV: {items['Automatisierung']}")
@@ -418,11 +418,11 @@ def run() -> None:
         sheet = server.call("POST", f"/api/leads/{german}/interview-prep", {})["interview_prep"]
         made["prep"] = sheet["language"]
         check(set(made.values()) == {"de"}, f"Auto on a German posting gave more than one language: {made}")
-        # T70: with a CV there, the documents follow the CV — also against the Settings default
+        # With a CV there, the documents follow the CV — also against the Settings default
         follows = server.get(f"/api/leads/{german}")["language"]
         check(follows["cv"] == "de" and follows["documents"]["auto"]["text"] == "German — like your CV for this job"
               and follows["choices"]["auto"]["reason"] == "posting", f"what Auto means for the documents: {follows}")
-        # T72: the Keywords tab reads the German CV as printed and agrees with the ATS check about every keyword
+        # The Keywords tab reads the German CV as printed and agrees with the ATS check about every keyword
         german_cv = server.get(f"/api/cv-versions/{done['version_id']}")
         tab = {i["keyword"]: i for i in german_cv["coverage"]["items"]}
         ats = {k["keyword"]: k["status"] for k in german_cv["ats"]["keywords"]}
@@ -505,7 +505,7 @@ ASK_RENAME = "in this case, you could remove ai projects and leave them only as 
 
 
 def comment_requests() -> None:
-    """Iteration 12 (T99–T105): the owner's Siemens session against the real tectonic — link texts and a section
+    """The owner's Siemens session against the real tectonic — link texts and a section
     title the app changes, a fact of the comment in the CV and (after the click only) in master_cv.tex, what was
     not done as data, the layout without an AI request, the push of the changed bank."""
     with Server(git=True) as server:
@@ -574,7 +574,7 @@ DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and 
 
 
 def job_projects() -> None:
-    """Iteration 13 (T108–T114): run v7 against the real tectonic — the refused search leads to "Projects for this
+    """The replayed comment session against the real tectonic — the refused search leads to "Projects for this
     job": ideas (never on a CV, never in the bank), the user's own project as an entry (nothing added; what is
     added needs their yes), written only on the click, in the CV without an AI request (1 page, ATS-readable),
     master_cv.tex changed in the local folder and nothing committed or pushed."""
@@ -585,14 +585,14 @@ def job_projects() -> None:
         before = bank_file.read_bytes()
         v1 = server.make_cv(lead["id"], comment=V7, language="en")
         undone = v1["outcome"]["not_done"]
-        check(not [n for n in undone if n["kind"] == "bank"], f"run v7, refused for want of a record: {undone}")
-        check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"run v7, the pipeline: {v1['outcome']['proposed']}")
+        check(not [n for n in undone if n["kind"] == "bank"], f"replayed session, refused for want of a record: {undone}")
+        check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"replayed session, the pipeline: {v1['outcome']['proposed']}")
         used = server.get("/api/meta")["ai_budget"]["used"]
         ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
         check(len(ideas) == 2 and server.get("/api/meta")["ai_budget"]["used"] == used + 1, f"ideas: {len(ideas)}")
         tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
         check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
-        step(f"run v7: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
+        step(f"replayed session: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
 
         embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
         words = [w for f in embellished["added"] for w in f["words"]]
@@ -627,10 +627,10 @@ def job_projects() -> None:
               f"the CV with the project: pages={len(pdf.pages)}, ats={v2['ats']['findings'][:2]}")
         check(written["entry_id"] in [e["entry_id"] for e in v2["draft"]["entries"]] and not [n for n in v2["outcome"]["not_done"] if n.get("projects")],
               "the version does not carry the entry (or still says the search is open)")
-        # T121: the comment's bullet under the degree and the project say the same — said, and one click keeps the project
+        # The comment's bullet under the degree and the project say the same — said, and one click keeps the project
         twice = v2["duplicates"]
         check(len(twice) == 1 and twice[0]["project"] == "End-to-End Data Cleaning Pipeline", f"the duplicate is not found: {twice}")
-        # T122: the CV line by line — one request, a story per bullet, the comment's bullet marked
+        # The CV line by line — one request, a story per bullet, the comment's bullet marked
         prep = server.call("POST", f"/api/cv-versions/{v2['id']}/interview-prep", {})["prep"]
         lines = [b["source_id"] for e in v2["draft"]["entries"] for b in e["bullets"]]
         check([s_["bullet_id"] for s_ in prep["stories"]] == lines and [s_["bullet_id"] for s_ in prep["stories"] if s_["from_comment"]] == [twice[0]["bullet_id"]]
@@ -653,7 +653,7 @@ def job_projects() -> None:
 
 
 def iteration_15() -> None:
-    """Iteration 15 against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language;
+    """Against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language;
     one fact of two comments twice → keep one; the follow-up a week after the day sent, "Done · +7"; an idea as a to-do
     that never becomes a fact."""
     with Server(git=True) as server:
@@ -712,7 +712,7 @@ def iteration_15() -> None:
 
 
 def iteration_16() -> None:
-    """Iteration 16 against the real process and the real tectonic: a language asked for in other words, and one the
+    """Against the real process and the real tectonic: a language asked for in other words, and one the
     app could not read said as "not done"; the week's goal."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
@@ -739,7 +739,7 @@ def iteration_16() -> None:
 
 
 def iteration_17() -> None:
-    """Iteration 17 against the real process and the real tectonic: eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
+    """Against the real process and the real tectonic: eight parallel requests for a PDF whose cache was deleted all get it; "Start here" offers the same job once."""
     import concurrent.futures
     import shutil
     with Server(git=True) as server:
@@ -776,7 +776,7 @@ Deine Ansprechpartnerin: Frau Jana Weber (Recruiting), jana.weber@northwind.exam
 
 
 def iteration_18() -> None:
-    """Iteration 18 (T156–T171) against the real process, the clock standing at Friday 2026-12-04 (`JOBHUNT_NOW`): the
+    """Against the real process, the clock standing at Friday 2026-12-04 (`JOBHUNT_NOW`): the
     application facts are asked for until they are set; an interview has its date, is in Today and is not chased
     like silence; the e-mail is the stage's; a du posting is answered with du and a question
     about the start from the facts; the documents and the people of the posting; the bank's report changes no byte

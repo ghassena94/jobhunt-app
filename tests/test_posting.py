@@ -1,60 +1,20 @@
-"""S10 — `posting.fetch_posting` on an httpx MockTransport (no network, no DNS) and
-`working_student_check`; S2 — the fetch route and the automatic attempt of a CV run."""
-import json
+"""`posting.fetch_posting` on an httpx MockTransport (no network, no DNS) and
+`working_student_check`; over HTTP: the fetch route and the automatic attempt of a CV run."""
 
 import httpx
 import pytest
 
-from jobhunt.posting import (PostingBlocked, PostingTooLarge, PostingText, fetch_for_lead, fetch_posting,
-                             working_student_check)
+from jobhunt.posting import PostingBlocked, PostingTooLarge, fetch_for_lead, fetch_posting, working_student_check
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv, with_provider
-from tests.test_api_leads import lead_of
+from tests.helpers import BODY, PUBLIC_IP, Web, json_ld, lead_of, make_cv, page, with_provider
 
-PUBLIC_IP = "93.184.216.34"
-BODY = ("We are looking for a Werkstudent (m/w/d) for our platform team. You will build internal tools with Python "
-        "and SQL, automate reporting, and support the migration of our data pipelines to the cloud. You study "
-        "computer science or a similar subject, you have first experience with Python, and you enjoy working "
-        "with people from operations and finance. We offer 16–20 h/Woche, flexible hours during exams, a "
-        "hybrid office in Berlin and a team that reviews every pull request.")
 assert len(BODY) > 400
 
 
-def page(*, head: str = "", body: str = "") -> str:
-    return f"<!doctype html><html><head><title>Job</title>{head}</head><body>{body}</body></html>"
 
 
-def json_ld(data) -> str:
-    # as real pages do it: "</" inside the JSON is written "<\\/" so it cannot end the script element
-    return f'<script type="application/ld+json">{json.dumps(data).replace("</", "<\\/")}</script>'
 
 
-class Web:
-    """A pretend internet: url → response (or a handler); remembers what was requested."""
-
-    def __init__(self, pages: dict | None = None, hosts: dict[str, str] | None = None):
-        self.pages, self.hosts = dict(pages or {}), dict(hosts or {})
-        self.requests: list[httpx.Request] = []
-        self.client = httpx.Client(transport=httpx.MockTransport(self._handle))
-
-    def _handle(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        answer = self.pages.get(str(request.url))
-        if answer is None:
-            return httpx.Response(404, text="not found")
-        if isinstance(answer, httpx.Response):
-            return answer
-        return httpx.Response(200, text=answer, headers={"content-type": "text/html; charset=utf-8"})
-
-    def resolve(self, host: str) -> list[str]:
-        return [self.hosts.get(host, PUBLIC_IP)]
-
-    def fetch(self, url: str) -> PostingText:
-        return fetch_posting(url, http=self.client, resolve=self.resolve)
-
-    @property
-    def urls(self) -> list[str]:
-        return [str(r.url) for r in self.requests]
 
 
 # ---- extraction ---------------------------------------------------------------------------------
@@ -183,7 +143,7 @@ def test_network_failure_is_blocked_not_a_crash():
 
 
 def test_page_that_declares_an_unknown_charset_is_still_read():
-    # review finding: `charset=x-bogus` raised LookupError (a 500 on the fetch route)
+    # found in review: `charset=x-bogus` raised LookupError (a 500 on the fetch route)
     body = page(body="<main>" + "Werkstudent Datenanalyse für größere Projekte. " * 12 + "</main>").encode("utf-8")
     web = Web({"https://odd.example/job": httpx.Response(200, content=body, headers={"content-type": "text/html; charset=x-bogus"})})
     assert "größere Projekte" in web.fetch("https://odd.example/job").text
@@ -196,7 +156,7 @@ def test_name_that_does_not_resolve_is_blocked():
         fetch_posting("https://nowhere.example/job", http=Web().client, resolve=nowhere)
 
 
-# ---- found on real postings (T24, docs/VERIFICATION.md) --------------------------------------------
+# ---- found on real postings --------------------------------------------------------------------------
 
 def test_description_that_is_partly_escaped_twice_leaves_no_tags_in_the_text():
     # db.jobs: "description": "&lt;p&gt;<p>Zum nächstmöglichen Zeitpunkt …</p>" — the text began with a literal "<p>"
@@ -214,6 +174,7 @@ def test_text_about_code_keeps_its_angle_brackets():
 
 def pdf_with(lines: list[str]) -> bytes:
     import io
+
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
     writer = PdfWriter()
@@ -268,7 +229,7 @@ def test_enrolled_student_with_twenty_hours_is_not_a_full_time_role_because_the_
     ("Working student or intern (internship possible) in product, up to 20h / week", "20 h/week"),
     ("Werkstudent Marketing — wir sind 24 Stunden am Tag für Kunden da.", None),
     ("Join our team as a working student.", None),
-    # review SPEC-4
+    # found in review: semester-break hours, "weekly" and the word "intern" inside another word
     ("Werkstudent: 40 h/Woche in den Semesterferien, sonst 20 h/Woche", "20 h/week"),
     ("Working student, 20 hours weekly; up to 40 hours per week during the semester break.", "20 h/week"),
     ("Werkstudent Kommunikation. Du arbeitest intern und extern mit Teams, Teilzeit 15 h/Woche", "15 h/week"),
@@ -291,7 +252,7 @@ def test_working_student_postings_are_ok(text, hours):
     ("Pflichtpraktikant (m/w/d) Softwareentwicklung", "internship"),
     ("Internship Product Management, 6 months", "internship"),
     ("Software Engineering Intern (m/f/d)", "internship"),
-    # review SPEC-4
+    # found in review: "40-Stunden-Woche", "weekly" and "Wochenstunden"
     ("Wir bieten eine 40-Stunden-Woche und flexible Arbeitszeiten", "40 h/week"),
     ("Werkstudent Vertrieb, 30 Stunden wöchentlich", "30 h/week"),
     ("Working student, 25 hours weekly", "25 h/week"),

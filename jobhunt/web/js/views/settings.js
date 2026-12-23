@@ -8,7 +8,7 @@ let S = null;          // GET /settings
 let H = null;          // GET /settings/health
 let B = null;          // GET /postings/inbox/bookmarklet
 let WS = null;         // GET /workspace — the CV repo folder and its state
-let L = null;          // GET /settings/layout — the header links and section titles the default layout can change (T99)
+let L = null;          // GET /settings/layout — the header links and section titles the default layout can change
 let testResult = null;
 let root = null;
 
@@ -17,7 +17,7 @@ const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-
 function aiCard() {
   const p = state.meta?.provider || {};
   const cli = H?.tools?.claude || {};
-  // T86: "connected" means a request went through. A provider that is only chosen (CLI found, key saved) says so.
+  // "connected" means a request went through. A provider that is only chosen (CLI found, key saved) says so.
   // A provider fixed from outside (JOBHUNT_PROVIDER) is not one of the two cards: nothing to test here.
   const proven = S.ai_tested || testResult?.ok === true || (p.connected && p.name !== S.provider);
   const keyState = S.has_key
@@ -154,7 +154,7 @@ function factsCard() {
       <span class="note">${Object.values(f).filter(Boolean).length} of ${FACT_FIELDS.length} stated</span></div></div>`;
 }
 
-// T99: the text of the header links and the section titles of every new CV — applied by the app, never by the AI
+// The text of the header links and the section titles of every new CV — applied by the app, never by the AI
 function layoutCard() {
   if (!L) return '';
   const row = (kind, key, label, value, original) => `<label><span class="note">${esc(label)}</span>
@@ -258,7 +258,7 @@ document.addEventListener('click', async e => {
     testResult = 'running';
     $('#test-result').innerHTML = testBox();
     testResult = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
-    if (testResult.ok) { await reload().catch(() => {}); return; }      // T86: the badge says "connected" from now on
+    if (testResult.ok) { await reload().catch(() => {}); return; }      // The badge says "connected" from now on
     const box = $('#test-result');
     if (box) box.innerHTML = testBox();
   }

@@ -1,4 +1,4 @@
-"""The company's own posting for a job whose only link is LinkedIn (T183, IDEAS #158).
+"""The company's own posting for a job whose only link is LinkedIn.
 
 LinkedIn is never read, so such a lead has no posting the app may fetch. Most companies list the same job on a
 public job board of their own — Personio, Greenhouse, Lever, Ashby, Recruitee, SmartRecruiters, join.com — under an
@@ -103,7 +103,7 @@ def _json(text: str) -> Any:
 
 def _blocks(text: str, name: str) -> list[str]:
     """What stands between each `<name>` and its `</name>`, in order — found with `str.find`, so a stranger's file of
-    a hundred thousand unclosed tags costs its length, not its square (review 19)."""
+    a hundred thousand unclosed tags costs its length, not its square."""
     opening, closing, out, at = f"<{name}>", f"</{name}>", [], 0
     while True:
         start = text.find(opening, at)
@@ -393,7 +393,7 @@ def pickable(url: str) -> bool:
 
 
 def seed_sources(store, now: str) -> int:
-    """T183: every company whose leads link to a place of its own — a job board, or its careers site — gets that as
+    """Every company whose leads link to a place of its own — a job board, or its careers site — gets that as
     its careers source, unless it has one (what the user gave or confirmed is never replaced). A board wins over a
     site; job portals (StepStone, Indeed, …) are no source. Returns how many were added. No request is made."""
     known = {s["company"] for s in store.list_company_sources()}
@@ -613,7 +613,7 @@ def search(lead: dict, store, get: Callable[[str], Any] | None, now: datetime) -
     elif asked == 0:
         out["message"] = "The job boards did not answer — try again later."
     elif known and not out["boards"]:
-        # the board was not found, or forbids reading: nothing was listed, so nothing says the job is gone (review 19)
+        # the board was not found, or forbids reading: nothing was listed, so nothing says the job is gone
         out["state"] = "none"
         out["message"] = (f"{host} did not show a job list (the board is not there under this name, or it does not allow reading). "
                           "Open the careers page, find the job and paste its address below.")

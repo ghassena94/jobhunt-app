@@ -1,25 +1,13 @@
-"""T93 — read any CV: the text that counts as the truth, and an outline where the class says what is what."""
+"""Read any CV: the text that counts as the truth, and an outline where the class says what is what."""
 import io
 import zipfile
-from pathlib import Path
 
 import pytest
 
 from jobhunt.cv.compile import text_pdf
 from jobhunt.cvimport import SourceError, read_source
 from jobhunt.cvimport.tex import parse, plain
-
-FIXTURES = Path(__file__).parent / "fixtures" / "import"
-REPO = Path(__file__).parent / "fixtures" / "cv_repo"
-
-
-def source_of(rel: str):
-    path = FIXTURES / rel
-
-    def resolve(name: str):
-        target = path.parent / name
-        return target.read_text() if target.is_file() else None
-    return read_source(path.name, path.read_bytes(), resolve)
+from tests.helpers import REPO, docx_of, source_of
 
 
 def test_moderncv_text_holds_every_fact():
@@ -93,17 +81,6 @@ def test_the_apps_own_format_is_read_exactly():
     assert o.skills_title == "Technical Skills" and o.skills[0].label == "Programming"
 
 
-def docx_of(paragraphs: list[tuple[str, bool]]) -> bytes:
-    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-    body = "".join(f"<w:p>{'<w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr>' if bullet else ''}"
-                   f"<w:r><w:t>{text.split('|')[0]}</w:t></w:r>"
-                   + "".join(f"<w:r><w:tab/><w:t>{part}</w:t></w:r>" for part in text.split("|")[1:]) + "</w:p>"
-                   for text, bullet in paragraphs)
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        z.writestr("[Content_Types].xml", "<Types/>")
-        z.writestr("word/document.xml", f'<?xml version="1.0"?><w:document {w}><w:body>{body}</w:body></w:document>')
-    return out.getvalue()
 
 
 def test_docx():

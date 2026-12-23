@@ -1,5 +1,5 @@
-"""S10 — `analysis.keyword_coverage` (pure); S1-style — `analyse_fit` with the fake provider;
-S2 — the analysis route, coverage of a CV version, keywords reaching the CV run."""
+"""`analysis.keyword_coverage` (pure); `analyse_fit` with the fake AI;
+Over HTTP: the analysis route, coverage of a CV version, keywords reaching the CV run."""
 import json
 
 import pytest
@@ -9,22 +9,8 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.analysis import FitAnalysis, analyse_fit, cv_plain_text, keyword_coverage
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.profile import load_profile
-from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.conftest import entry_of
-from tests.test_profile import ACME
-
-POSTING = ("Werkstudent (m/w/d) Plattform, 16–20 h/Woche. You build internal tools with Python and Airflow, run "
-           "workloads on Kubernetes and write REST APIs. Functional programming is a plus.")
-ANALYSIS = {
-    "working_student": "yes", "working_student_evidence": "Werkstudent (m/w/d) Plattform, 16–20 h/Woche",
-    "hours_per_week": "16–20", "languages_required": ["German", "English"],
-    "must_have": ["Python", "REST APIs", "Kubernetes"], "nice_to_have": ["Functional programming"],
-    "keywords": ["Python", "airflow", "Kubernetes", "REST API", "Functional Programming", "python"],
-    "matched": ["Python", "REST APIs"], "gaps": ["Kubernetes"], "score": 140,
-    "category_suggestion": "technical", "red_flags": [], "summary": "Good match on Python and APIs; no Kubernetes.",
-}
+from tests.conftest import entry_of, make_client, make_deps
+from tests.helpers import ACME, ANALYSIS, POSTING, lead_of, make_cv
 
 
 @pytest.fixture

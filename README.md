@@ -1,17 +1,15 @@
 # JobHunt
 
-Local web app for a working-student job hunt: jobs kept in the app's database, one-click
-tailored CVs, and an application pipeline. Design: `docs/DESIGN.md`, stories and
-test seams: `docs/SPEC.md`, build order: `docs/TICKETS.md`.
-Branches (`master` stable, `develop` for new work) and a map of the history by iteration:
-`docs/BRANCHES.md`.
+Local web app for a working-student job hunt: Jobs come from the job-alert e-mails of LinkedIn, Indeed,
+Glassdoor and StepStone (or are added by hand), each gets a tailored CV and, when asked, a cover letter, and
+every Application is tracked in the app's own database. The words used here (Job, Posting, Alert, Platform,
+Archived, Application, CV repo, …) are defined in [`GLOSSARY.md`](GLOSSARY.md); decisions are in
+[`docs/adr/`](docs/adr/).
 
 ## Getting started
 
 **First real session? Read [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — from the first start to a sent
-application in short steps, and the two checks only you can do. The guide was walked literally as a
-first-time user before the first real session; what that found and what was changed is in
-[`docs/UX_WALKTHROUGH.md`](docs/UX_WALKTHROUGH.md).
+application in short steps.
 
 > **The CV repo was renamed** (29 November 2026): on GitHub `ghassena94/jobHunt`, on this Mac the folder
 > `../jobHunt` — the app's default, nothing to set. **Settings → CV repo** shows where Pull gets updates from
@@ -32,14 +30,14 @@ It disappears after your first CV.
 2. **Connect an AI** (card step 1). Press **Connect AI** — it opens **Settings** — and either choose
    **Use my Claude subscription** (uses the Claude Code CLI you are logged in to — no key) or paste an
    Anthropic API key. The badge reads **chosen — not tested yet** until you press **Test connection** (one small
-   request) and it answers. Without an AI the app still shows leads, the pipeline
+   request) and it answers. Without an AI the app still shows your jobs, the pipeline
    and your CVs. While you are there, fill in **Application facts** (earliest start, hours per week, pay
    expectation, notice period): cover letters may then state them — and only them.
    **Check your CV repo** (card step 2) needs no click when it is green: it says where the repo was
    found, how many bullets your bank has and that `tectonic` is installed. When it is not green it says
    what is wrong (folder not found, a line of `master_cv.tex` the app cannot read, `tectonic` missing)
    and **Open Settings** shows the details under *CV repo*.
-3. **Make a CV** (card step 3: **Make your first CV** opens the best fresh job). Click **Make CV** on a job card — a job
+3. **Make a CV** (card step 3: **Make your first CV** opens a fresh job). Click **Make CV** on a job card — a job
    without a posting opens on its **Posting** tab: paste the posting (or **Fetch from job link** /
    **Paste from clipboard**), **Save posting**, **Next: make the CV →** — optionally type a comment ("German CV",
    "emphasize Odoo"), **Generate**. Without a posting, Generate first reads it from the job's link (no AI request); when
@@ -51,9 +49,9 @@ It disappears after your first CV.
    tab **Write letter** writes the letter in one click; start date, hours and pay are written only as your
    Application facts (or the comment) state them.
 4. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
-   jobs closing this week, applications ready to send, leads that are new since you last pressed
-   **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — the best
-   of your leads** instead.
+   jobs closing this week, applications ready to send, jobs that are new since you last pressed
+   **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — your
+   newest leads** instead.
 5. **Upload two PDFs.** On the **Cover letter** tab, **Make PDF** sets the letter as one page in your CV's
    design (your header, the date, a subject line), and **Download both** gives you
    `Aicha_Ghassen_CV_<Company>.pdf` and `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` in
@@ -79,14 +77,15 @@ Good to know:
 - **Saved jobs** get their fit analysis by themselves once they have a posting (one AI call per posting;
   switch it off in **Settings → Automatic steps**), and the Saved view is sorted by that score. A deadline named in
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
-  **Closing soon** on Home.
+  **Closing this week** on Today.
 - **You decide what your documents say.** A request is carried out, also when your bullet bank has nothing on
   it, and every change is listed in *What changed*: read the CV and the letter before you send them.
 - **Chips worth a look:** *🔁 reposted* (an alert announced the job again a week or more later — usually still
   open) and *✉ applied here* (you already have an application at that company).
-- **Where jobs come from:** **📬 Fetch new jobs** reads your job-alert e-mails and puts their jobs straight into
-  the app's database; **＋ Add job** adds one you found yourself. **Settings → Which alert jobs to keep** sets the
-  places (and whether remote jobs in Germany count). No job list is kept in the CV repo.
+- **Where jobs come from:** **📬 Fetch new jobs** reads your Alerts (the Gmail label *Job Alerts*, read-only)
+  and puts their jobs straight into the app's database; **＋ Add job** adds one you found yourself. Alerts are
+  the only source of jobs — the app does not search job boards ([ADR 0001](docs/adr/0001-jobs-only-from-alerts.md)).
+  **Settings → Which alert jobs to keep** sets the places (and whether remote jobs in Germany count).
 - **ATS-readable ✓** above a CV's PDF means: the app extracted the PDF's text the way a company's
   applicant-tracking system does and found every line, in order, with umlauts, ß and quotes intact, and
   your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
@@ -129,8 +128,8 @@ Good to know:
   built, the app marks every word the AI added, you see the diff, and only your click writes `master_cv.tex`.
   **Use in this CV** then makes a new version without an AI request. See the guide → *Projects for this job*.
 - **"a line runs out of the margin"** beside a letter's *1 page ✓*: a link or id too long to break.
-- What was checked against real postings and a real AI is in `docs/VERIFICATION.md`; the last code
-  review, with what was fixed and what is still open, is in `docs/REVIEW.md`.
+- **Archive** a job you will not apply to (no longer available, not for me, other): it leaves Today and the
+  lists, nothing is deleted, and **🗄 Archived** in the job lists brings it back with **Restore**.
 
 ## Start with Docker
 
@@ -200,38 +199,21 @@ uv run pytest -q -m "not tectonic"
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
 `tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
-languages; the two companies renamed). No test reads
-the real CV repo. Pull runs against a local bare repository — nothing leaves the machine — and the Keychain is a
-stand-in binary (`tests/fake_bin/security`).
+languages; the two companies renamed). No test reads the real CV repo. Pull runs against a local bare repository — nothing leaves the machine — and the
+Keychain and the Claude CLI are stand-in binaries (`tests/fake_bin/security`, `tests/fake_bin/claude`).
 This repository contains no personal data beyond those facts.
 
 ## Verify
 
-Two scripts prove the app end to end without touching your files or an AI account. Each boots the
-real server (`./run.sh`) on a free port with the fake provider, a temp data dir, a temp home and a
-temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
+`scripts/smoke.py` proves the app end to end without touching your files or an AI account. It boots the
+real server (`./run.sh`) on a free port with the fake provider, a temp data dir, a temp home and a temp copy
+of the fixture CV repo, drives it over HTTP and removes all of it afterwards. It needs `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # jobs in the database → Make CV → 1-page PDF → use it for the application (the CV repo stays byte for byte as it was) → download → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → CV and letter → facts → Today → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter and prep all German on Auto → an edited letter kept as written → import of a CV from a local folder → add to bank written locally, nothing committed or pushed → a claim the bank does not support kept and shown in What changed → SMOKE OK (56 steps)
+uv run python scripts/smoke.py        # jobs in the database → Make CV → 1-page PDF → use it for the application (the CV repo stays byte for byte as it was) → download → applied → follow-up → German CV → cover letter (PDF, upload names) → interview prep → Today → ATS read-back of every PDF → import of a CV from a local folder → add to bank written locally, nothing committed or pushed → … → SMOKE OK
 ```
 
-`screenshot.py` clicks through the app like a user — Make CV, Posting, Fit, Keywords, apply checklist and follow-up draft,
-the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs,
-the Saved view with a fit score that arrived by itself and a deadline chip,
-application facts, a flagged experience claim, Today, the repost chips,
-the ATS tab, the "apply twice" question, "Closed or gone" on Today,
-a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
-sheet's "Not in your bullet bank" line, the language line of the CV and
-letter tabs for a German posting, "Put back" on a removed sentence, the letter's PDF panel, a letter with a
-link past its margin, Settings — and a
-first start without an AI (its own server) for the setup card, and — on a third server — **the first session as
-the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
-question before a title-only CV, the strip after choosing the CV, the letter, the checklist that knows about it, Sync, the announced fit analysis; each check is a finding of
-`docs/UX_WALKTHROUGH.md`) — and writes 93 PNGs from `home.png` to `connect-9-docx-added.png` (the last ten are the **Connect your CV** wizard on a fresh install — `scripts/screenshot.py --connect` runs only those); two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
-rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
-not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.
-Chrome is expected at `/Applications/Google Chrome.app`; set `CHROME_BIN` for another location.
-Both scripts exit non-zero with a one-line reason.
+It exits non-zero with a one-line reason.
 
 ## Connect your CV
 
@@ -256,7 +238,7 @@ Open **Settings** in the app: paste an Anthropic API key (stored only in `~/.job
 mode 0600) or choose **Use my Claude subscription**, which runs your local Claude Code CLI
 (`claude -p`) — no key, and the app never sees your credentials.
 
-## Sync
+## Pull and fetch
 
 - **Pull now** (Settings → Automatic steps) pulls the CV repo (`git pull --ff-only`) — the only git the app runs. With "pull on start"
   the CV repo is pulled in the background each time JobHunt starts. Jobs are not in the CV repo: they live in the

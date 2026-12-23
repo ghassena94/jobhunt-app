@@ -1,4 +1,4 @@
-"""generate_cv — the deep module behind "Make CV" (DESIGN §3.10, §4.1).
+"""generate_cv — the deep module behind "Make CV".
 
 One call: prompt → ask (and once more for what the answer left undone) → take the requests out of the answer
 (layout, facts of the comment, what was not done) → normalise → render → compile → change report.

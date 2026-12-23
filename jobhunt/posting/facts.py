@@ -1,4 +1,4 @@
-"""Posting facts — what a card can show without opening the posting (T28, T31): weekly hours, hourly
+"""Posting facts — what a card can show without opening the posting: weekly hours, hourly
 pay, start, deadline and the site's structured fields. Each one only if the posting states it."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .extract import money
 from .sentences import spans
 
 
-# ---- posting facts: what a card can show without opening the posting (T28) ---------------------------
+# ---- posting facts: what a card can show without opening the posting ---------------------------
 
 _AMOUNT = r"\d{1,3}(?:[.,]\d{1,2})?"
 _CUR = r"(?:€|EUR\b|Euro\b)"
@@ -76,14 +76,14 @@ def _start(text: str) -> str | None:
     return "now" if now else None
 
 
-# T163: the day the job starts, as a day — "zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober 2026" (the first of
+# The day the job starts, as a day — "zum 1. Juli 2026", "ab 01.03.2027", "Beginn ab Oktober 2026" (the first of
 # the month), "starting July 1, 2026", "as of March 2027". A year is needed; a date after "bis" / "by" is a deadline,
 # one after "seit" / "gegründet" is history.
 _AS_OF = r"(?:(?:ab(?:\s+dem)?|zum|am|per|on|from(?:\s+the)?|in|im|as\s+of|as\s+from)\s+)?"
 _START_WORD = (r"\b(?:start(?:ing)?(?:[\s-]*date|datum|termin)?|beginn(?:end)?|eintritt(?:s(?:termin|datum))?|einstieg(?:s(?:termin|datum))?)\b"
                r"\s*[:–-]?\s*" + _AS_OF)
-# … or the sentence is about looking for somebody: "wir suchen dich zum …", "we are hiring … as of …" (review 18: a bare
-# "zum 1. Januar 2025" or "as of December 2023" is the company's history). T175: within the sentence — an
+# … or the sentence is about looking for somebody: "wir suchen dich zum …", "we are hiring … as of …" (a bare
+# "zum 1. Januar 2025" or "as of December 2023" is the company's history). Within the sentence — an
 # abbreviation ("z.B.") does not end it (`sentences.spans`).
 _LOOKING = r"\b(?:such\w*|gesucht|hiring|looking\s+for|verstärk\w*|unterstütz\w*)\b[^\n]{0,80}?\b(?:zum|ab(?:\s+dem)?|per|as\s+of|as\s+from|from)\s+"
 _DATE = (rf"(?:(?P<d>\d{{1,2}})\.\s?(?P<m>\d{{1,2}})\.\s?(?P<y>20\d\d)"

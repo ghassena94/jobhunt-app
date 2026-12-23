@@ -1,28 +1,7 @@
-"""S2 / S9 — the application pipeline: moving a card, follow-ups due, "possibly ghosted", timeline.
+"""The application pipeline over HTTP: moving a card, follow-ups due, "possibly ghosted", timeline.
 Dates are literal; the injected clock is moved by hand."""
-from datetime import datetime, timezone
 
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER, snapshot
-
-
-def at(clock, year, month, day):
-    clock.now = datetime(year, month, day, 12, 0, tzinfo=timezone.utc)
-
-
-def board(client) -> dict:
-    return {a["company"]: a for a in client.get("/api/applications").json()["applications"]}
-
-
-def put(client, lead, **body) -> dict:
-    r = client.put(f"/api/leads/{lead['id']}/application", json=body)
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-def events(client, lead) -> list[tuple[str, str]]:
-    return [(e["kind"], e["detail"]) for e in client.get(f"/api/leads/{lead['id']}").json()["events"]]
+from tests.helpers import MUELLER, at, board, events, lead_of, make_cv, put, snapshot
 
 
 def test_moving_a_card_changes_the_status_adds_an_event_and_writes_no_file(client, cv_repo):

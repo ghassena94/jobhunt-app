@@ -1,53 +1,27 @@
-"""T183 (IDEAS #158) — the company's own posting for a job whose only link is LinkedIn: a careers source per company
+"""The company's own posting for a job whose only link is LinkedIn: a careers source per company
 (seeded from the user's other leads), public job-board listings probed by a guessed name (one GET per host, robots.txt
 respected, a day's cache, never LinkedIn), the lead's title, city and employment matched against the board, at most
 three candidates — and nothing stored before the user says "this is the job". No test uses the network: the answers
 are the recorded files of tests/fixtures/ats (SOURCES.txt). The fixture clock is 2026-11-28 12:00 UTC."""
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+import time
+from datetime import timedelta
 
 import httpx
 import pytest
 
 from jobhunt import careers
-from jobhunt.posting import Page, PostingBlocked, PostingText, fetch_page
+from jobhunt.posting import Page, PostingBlocked, PostingText, fetch_page, fetch_posting
 from tests.conftest import make_client, make_deps
-from tests.test_posting import Web as MockWeb
-from tests.test_today import add_job
+from tests.helpers import CONTENTBIRD, LINKEDIN, NOW, PERSONIO, Boards, add_job, lead, linkedin_job, read
+from tests.helpers import Web as MockWeb
 
-ATS = Path(__file__).parent / "fixtures" / "ats"
-read = lambda name: (ATS / name).read_text(encoding="utf-8")
-LINKEDIN = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deployment-content-agents-m-w-d-at-contentbird-gmbh-4493005303"
-CONTENTBIRD = "Werkstudent*in Forward Deployment Content Agents (m/w/d)"
 POSTING = ("Werkstudent*in Forward Deployment Content Agents (m/w/d) bei contentbird in Berlin. Du arbeitest 16–20 Stunden pro Woche "
            "mit unseren Kunden an Content Agents, baust Workflows mit Python und bringst deine Ideen ein. Wir bieten dir ein Team, "
            "das dich ernst nimmt, flexible Zeiten in der Prüfungsphase und ein Büro in Berlin-Mitte. Bewirb dich mit Lebenslauf. ") * 2
 
 
-class Boards:
-    """A pretend internet of job boards: url → (status, content type, body) — everything else answers 404. Remembers
-    every address that was asked for."""
-
-    def __init__(self, pages: dict | None = None):
-        self.pages, self.asked = dict(pages or {}), []
-
-    def __call__(self, url: str) -> Page:
-        self.asked.append(url)
-        if "linkedin." in url:
-            raise AssertionError("LinkedIn is never requested")
-        answer = self.pages.get(url)
-        if isinstance(answer, Exception):
-            raise answer
-        if answer is None:
-            return Page(404, "", "", url)
-        status, kind, text = answer if isinstance(answer, tuple) else (200, "application/json", answer)
-        return Page(status, kind, text, url)
-
-    def boards(self) -> list[str]:
-        return [u for u in self.asked if not u.endswith("/robots.txt")]
 
 
-PERSONIO = {"https://contentbird.jobs.personio.de/xml": (200, "text/xml", read("personio_contentbird.xml"))}
 
 
 # ---- names a board may be listed under --------------------------------------------------------------------------
@@ -129,9 +103,6 @@ def test_a_description_from_the_listing_is_kept_as_text_for_student_jobs_only():
 
 # ---- which of them is the lead's job ------------------------------------------------------------------------------
 
-def lead(title=CONTENTBIRD, company="contentbird GmbH", location="Berlin, hybrid; 16-20 h/week", **more):
-    return {"id": 1, "company": company, "title": title, "location": location, "url": LINKEDIN,
-            "platforms": [{"name": "LinkedIn", "url": LINKEDIN}], **more}
 
 
 def test_the_job_is_matched_by_title_city_and_employment():
@@ -168,7 +139,6 @@ def test_at_most_three_candidates_best_first():
 
 # ---- the search: one GET per host, robots.txt, a day's cache, never LinkedIn -------------------------------------------
 
-NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
 
 
 def test_a_board_found_by_the_companys_name_gives_the_job(deps):
@@ -318,8 +288,6 @@ def app(paths, clock):
     return make_client(deps), web, pages, deps
 
 
-def linkedin_job(client, company="contentbird GmbH", title=CONTENTBIRD, n=0, **more):
-    return add_job(client, company, title=title, url=f"{LINKEDIN}{n}", location="Berlin", **more)
 
 
 def test_nothing_is_requested_until_the_search_is_clicked(app):
@@ -440,3 +408,132 @@ def test_a_name_too_long_for_a_host_is_not_tried_and_never_an_error():
     assert all(len(s) <= 63 for s in careers.slug_variants(long))
     with pytest.raises(PostingBlocked):                         # a host no DNS can carry is refused like any name that does not resolve
         fetch_page(f"https://{'a' * 70}.jobs.personio.de/xml")
+
+
+# ---- which pages are read, and how long a stranger's text may take -------------------------------------------------
+
+@pytest.mark.parametrize("url", ["https://www.linkedin.com./jobs/view/1", "https://www.linkedin.com.:443/a", "https://LinkedIn.com./x"])
+def test_linkedin_with_a_trailing_dot_is_never_requested(url):
+    web = MockWeb({url: "<html><body>" + "x " * 400 + "</body></html>"})
+    for fetch in (fetch_posting, fetch_page):
+        with pytest.raises(PostingBlocked):
+            fetch(url, http=web.client, resolve=web.resolve)
+    assert web.requests == [] and careers._never(url)
+    assert careers.eligible({"url": url, "platforms": []}) is True
+
+
+def test_a_listing_nested_beyond_reading_is_no_board():
+    with pytest.raises(ValueError):
+        careers.parse_offers("greenhouse", "x", "[" * 200_000)
+
+
+@pytest.mark.parametrize("kind, text", [
+    ("personio", "<workzag-jobs>" + "<position>" * 40_000),
+    ("personio", "<workzag-jobs><position>" + "<jobDescription>" * 40_000 + "</position></workzag-jobs>"),
+    ("join", '<script id="__NEXT_DATA__">' * 40_000),
+])
+def test_a_hostile_listing_is_read_in_linear_time(kind, text):
+    started = time.perf_counter()
+    try:
+        careers.parse_offers(kind, "x", text)
+    except ValueError:
+        pass
+    assert time.perf_counter() - started < 2.0
+
+
+def test_too_many_requests_on_robots_txt_is_not_an_allowance(deps):
+    web = Boards({**PERSONIO, "https://contentbird.jobs.personio.de/robots.txt": (429, "", "")})
+    assert careers.search(lead(), deps.store, web, NOW)["candidates"] == [] and "https://contentbird.jobs.personio.de/xml" not in web.asked
+    assert careers.search(lead(), deps.store, Boards(PERSONIO), NOW + timedelta(minutes=5))["state"] == "found"
+
+
+def test_a_wildcard_rule_of_robots_txt_is_obeyed(deps):
+    rules = "User-agent: *\nDisallow: /*/boards/\n"
+    web = Boards({"https://boards-api.greenhouse.io/robots.txt": (200, "text/plain", rules),
+                  "https://boards-api.greenhouse.io/v1/boards/contentbird/jobs": '{"jobs": []}'})
+    careers.search(lead(), deps.store, web, NOW)
+    assert "https://boards-api.greenhouse.io/v1/boards/contentbird/jobs" not in web.asked
+
+
+# ---- which offer is the job ----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("mine, theirs, is_it", [
+    ("München", "Munich", True), ("Munich, Bavaria, Germany", "München", True), ("Köln", "Cologne", True),
+    ("Germany", "Berlin", True), ("Deutschland (Remote)", "Berlin", True), ("Hamburg", "Berlin, Hamburg", True),
+    ("Berlin", "Berlin, Berlin, Germany", True), ("Berlin", "München", False), ("Hamburg", "Berlin, Germany", False),
+])
+def test_the_city_of_an_offer(mine, theirs, is_it):
+    offers = [{"title": "Werkstudent Data Science", "url": "https://x.example/1", "location": theirs, "employment": "", "student": True, "text": ""}]
+    assert bool(careers.candidates(lead(title="Werkstudent Data Science", location=mine), offers)) is is_it
+
+
+@pytest.mark.parametrize("title, offer", [("Werkstudent Marketing", "Werkstudent Marketplace Operations"),
+                                          ("Werkstudent International Sales", "Intern Sales")])
+def test_words_that_only_begin_alike(title, offer):
+    offers = [{"title": offer, "url": "https://x.example/1", "location": "Berlin", "employment": "", "student": True, "text": ""}]
+    assert careers.candidates(lead(title=title), offers) == []
+
+
+# ---- what the search says is what happened -------------------------------------------------------------------------
+
+def test_a_known_board_that_is_not_there_is_not_an_empty_one(deps):
+    deps.store.set_company_source("contentbird", "personio", "contentbird", "https://contentbird.jobs.personio.de/", "leads", "2026-11-28T12:00:00+00:00")
+    found = careers.search(lead(), deps.store, Boards(), NOW)                     # the board answers 404
+    assert found["state"] == "none" and "possibly gone" not in found["message"]
+    assert found["message"].startswith("contentbird.jobs.personio.de did not show a job list")
+
+
+def test_a_listing_that_was_cut_does_not_say_possibly_gone(deps):
+    import json
+    deps.store.set_company_source("scalable", "smartrecruiters", "ScalableGmbH", "https://jobs.smartrecruiters.com/ScalableGmbH", "leads", "2026-11-28T12:00:00+00:00")
+    listing = json.dumps({"offset": 0, "limit": 100, "totalFound": 450, "content": [
+        {"id": str(n), "name": f"Account Executive {n}", "company": {"identifier": "ScalableGmbH"}, "location": {"city": "Berlin"},
+         "typeOfEmployment": {"label": "Full-time"}} for n in range(100)]})
+    web = Boards({"https://api.smartrecruiters.com/v1/companies/ScalableGmbH/postings?limit=100": listing})
+    found = careers.search(lead(company="Scalable GmbH", title="Werkstudent Data Science"), deps.store, web, NOW)
+    assert found["state"] == "none" and "possibly gone" not in found["message"] and "only the first 100" in found["message"]
+
+
+def test_boards_that_did_not_answer_are_not_called_searched(deps):
+    web = Boards({"https://contentbird.jobs.personio.de/xml": PostingBlocked("the site did not answer (ConnectTimeout)"),
+                  "https://join.com/companies/contentbird": PostingBlocked("the site did not answer (ConnectTimeout)")})
+    found = careers.search(lead(), deps.store, web, NOW)
+    assert "Personio and join.com did not answer" in found["message"] and "tried Personio" not in found["message"]
+
+
+def test_a_company_without_a_name_says_so(deps):
+    found = careers.search(lead(company="°°°"), deps.store, Boards(), NOW)
+    assert found["requests"] == 0 and "no name the app could look for" in found["message"]
+
+
+# ---- picking the company's page by hand ----------------------------------------------------------------------------
+
+def test_this_is_the_job_fetches_the_page_that_was_picked(paths, clock):
+    """Also for a job that has another link the app may read: the picked page is the one that is read."""
+    from jobhunt.posting import PostingText
+    from tests.conftest import make_client, make_deps
+    from tests.helpers import add_job
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        return PostingText(text="Werkstudent Data, 16–20 Stunden pro Woche in Berlin. " * 12, url=url)
+    deps = make_deps(paths, clock, fetch_posting=fetch)
+    client = make_client(deps)
+    job = add_job(client, "Own Page Ltd", url="https://ownpage.example/jobs/1", location="Berlin")
+    r = client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": "https://ownpage.jobs.personio.de/job/7"})
+    assert r.status_code == 200 and asked == ["https://ownpage.jobs.personio.de/job/7"] and r.json()["posting"]["url"] == "https://ownpage.jobs.personio.de/job/7"
+    for bad in ("https://user:pw@x.example/job", "http://127.0.0.1:8765/api", "http://localhost/x", "https://10.0.0.5/job"):
+        assert client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": bad}).status_code == 422, bad
+
+
+def test_a_wrong_pick_can_be_taken_back(paths, clock):
+    from tests.conftest import make_client, make_deps
+    deps = make_deps(paths, clock)
+    client = make_client(deps)
+    job = linkedin_job(client)
+    client.post(f"/api/leads/{job['id']}/company-posting/choose", json={"url": "https://contentbird.jobs.personio.de/job/1"})
+    assert client.get(f"/api/leads/{job['id']}").json()["company_posting"]["link"] == "https://contentbird.jobs.personio.de/job/1"
+    back = client.delete(f"/api/leads/{job['id']}/company-posting/link")
+    assert back.status_code == 200 and back.json()["company_posting"]["link"] is None and back.json()["company_posting"]["eligible"] is True
+    assert [p["name"] for p in back.json()["lead"]["platforms"]] == ["Link"]

@@ -58,14 +58,14 @@ class CompileResult:
     pages: int
     ok: bool
     log: str
-    overfull: list[Overfull] = field(default_factory=list)      # lines past the right margin (T52), from the whole log
+    overfull: list[Overfull] = field(default_factory=list)      # lines past the right margin, from the whole log
 
 
 class Compiler(Protocol):
     def compile(self, tex: str, search_path: Path) -> CompileResult: ...
 
 
-BUNDLED = Path(__file__).resolve().parent.parent / "assets"       # the app's own resume.cls (T96)
+BUNDLED = Path(__file__).resolve().parent.parent / "assets"       # the app's own resume.cls
 
 
 class TectonicCompiler:
@@ -149,13 +149,13 @@ def text_pdf(pages: list[list[str]]) -> bytes:
 @dataclass
 class FakeCompiler:
     """No subprocess. One bullet is one line; `lines_per_page` bullets fit on a page. The PDF carries
-    the text the tex says is on the page (so that what reads PDFs — the ATS check, T40 — has
+    the text the tex says is on the page (so that what reads PDFs — the ATS check — has
     something to read); `garble` changes every printed line the way a broken font would.
-    `max_word` (T52): a body line with a word of more letters sticks out of the margin, 5 pt per
+    `max_word`: a body line with a word of more letters sticks out of the margin, 5 pt per
     letter; a loosened tex (`\\emergencystretch`) fits ten letters more."""
 
     lines_per_page: int = 18
-    letter_chars_per_page: int = 3200       # a cover letter (T69) at 11 pt; a smaller font fits more
+    letter_chars_per_page: int = 3200       # a cover letter at 11 pt; a smaller font fits more
     fail_with: str | None = None
     calls: list[str] = field(default_factory=list)
     garble: Callable[[str], str] | None = None
@@ -185,7 +185,7 @@ class FakeCompiler:
         limit = self.max_word + (10 if "\\emergencystretch" in tex else 0)
         out, in_body = [], False
         for number, line in enumerate(tex.splitlines(), start=1):
-            in_body = in_body or line.startswith("\\begin{rSection}") or line.strip() == "\\hrule"     # a letter's own part (T76)
+            in_body = in_body or line.startswith("\\begin{rSection}") or line.strip() == "\\hrule"     # a letter's own part
             longest = max((len(word) for word in line.split()), default=0)
             if in_body and not line.startswith(("\\begin", "\\end", "%")) and longest > limit:
                 out.append(Overfull(5.0 * (longest - limit), number, number + 1))

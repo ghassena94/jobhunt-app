@@ -1,4 +1,4 @@
-"""T58 — S10, pure: a German posting keyword against an English CV (and the other way round). A small
+"""Pure: a German posting keyword against an English CV (and the other way round). A small
 fixed table, no model: the same input gives the same answer."""
 from pathlib import Path
 
@@ -9,8 +9,7 @@ from jobhunt.bilingual import PAIRS, match, translations
 from jobhunt.cv.ats import read_back
 from jobhunt.profile import load_profile
 from jobhunt.words import WordSet, text_words
-
-from .test_ats import CLEAN, TEX
+from tests.helpers import CLEAN, TEX
 
 ENGLISH_CV = ("Built AI agents and workflow automation. Data analytics with Python. Process management for HR. "
               "B.Sc. in Information Systems. REST API integrations, quality assurance, software development.")
@@ -49,7 +48,7 @@ def test_a_compound_of_two_table_words_is_translated_by_its_parts():
 def test_a_keyword_that_is_there_as_it_stands_is_no_translation():
     assert how("automation", ENGLISH_CV) == ("exact", None)
     assert how("Datenanalyse", GERMAN_CV) == ("exact", None)
-    assert how("Automatisierung", GERMAN_CV) == ("form", None)            # "Automatisierte": T53, not a translation
+    assert how("Automatisierung", GERMAN_CV) == ("form", None)            # "Automatisierte": a German word form, not a translation
 
 
 def test_what_the_table_does_not_know_stays_missing():
@@ -73,7 +72,9 @@ def test_the_table_is_fixed_and_the_answer_is_always_the_same():
 
 
 def test_the_writers_do_not_know_the_table():
-    import jobhunt.letters, jobhunt.cv.pipeline, jobhunt.cv.draft
+    import jobhunt.cv.draft
+    import jobhunt.cv.pipeline
+    import jobhunt.letters
     for module in (jobhunt.letters, jobhunt.cv.pipeline, jobhunt.cv.draft):
         assert "bilingual" not in Path(module.__file__).read_text(encoding="utf-8")
 

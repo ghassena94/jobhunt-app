@@ -104,23 +104,24 @@ Home → **Today** lists what needs you, most urgent first:
 - **Ready to send** — jobs that already have a CV and a cover letter.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
   line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
-- **New since your last visit** — fresh leads, newest first.
+- **New since your last visit** — jobs new from your alerts, newest first.
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
 - **Closed or gone** — saved jobs you can no longer apply to; **Remove from Saved** clears them.
 
-**On your first day** nothing is "new" — all your leads were imported at once. Instead Today shows
-**👋 Start here — the best of your leads**: up to eight jobs nobody has touched, newest first — only jobs a
+**On your first day** nothing is "new" — every job came in at once. Instead Today shows
+**Start here — your newest leads**: up to eight jobs nobody has touched, newest first — only jobs a
 working student can take (no internship, no full-time job, nothing above 20 h, no senior role), in Berlin or
-remote, each job once even when it is in two of your lists (a job you already have a CV for does not come
-back under its second source), each company once (its newest lead), and no company you already have an
-application or a CV and letter waiting to be sent at. Work through
-them the same way as through new leads on any later day:
+remote, each job once even when several alerts announced it, each company once (its newest job), and no
+company you already have an application or a CV and letter waiting to be sent at. Work through them the same
+way as through new jobs on any later day:
 
-For each lead press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
+For each job press **Review** (the job opens in the app, on its Posting tab) or click a card's title (the
 job site opens in a new browser tab). Read the posting, then **save** it — the bookmark icon in the corner of
-its card; saved jobs are under **Saved** in the sidebar — **Hide** it (not for you) or leave it. When you are
-through, press **Seen — clear the list**; from then on this place lists the leads that arrive later.
+its card; saved jobs are under **Saved** in the sidebar — **Archive** it (no longer available, not for me) or
+leave it. Archived jobs leave Today and the lists; nothing is deleted, and **🗄 Archived** in the job lists brings
+one back with **Restore**. When you are through, press **Seen — clear the list**; from then on this place lists
+the jobs that arrive later.
 
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
@@ -136,8 +137,8 @@ Set up once:
 
 1. **Gmail filter** (Gmail → Settings → Filters → Create a new filter). *From:*
    `jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR indeed.com OR glassdoor.com OR info@jobagent.stepstone.de`
-   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **StepStone was added later (T203): if
-   your filter is older, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
+   → *Apply the label* **Job Alerts** (and, if you like, *Skip the Inbox*). **If your filter is
+   older than StepStone support, add `info@jobagent.stepstone.de` to its From line** — the app never sees a mail that is
    not under the label. To bring in StepStone mails you already have, tick "Also apply filter to matching
    conversations" when you save the filter.
 2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
@@ -181,7 +182,7 @@ link**; the posting text stays until you replace or empty it.
 If the company's board is known and does **not** list the job, the panel says **possibly gone** — LinkedIn shows a
 posting longer than the company does. It is a hint: check before you spend an afternoon on the application.
 
-Where the app already knows a company's board — because another of your leads links to it — the search goes there
+Where the app already knows a company's board — because another of your jobs links to it — the search goes there
 directly (Settings shows nothing for this; the panel names the source and where it came from).
 
 ## 5. Make a CV for one job (5 minutes)
@@ -253,7 +254,7 @@ can happen to what you ask, and the result tells you which, **on top, before any
 | **Emphasis and wording** — "lead with the thesis", "shorter summary", "drop the plugin project", "German CV" | The AI. It chooses, orders and rewords bullets **of your bullet bank**, writes the summary, orders the skills. | The CV, and *What changed*. |
 | **The page itself** — the text of a link in the header ("show only LinkedIn and GitHub, keep the link"), the title of a section ("call AI Projects just Projects") | **The app**, exactly as asked. The AI only passes the request on; it never writes your header. The address a link opens is never changed, and a renamed section **keeps its entries**. | Green: **✓ Changed by the app (no AI — exact)**. |
 | **Something new about you** — "I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV says it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
-| Anything that could not be done — a project that is not in your bank, "search the web", a fact you did not state | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
+| Anything that could not be done — a layout the app can not make, a language it could not read, "search the web" | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
 
 ### How facts from your comments work
 
@@ -263,8 +264,6 @@ against your bank — read *What changed* before you send the CV. The same holds
 
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
-- **Add to bank…** — the thing is missing from your bullet bank. Write it as a bullet (see below), then
-  regenerate.
 - **Rename section / link text…** — opens *Header & section titles*; you type it yourself, no AI.
 - **Switch to English / German** — one AI request: the same CV in the other language.
 - **Projects for this job…** — you asked the AI to find, suggest or add projects. It cannot look anything up
@@ -417,14 +416,13 @@ interviewer reads your CV and asks about its lines; for every bullet of that CV 
 - the **question** the line invites, and the one that follows a first, general answer;
 - the **story** to have ready, as S · T · A · R (situation, task, action, result). Where your CV line does not
   say it — most lines state no situation and many no result — the sheet says **Have ready: …** and what to
-  recall. The app does not invent your story; "⚠ Not in your bullet bank" marks anything the AI wrote beyond it.
+  recall.
 - **⚠ be ready to explain — from your comment** on every bullet that you stated in a comment and that is not
   in your bullet bank: nothing but your memory backs it, and a good interviewer asks exactly there.
 
 The sheet belongs to one CV version. The panel starts with **the version you chose for the application** — the
 CV you send — or, when none is chosen yet, the newest; **For which CV?** lets you choose another one (its stored
-sheet is shown; a new one costs one request). The story is checked against your bullet bank as it is today, and
-so are the questions: a number or a tool the AI put into a question is listed under "⚠ Not in your bullet bank".
+sheet is shown; a new one costs one request).
 
 ## 7. Choose the CV for the application (1 minute)
 
@@ -584,7 +582,7 @@ It was not possible while the app was built, so the first time is the test. It i
 1. Settings → paste the key → **Test connection** → expect *connected*.
 2. Make one CV with it.
 3. If the test or the CV fails, the message says why; switch back to **Use my Claude subscription**
-   and note the message in `docs/VERIFICATION.md` §3.
+   and keep the message.
 
 The key is stored only in `~/.jobhunt/config.json` (readable by you alone) and is never shown again in
 full.
@@ -601,20 +599,17 @@ line differently. If you send a PDF made elsewhere, look at it once before sendi
   Nothing half-made is stored. Try again.
 - **"You have used 40 of 40 AI requests today"** — the app's own daily budget, not your Claude plan. Nothing
   was sent. Raise the number in Settings → AI budget, or go on tomorrow.
-- **The app was closed while it prepared several jobs** — Home asks whether to resume. **Don't** costs
-  nothing.
 - **"I asked for something and it is not in the CV"** — look at the yellow box on top of the result; it says
   why and has the button. If there is no yellow box and it is still not there, write it again in the feedback
-  box in other words — and tell `docs/UX_WALKTHROUGH.md`.
+  box in other words.
 - **A bullet I added to the bank is wrong** — edit or delete the line in `master_cv.tex` (any
   editor); the app only ever adds.
 - **A job is missing** — jobs live in the app's database, not in the CV repo: **📬 Fetch new jobs** reads new
   alert e-mails, **＋ Add job** adds one by hand. A job from an alert is only kept when its place is one of
-  **Settings → Which alert jobs to keep** (or it is remote, if ticked). Files like `job_leads*.md` in the CV repo
-  are no longer read; you can delete them.
+  **Settings → Which alert jobs to keep** (or it is remote, if ticked).
 - **A pull names the wrong repository** — Settings → CV repo shows where the folder points; the line
   under it has the one command that changes it.
 - **The page shows something you just changed as unchanged** — it should not any more (the job is re-read
-  on every tab change); reload the page and tell `docs/UX_WALKTHROUGH.md`.
+  on every tab change); reload the page.
 - Everything the app keeps is in `jobhunt-app/data/` (its database and PDFs) and in your CV repo.
   Deleting `data/` resets the app; your CV repo is untouched.

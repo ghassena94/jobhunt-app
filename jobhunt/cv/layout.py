@@ -1,5 +1,5 @@
 """Layout — the two things of a CV that are neither a fact nor the AI's to write, and that the app
-changes itself (T99): the **text of a header link** ("linkedin.com/in/…" → "LinkedIn"; the address the
+changes itself: the **text of a header link** ("linkedin.com/in/…" → "LinkedIn"; the address the
 link opens is never touched) and the **title of a section** ("AI Projects" → "Projects"; its entries
 stay).
 

@@ -1,4 +1,4 @@
-"""T65 — S10, pure: a translated phrase stands together (IDEAS #71). "Prozessmanagement ≈ process management"
+"""Pure: a translated phrase stands together. "Prozessmanagement ≈ process management"
 is covered only where the CV says the two words next to each other, in that order — not when "process" is in
 one bullet and "management" in another."""
 import pytest
@@ -50,7 +50,7 @@ def test_one_word_translations_and_keywords_as_written_are_as_before():
     assert how("Automatisierung", "Workflow automation.") == ("translation", "automation")
     assert how("Qualitätssicherung", "Quality assurance of exports.") == ("translation", "quality assurance")
     assert how("quality assurance", "Qualitätssicherung der Exporte.") == ("translation", "qualitätssicherung")
-    assert how("quality assurance", "Sicherung der Qualität.")[0] == "translation"          # a compound by its parts (T53)
+    assert how("quality assurance", "Sicherung der Qualität.")[0] == "translation"          # a compound by its parts, as for German word forms
     # a keyword that is in the CV in its own language keeps the rule every keyword has: its words, anywhere
     assert how("process management", "Management of the ordering process.") == ("exact", None)
 

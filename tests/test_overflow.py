@@ -1,18 +1,16 @@
-"""T52 — lines that stick out of the right margin. Pure: `compile.overfull_lines`, `cv.overflow`;
-S1: `generate_cv` with the fake compiler; `@tectonic`: the two real cases (a word no spacing can save,
+"""Lines that stick out of the right margin. Pure: `compile.overfull_lines`, `cv.overflow`;
+`generate_cv` with the fake compiler; `@tectonic`: the two real cases (a word no spacing can save,
 and a line that only needs looser spacing)."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler, Overfull, TectonicCompiler, overfull_lines
 from jobhunt.cv.overflow import LOOSE, body_overfull, loosen, margin_findings
-from jobhunt.cv.pipeline import generate_cv, CvRequest
+from jobhunt.cv.pipeline import CvRequest, generate_cv
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
-from tests.conftest import TECTONIC
-from tests.conftest import entry_of
-from tests.test_pipeline import LEAD, run, scripted
-from tests.test_profile import ACME
+from tests.conftest import TECTONIC, entry_of
+from tests.helpers import ACME, PIPELINE_LEAD, run, scripted_draft
 
 LOG = """\
 note: Running TeX ...
@@ -81,7 +79,7 @@ def test_a_cv_without_a_wide_line_is_exactly_what_it_was(profile):
 def test_a_line_that_only_needs_looser_spacing_is_repaired_and_said_so(profile):
     mutate = with_word(profile, TIGHT)
     compiler = FakeCompiler(max_word=40)
-    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), compiler)
+    result, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}), compiler)
     assert LOOSE in result.tex and result.pages == 1
     assert compiler.compile(result.tex, profile.cv_repo).overfull == []
     [finding] = [f for f in result.notes if f.rule == "margin"]
@@ -91,7 +89,7 @@ def test_a_line_that_only_needs_looser_spacing_is_repaired_and_said_so(profile):
 
 def test_a_word_no_spacing_can_save_is_flagged_on_its_bullet_and_the_cv_is_still_made(profile):
     mutate = with_word(profile, LONG)
-    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), FakeCompiler(max_word=40))
+    result, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}), FakeCompiler(max_word=40))
     [finding] = [f for f in result.notes if f.rule == "margin"]
     assert (finding.action, finding.severity, finding.where) == ("flagged", "warning", mutate.where)
     assert "pt out of the right margin" in finding.message and LONG[:40] in finding.excerpt
@@ -102,7 +100,7 @@ def test_a_word_no_spacing_can_save_is_flagged_on_its_bullet_and_the_cv_is_still
 def test_the_next_regenerate_tells_the_ai_which_bullet_is_too_wide(profile):
     from jobhunt.cv.pipeline import Previous
     mutate = with_word(profile, LONG)
-    first, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}), FakeCompiler(max_word=40))
+    first, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}), FakeCompiler(max_word=40))
     _, provider = run(profile, compiler=FakeCompiler(max_word=40),
                       previous=Previous(draft=first.draft, feedback=["shorter"], findings=first.notes))
     assert f"[margin] at {mutate.where}" in provider.requests[0].user
@@ -114,7 +112,7 @@ def test_the_next_regenerate_tells_the_ai_which_bullet_is_too_wide(profile):
 def test_tectonic_reports_the_unbreakable_word_and_the_version_names_its_bullet(profile, cv_repo, tmp_path):
     mutate = with_word(profile, LONG)
     compiler = TectonicCompiler(TECTONIC, tmp_path / "build")
-    result = generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted(profile, mutate)}),
+    result = generate_cv(CvRequest(lead=PIPELINE_LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted_draft(profile, mutate)}),
                          compiler=compiler)
     assert result.pages == 1
     [finding] = [f for f in result.notes if f.rule == "margin"]
@@ -140,7 +138,7 @@ def test_tectonic_three_long_words_in_a_row_fit_once_the_spacing_is_loosened(pro
         entry_of(draft, ACME).bullets[0].text = text
         mutate.where = entry_of(draft, ACME).bullets[0].source_id
     compiler = TectonicCompiler(TECTONIC, tmp_path / "build")
-    result = generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted(profile, mutate)}),
+    result = generate_cv(CvRequest(lead=PIPELINE_LEAD), profile=profile, provider=FakeProvider({"cv_draft": scripted_draft(profile, mutate)}),
                          compiler=compiler)
     assert [(f.action, f.where) for f in result.notes if f.rule == "margin"] == [("repaired", mutate.where)]
     assert LOOSE in result.tex and result.pages == 1

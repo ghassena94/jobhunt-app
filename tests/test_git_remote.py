@@ -1,11 +1,11 @@
 """Which GitHub repository the CV repo pulls from, shown in Settings.
 
 The repository was renamed (`ghassena94/jobHunt`); Settings says where Pull goes. Pure for the shown form,
-a temp repository for `remote()` (no network: `git remote get-url` only reads the local config), S2 for the routes."""
+a temp repository for `remote()` (no network: `git remote get-url` only reads the local config), over HTTP for the routes."""
 import pytest
 
 from jobhunt.gitrepo import SubprocessGitRepo, shown_remote
-from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures
+from tests.helpers import app, git, recorder, remote  # noqa: F401 — fixtures
 
 
 @pytest.mark.parametrize("url, shown", [

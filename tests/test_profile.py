@@ -1,18 +1,11 @@
-"""S5 — the fixture bank and base CVs as a Profile. Expected values are read off the .tex files by hand."""
+"""The fixture bank and base CVs as a Profile. Expected values are read off the .tex files by hand."""
 from pathlib import Path
 
 import pytest
 
 from jobhunt.profile import ProfileError, load_profile, parse_cv_tex
 from jobhunt.richtext import rich_to_tex, tex_to_rich
-
-ACME = "work-working-student-engineering-support-acme-motors"
-INITECH = "work-working-student-technical-project-manager-initech-gmbh"
-PM = "work-project-manager-example-university"
-MSC = "education-example-university-m-sc-computer-science"
-BSC = "education-example-university-b-sc-computer-science"
-TRIAGE = "projects-helpdesk-triage-agent"
-HABIT = "projects-habit-learning-assistant-plugin"
+from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
 
 
 def bank_text(repo: Path) -> str:

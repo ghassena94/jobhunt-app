@@ -32,7 +32,7 @@ function hygieneHtml() {
     ${twins.length ? `<p class="note" style="margin-top:12px"><b>Nearly identical bullets</b> — mark them as wordings of one point in the bank (<code>% variant</code>) or drop one</p>${twins.map(pair).join('')}` : ''}
     ${!conflicts.length && !twins.length ? '<p class="note">No two bullets say nearly the same.</p>' : ''}</div>`;
 }
-const ats = {};                       // document name → its ATS report (T40), asked once the list is there
+const ats = {};                       // document name → its ATS report, asked once the list is there
 
 function atsChip(a) {
   if (a === undefined) return '<span class="note">Reading the PDF back…</span>';

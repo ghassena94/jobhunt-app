@@ -10,7 +10,7 @@ from jobhunt.cv.layout import Layout
 from jobhunt.cv.pipeline import SYSTEM_RULES, CvRequest, LeadInfo, Previous, generate_cv, user_prompt
 from jobhunt.profile import bullet_id, load_profile
 from tests.conftest import entry_of
-from tests.test_profile import ACME, BSC
+from tests.helpers import ACME, BSC
 
 LEAD = LeadInfo(company="Northwind AG", title="Working Student Data Quality", label="Data", location="Berlin")
 SAID = "add that i extended the REIN benchmark and built an end to end pipeline to test data cleaning on machine learning algorithms downstream"
@@ -181,7 +181,7 @@ def test_a_revision_sees_what_was_left_undone(profile):
     assert '"layout_requests"' not in user                       # the drafts shown are the CV's content only
 
 
-# ---- found in the real run (VERIFICATION §15) --------------------------------------------------------
+# ---- found in a real run -------------------------------------------------------------------------------
 
 def test_a_fact_of_the_comment_is_not_dropped_as_another_wording_of_a_bank_bullet(profile):
     """The real thesis bullet and the stated fact share "benchmark of data … tools" — the app took the new bullet

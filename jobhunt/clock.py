@@ -1,4 +1,4 @@
-"""The clock, written once (REVIEW STD-10).
+"""The clock, written once.
 
 The app gets its time from one injected callable (`Deps.clock`, a `Clock`); tests pass a fixed one.
 Two things are derived from a reading everywhere: the stamp that is stored (ISO-8601, UTC, to the
@@ -18,7 +18,7 @@ def utc_now() -> datetime:
 
 def clock_from_env(env) -> Clock:
     """The process's clock: the real one — or, with `JOBHUNT_NOW` (an ISO moment with its zone), one that stands at
-    that moment (T170: the smoke script and the screenshots show a Friday on any day). Raises ValueError for a value
+    that moment (the smoke script shows a Friday on any day). Raises ValueError for a value
     that is no moment or has no zone."""
     fixed = (env.get("JOBHUNT_NOW") or "").strip()
     if not fixed:

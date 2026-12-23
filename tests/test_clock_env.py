@@ -1,5 +1,5 @@
-"""T170 — the clock of a scripted session: `JOBHUNT_NOW` makes the process's clock stand at one moment, so that the
-smoke script and the screenshots can show a Friday (the week's review) and an interview "in three days" on any day.
+"""The clock of a scripted session: `JOBHUNT_NOW` makes the process's clock stand at one moment, so that the
+smoke script can show a Friday (the week's review) and an interview "in three days" on any day.
 Without the variable the clock is the real one."""
 from datetime import datetime, timezone
 

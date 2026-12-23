@@ -1,19 +1,18 @@
-"""T109 / T110 — "Projects for this job", the domain: project ideas for the posting's gaps (things to DO), and the
+""""Projects for this job", the domain: project ideas for the posting's gaps (things to DO), and the
 user's own project reformulated into an entry, with every word the AI added to their text found by the app."""
 import json
 
 import pytest
 
-from jobhunt.ai import strict_schema
+from jobhunt.ai import AIRequest, strict_schema
 from jobhunt.ai.anthropic_api import AnthropicProvider
 from jobhunt.ai.claude_cli import ClaudeCliProvider
-from jobhunt.ai import AIRequest
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.profile import load_profile
 from jobhunt.cv.commentfacts import sentences
-from jobhunt.projects import (AskedIdeas, AskedProject, Idea, NothingStated, Project, about_projects, added_words, check_project,
-                              reformulate, suggest_ideas)
+from jobhunt.profile import load_profile
+from jobhunt.projects import AskedIdeas, AskedProject, Idea, NothingStated, Project, about_projects, added_words, check_project, reformulate, suggest_ideas
 from jobhunt.prompts import LeadInfo
+from tests.helpers import SUPPORTED, UNSUPPORTED, _schemas
 
 LEAD = LeadInfo(company="Siemens", title="Working Student Data Quality Management")
 POSTING = "We look for a working student for data quality management: profiling, Great Expectations, dbt, Airflow, SQL."
@@ -31,20 +30,8 @@ def profile(cv_repo):
 
 # ---- the schemas every adapter sends ------------------------------------------------------------------
 
-UNSUPPORTED = {"$ref", "$defs", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-               "pattern", "format", "minItems", "maxItems", "multipleOf", "default", "title", "oneOf", "allOf", "not", "if"}
-SUPPORTED = {"type", "properties", "required", "additionalProperties", "items", "enum", "anyOf", "description"}
 
 
-def _schemas(node: dict):
-    """Every schema of a schema (the name of a property is not a keyword)."""
-    yield node
-    for sub in node.get("properties", {}).values():
-        yield from _schemas(sub)
-    if isinstance(node.get("items"), dict):
-        yield from _schemas(node["items"])
-    for sub in node.get("anyOf", []):
-        yield from _schemas(sub)
 
 
 @pytest.mark.parametrize("model", [AskedIdeas, AskedProject])
@@ -203,7 +190,7 @@ def test_a_request_about_finding_or_adding_projects_is_recognised(text, about):
     assert about_projects(text) is about
 
 
-# ---- found in the real run (three requests through the Claude CLI, VERIFICATION §16) ------------------------
+# ---- found in a real run (three requests through the Claude CLI) -----------------------------------------
 
 REAL_SAID = ("i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and "
              "manegement tool to test the data cleaning on machine learning algorithms downstream")
@@ -240,7 +227,7 @@ def test_an_idea_is_not_cut_in_the_middle_of_a_sentence(profile):
     assert len(idea.what_to_build) <= 1200 and idea.what_to_build.endswith("Power Query.")
 
 
-# ---- found by the independent review (VERIFICATION §16) -----------------------------------------------------
+# ---- found in review -----------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("said, text, expected", [
     ("I built a scraper in Python. I haven't deployed it on Kubernetes yet.", "Built a scraper in Python and deployed it on Kubernetes.", ["deployed", "Kubernetes"]),

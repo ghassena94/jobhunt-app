@@ -1,12 +1,9 @@
-"""T112 — "Use in this CV": a project the user added to the bank becomes part of a CV version without an AI
+""""Use in this CV": a project the user added to the bank becomes part of a CV version without an AI
 request — put in by the app, fitted to one page — and a bullet from a comment can be
 moved into a project of its own."""
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv, with_provider
-from tests.test_api_leads import lead_of
-from tests.test_api_projects import NEW, SAID, counted, draft_of, northwind, used
-from tests.test_profile import BSC, HABIT, TRIAGE
+from tests.helpers import BSC, HABIT, NEW, SAID, TRIAGE, budget_used, counted, draft_of, lead_of, make_cv, northwind, with_provider
 
 TARGET = {"target": "entry", "section": "AI Projects"}
 MOVE = "add that i have built an end to end pipeline to test the data cleaning on machine learning models"
@@ -34,10 +31,10 @@ def test_the_new_entry_is_put_into_the_cv_by_the_app_without_an_ai_request(clien
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="rename the section AI Projects to Projects", language="en")
     draft = written(client, lead_id, said=SAID)
-    asked, spent = len(provider.requests), used(deps)
+    asked, spent = len(provider.requests), budget_used(deps)
     assert spent == 2                                                                  # the CV and the reformulation
     v2 = use(client, draft, v1)
-    assert len(provider.requests) == asked and used(deps) == spent                     # no AI request
+    assert len(provider.requests) == asked and budget_used(deps) == spent                     # no AI request
     assert (v2["n"], v2["parent_version_id"], v2["comment"], v2["language"]) == (2, v1["id"], "", "en")
     assert bullets_of(v2, NEW) == draft["project"]["bullets"]
     assert [e["entry_id"] for e in v2["draft"]["entries"] if e["entry_id"].startswith("projects-")] == [TRIAGE, HABIT, NEW]
@@ -61,7 +58,7 @@ def test_a_full_page_gets_longer_and_nothing_is_dropped_for_the_project(paths, c
     count = lambda v: sum(len(e["bullets"]) for e in v["draft"]["entries"])
     assert count(v1) == 15 and v1["pages"] == 1
     v2 = use(client, written(client, lead_id, said=SAID), v1)
-    assert count(v2) == 16 and len(bullets_of(v2, NEW)) == 1                           # T199: everything of v1 is still there
+    assert count(v2) == 16 and len(bullets_of(v2, NEW)) == 1                           # nothing is cut: everything of v1 is still there
     assert v2["pages"] == 2 and v2["dropped"] == v1["dropped"] == []
     assert any("2 pages long" in line and "Make it fit on one page" in line for line in v2["outcome"]["applied"])
     assert not any(b["status"] == "dropped_for_fit" for e in v2["changes"]["entries"] for b in e["bullets"])
@@ -98,7 +95,7 @@ def test_a_bullet_from_a_comment_is_moved_into_a_project_of_its_own(client, deps
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment=MOVE, language="en")
     [fact] = v1["outcome"]["proposed"]
-    assert fact["entry_id"] == BSC and fact["text"] in bullets_of(v1, BSC)             # where the v7 run put it
+    assert fact["entry_id"] == BSC and fact["text"] in bullets_of(v1, BSC)             # where the replayed session put it
     draft = draft_of(client, lead_id, version_id=v1["id"], bullet_id=fact["bullet_id"])
     assert draft["said"] == fact["text"] and draft["source"] == "said" and draft["added"] == []
     assert draft["from_bullet"] == {"version_id": v1["id"], "bullet_id": fact["bullet_id"], "entry_id": BSC}
