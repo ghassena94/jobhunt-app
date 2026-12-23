@@ -1,7 +1,6 @@
 // Client state. Leads and flags live in the server's database; nothing is kept in localStorage.
 import { api } from './api.js';
 
-export const AGE = ['this week', '1–2 weeks', '2–4 weeks', 'older', 'unknown'];
 export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };
 export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business / IS' };
 
@@ -12,19 +11,25 @@ export const state = {
   rejections: null,        // Rejected applications per Rejection stage
   meta: null,
   today: null,          // GET /today — what to do today
-  // Jobs filters (same set as the old dashboard, plus hideDone)
-  F: { scope: 'all', q: '', cat: 'all', age: new Set(), remote: 'all',
-       plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, archived: false, max20: false, hasPay: false },
+  // Jobs filters. `since`: the window on the Last alert (the Jobs list only); `reason`: the Archived view's filter.
+  F: { scope: 'all', q: '', cat: 'all', since: '7d', remote: 'all',
+       plat: 'all', sort: 'new', savedSort: 'score', hideDone: true, reason: 'all', max20: false, hasPay: false },
 };
+
+// The date filter: how many days ago a job's Last alert may be (the server's `since` windows).
+export const SINCE = [['24h', '24 h', 1], ['3d', '3 days', 3], ['7d', '7 days', 7], ['14d', '14 days', 14], ['30d', '30 days', 30], ['all', 'All', Infinity]];
+// A Touched job (saved, a CV, an application, notes) is always inside.
+export const inWindow = (j, since = state.F.since) => j.touched || j.alert_age <= SINCE.find(([k]) => k === since)[2];
 
 export const leadById = id => state.leads.find(l => l.id === Number(id));
 export const isApplied = j => !!j.application_status && j.application_status !== 'to-apply';
 export const alertOnly = j => j.came_in === 'alert';
 
 export async function loadAll() {
-  const [leads, meta, apps, today] = await Promise.all([api('GET', '/leads'), api('GET', '/meta'), api('GET', '/applications'),
-                                                        api('GET', '/today').catch(() => null)]);
-  state.leads = leads.leads;
+  // the working jobs and the archived ones: the Archived view and the job page need both
+  const [leads, archived, meta, apps, today] = await Promise.all([api('GET', '/leads'), api('GET', '/leads?archived=any'), api('GET', '/meta'),
+                                                                  api('GET', '/applications'), api('GET', '/today').catch(() => null)]);
+  state.leads = [...leads.leads, ...archived.leads];
   state.today = today;
   state.meta = meta;
   state.applications = apps.applications;

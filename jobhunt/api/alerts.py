@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..careers import seed_sources
 from ..errors import ApiError
 from ..mailalerts.imap import MailError, check_login
-from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state
+from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state, mark_undone
 
 router = APIRouter(prefix="/api")
 ADDRESS = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
@@ -76,3 +76,17 @@ def fetch(request: Request):
         raise ApiError(502, "mail_failed", str(exc)) from None
     seed_sources(deps.store, deps.stamp())                   # a link to the company's own board makes it the company's source
     return result
+
+
+class UndoArchive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch: str = Field(max_length=64)
+
+
+@router.post("/alerts/undo-archive")
+def undo_archive(body: UndoArchive, request: Request):
+    """Undo of a fetch: the jobs it archived as Stale come back (its `archive_batch`), and no others."""
+    deps = request.app.state.deps
+    restored = deps.store.undo_archive(body.batch, deps.today().isoformat())
+    mark_undone(deps.store, body.batch, restored)
+    return {"restored": restored}

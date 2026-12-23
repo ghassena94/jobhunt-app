@@ -18,10 +18,10 @@ export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open dr
 
 
 // A job opens as its own page beside the sidebar; "← Back" returns to the page it was opened from, as it was left.
-const PAGES = { home: 'Home', jobs: 'Jobs', saved: 'Saved', pipeline: 'Pipeline', cvs: 'CVs', settings: 'Settings' };
+const PAGES = { home: 'Home', jobs: 'Jobs', saved: 'Saved', archived: 'Archived', pipeline: 'Pipeline', cvs: 'CVs', settings: 'Settings' };
 function backLabel(hash) {
   const [view, scope] = hash.replace(/^#\/?/, '').split('/');
-  if (view === 'jobs') return { all: 'All jobs', berlin: 'Berlin', remote: 'Remote (DE)', alerts: 'From alerts' }[scope] || 'Jobs';
+  if (view === 'jobs') return { all: 'All jobs', alerts: 'From alerts' }[scope] || 'Jobs';
   return PAGES[view] || 'Back';
 }
 
