@@ -1,7 +1,7 @@
 // Pipeline — the applications as a kanban board with their six statuses.
 // A card moves by drag and drop or with its status select (keyboard); both call the same API.
 import { $, esc, toast } from '../util.js';
-import { putApplication } from '../applications.js';
+import { REJECTION_STAGE, putApplication } from '../applications.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshApplications, refreshLead, refreshMeta, state } from '../state.js';
 import { deadlineChip } from '../card.js';
@@ -28,7 +28,8 @@ export function appCard(a, { compact = false } = {}) {
       ${a.nudge ? `<span class="chip due" title="No reply and no follow-up planned">⏰ ${a.nudge >= 14 ? 'two weeks' : 'one week'} without a reply</span>` : ''}
       ${follow}${meet}
       ${a.status === 'to-apply' ? deadlineChip(a) : ''}
-      ${a.possibly_ghosted ? `<span class="chip due" title="No news for ${a.days_quiet} days">👻 quiet for ${a.days_quiet} days</span>` : ''}
+      ${a.possibly_ghosted ? `<span class="chip due" title="No reply 30 days after the follow-up of ${esc(a.last_follow_up_on)}">👻 probably ghosted</span>` : ''}
+      ${a.status === 'rejected' ? `<span class="chip" title="Rejection stage">${a.rejection_stage ? esc(REJECTION_STAGE[a.rejection_stage]) : 'stage not recorded'}</span>` : ''}
     </div>
     ${a.next_step ? `<div class="note">Next: ${esc(a.next_step)}</div>` : ''}
     <div class="kacts">
@@ -39,6 +40,13 @@ export function appCard(a, { compact = false } = {}) {
       ${a.follow_up_due || a.nudge ? `<button class="btn" data-snooze="${a.lead_id}" title="You followed up: remind again in 7 days">Done · +7 days</button>` : ''}
       ${a.possibly_ghosted ? `<button class="btn" data-ghost="${a.lead_id}">Mark ghosted</button>` : ''}
     </div></div>`;
+}
+
+// The rejection log as counts: before any interview, after one — do the CVs get you to interviews?
+function rejectionLog() {
+  const r = state.rejections;
+  if (!r || !(r.before_interview + r.after_interview + r.not_recorded)) return '';
+  return `<p class="note" id="rejections">Rejections: <span class="chip">${r.before_interview} before any interview</span> <span class="chip">${r.after_interview} after an interview</span>${r.not_recorded ? ` <span class="chip" title="Rejected before the stage was asked — set it on the job’s Activity tab">${r.not_recorded} stage not recorded</span>` : ''}</p>`;
 }
 
 // Of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
@@ -58,8 +66,8 @@ export function renderPipeline(main) {
   const has = s => apps.some(a => a.status === s);
   const shown = column && (has(column) || !apps.length) ? column : ['interview', 'applied', 'to-apply', 'offer', 'rejected', 'ghosted'].find(has) || 'to-apply';
   main.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} possibly ghosted` : ''}</span></h2>
-    ${replyRates()}
+    <h2 style="margin-top:6px">Pipeline <span class="count">${apps.length} application${apps.length === 1 ? '' : 's'}${due ? ` · ${due} follow-up${due > 1 ? 's' : ''} due` : ''}${ghost ? ` · ${ghost} probably ghosted` : ''}</span></h2>
+    ${replyRates()}${rejectionLog()}
     ${apps.length ? '' : '<div class="empty">No applications yet — choose a CV for a job or press “Mark applied” on it.</div>'}
     <div class="ktabs" role="tablist" aria-label="Column" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => `<button class="ktab ${s === shown ? 'on' : ''}" role="tab" aria-selected="${s === shown}" data-kcol="${s}">${label} <span>${apps.filter(a => a.status === s).length}</span></button>`).join('')}</div>
     <div class="kanban" data-show="${shown}" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => {

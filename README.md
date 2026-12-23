@@ -58,7 +58,9 @@ It disappears after your first CV.
    English) — your name as the CV's header has it. The files go to your Downloads; nothing is saved into the CV repo.
 6. **Apply and follow up.** The **Activity** tab of a job has the apply checklist (CV chosen → cover letter →
    job page → applied → follow-up date) and, once applied, a follow-up e-mail draft. Status, dates and notes
-   live in the app's database only.
+   live in the app's database only. Statuses: to-apply, applied, interview, offer, rejected (always with its
+   Rejection stage: before any interview or after one, counted on the Pipeline) and ghosted — Today suggests
+   ghosted 30 days after the last follow-up without a reply, and only you confirm it.
 
 Good to know:
 

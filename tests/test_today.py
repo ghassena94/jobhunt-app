@@ -9,7 +9,8 @@ from tests.helpers import MUELLER, add_job, at, cv_and_letter, fresh, lead_of, l
 def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_new(client):
     view = today(client)
     assert [(s["key"], s["title"]) for s in view["sections"]] == [
-        ("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
+        ("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("ghosted", "Probably ghosted"),
+        ("deadlines", "Closing this week"), ("ready", "Ready to send"),
         ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
         ("start", "Start here — your newest leads"), ("closed", "Closed or gone")]
     assert section(client, "new") == [] and view["since"] == "2026-11-28T12:00:00+00:00" and view["date"] == "2026-11-28"
@@ -244,7 +245,7 @@ def test_today_counts_the_applications_sent_this_week_against_the_goal(client, c
     put(client, second, status="applied", applied_on="2026-11-23")               # Monday of this week
     put(client, third, status="applied", applied_on="2026-11-22")                # Sunday before: last week
     assert today(client)["week"]["sent"] == 2
-    put(client, first, status="rejected")                                        # an answer does not unsend it
+    put(client, first, status="rejected", rejection_stage="before_interview")                                      # an answer does not unsend it
     assert today(client)["week"]["sent"] == 2
 
 

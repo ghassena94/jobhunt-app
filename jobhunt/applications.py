@@ -41,6 +41,15 @@ class AlreadyApplied(Exception):
 
 
 SENT = ("applied", "interview", "offer")        # an application that went out and has not ended
+# The Rejection stage: where the employer said no. Asked for whenever an Application becomes rejected.
+REJECTION_STAGES = {"before_interview": "before any interview", "after_interview": "after an interview"}
+
+
+class RejectionStageNeeded(ValueError):
+    """The Application becomes rejected without its Rejection stage."""
+
+    def __init__(self):
+        super().__init__("a rejection needs its stage: rejection_stage is before_interview or after_interview")
 
 
 def _inline(text: Any) -> str:
@@ -78,7 +87,7 @@ def record_portal_opened(lead_id: int, *, store: Store, clock: Callable[[], date
 @one_at_a_time
 def set_status(lead_id: int, status: str | None, *, applied_on: str | None = None, next_step: str | None = None,
                follow_up_on: str | None = None, notes: str | None = None, confirm_duplicate: bool = False,
-               interview: Mapping[str, Any] | None = None,
+               interview: Mapping[str, Any] | None = None, rejection_stage: str | None = None,
                store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
     """Change the lead's Application (creating it needs a status).
     Becoming `applied` sets applied_on = today and follow_up_on = applied_on + 7 days unless given (a week
@@ -89,7 +98,10 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
     changed then.
     `interview`: {at, place, interviewer} — the keys given change, the others stay; `at` is a day or a day
     and a time (`2026-12-03`, `2026-12-03T14:00`), "" clears the interview. A date on an application that is not in
-    an interview yet moves it there (to-apply / applied → interview) unless `status` says otherwise."""
+    an interview yet moves it there (to-apply / applied → interview) unless `status` says otherwise.
+    `rejection_stage` (before_interview / after_interview) is required when the Application becomes rejected
+    (RejectionStageNeeded otherwise), may be added to one that is rejected already, and is refused on any other; leaving
+    rejected clears it."""
     if status is not None and status not in STATUSES:
         raise ValueError(f"unknown status '{status}' — one of {', '.join(STATUSES)}")
     for value in (applied_on, follow_up_on):
@@ -104,6 +116,14 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         status = "interview"                                  # a date for an interview: that is where the application is
     if before is None and status is None:
         raise ValueError("a new application needs a status")
+    was_status = (before or {}).get("status")
+    ends_as = status or was_status
+    if rejection_stage is not None and rejection_stage not in REJECTION_STAGES:
+        raise ValueError(f"unknown rejection stage '{rejection_stage}' — one of {', '.join(REJECTION_STAGES)}")
+    if rejection_stage is not None and ends_as != "rejected":
+        raise ValueError("a rejection stage belongs to a rejected application")
+    if ends_as == "rejected" and was_status != "rejected" and rejection_stage is None:
+        raise RejectionStageNeeded()
     if status in SENT and (before is None or before["status"] == "to-apply") and not confirm_duplicate:
         applications = store.list_applications()
         company = store.get_lead(lead_id)["company"]
@@ -135,6 +155,10 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         fields["notes"] = notes
     if meeting is not _KEEP and meeting != (before or {}).get("interview"):
         fields["interview"] = meeting or ""
+    if rejection_stage is not None:
+        fields["rejection_stage"] = rejection_stage
+    elif ends_as != "rejected" and (before or {}).get("rejection_stage"):
+        fields["rejection_stage"] = None                     # they came back: the rejection is no longer where it stands
     application = store.upsert_application(lead_id, now=now, today=today.isoformat(), **fields)
     old = before["status"] if before else None
     if status is not None and status != old:
@@ -148,6 +172,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         store.add_event(lead_id, now, "follow_up", f"{was.get('follow_up_on') or 'none'} → {fields['follow_up_on'] or 'none'}")
     if notes is not None and notes.strip() and notes != (was.get("notes") or ""):
         store.add_event(lead_id, now, "note", _inline(notes)[:200])
+    if rejection_stage is not None and rejection_stage != was.get("rejection_stage"):
+        store.add_event(lead_id, now, "rejection_stage", REJECTION_STAGES[rejection_stage])
     if "interview" in fields and _interview_said(meeting) != _interview_said(was.get("interview")):
         store.add_event(lead_id, now, "interview", _interview_said(meeting) or "(cleared)")
     return store.get_application(lead_id) or application
@@ -249,9 +275,49 @@ def thanked(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dic
     return store.get_application(lead_id)
 
 
+@one_at_a_time
+def confirm_ghosted(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
+    """"Confirm ghosted" of Today's suggestion: the candidate sets the status ghosted. Raises UnknownLead, NotOpen (no
+    application that waits for a reply)."""
+    _waiting_for_a_reply(lead_id, store)
+    return set_status(lead_id, "ghosted", store=store, clock=clock)
+
+
+@one_at_a_time
+def dismiss_ghosted(lead_id: int, *, store: Store, clock: Callable[[], datetime]) -> dict[str, Any]:
+    """"Dismiss" of Today's suggestion: the status stays, and Ghosted is not suggested for this Application again.
+    One `ghosted_dismissed` event. Raises UnknownLead, NotOpen."""
+    application = _waiting_for_a_reply(lead_id, store)
+    if application.get("ghosted_dismissed_on"):
+        return application
+    now, today = stamp(clock()), local_day(clock())
+    store.upsert_application(lead_id, now=now, today=today.isoformat(), ghosted_dismissed_on=today.isoformat())
+    store.add_event(lead_id, now, "ghosted_dismissed", "still waiting — Ghosted is not suggested again")
+    return store.get_application(lead_id)
+
+
+def _waiting_for_a_reply(lead_id: int, store: Store) -> dict[str, Any]:
+    if store.get_lead(lead_id) is None:
+        raise UnknownLead(lead_id)
+    application = store.get_application(lead_id)
+    if application is None or application["status"] != "applied":
+        raise NotOpen(lead_id)
+    return application
+
+
+def rejection_counts(store: Store) -> dict[str, int]:
+    """The rejection log as counts: rejected Applications per Rejection stage; `not_recorded` for a rejection from
+    before the stage was asked."""
+    counts = {stage: 0 for stage in REJECTION_STAGES} | {"not_recorded": 0}
+    for app in store.list_applications():
+        if app["status"] == "rejected":
+            counts[app["rejection_stage"] if app["rejection_stage"] in REJECTION_STAGES else "not_recorded"] += 1
+    return counts
+
+
 # ---- the pipeline board -------------------------------------------------------------------------
 
-GHOSTED_AFTER_DAYS = 21
+GHOSTED_AFTER_DAYS = 30       # days without a reply after the last follow-up before Today suggests Ghosted
 OPEN_STATUSES = ("applied", "interview")
 # A follow-up date and the "no reply" reminders are for an application nobody answered. One that is in an
 # interview was answered: its dates are the interview's (`interview_in_days`, `thank_you_due`, `interview_follow_up_due`).
@@ -282,7 +348,9 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     """Every Application as the board shows it. Derived at read time, never stored:
     `follow_up_due` (the follow-up date has come and the application is still open),
     `days_quiet` (days since the last thing that happened: an event, else the applied / created date),
-    `possibly_ghosted` (status `applied` and quiet for more than 21 days),
+    `last_follow_up_on` (the follow-up date, else the day it was sent),
+    `possibly_ghosted` (status `applied`, 30 days or more after `last_follow_up_on`, and the candidate has not dismissed
+    the suggestion — a suggestion only: the status changes when the candidate confirms),
     `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
     from .leads.view import closing
     last_event, last_news = store.last_event_times(), _last_news(store)
@@ -298,10 +366,12 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
         app["days_quiet"] = quiet
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
             and app["status"] in FOLLOW_UP_STATUSES
-        app["possibly_ghosted"] = app["status"] == "applied" and quiet > GHOSTED_AFTER_DAYS
+        app["last_follow_up_on"] = app["follow_up_on"] or app["applied_on"]
+        app["possibly_ghosted"] = (app["status"] == "applied" and bool(app["last_follow_up_on"]) and not app["ghosted_dismissed_on"]
+                                   and (today - date.fromisoformat(app["last_follow_up_on"])).days >= GHOSTED_AFTER_DAYS)
         # how long ago it was sent — and, with no reply, no follow-up planned and a week without news (by
-        # `_last_news`, not any event), the reminder of one week (7) or two (14). After three quiet weeks "possibly
-        # ghosted" is the line.
+        # `_last_news`, not any event), the reminder of one week (7) or two (14). Once Ghosted is suggested, that is
+        # the line.
         since = (today - date.fromisoformat(app["applied_on"])).days if app["applied_on"] and app["status"] != "to-apply" else None
         app["days_since_applied"] = max(0, since) if since is not None else None
         news = last_news.get(app["lead_id"])

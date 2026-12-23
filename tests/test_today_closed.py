@@ -15,7 +15,7 @@ def save(client, company, deadline: str | None = None) -> dict:
 
 def test_the_section_is_the_last_one_and_empty_on_a_fresh_install(client):
     view = today(client)
-    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "closed"]
+    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "ghosted", "deadlines", "ready", "builds", "new", "start", "closed"]
     last = view["sections"][-1]
     assert (last["title"], last["items"], last["total"]) == ("Closed or gone", [], 0)
     assert last["bulk"] == {"label": "Remove from Saved", "path": "/today/unsave-closed"}

@@ -29,32 +29,32 @@ def test_follow_up_is_due_from_its_date_on_and_only_while_the_application_is_ope
     assert board(client)["Fabrikam"]["follow_up_due"] is True
     put(client, fabrikam, status="interview")
     assert board(client)["Fabrikam"]["follow_up_due"] is False    # they answered — an interview is not chased like silence
-    put(client, fabrikam, status="rejected")
+    put(client, fabrikam, status="rejected", rejection_stage="after_interview")
     assert board(client)["Fabrikam"]["follow_up_due"] is False    # closed: nothing to chase
     assert board(client)["Wingtip Consulting"]["follow_up_due"] is False      # no date set
 
 
-def test_application_without_news_for_more_than_21_days_is_possibly_ghosted(client, clock):
+def test_an_application_with_no_reply_30_days_after_its_follow_up_is_possibly_ghosted(client, clock):
     fabrikam = lead_of(client, "Fabrikam")
-    put(client, fabrikam, status="applied")                       # 2026-11-28
-    assert (board(client)["Fabrikam"]["possibly_ghosted"], board(client)["Fabrikam"]["days_quiet"]) == (False, 0)
-    at(clock, 2026, 12, 19)
-    assert (board(client)["Fabrikam"]["possibly_ghosted"], board(client)["Fabrikam"]["days_quiet"]) == (False, 21)
-    at(clock, 2026, 12, 20)
-    assert (board(client)["Fabrikam"]["possibly_ghosted"], board(client)["Fabrikam"]["days_quiet"]) == (True, 22)
-    put(client, fabrikam, notes="They wrote back: decision in January.")     # news → the clock starts again
-    assert (board(client)["Fabrikam"]["possibly_ghosted"], board(client)["Fabrikam"]["days_quiet"]) == (False, 0)
-    at(clock, 2027, 1, 20)
+    put(client, fabrikam, status="applied")                       # 2026-11-28 → follow up on 2026-12-05
+    assert board(client)["Fabrikam"]["last_follow_up_on"] == "2026-12-05"
+    at(clock, 2027, 1, 3)
+    assert board(client)["Fabrikam"]["possibly_ghosted"] is False
+    at(clock, 2027, 1, 4)
+    assert board(client)["Fabrikam"]["possibly_ghosted"] is True
+    put(client, fabrikam, follow_up_on="2027-01-10")              # another follow-up planned: the 30 days count from it
+    assert board(client)["Fabrikam"]["possibly_ghosted"] is False
+    at(clock, 2027, 2, 9)
     assert board(client)["Fabrikam"]["possibly_ghosted"] is True
     put(client, fabrikam, status="ghosted")
     assert board(client)["Fabrikam"]["possibly_ghosted"] is False            # already marked
 
 
-def test_an_application_without_events_counts_from_its_applied_date_and_only_applied_can_be_ghosted(client, clock):
+def test_without_a_follow_up_date_the_applied_date_counts_and_only_applied_can_be_ghosted(client, clock):
     assert board(client)["Wingtip Consulting"]["days_quiet"] == 8            # applied 2026-11-20, today 2026-11-28
-    at(clock, 2026, 12, 12)
+    at(clock, 2026, 12, 20)
     cards = board(client)
-    assert (cards["Wingtip Consulting"]["possibly_ghosted"], cards["Wingtip Consulting"]["days_quiet"]) == (True, 22)
+    assert (cards["Wingtip Consulting"]["possibly_ghosted"], cards["Wingtip Consulting"]["last_follow_up_on"]) == (True, "2026-11-20")
     assert cards["Humongous Insurance"]["possibly_ghosted"] is False         # rejected
     put(client, lead_of(client, "Wingtip Consulting"), status="interview")
     at(clock, 2027, 2, 1)

@@ -172,6 +172,13 @@ MIGRATIONS: list[str] = [
     ALTER TABLE cv_runs DROP COLUMN pack_questions;
     ALTER TABLE cv_runs DROP COLUMN pack_result;
     """,
+    # Where a rejection happened (before_interview / after_interview; NULL for an Application that is not rejected,
+    # and for a rejection recorded before the stage was asked), and the day the candidate dismissed the Ghosted
+    # suggestion for an Application: it is not suggested again.
+    """
+    ALTER TABLE applications ADD COLUMN rejection_stage TEXT;
+    ALTER TABLE applications ADD COLUMN ghosted_dismissed_on TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
@@ -689,7 +696,8 @@ class Store:
             return True
 
     # ---- applications and events ---------------------------------------------------------
-    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview")
+    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview",
+                          "rejection_stage", "ghosted_dismissed_on")
 
     @staticmethod
     def _application(row: sqlite3.Row) -> dict[str, Any]:

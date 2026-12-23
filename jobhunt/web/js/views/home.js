@@ -29,19 +29,24 @@ function setupHtml() {
 }
 
 // ---- Today: what to do today, each line with its one next action -----------------------------
-const TODAY_ICON = { interviews: '🎤', follow_ups: '⏰', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', closed: '🚪' };
+const TODAY_ICON = { interviews: '🎤', follow_ups: '⏰', ghosted: '👻', deadlines: '⏳', ready: '📨', builds: '🛠', new: '🆕', start: '👋', closed: '🚪' };
 const longDate = iso => new Date(iso + 'T' + '12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 // A line has one next action (the row is its link). One kind of line has a second click that acts at once:
-// `second` — "Done · +7" after a follow-up, "Not yet · +7" for a planned project.
+// `second` — "Done · +7" after a follow-up, "Not yet · +7" for a planned project. A "Probably ghosted" line acts with
+// both: its action has a `path` too (Confirm ghosted), the second is Dismiss.
 function todayRow(i, key) {
   const who = `<span class="tdot ${esc(i.category)}"></span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
     <span class="tdetail">${esc(i.detail)}</span>`;
   const quiet = key === 'closed';
   if (!i.second) return `<a class="trow ${quiet ? 'quiet' : ''}" href="${esc(i.action.href)}">${who}<span class="btn ${quiet ? '' : 'pri'}">${esc(i.action.label)}</span></a>`;
+  const first = i.action.path ? `<button class="btn pri" data-today-second data-path="${esc(i.action.path)}" title="No reply: set the status to ghosted">${esc(i.action.label)}</button>`
+    : `<a class="btn pri" href="${esc(i.action.href)}">${esc(i.action.label)}</a>`;
+  const why = key === 'builds' ? 'Not built yet: ask again in a week' : key === 'ghosted' ? 'Still waiting: keep it as applied and do not suggest ghosted again'
+    : i.second.label === 'Sent' ? 'You sent the thank-you: this line is done' : 'You sent the follow-up: remind again in a week';
   return `<div class="trow two"><a class="tlink" href="${esc(i.action.href)}">${who}</a>
-    <span class="tacts"><a class="btn pri" href="${esc(i.action.href)}">${esc(i.action.label)}</a>${i.second ? `<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${key === 'builds' ? 'Not built yet: ask again in a week' : i.second.label === 'Sent' ? 'You sent the thank-you: this line is done' : 'You sent the follow-up: remind again in a week'}">${esc(i.second.label)}</button>` : ''}</span></div>`;
+    <span class="tacts">${first}<button class="btn" data-today-second data-path="${esc(i.second.path)}" title="${why}">${esc(i.second.label)}</button></span></div>`;
 }
 
 // the applications sent this week beside the goal of Settings — a count, nothing else.
@@ -89,6 +94,7 @@ function todayHtml() {
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.bulk ? `<button class="btn" id="today-bulk" data-today-bulk data-path="${esc(s.bulk.path)}" title="These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.">${esc(s.bulk.label)}</button>` : ''}</h3>
       ${s.key === 'interviews' ? '<p class="note tstart">The date is on the job’s Activity tab. After the interview Today asks for the thank-you.</p>' : ''}
+      ${s.key === 'ghosted' ? '<p class="note tstart">No reply 30 days after the last follow-up. Only you set ghosted: confirm it, or dismiss the suggestion and it will not come back.</p>' : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
@@ -106,7 +112,9 @@ document.addEventListener('click', async e => {
     e.target.disabled = true;
     const r = await act(api('POST', e.target.dataset.path, {}));
     if (!r) { e.target.disabled = false; return; }
-    toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : e.target.dataset.path.endsWith('/thanked') ? 'Noted — the thank-you is sent'
+    const path = e.target.dataset.path;
+    toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : path.endsWith('/thanked') ? 'Noted — the thank-you is sent'
+      : path.endsWith('/ghosted') ? 'Marked ghosted' : path.endsWith('/ghosted/dismiss') ? 'Dismissed — it stays applied'
       : r.application.status === 'interview' ? 'Noted — Today asks again in a week' : `Next follow-up on ${r.application.follow_up_on}`);
     await refreshToday();
     paintToday();
