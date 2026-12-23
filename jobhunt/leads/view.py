@@ -105,6 +105,20 @@ def applied_companies(applications: Iterable[dict[str, Any]]) -> dict[str, list[
     return out
 
 
+RUN_STATE = {"queued": "queued", "running": "running", "done": "ready", "failed": "failed"}
+
+
+def row_run(run: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The job's latest CV run as its row in the Jobs list shows it: `state` queued / running / ready / failed,
+    `reason` the first line of why it failed, `posting` whether the CV was made from the Posting (False: from the
+    title only; None: not known yet)."""
+    if run is None:
+        return None
+    reason = (run["error"] or "").strip().split("\n", 1)[0].strip() or None if run["status"] == "failed" else None
+    return {"id": run["id"], "state": RUN_STATE.get(run["status"], run["status"]), "version_id": run["version_id"],
+            "reason": reason, "posting": None if run["posting"] is None else bool(run["posting"])}
+
+
 def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """The lead as the API returns it. `applied` (`applied_companies`): when given, `also_applied` is
     the newest application to *another* job of the same company — the user should know before
@@ -116,6 +130,7 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     out["touched"] = touched(lead)
     out["alert_age"] = (today - date.fromisoformat(lead["last_alert"])).days     # days since its Last alert
     out["has_cv"] = lead["cv_versions"] > 0
+    out["cv_run"] = row_run(lead.get("cv_run"))
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)
     return out
 

@@ -35,6 +35,7 @@ export async function loadAll() {
   state.applications = apps.applications;
   state.replyRates = apps.reply_rates || [];
   state.rejections = apps.rejections || null;
+  watchRuns();
 }
 
 export async function patchLead(id, patch) {
@@ -64,6 +65,27 @@ export async function awaitAnalysis(id) {
       return;
     }
   } finally { awaiting.delete(id); }
+}
+
+// CV runs started from a row (or still going after a reload): each queued / running run is asked for every few
+// seconds — the run only, a light read; when one ends its job is read again and the lists redrawn. Stops when none is left.
+let watching = null;
+export function watchRuns() {
+  if (watching) return;
+  const tick = async () => {
+    const active = state.leads.filter(l => l.cv_run && ['queued', 'running'].includes(l.cv_run.state));
+    if (!active.length) { watching = null; return; }
+    let changed = false;
+    for (const lead of active) {
+      const run = await api('GET', `/cv-runs/${lead.cv_run.id}`).catch(() => null);
+      if (!run) continue;
+      if (run.status === 'done' || run.status === 'failed') { await refreshLead(lead.id).catch(() => null); changed = true; }
+      else if (run.status !== lead.cv_run.state) { lead.cv_run = { ...lead.cv_run, state: run.status }; changed = true; }
+    }
+    if (changed) document.dispatchEvent(new Event('jobhunt:leads'));
+    watching = setTimeout(tick, 3000);
+  };
+  watching = setTimeout(tick, 1500);
 }
 
 // Re-read one lead (after a CV run or a status change) so cards show the new chips.

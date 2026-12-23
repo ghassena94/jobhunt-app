@@ -202,6 +202,11 @@ MIGRATIONS: list[str] = [
         WHERE hidden = 1 AND archive_reason = 'stale'
           AND COALESCE(last_alert, substr(first_seen_at, 1, 10)) >= date('now', 'localtime', '-60 days');
     """,
+    # What a CV run was made from: 1 — the job's Posting, 0 — the job title only (no Posting stored and none could be
+    # read); NULL — not known yet (queued), or a run made before it was recorded.
+    """
+    ALTER TABLE cv_runs ADD COLUMN posting INTEGER;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
@@ -228,7 +233,10 @@ LEAD_SELECT = """
            (SELECT MIN(substr(h.detail, 1, 10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS first_posted,
            (SELECT MAX(substr(h.detail, -10)) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS newest_posted,
            (SELECT MAX(h.at) FROM lead_history h WHERE h.lead_id = l.id AND h.kind = 'reposted') AS news_at,
-           (SELECT k.url FROM lead_links k WHERE k.lead_id = l.id) AS own_url
+           (SELECT k.url FROM lead_links k WHERE k.lead_id = l.id) AS own_url,
+           (SELECT json_object('id', r.id, 'status', r.status, 'error', r.error_message, 'posting', r.posting,
+                               'version_id', (SELECT v.id FROM cv_versions v WHERE v.run_id = r.id))
+              FROM cv_runs r WHERE r.lead_id = l.id ORDER BY r.id DESC LIMIT 1) AS cv_run
     FROM leads l LEFT JOIN applications a ON a.lead_id = l.id
 """
 
@@ -294,6 +302,7 @@ class Store:
         check = d.pop("ws_check")
         d["posting_warning"] = bool(check) and not json.loads(check).get("ok", True)
         d["posting_facts"] = json.loads(d["posting_facts"]) if d["posting_facts"] else None
+        d["cv_run"] = json.loads(d["cv_run"]) if d["cv_run"] else None          # the job's latest CV run
         d["first_posted"] = min((day for day in (d["first_posted"], d["posted_date"]) if day), default=None)
         d["newest_posted"] = max((day for day in (d["newest_posted"], d["posted_date"]) if day), default=None)
         d["last_alert"] = d["last_alert"] or d["first_seen_at"][:10]
@@ -561,7 +570,7 @@ class Store:
                            (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), doc_id))
 
     # ---- CV runs -------------------------------------------------------------------------
-    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")
+    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model", "posting")
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
                    parent_version_id: int | None, now: str, stated: Sequence[str] = ()) -> int | None:
