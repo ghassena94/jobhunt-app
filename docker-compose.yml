@@ -2,8 +2,7 @@
 # Everything the app keeps is in ./data (database, your CV, settings, secrets, the AI logins). Never share that folder.
 services:
   jobhunt:
-    build: .
-    image: jobhunt:local
+    build: .                                   # the image is named after the folder (the compose project)
     restart: unless-stopped
     # The user the app runs as: the owner of ./data. 1000 is the first user on most Linux systems; on Windows and
     # macOS (Docker Desktop) any value works. Another Linux user: put JOBHUNT_UID / JOBHUNT_GID into a .env file.
@@ -18,7 +17,7 @@ services:
       - "127.0.0.1:${JOBHUNT_PORT:-8765}:${JOBHUNT_PORT:-8765}"
     volumes:
       - ./data:/app/data                       # everything the app keeps
-      - tectonic-cache:/cache                  # the LaTeX bundle, downloaded once
+      - tectonic-bundle:/cache                 # the LaTeX bundle, downloaded once
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null -H \"Host: 127.0.0.1:$${JOBHUNT_PORT}\" http://127.0.0.1:$${JOBHUNT_PORT}/api/health || exit 1"]
       interval: 30s
@@ -26,4 +25,6 @@ services:
       start_period: 20s
 
 volumes:
-  tectonic-cache:
+  # A new name: the volume `tectonic-cache` of an older setup was filled as root, and the app now runs as JOBHUNT_UID.
+  # A new volume takes the image's /cache (writable by every user). The old one can go: docker volume ls, docker volume rm.
+  tectonic-bundle:
