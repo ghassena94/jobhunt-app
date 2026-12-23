@@ -224,7 +224,7 @@ function renderActivity(body) {
   body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}${peoplePanel(d)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save.</p>'}
-    ${board?.possibly_ghosted ? `<div class="okbox warn">👻 No reply 30 days after the follow-up of ${esc(board.last_follow_up_on)}. Probably ghosted — set the status to <b>ghosted</b> if you agree; nothing changes until you do.</div>` : ''}
+    ${board?.possibly_ghosted ? `<div class="okbox warn">👻 Probably ghosted: ${esc(board.ghosted_detail)}. Set the status to <b>ghosted</b> if you agree; nothing changes until you do.</div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
     ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
@@ -251,7 +251,10 @@ function renderActivity(body) {
 
 async function saveApplication(changes, message) {
   const r = await putApplication(ctx.leadId, changes);
-  if (!r) return;
+  if (!r) {                                   // not saved (refused, or the stage question cancelled): the status shown stays true
+    if ($('#act-status')) $('#act-status').value = ctx.detail.application?.status || '';
+    return;
+  }
   await reloadDetail();
   toast(message);
   renderTab();
@@ -371,8 +374,11 @@ $('#drawer').addEventListener('click', async e => {
     return;
   }
   if (e.target.id === 'followup-done') {
-    const d = new Date(); d.setDate(d.getDate() + 7);
-    return saveApplication({ follow_up_on: d.toLocaleDateString('sv') }, 'Next reminder in 7 days');
+    const r = await act(api('POST', `/leads/${ctx.leadId}/application/followed-up`, {}));     // sent: it counts for Ghosted
+    if (!r) return;
+    await Promise.all([reloadDetail(), refreshApplications()]);
+    toast('Next reminder in 7 days');
+    return renderTab();
   }
   if (e.target.id === 'followup-thanked' || e.target.id === 'followup-asked') {
     const r = await act(api('POST', `/leads/${ctx.leadId}/application/${e.target.id === 'followup-thanked' ? 'thanked' : 'followed-up'}`, {}));
@@ -384,7 +390,7 @@ $('#drawer').addEventListener('click', async e => {
   if (e.target.id === 'people-edit') return editPeople();
   if (e.target.id === 'act-stage') {                 // a rejection recorded before the stage was asked
     const stage = await askRejectionStage(ctx.leadId);
-    return stage ? saveApplication({ rejection_stage: stage }, 'Rejection stage recorded') : undefined;
+    return stage ? saveApplication({ rejection_stage: stage }, 'Rejection stage recorded') : toast('Not changed');
   }
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {

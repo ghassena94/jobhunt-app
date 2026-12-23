@@ -28,7 +28,7 @@ export function appCard(a, { compact = false } = {}) {
       ${a.nudge ? `<span class="chip due" title="No reply and no follow-up planned">⏰ ${a.nudge >= 14 ? 'two weeks' : 'one week'} without a reply</span>` : ''}
       ${follow}${meet}
       ${a.status === 'to-apply' ? deadlineChip(a) : ''}
-      ${a.possibly_ghosted ? `<span class="chip due" title="No reply 30 days after the follow-up of ${esc(a.last_follow_up_on)}">👻 probably ghosted</span>` : ''}
+      ${a.possibly_ghosted ? `<span class="chip due" title="${esc(a.ghosted_detail)}">👻 probably ghosted</span>` : ''}
       ${a.status === 'rejected' ? `<span class="chip" title="Rejection stage">${a.rejection_stage ? esc(REJECTION_STAGE[a.rejection_stage]) : 'stage not recorded'}</span>` : ''}
     </div>
     ${a.next_step ? `<div class="note">Next: ${esc(a.next_step)}</div>` : ''}
@@ -95,7 +95,14 @@ async function change(leadId, body, message) {
   document.dispatchEvent(new Event('jobhunt:leads'));
 }
 
-const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+// "Done · +7": the follow-up was sent (it counts for the Ghosted suggestion), the next reminder is in a week
+async function followedUp(leadId) {
+  const r = await act(api('POST', `/leads/${leadId}/application/followed-up`, {}));
+  if (!r) return;
+  await Promise.all([refreshApplications(), refreshLead(Number(leadId)), refreshMeta()]);
+  toast('Next reminder in 7 days');
+  document.dispatchEvent(new Event('jobhunt:leads'));
+}
 
 document.addEventListener('change', e => {
   const id = e.target.dataset?.move;
@@ -105,7 +112,7 @@ document.addEventListener('change', e => {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-snooze],[data-ghost]');
   if (!t) return;
-  if (t.dataset.snooze) change(t.dataset.snooze, { follow_up_on: plusDays(7) }, 'Next reminder in 7 days');
+  if (t.dataset.snooze) followedUp(t.dataset.snooze);
   else change(t.dataset.ghost, { status: 'ghosted' }, 'Marked ghosted');
 });
 

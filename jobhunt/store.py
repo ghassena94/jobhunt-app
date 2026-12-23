@@ -820,10 +820,10 @@ class Store:
             rows = db.execute("SELECT id, at, kind, detail FROM events WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def last_event_times(self) -> dict[int, str]:
-        """lead id → the time of its newest event."""
+    def list_all_events(self) -> list[dict[str, Any]]:
+        """Every event of every lead, oldest first: `[{lead_id, at, kind, detail}]`."""
         with self._tx() as db:
-            return {r["lead_id"]: r["at"] for r in db.execute("SELECT lead_id, MAX(at) AS at FROM events GROUP BY lead_id")}
+            return [dict(r) for r in db.execute("SELECT lead_id, at, kind, detail FROM events ORDER BY at, id")]
 
     def events_of_kinds(self, kinds: tuple[str, ...]) -> list[dict[str, Any]]:
         """Every event of these kinds, oldest first: `[{lead_id, at, kind, detail}]`."""

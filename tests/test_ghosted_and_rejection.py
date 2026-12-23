@@ -1,7 +1,7 @@
 """Ghosted is suggested on Today 30 days after the last follow-up, and only the candidate sets it; a rejection
 records its Rejection stage (before any interview, or after one), counted on the Pipeline. Through the HTTP API, the
 injected clock moved by hand."""
-from tests.helpers import MUELLER, at, board, events, lead_of, line, put, section
+from tests.helpers import MUELLER, at, board, events, lead_of, line, put, section, today
 
 
 def ghosted(client) -> list[str]:
@@ -18,44 +18,61 @@ def rejections(client) -> dict:
 
 # ---- Probably ghosted -----------------------------------------------------------------------------------
 
-def test_an_application_is_suggested_as_ghosted_30_days_after_its_last_follow_up_and_not_at_29(client, clock):
+def test_an_application_is_suggested_as_ghosted_30_days_after_it_was_sent_and_not_at_29(client, clock):
     lead = lead_of(client, MUELLER)
-    put(client, lead, status="applied")                                     # 2026-11-28 → follow up on 2026-12-05
-    at(clock, 2027, 1, 3)                                                   # 29 days after the follow-up date
+    put(client, lead, status="applied")                                     # 2026-11-28; a follow-up planned, not sent
+    at(clock, 2026, 12, 27)                                                 # 29 days
     assert MUELLER not in ghosted(client) and board(client)[MUELLER]["possibly_ghosted"] is False
-    at(clock, 2027, 1, 4)                                                   # 30 days
+    at(clock, 2026, 12, 28)                                                 # 30 days
     item = line(client, "ghosted", MUELLER)
-    assert item["detail"] == "applied on 2026-11-28 · no reply 30 days after the follow-up of 2026-12-05"
+    assert item["detail"] == "no reply 30 days after you applied on 2026-11-28"
+    assert board(client)[MUELLER]["ghosted_detail"] == item["detail"]       # one wording, wherever it is shown
     assert item["action"]["label"] == "Confirm ghosted" and item["action"]["path"] == f"/leads/{lead['id']}/application/ghosted"
     assert item["second"] == {"label": "Dismiss", "path": f"/leads/{lead['id']}/application/ghosted/dismiss"}
     assert line(client, "follow_ups", MUELLER) is None                      # one line, not a follow-up as well
     assert board(client)[MUELLER]["possibly_ghosted"] is True
     assert board(client)[MUELLER]["status"] == "applied"                    # suggested, never set
+    assert today(client)["ghosted_after_days"] == 30
 
 
-def test_without_a_follow_up_date_the_day_it_was_sent_counts(client, clock):
-    at(clock, 2026, 12, 19)                                                 # Wingtip: applied 2026-11-20, no follow-up date
+def test_the_30_days_count_from_the_last_follow_up_sent_not_from_a_planned_date(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied", follow_up_on="2027-01-10")          # planned far ahead: does not count
+    at(clock, 2026, 12, 6)
+    assert post(client, f"/leads/{lead['id']}/application/followed-up").status_code == 200     # sent on 2026-12-06
+    at(clock, 2027, 1, 4)
+    assert MUELLER not in ghosted(client)
+    at(clock, 2027, 1, 5)
+    assert line(client, "ghosted", MUELLER)["detail"] == "applied on 2026-11-28 · no reply 30 days after your follow-up on 2026-12-06"
+    put(client, lead, follow_up_on="2027-03-01")                            # moving the planned date is no reply
+    assert MUELLER in ghosted(client)
+
+
+def test_without_a_follow_up_the_day_it_was_sent_counts(client, clock):
+    at(clock, 2026, 12, 19)                                                 # Wingtip: applied 2026-11-20
     assert "Wingtip Consulting" not in ghosted(client)
     at(clock, 2026, 12, 20)
     assert "Wingtip Consulting" in ghosted(client)
     assert "Humongous Insurance" not in ghosted(client)                     # rejected: nothing to suggest
 
 
-def test_a_follow_up_sent_moves_the_suggestion_on(client, clock):
+def test_a_reply_recorded_after_the_last_follow_up_means_it_is_not_ghosted(client, clock):
     lead = lead_of(client, MUELLER)
-    put(client, lead, status="applied")                                     # follow-up on 2026-12-05
-    at(clock, 2026, 12, 6)
-    assert post(client, f"/leads/{lead['id']}/application/followed-up").status_code == 200     # next one on 2026-12-13
-    at(clock, 2027, 1, 4)
-    assert MUELLER not in ghosted(client)
-    at(clock, 2027, 1, 12)
-    assert MUELLER in ghosted(client)
+    put(client, lead, status="applied")
+    at(clock, 2026, 12, 10)
+    put(client, lead, notes="They replied: decision after the holidays.")
+    at(clock, 2027, 2, 1)
+    assert MUELLER not in ghosted(client) and board(client)[MUELLER]["possibly_ghosted"] is False
+    at(clock, 2027, 2, 2)
+    post(client, f"/leads/{lead['id']}/application/followed-up")            # asked again on 2027-02-02
+    at(clock, 2027, 3, 4)
+    assert MUELLER in ghosted(client)                                       # 30 days without a reply to that
 
 
 def test_confirm_sets_ghosted(client, clock):
     lead = lead_of(client, MUELLER)
     put(client, lead, status="applied")
-    at(clock, 2027, 1, 4)
+    at(clock, 2026, 12, 28)
     r = post(client, f"/leads/{lead['id']}/application/ghosted")
     assert r.status_code == 200, r.text
     assert r.json()["application"]["status"] == "ghosted"
@@ -65,16 +82,39 @@ def test_confirm_sets_ghosted(client, clock):
     assert post(client, f"/leads/{lead['id']}/application/ghosted").status_code == 409        # nothing waits any more
 
 
-def test_dismiss_removes_the_suggestion_and_it_does_not_return(client, clock):
+def test_dismiss_removes_the_suggestion_until_a_new_follow_up_is_sent(client, clock):
     lead = lead_of(client, MUELLER)
     put(client, lead, status="applied")
-    at(clock, 2027, 1, 4)
+    at(clock, 2026, 12, 28)
     r = post(client, f"/leads/{lead['id']}/application/ghosted/dismiss")
     assert r.status_code == 200, r.text
     assert MUELLER not in ghosted(client) and board(client)[MUELLER]["possibly_ghosted"] is False
-    at(clock, 2027, 6, 1)
+    at(clock, 2027, 1, 20)
     assert MUELLER not in ghosted(client) and board(client)[MUELLER]["status"] == "applied"
     assert line(client, "follow_ups", MUELLER) is not None                  # the follow-up it was is still due
+    post(client, f"/leads/{lead['id']}/application/followed-up")            # a new follow-up: the dismissal is spent
+    assert board(client)[MUELLER]["ghosted_dismissed_on"] is None
+    at(clock, 2027, 2, 18)
+    assert MUELLER not in ghosted(client)
+    at(clock, 2027, 2, 19)
+    assert MUELLER in ghosted(client)
+
+
+def test_leaving_applied_ends_a_dismissal(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    at(clock, 2026, 12, 28)
+    post(client, f"/leads/{lead['id']}/application/ghosted/dismiss")
+    put(client, lead, status="interview")
+    assert board(client)[MUELLER]["ghosted_dismissed_on"] is None
+
+
+def test_a_malformed_date_from_an_older_version_does_not_break_the_board(client, deps, clock):
+    wingtip = lead_of(client, "Wingtip Consulting")
+    deps.store.upsert_application(wingtip["id"], now="2026-11-28T12:00:00+00:00", applied_on="20.11.2026")
+    at(clock, 2027, 6, 1)
+    assert board(client)["Wingtip Consulting"]["possibly_ghosted"] is False
+    assert "Wingtip Consulting" not in ghosted(client)
 
 
 def test_ghosted_is_never_set_without_the_candidate(client, clock):

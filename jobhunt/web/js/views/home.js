@@ -2,7 +2,7 @@ import { esc, toast } from '../util.js';
 import { fetchJobsButton } from '../alerts.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
-import { AGE, CATEGORY, alertOnly, isApplied, loadAll, refreshToday, setToday, state } from '../state.js';
+import { AGE, CATEGORY, alertOnly, isApplied, loadAll, refreshApplications, refreshLead, refreshMeta, refreshToday, setToday, state } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
   <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
@@ -94,7 +94,7 @@ function todayHtml() {
         ${s.key === 'new' || s.key === 'start' ? `<button class="btn" id="today-seen" title="${s.key === 'start' ? 'You have looked at these: from now on this place lists the leads that arrive' : 'You have looked at these: only leads that arrive later are new'}">Seen — clear the list</button>` : ''}
         ${s.bulk ? `<button class="btn" id="today-bulk" data-today-bulk data-path="${esc(s.bulk.path)}" title="These jobs can no longer be applied to. Nothing is deleted: postings, CVs and applications stay.">${esc(s.bulk.label)}</button>` : ''}</h3>
       ${s.key === 'interviews' ? '<p class="note tstart">The date is on the job’s Activity tab. After the interview Today asks for the thank-you.</p>' : ''}
-      ${s.key === 'ghosted' ? '<p class="note tstart">No reply 30 days after the last follow-up. Only you set ghosted: confirm it, or dismiss the suggestion and it will not come back.</p>' : ''}
+      ${s.key === 'ghosted' ? `<p class="note tstart">No reply ${esc(T.ghosted_after_days)} days after you applied or last followed up. Only you set ghosted: confirm it, or dismiss the suggestion — it comes back only after another follow-up without a reply.</p>` : ''}
       ${s.key === 'builds' ? '<p class="note tstart">Projects you said you would build. A plan is not on your CV and not in your bullet bank — only what you then write that you built is.</p>' : ''}
       ${s.key === 'start' ? '<p class="note tstart">All your leads were imported at once, so none of them counts as new. These are the newest to begin with — jobs a working student can take (no internship, no full-time job, nothing above 20 h), in Berlin or remote; a job that is in two of your lists is shown once. Open one, read its posting, then save it (the bookmark on its card) or hide it. “Seen” ends this list — from then on new leads appear here.</p>' : ''}
       ${s.items.map(i => todayRow(i, s.key)).join('')}
@@ -110,13 +110,16 @@ function paintToday() {
 document.addEventListener('click', async e => {
   if (e.target.matches?.('[data-today-second]')) {  // "Done · +7", "Not yet · +7" — a date moves, nothing else
     e.target.disabled = true;
-    const r = await act(api('POST', e.target.dataset.path, {}));
-    if (!r) { e.target.disabled = false; return; }
     const path = e.target.dataset.path;
+    const r = await act(api('POST', path, {}));
+    if (!r) { e.target.disabled = false; await refreshToday(); paintToday(); return; }     // e.g. changed elsewhere meanwhile
     toast(r.idea ? `Planned for ${r.idea.todo.build_by} now` : path.endsWith('/thanked') ? 'Noted — the thank-you is sent'
       : path.endsWith('/ghosted') ? 'Marked ghosted' : path.endsWith('/ghosted/dismiss') ? 'Dismissed — it stays applied'
       : r.application.status === 'interview' ? 'Noted — Today asks again in a week' : `Next follow-up on ${r.application.follow_up_on}`);
-    await refreshToday();
+    const lead = r.application?.lead_id;
+    // a status or a date changed: the Pipeline, the job and the sidebar counts read it again too
+    await Promise.all([refreshToday(), ...(lead ? [refreshApplications(), refreshLead(lead), refreshMeta()] : [])]);
+    if (lead) document.dispatchEvent(new Event('jobhunt:leads'));
     paintToday();
     return;
   }

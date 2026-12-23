@@ -296,11 +296,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     for app in board:
         if app["lead_id"] in listed or not app["possibly_ghosted"]:
             continue
-        detail = f"no reply {GHOSTED_AFTER_DAYS} days after the " + (
-            f"follow-up of {app['follow_up_on']}" if app["follow_up_on"] else f"application of {app['applied_on']}")
-        if app["follow_up_on"] and app["applied_on"]:
-            detail = f"applied on {app['applied_on']} · {detail}"
-        item = _item(app["lead_id"], app["company"], app["title"], app["category"], detail, "Confirm ghosted", "activity")
+        item = _item(app["lead_id"], app["company"], app["title"], app["category"], app["ghosted_detail"], "Confirm ghosted", "activity")
         item["action"]["path"] = f"/leads/{app['lead_id']}/application/ghosted"
         item["second"] = {"label": "Dismiss", "path": f"/leads/{app['lead_id']}/application/ghosted/dismiss"}
         sections["ghosted"].append(item)
@@ -394,4 +390,4 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     return {"date": today.isoformat(), "since": since, "sections": out,
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),  # a suggestion is not something that waits
             "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts),
-            "review": weekly_review(store, today, weekly_goal, sections)}
+            "review": weekly_review(store, today, weekly_goal, sections), "ghosted_after_days": GHOSTED_AFTER_DAYS}

@@ -100,9 +100,9 @@ Home → **Today** lists what needs you, most urgent first:
   **Prep**. An application in the interview stage without a date asks for the date. See §9.
 - **Follow-ups due** — applications without an answer; after an interview: the thank-you, later the question how
   it stands.
-- **👻 Probably ghosted** — applications still *applied* with no reply 30 days after the last follow-up date (or,
-  without one, the day you applied). **Confirm ghosted** sets the status; **Dismiss** keeps it *applied* and the
-  suggestion does not come back. The app never sets ghosted on its own. See §9.
+- **👻 Probably ghosted** — applications still *applied* with no reply 30 days after the last follow-up you sent
+  (or, without one, the day you applied). **Confirm ghosted** sets the status; **Dismiss** keeps it *applied*. The
+  app never sets ghosted on its own. See §9.
 - **Closing this week** — saved jobs with a deadline.
 - **Ready to send** — jobs that already have a CV and a cover letter.
 - **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
@@ -509,10 +509,11 @@ If you cleared the follow-up date, Today still reminds you **after one week** an
 a reply ("14 days ago, no reply — two weeks: follow up once more, or move on") — until you set a date, press
 **Done · +7** (on the Today line or the Pipeline card: you followed up, ask again in a week), or the application
 has news: a status that changed, a note, a next step. Editing a date is no news — the reminder stays.
-With no reply **30 days after the last follow-up date** (without a follow-up date: after the day you applied) the
-application is **probably ghosted**: Today lists it under **👻 Probably ghosted** with **Confirm ghosted** and
-**Dismiss**, and the Pipeline card offers **Mark ghosted**. Only you set the status; a dismissed suggestion does not
-come back. Above the
+With no reply **30 days after the last follow-up you sent** (**Done · +7**; without one: after the day you applied)
+the application is **probably ghosted**. Anything you recorded on it since — a note, a next step, an interview, a
+status — counts as a reply; moving the planned follow-up date does not. Today lists it under **👻 Probably ghosted**
+with **Confirm ghosted** and **Dismiss**, and the Pipeline card offers **Mark ghosted**. Only you set the status. A
+dismissed suggestion comes back only after you follow up again and another 30 days pass without a reply. Above the
 board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV (the
 category of the CV you **chose** for the application), how
 many were answered (interview, offer or rejection) and how many led to an interview. A hint about which CV

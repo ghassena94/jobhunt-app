@@ -155,6 +155,8 @@ def set_status(lead_id: int, status: str | None, *, applied_on: str | None = Non
         fields["notes"] = notes
     if meeting is not _KEEP and meeting != (before or {}).get("interview"):
         fields["interview"] = meeting or ""
+    if ends_as != "applied" and (before or {}).get("ghosted_dismissed_on"):
+        fields["ghosted_dismissed_on"] = None                # the dismissal was for the wait that has now ended
     if rejection_stage is not None:
         fields["rejection_stage"] = rejection_stage
     elif ends_as != "rejected" and (before or {}).get("rejection_stage"):
@@ -252,7 +254,8 @@ def followed_up(lead_id: int, *, store: Store, clock: Callable[[], datetime]) ->
         store.upsert_application(lead_id, now=now, today=today.isoformat(), interview={**meeting, "followed_up_on": today.isoformat()})
         store.add_event(lead_id, now, "followed_up", f"after the interview — next reminder on {next_on}")
     else:
-        store.upsert_application(lead_id, now=now, today=today.isoformat(), follow_up_on=next_on)
+        # a new follow-up: a dismissed Ghosted suggestion may come back after another 30 days without a reply
+        store.upsert_application(lead_id, now=now, today=today.isoformat(), follow_up_on=next_on, ghosted_dismissed_on=None)
         store.add_event(lead_id, now, "followed_up", f"next follow-up on {next_on}")
     return store.get_application(lead_id)
 
@@ -344,35 +347,66 @@ def _local_day(text: str) -> date:
     return local_day(datetime.fromisoformat(text))
 
 
+def _day(text: str | None) -> date | None:
+    """A stored day, or None when there is none — or it is no day (a value from an older version)."""
+    try:
+        return date.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+
+
+# What is not a reply from the employer: the app's own follow-up planning, the follow-up the candidate sent, the
+# dismissed suggestion, and the marking as applied itself.
+_NOT_A_REPLY = ("follow_up", "followed_up", "ghosted_dismissed")
+
+
+def _ghost_events(store: Store) -> dict[int, list[dict[str, Any]]]:
+    out: dict[int, list[dict[str, Any]]] = {}
+    for event in store.list_all_events():
+        out.setdefault(event["lead_id"], []).append(event)
+    return out
+
+
+def _ghosted(app: Mapping[str, Any], events: Any, today: date) -> str | None:
+    """Is Ghosted suggested for this Application — and why, in the one wording the app shows? Status `applied`, not
+    dismissed, and no reply `GHOSTED_AFTER_DAYS` days after the last follow-up sent (the newest "Done" — else the day it
+    was sent): nothing but follow-up planning recorded on it since."""
+    applied_on = _day(app["applied_on"])
+    if app["status"] != "applied" or app["ghosted_dismissed_on"] or applied_on is None:
+        return None
+    sent = [_local_day(e["at"]) for e in events if e["kind"] == "followed_up"]
+    since = max([applied_on, *sent])
+    replied = any(_local_day(e["at"]) > since for e in events
+                  if e["kind"] not in _NOT_A_REPLY and not (e["kind"] == "status" and (e["detail"] or "") in _MARKED_APPLIED))
+    if replied or (today - since).days < GHOSTED_AFTER_DAYS:
+        return None
+    if since == applied_on:
+        return f"no reply {GHOSTED_AFTER_DAYS} days after you applied on {applied_on.isoformat()}"
+    return f"applied on {applied_on.isoformat()} · no reply {GHOSTED_AFTER_DAYS} days after your follow-up on {since.isoformat()}"
+
+
 def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
     """Every Application as the board shows it. Derived at read time, never stored:
     `follow_up_due` (the follow-up date has come and the application is still open),
-    `days_quiet` (days since the last thing that happened: an event, else the applied / created date),
-    `last_follow_up_on` (the follow-up date, else the day it was sent),
-    `possibly_ghosted` (status `applied`, 30 days or more after `last_follow_up_on`, and the candidate has not dismissed
-    the suggestion — a suggestion only: the status changes when the candidate confirms),
+    `possibly_ghosted` / `ghosted_detail` (`_ghosted`: a suggestion only — the status changes when the candidate
+    confirms),
     `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
     from .leads.view import closing
-    last_event, last_news = store.last_event_times(), _last_news(store)
+    last_news, ghost_events = _last_news(store), _ghost_events(store)
     closes = {lead["id"]: closing(lead, today) for lead in store.list_leads()}
     out = []
     for app in store.list_applications():
         deadline = closes.get(app["lead_id"], {})
         app["closes_on"], app["closes_in_days"] = deadline.get("closes_on"), deadline.get("closes_in_days")
-        days = [date.fromisoformat(d) for d in (app["applied_on"], app["created_on"]) if d]
-        if app["lead_id"] in last_event:
-            days.append(_local_day(last_event[app["lead_id"]]))
-        quiet = max(0, (today - max(days)).days) if days else 0
-        app["days_quiet"] = quiet
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
             and app["status"] in FOLLOW_UP_STATUSES
-        app["last_follow_up_on"] = app["follow_up_on"] or app["applied_on"]
-        app["possibly_ghosted"] = (app["status"] == "applied" and bool(app["last_follow_up_on"]) and not app["ghosted_dismissed_on"]
-                                   and (today - date.fromisoformat(app["last_follow_up_on"])).days >= GHOSTED_AFTER_DAYS)
+        app["ghosted_detail"] = _ghosted(app, ghost_events.get(app["lead_id"], ()), today)
+        app["possibly_ghosted"] = app["ghosted_detail"] is not None
         # how long ago it was sent — and, with no reply, no follow-up planned and a week without news (by
         # `_last_news`, not any event), the reminder of one week (7) or two (14). Once Ghosted is suggested, that is
         # the line.
-        since = (today - date.fromisoformat(app["applied_on"])).days if app["applied_on"] and app["status"] != "to-apply" else None
+        sent_on = _day(app["applied_on"])
+        since = (today - sent_on).days if sent_on and app["status"] != "to-apply" else None
         app["days_since_applied"] = max(0, since) if since is not None else None
         news = last_news.get(app["lead_id"])
         no_news = news is None or (today - news).days >= NUDGE_DAYS[0]

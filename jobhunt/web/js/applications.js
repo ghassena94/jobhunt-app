@@ -11,7 +11,7 @@ export const REJECTION_STAGE = { before_interview: 'before any interview', after
 
 export async function askRejectionStage(leadId) {
   const had = state.applications.find(a => a.lead_id === Number(leadId));
-  const after = !!had && (had.status === 'interview' || !!had.interview);
+  const after = !!had && (['interview', 'offer'].includes(had.status) || !!had.interview);
   const body = `<div style="display:grid;gap:6px;margin:4px 0">${Object.entries(REJECTION_STAGE).map(([k, label]) =>
     `<label class="ctlrow" style="cursor:pointer"><input type="radio" name="rej-stage" value="${k}" ${(k === 'after_interview') === after ? 'checked' : ''}> <span>Rejected ${label}</span></label>`).join('')}</div>
     <p class="note">Counted on the Pipeline, so you can see whether your CVs get you to interviews.</p>`;
@@ -28,7 +28,9 @@ export async function putApplication(leadId, body) {
   } catch (e) {
     if (e.code === 'rejection_stage_needed') {
       const stage = await askRejectionStage(leadId);
-      return stage ? putApplication(leadId, { ...body, rejection_stage: stage }) : null;
+      if (stage) return putApplication(leadId, { ...body, rejection_stage: stage });
+      toast('Not changed');
+      return null;
     }
     if (e.code !== 'already_applied') { if (e.code !== 'offline') toast(e.message); return null; }
     const ok = await dialog({ title: 'A second application at this company?', ok: 'Yes, apply here too', cancel: 'No, leave it',

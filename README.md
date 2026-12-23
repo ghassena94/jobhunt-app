@@ -60,7 +60,7 @@ It disappears after your first CV.
    job page → applied → follow-up date) and, once applied, a follow-up e-mail draft. Status, dates and notes
    live in the app's database only. Statuses: to-apply, applied, interview, offer, rejected (always with its
    Rejection stage: before any interview or after one, counted on the Pipeline) and ghosted — Today suggests
-   ghosted 30 days after the last follow-up without a reply, and only you confirm it.
+   ghosted 30 days after your last follow-up (or the day you applied) without a reply, and only you confirm it.
 
 Good to know:
 
