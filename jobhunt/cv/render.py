@@ -16,11 +16,11 @@ from .layout import FIXED_TITLES, Layout, apply_links
 
 RULE = "%" + "-" * 70 + "\n"
 
-# ATS (T40): tectonic stores an fi / fl / ff ligature as ONE sign (U+FB0x) in the PDF's text, so a strict keyword
+# ATS: tectonic stores an fi / fl / ff ligature as ONE sign (U+FB0x) in the PDF's text, so a strict keyword
 # search does not find "workflows" in "workﬂows". Under XeTeX (tectonic) an unbreakable zero-width space between
 # f and a following f, i or l keeps the letters apart; pdfLaTeX (Overleaf's default) does not know the primitive
 # and skips the line. Glue, not a kern: after an explicit kern TeX gives up hyphenating the word before it, and
-# a long German word then sticks out of the margin (seen in a real run, VERIFICATION §7).
+# a long German word then sticks out of the margin (seen in a real run).
 NO_LIGATURES = ("\\ifdefined\\XeTeXinterchartoks\\XeTeXinterchartokenstate=1 "
                 "\\newXeTeXintercharclass\\jobhuntf \\newXeTeXintercharclass\\jobhuntl "
                 "\\XeTeXcharclass`\\f=\\jobhuntf \\XeTeXcharclass`\\i=\\jobhuntl \\XeTeXcharclass`\\l=\\jobhuntl "
@@ -29,7 +29,7 @@ NO_LIGATURES = ("\\ifdefined\\XeTeXinterchartoks\\XeTeXinterchartokenstate=1 "
 _BEGIN = "\\begin{document}"
 
 # What the app translates itself. Entry titles, employers, places and project types stay in the
-# Bank's language (D-19); bullet texts and the summary come translated from the AI.
+# Bank's language; bullet texts and the summary come translated from the AI.
 I18N = {
     "en": {
         "sections": {"summary": "Professional Summary", "education": "Education", "work": "Work Experience"},
@@ -42,7 +42,7 @@ I18N = {
                    "Skills": "Kenntnisse", "Programming": "Programmierung", "AI / ML": "KI / ML",
                    "AI / Automation": "KI / Automatisierung", "Data / Cloud": "Daten / Cloud", "Data": "Daten",
                    "Business / Product": "Business / Produkt", "Technical": "Technik", "Languages": "Sprachen",
-                   # what a section is often renamed to (T99) — a title that is not listed is printed as it was typed
+                   # what a section is often renamed to — a title that is not listed is printed as it was typed
                    "Professional Summary": "Kurzprofil", "Summary": "Kurzprofil", "Profile": "Profil",
                    "Education": "Ausbildung", "Work Experience": "Berufserfahrung",
                    "Professional Experience": "Berufserfahrung", "Experience": "Erfahrung",
@@ -98,7 +98,7 @@ def _language_item(item: str, table: dict) -> str:
 
 def item_tex(text: str) -> str:
     """One bullet as a line of cv.tex. `\\item` reads a "[" that follows it as its optional argument — the
-    text up to "]" would replace the bullet sign (review 2) — so a bullet that starts with one gets a
+    text up to "]" would replace the bullet sign — so a bullet that starts with one gets a
     thin space in front: it ends the search for the argument and is read back as a plain space."""
     tex = rich_to_tex(text)
     return "\\item " + ("\\," if tex.lstrip().startswith("[") else "") + tex
@@ -111,7 +111,7 @@ def _section(title: str, body: str) -> str:
 def document_preamble(preamble: str, language: str, extra: str = "") -> str:
     """The Base CV's preamble (class, fonts, the name and address header) for a document in `language`:
     German hyphenation for a German one, no ligature signs in the PDF text, and `extra` — lines of the
-    app — last before the document begins. The CV and the cover letter (T69) both start with it."""
+    app — last before the document begins. The CV and the cover letter both start with it."""
     if language == "de":
         preamble = preamble.replace("[english]{babel}", "[ngerman]{babel}")
     if _BEGIN not in preamble:
@@ -125,7 +125,7 @@ def document_preamble(preamble: str, language: str, extra: str = "") -> str:
 class _Printed:
     """What the app itself writes into a CV of one language: section titles, skill-group labels, the words of
     a date range, the names of languages. `render_cv` prints with it and `printed_text` reads with it, so
-    the Keywords tab and the page can not disagree (T72). `layout` (T99): the section titles the user
+    the Keywords tab and the page can not disagree. `layout`: the section titles the user
     renamed — a rename is of the English title and is translated like any title."""
 
     def __init__(self, language: str, layout: Layout | None = None):
@@ -142,7 +142,7 @@ class _Printed:
         return self.title(self.renamed.get(text, text))
 
     def text(self, text: str) -> str:
-        """A bullet or the summary as it is printed: per cent the way the CV's language writes it (T162)."""
+        """A bullet or the summary as it is printed: per cent the way the CV's language writes it."""
         return percent_style(text, self.language)
 
     def title(self, text: str) -> str:
@@ -157,12 +157,12 @@ class _Printed:
 
 def _drafted(profile: Profile, draft: CvDraft) -> list:
     """(Entry, bullets) for the entries the draft includes, in its order. An entry of the Base CV that has no
-    bullet anywhere (a degree with nothing under it — iteration 11) is a header only: there is nothing to choose,
+    bullet anywhere (a degree with nothing under it) is a header only: there is nothing to choose,
     so it is printed whatever the draft says, at its place in the Bank's order."""
     out = []
     for entry_draft in draft.entries:
         entry = profile.entry(entry_draft.entry_id)
-        # T200: a degree or a job the draft lists without a bullet is a heading; a project without one is not printed
+        # A degree or a job the draft lists without a bullet is a heading; a project without one is not printed
         if entry is not None and (entry_draft.bullets or entry.section != "projects"):
             out.append((entry, entry_draft.bullets))
     order = {e.id: i for i, e in enumerate(profile.entries)}
@@ -201,12 +201,12 @@ def _skills(profile: Profile, draft: CvDraft, printed: _Printed) -> list[tuple[s
 
 def printed_sections(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> list[tuple[str, list]]:
     """(printed section title, [(Entry, its bullets of the draft)]) as `render_cv` prints them, in the page's order —
-    what "Edit this CV" shows (T201)."""
+    what "Edit this CV" shows."""
     return _sections(_drafted(profile, draft), _Printed(draft.language, layout))
 
 
 def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str:
-    """`layout` (T99): the link texts of the header and the section titles the user changed."""
+    """`layout`: the link texts of the header and the section titles the user changed."""
     printed = _Printed(draft.language, layout)
     preamble = apply_links(document_preamble(profile.preamble, draft.language), (layout or Layout()).link_labels)
 
@@ -220,7 +220,7 @@ def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) ->
         return "\n" + "\n".join(out) + "\n"
 
     parts = [preamble, "\n"]
-    if draft.summary.strip():                                  # T200: a CV may be without its summary
+    if draft.summary.strip():                                  # A CV may be without its summary
         parts.append(_section(printed.section("summary"), rich_to_tex(printed.text(draft.summary)) + "\n"))
     for title, chosen in _sections(_drafted(profile, draft), printed):
         parts.append(_section(title, entries_block(chosen)))
@@ -235,7 +235,7 @@ def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) ->
 def printed_text(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> list[str]:
     """Every piece of text `render_cv` puts on the page for this draft, in the page's order and the CV's
     language (rich text, `**bold**` kept): section titles, entry headers, bullets, skill labels and items.
-    What reads the CV without the PDF — keyword coverage (T72) — reads this."""
+    What reads the CV without the PDF — keyword coverage — reads this."""
     printed = _Printed(draft.language, layout)
     out = [printed.section("summary"), printed.text(draft.summary)] if draft.summary.strip() else []
     for title, chosen in _sections(_drafted(profile, draft), printed):

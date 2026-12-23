@@ -1,4 +1,4 @@
-"""Bullet-bank routes (T104): the entries a bullet can go to, the preview of the change, and the write —
+"""Bullet-bank routes: the entries a bullet can go to, the preview of the change, and the write —
 which happens only here, only on the user's click."""
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def add_bullet(body: BulletBody, request: Request):
 
 @router.get("/bank/hygiene")
 def bank_hygiene(request: Request):
-    """T168: numbers that several bullets of the bank state, and bullets that say nearly the same. Read-only — the
+    """Numbers that several bullets of the bank state, and bullets that say nearly the same. Read-only — the
     report never changes `master_cv.tex`; what to do about it is the owner's decision."""
     from ..bankhygiene import bank_report
     try:

@@ -2,7 +2,7 @@
 
 `write_cover_letter` returns plain text (greeting, paragraphs, closing). A greeting that names a person the
 posting does not name, or a closing that says more than a closing line and the name, is replaced by the plain
-one and reported; the user edits the rest. It is text for an e-mail or a form, never LaTeX (D-20).
+one and reported; the user edits the rest. It is text for an e-mail or a form, never LaTeX.
 """
 from __future__ import annotations
 

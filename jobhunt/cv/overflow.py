@@ -1,11 +1,11 @@
-"""Lines that stick out of the right margin (T52).
+"""Lines that stick out of the right margin.
 
 TeX says so itself: a line it could not break is an "Overfull \\hbox" in the log (`compile.overfull_lines`).
 This module decides which of them matter (`body_overfull`), offers the one repair that changes no word
 (`loosen` — TeX may stretch the spaces of a paragraph further before it lets a word stick out) and
 names the bullet behind what is left (`margin_findings`). Pure; nothing here compiles or calls an AI.
 
-Found by eye in a real German run (VERIFICATION §7): two lines ran 7 and 26 pt past the margin and
+Found by eye in a real German run: two lines ran 7 and 26 pt past the margin and
 nothing in the app said so.
 """
 from __future__ import annotations

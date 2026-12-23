@@ -11,11 +11,11 @@ def save_posting(store, lead_id: int, text: str, source: str, at: str, url: str 
     """Store the posting of a lead together with its working-student check and its facts."""
     check = working_student_check(text, (meta or {}).get("employment") or ())
     return store.put_posting(lead_id, text, source, at, url=url, ws_check=check.to_dict(), facts=posting_facts(text, meta),
-                             language=detect(text))                # read once, here (T63)
+                             language=detect(text))                # read once, here
 
 
 def hand_over(store, url: str, text: str, at: str) -> tuple[int | None, dict | None]:
-    """Text the user selected on a job page (the bookmarklet, T26): stored as the Posting of the lead
+    """Text the user selected on a job page (the bookmarklet): stored as the Posting of the lead
     that has this page among its links — matched by the lead's dedupe keys only, nothing is requested.
     Returns (lead id, posting), or (None, None) for a page no lead knows. Raises ValueError unless
     `url` is an http(s) link and there is text."""
@@ -41,13 +41,13 @@ def backfill_facts(store) -> int:
     rows = store.postings_without_facts()
     for lead_id, text in rows:
         store.set_posting_facts(lead_id, posting_facts(text))
-    late = store.postings_without_fact("deadline")                # facts stored before T31: what they have stays
+    late = store.postings_without_fact("deadline")                # facts stored before the deadline was read: what they have stays
     for lead_id, text, facts in late:
         store.set_posting_facts(lead_id, {**facts, "deadline": text_deadline(text)})
-    for lead_id, text, facts in store.postings_without_fact("start_date"):      # stored before T163
+    for lead_id, text, facts in store.postings_without_fact("start_date"):      # stored before the start date was read
         store.set_posting_facts(lead_id, {**facts, "start_date": start_day(text)})
         late.append((lead_id, text, facts))
-    unread = store.postings_without_language()                    # stored before T63
+    unread = store.postings_without_language()                    # stored before the language was detected
     for lead_id, text in unread:
         store.set_posting_language(lead_id, detect(text))
     return len(rows) + len(late) + len(unread)

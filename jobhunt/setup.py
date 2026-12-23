@@ -1,4 +1,4 @@
-"""First run (T49) — the three things a new install needs, in order: connect an AI, check the CV
+"""First run — the three things a new install needs, in order: connect an AI, check the CV
 repo, make the first CV. `first_run` derives them from what is there; nothing is stored and nothing
 is dismissed: the card is gone when an AI is connected and one CV has been made in the app.
 """
@@ -13,7 +13,7 @@ from .profile import CATEGORIES, ProfileError, load_profile
 from .store import Store
 
 SETTINGS = "#/settings"
-PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key"}     # as Settings calls them (T86)
+PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key"}     # as Settings calls them
 
 
 def _step(key: str, title: str, done: bool, detail: str, action: dict[str, str] | None) -> dict[str, Any]:
@@ -26,7 +26,7 @@ CONNECT = "#/connect"
 def _repo_step(cv_repo: Path, tectonic: dict[str, Any]) -> dict[str, Any]:
     action = {"label": "Open Settings", "href": SETTINGS}
     title = "Check your CV repo"
-    if not Path(cv_repo).is_dir():                              # a new install (iteration 11): nothing is connected yet
+    if not Path(cv_repo).is_dir():                              # a new install: nothing is connected yet
         return _step("cv_repo", "Connect your CV", False,
                      f"No folder at {cv_repo} — choose the folder on this Mac that holds your CV (a GitHub clone or plain "
                      "files). JobHunt reads your CV from it.", {"label": "Connect your CV", "href": CONNECT})
@@ -71,7 +71,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
                else "Use your Claude subscription (no key needed) or paste an Anthropic API key — then press Test connection.",
                {"label": "Connect AI", "href": SETTINGS})
     lead = best_first_lead(store, today)
-    href = f"#/lead/{lead['id']}/make" if lead else "#/jobs/all"       # T83: the posting first, then the CV
+    href = f"#/lead/{lead['id']}/make" if lead else "#/jobs/all"       # The posting first, then the CV
     how = "paste its posting, press Generate — about a minute."
     detail = ("You have made a CV." if made
               else "Add a job you found — “＋ Add job”, top right — then paste its posting and press Generate." if connected and not store.list_leads()

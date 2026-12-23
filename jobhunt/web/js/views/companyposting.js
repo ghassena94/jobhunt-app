@@ -1,4 +1,4 @@
-// T183 (IDEAS #158): the company's own posting for a job whose only link is LinkedIn. LinkedIn is never read, so the
+// The company's own posting for a job whose only link is LinkedIn. LinkedIn is never read, so the
 // app looks where the company lists the job itself — its public job board. Every request is behind a click, no AI is
 // involved, and nothing is stored about the job until the user says "This is the job".
 import { $, esc, safeUrl, toast } from '../util.js';

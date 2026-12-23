@@ -10,7 +10,7 @@ const isDocument = key => key !== 'cvLanguageView';
 
 // `key`: where ctx keeps the answer for the comment typed so far (the comment can ask for a language).
 // `label`: what the line is about — on the CV tab, once a CV exists, the NEXT one ("A new CV would be in"): the CV
-// shown says its own language itself, so the page never states two languages for one version (T137).
+// shown says its own language itself, so the page never states two languages for one version.
 export function languageNote(ctx, key, asked = 'auto', id = '', label = '') {
   label = label || ctx[key + 'Label'] || 'Language';
   const v = (asked === 'auto' && ctx[key]) || ctx.detail?.language?.[isDocument(key) ? 'documents' : 'choices']?.[asked];

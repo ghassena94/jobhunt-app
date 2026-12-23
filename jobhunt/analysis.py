@@ -1,4 +1,4 @@
-"""Fit analysis (AI, structured) and keyword coverage (deterministic) — DESIGN §4.4.
+"""Fit analysis (AI, structured) and keyword coverage (deterministic).
 
 `analyse_fit` reads a Posting against the Bank. Its answer is advice for the user and is never a
 source of facts for a CV: the keywords it returns feed `keyword_coverage`, which checks words against the CV
@@ -108,7 +108,7 @@ def analyse_fit(lead: LeadInfo, posting_text: str, profile: Profile, provider: A
     return raw.model_copy(update=update), result
 
 
-# ---- an analysis of a stored Posting: by hand (the route) or automatic (T32) ----------------------
+# ---- an analysis of a stored Posting: by hand (the route) or automatic ----------------------
 
 log = logging.getLogger("jobhunt.analysis")
 
@@ -166,7 +166,7 @@ class AutoAnalyser:
             return True
         if "posting_mark" in latest:
             return latest["posting_mark"] != _posting_mark(posting["text"])
-        return latest["created_at"] < posting["fetched_at"]          # an analysis stored before T32
+        return latest["created_at"] < posting["fetched_at"]          # an analysis stored before analyses were automatic
 
     def _recent(self, lead_id: int, gap: timedelta) -> bool:
         """An analysis of this lead was stored less than `gap` ago (or carries a date that can not be read)."""
@@ -180,7 +180,7 @@ class AutoAnalyser:
 
     def consider(self, lead_id: int, *, min_gap: timedelta | None = None) -> bool:
         """True when an analysis was queued. `min_gap`: for a trigger that is not a click in the app
-        (text handed over from the browser, REVIEW SEC-9) — no automatic analysis while the lead's
+        (text handed over from the browser) — no automatic analysis while the lead's
         last one is younger than this, so nothing outside the app can spend requests in a loop."""
         try:
             if (not self.enabled() or not self.wanted(lead_id) or (min_gap is not None and self._recent(lead_id, min_gap))
@@ -221,7 +221,7 @@ class AutoAnalyser:
 # ---- keyword coverage ---------------------------------------------------------------------------
 
 def cv_plain_text(draft: CvDraft, profile: Profile) -> str:
-    """Everything a reader (or an ATS) finds in the CV made from this draft — as it is printed (T72): a German
+    """Everything a reader (or an ATS) finds in the CV made from this draft — as it is printed: a German
     CV with its German section titles, skill-group labels, dates and language names (`render.printed_text`)."""
     from .cv.render import printed_text
     return "\n".join(printed_text(profile, draft))
@@ -241,8 +241,8 @@ def keyword_coverage(keywords: Iterable[str], cv_text: str, profile: Profile) ->
     """Per keyword: `in_cv` (all its words are in the CV), `in_bank_not_in_cv` (the Bank has them —
     worth using), `not_in_bank` (never to be claimed). Case, plural -s and word order do not matter.
     An item has `form: True` when the keyword is there only in another German word form or as the
-    parts of a compound (T53, `words.WordSet.match`) — a strict keyword search would not find it —
-    and `translation: "<phrase>"` when it is there only in the other language (T58, `bilingual.match`:
+    parts of a compound (`words.WordSet.match`) — a strict keyword search would not find it —
+    and `translation: "<phrase>"` when it is there only in the other language (`bilingual.match`:
     "Automatisierung" for a CV that says "automation")."""
     in_cv = WordSet(_words(cv_text), [cv_text])
     in_bank = WordSet({_norm(word) for word in profile.vocabulary}, bank_texts(profile))

@@ -1,4 +1,4 @@
-"""One lock per name — for work on a file that two requests must not do at the same moment (T150).
+"""One lock per name — for work on a file that two requests must not do at the same moment.
 
 The app's routes run in a thread pool: two requests for the PDF of one document both found no cached file, both
 compiled, and the cleanup of one deleted the file the other was being served from (a 500, now and then). `named(key)`

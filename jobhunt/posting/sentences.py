@@ -1,4 +1,4 @@
-"""Sentences of a posting (T174) — for everything that reads a posting sentence by sentence (the documents it asks
+"""Sentences of a posting — for everything that reads a posting sentence by sentence (the documents it asks
 for, the start date after "wir suchen …"). A full stop ends a sentence unless it belongs to an abbreviation ("z.B.",
 "ggf.", "bzw.", "u.a.", "d.h.", "ca.", "Nr.", "e.g.", "i.e."), an initial ("z. B.", "J. Weber") or a day ("1. März").
 A wrapped line does not end a sentence, a blank line does. Deterministic; knows nothing about what a sentence says."""

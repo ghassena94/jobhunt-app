@@ -108,7 +108,7 @@ def keyword_words(keyword: str) -> set[str]:
     return needed
 
 
-# ---- German word forms and compounds (T53) ----------------------------------------------------------------
+# ---- German word forms and compounds ----------------------------------------------------------------
 # A posting says "Automatisierung", the CV "automatisiert"; the posting "Qualitätssicherung", the CV
 # "Sicherung der Qualität". A reader — and an ATS that stems — takes these as the same; a strict keyword
 # search does not. So there are two answers, never one: "exact" (the word as it stands) and "form".
@@ -163,7 +163,7 @@ def word_runs(text: str) -> list[list[str]]:
 class WordSet:
     """The comparable words of a text (`text_words`), ready to be asked for keywords. With `texts` (the
     text the words came from, one string per piece — a CV, or every bullet of the Bank) it also knows which
-    words stand next to each other (`has_phrase`, T65)."""
+    words stand next to each other (`has_phrase`)."""
 
     def __init__(self, words: set[str], texts: Iterable[str] | None = None):
         self.words = set(words)

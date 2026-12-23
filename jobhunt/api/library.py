@@ -39,7 +39,7 @@ def _compile_failed(exc: CompileError) -> ApiError:
 
 @router.get("/cvs/{name}/ats")
 def get_cv_ats(name: str, request: Request):
-    """How a machine reads this document's PDF (T40)."""
+    """How a machine reads this document's PDF."""
     deps = request.app.state.deps
     try:
         return {"name": name, "ats": cv_ats(name, cv_repo=deps.cv_repo(), data_dir=deps.paths.data_dir,

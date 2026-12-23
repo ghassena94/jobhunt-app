@@ -7,11 +7,11 @@ import { CATEGORY, patchLead, state } from '../state.js';
 const WS = { yes: ['✓ Working-student role', ''], no: ['✕ Not a working-student role', 'warn'], unclear: ['? Not clear if working students can apply', 'warn'] };
 const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="note">None found.</p>';
 
-// `use` (T67, the CV studio): a keyword the bank has and this CV does not use is a button — one click
+// `use` (the CV studio): a keyword the bank has and this CV does not use is a button — one click
 // writes it into the feedback box.
 export function keywordChips(coverage, labels, use = false) {
   if (!coverage || !coverage.items.length) return '<p class="note">No keywords.</p>';
-  // ≈ : there, but not as the posting writes it — another word form (T53) or the other language (T58)
+  // ≈ : there, but not as the posting writes it — another word form or the other language
   const how = i => i.translation ? ` — there in the other language as “${i.translation}”: a recruiter finds it, a keyword search for the posting’s word does not`
     : i.form ? ' — in another word form (e.g. “automatisiert” for “Automatisierung”): a strict keyword search would not find it' : '';
   const text = i => `${esc(i.keyword)}${i.translation ? ` ≈ ${esc(i.translation)}` : i.form ? ' ≈' : ''}`;

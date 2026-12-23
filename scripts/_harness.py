@@ -58,15 +58,15 @@ class Server:
 
     def __init__(self, git: bool = False, provider: str | None = "fake", budget: int | None = 0, fresh: bool = False,
                  now: str | None = None) -> None:
-        self.now = now                    # T170: the moment the process's clock stands at (JOBHUNT_NOW); None: the real clock
+        self.now = now                    # The moment the process's clock stands at (JOBHUNT_NOW); None: the real clock
         # fresh: a new install — no CV repo chosen yet; `self.my_cv` is a folder with the candidate's own CV (one main.tex
         # in moderncv) and no bullet bank. Nothing of the user's is near it.
         self.fresh = fresh
         self.git = git                    # make the temp CV repo a git repository with a local bare remote
-        # T59: a scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
+        # A scripted session makes far more than 40 AI requests (to the fake provider), so the daily budget is
         # switched off in the temp home; the scripts set a limit where they check it. None: the app's default.
         self.budget = budget
-        self.provider = provider          # None: a first start — no AI connected (T49)
+        self.provider = provider          # None: a first start — no AI connected
         self.tmp = Path(tempfile.mkdtemp(prefix="jobhunt-smoke-"))
         self.remote = self.tmp / "remote.git"
         self.my_cv = self.tmp / "my-cv"
@@ -219,7 +219,7 @@ class Server:
         return {"version": version, "letter": letter}
 
     def remember_board(self, kind: str, slug: str, fixture: str) -> str:
-        """T183: put a job board's recorded listing (tests/fixtures/ats) into the temp database's day cache, as if the
+        """Put a job board's recorded listing (tests/fixtures/ats) into the temp database's day cache, as if the
         board had been asked a moment ago — the scripted process never uses the network (JOBHUNT_NO_FETCH), so this is
         how a search finds something. Returns the listing's address."""
         import sqlite3

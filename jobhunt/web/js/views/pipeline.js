@@ -12,7 +12,7 @@ export const STATUSES = [['to-apply', 'To apply'], ['applied', 'Applied'], ['int
 const shortDate = iso => { const [, m, d] = String(iso || '').split('-'); return m && d ? `${Number(d)}.${Number(m)}.` : ''; };
 
 export function appCard(a, { compact = false } = {}) {
-  // T156: a follow-up date is for an application nobody answered; one in an interview shows the interview
+  // A follow-up date is for an application nobody answered; one in an interview shows the interview
   const when = a.interview ? `${shortDate(a.interview.at.slice(0, 10))}${a.interview.at.slice(11) ? ' ' + a.interview.at.slice(11) : ''}` : '';
   const days = a.interview_in_days;
   const meet = a.status !== 'interview' ? '' : !a.interview ? `<a class="chip due" href="#/lead/${a.lead_id}/activity" title="Add the date: Today counts down to it">🎤 no date yet</a>`
@@ -41,7 +41,7 @@ export function appCard(a, { compact = false } = {}) {
     </div></div>`;
 }
 
-// T123: of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
+// Of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
 function replyRates() {
   let rows = (state.replyRates || []).filter(r => r.sent);
   if (!rows.length) return '';
@@ -53,7 +53,7 @@ function replyRates() {
 export function renderPipeline(main) {
   const apps = state.applications;
   const due = apps.filter(a => a.follow_up_due).length, ghost = apps.filter(a => a.possibly_ghosted).length;
-  // T171: on a phone one column is shown at a time (the tabs above the board); first the one that matters most —
+  // On a phone one column is shown at a time (the tabs above the board); first the one that matters most —
   // interviews, else what was sent, else what waits to be sent. The user's choice is kept while the page is open.
   const has = s => apps.some(a => a.status === s);
   const shown = column && (has(column) || !apps.length) ? column : ['interview', 'applied', 'to-apply', 'offer', 'rejected', 'ghosted'].find(has) || 'to-apply';
@@ -70,7 +70,7 @@ export function renderPipeline(main) {
     <p class="note" style="margin-top:14px">Drag a card to another column or use its status menu (on a phone: the tabs above show one column at a time). Every change is kept in JobHunt’s database. “To apply” is sorted by deadline: the job that closes first is on top.</p>`;
 }
 
-let column = '';                 // the column a phone shows (T171)
+let column = '';                 // the column a phone shows
 document.addEventListener('click', e => {
   const tab = e.target.closest?.('[data-kcol]');
   if (!tab) return;

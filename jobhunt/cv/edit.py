@@ -1,4 +1,4 @@
-"""Editing a CV version by hand (T201) — pure: a draft and one edit in, the edited draft and a sentence out.
+"""Editing a CV version by hand — pure: a draft and one edit in, the edited draft and a sentence out.
 
 Every edit is the user's own decision about their CV, so nothing is checked against the Bank: any bullet, entry or
 section may go, any text may be rewritten, an entry or a bullet may be added (it gets an id of this CV, `cv.local`).

@@ -98,7 +98,7 @@ class AIInvalidOutput(AIError):
 
 class AIUnavailable(AIError):
     """`maybe_sent`: the request may have reached a model before it failed (a CLI that ran and exited with an
-    error, a 5xx of the API) — the daily budget then keeps it counted (REVIEW I3-12)."""
+    error, a 5xx of the API) — the daily budget then keeps it counted."""
 
     code = "provider_unavailable"
     default_message = "The AI provider could not be reached."

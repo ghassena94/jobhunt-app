@@ -45,12 +45,12 @@ class Deps:
     git: Any = None
     executor: Any = None                 # for CV runs; None → a small thread pool
     fetch_posting: Any = None            # url → PostingText (posting.fetch_posting); tests pass a fake
-    fetch_page: Any = None               # url → posting.Page (posting.fetch_page): a job board's public listing (T183)
-    budget: Any = None                   # budget.AiBudget — the daily limit of AI requests (T59)
+    fetch_page: Any = None               # url → posting.Page (posting.fetch_page): a job board's public listing
+    budget: Any = None                   # budget.AiBudget — the daily limit of AI requests
     cv_folder: Any = None                # workspace.CvFolder — which folder the CV repo is
-    gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox (T191)
-    mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake, T191)
-    resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone, T203)
+    gmail: Any = None                    # secrets.TokenStore — the Google app password of the job-alert mailbox
+    mail_connect: Any = None             # () → an IMAP connection (None: imap.gmail.com; tests pass a fake)
+    resolve_alert_link: Any = None       # a StepStone alert card's click link → job id | None (mailalerts.stepstone)
     read_on_start: bool = True
 
     def stamp(self) -> str:
@@ -62,11 +62,11 @@ class Deps:
         return local_day(self.clock())
 
     def default_language(self) -> str:
-        """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de" (T63)."""
+        """Settings: what "Auto" means — "auto" (the posting's language), "en" or "de"."""
         return self.config.load().default_language if self.config is not None else "auto"
 
     def default_layout(self):
-        """Settings: the link texts and section titles of every CV (`cv.layout.Layout`, T99)."""
+        """Settings: the link texts and section titles of every CV (`cv.layout.Layout`)."""
         from .cv.layout import Layout
         return Layout.parse(self.config.load().cv_layout) if self.config is not None else Layout()
 
@@ -180,7 +180,7 @@ def create_app(deps: Deps) -> FastAPI:
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Referrer-Policy"] = "no-referrer"
         if not request.url.path.startswith("/api/"):
-            # T187: the page and its scripts are checked again on every load (a 304 when unchanged) — after a restart
+            # The page and its scripts are checked again on every load (a 304 when unchanged) — after a restart
             # with new code the browser never keeps running the old modules
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
@@ -211,10 +211,10 @@ def create_app(deps: Deps) -> FastAPI:
     from concurrent.futures import ThreadPoolExecutor
     from .analysis import AutoAnalyser
     from .cv.runs import RunService
-    executor = deps.executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="jobhunt")     # D-3: all long work
+    executor = deps.executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="jobhunt")     # All long work
     if deps.budget is not None and deps.provider_factory is not None:
         from .budget import budgeted
-        deps.provider_factory = budgeted(deps.provider_factory, deps.budget)   # the one seam every AI request passes (T59)
+        deps.provider_factory = budgeted(deps.provider_factory, deps.budget)   # the one seam every AI request passes
     app.state.runs = RunService(store=deps.store, data_dir=deps.paths.data_dir, cv_repo=deps.cv_repo,
                                 provider_factory=lambda: deps.provider_factory(), compiler=deps.compiler,
                                 clock=deps.clock, executor=executor,
@@ -225,7 +225,7 @@ def create_app(deps: Deps) -> FastAPI:
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
                                   and (deps.budget is None or deps.budget.left() != 0))
     from .cvimport.service import ImportService
-    app.state.cv_import = ImportService(deps.cv_repo)           # import any CV (T95)
+    app.state.cv_import = ImportService(deps.cv_repo)           # import any CV
     app.state.runs.recover()
     from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, cvrepo_api, today_api,
@@ -233,7 +233,7 @@ def create_app(deps: Deps) -> FastAPI:
         app.include_router(api.router)
 
     from .posting import backfill_facts
-    backfill_facts(deps.store)                                  # postings saved before facts existed (T28)
+    backfill_facts(deps.store)                                  # postings saved before facts existed
 
     from .cvrepo import can_pull, pull_cv_repo, read_cv_repo
     app.state.repo_error = None
@@ -250,7 +250,7 @@ def create_app(deps: Deps) -> FastAPI:
             else:
                 threading.Thread(target=pull_then_import, name="pull-on-start", daemon=True).start()
 
-    # T187: the page asks for its stylesheet and scripts under /v/<build>/ — a new address whenever the files change,
+    # The page asks for its stylesheet and scripts under /v/<build>/ — a new address whenever the files change,
     # so no browser cache can keep running old modules after an update (a hard reload did not always help).
     import hashlib
     from fastapi.responses import HTMLResponse

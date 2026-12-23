@@ -1,12 +1,12 @@
-"""German ↔ English posting keywords (T58) — a small fixed table for the owner's domain.
+"""German ↔ English posting keywords — a small fixed table for the owner's domain.
 
 Most of the owner's postings are German and the Bank is English: "Automatisierung" is not a word form
-of "automation" (T53 stops there), it is a translation. `match(keyword, wordset)` first asks for the
+of "automation" (German word forms stop there), it is a translation. `match(keyword, wordset)` first asks for the
 keyword as it stands (`WordSet.match`: exact / form), then for one of its translations.
 
 Used by keyword coverage and the ATS check only. It can make a keyword count as *there in the other
 language*.
-Deterministic: a table, T53's stems, no model, no network.
+Deterministic: a table, the German word stems of `words`, no model, no network.
 """
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ _MIN_PART = 4
 
 
 def _key(phrase: str) -> tuple[str, ...]:
-    """A phrase as it is looked up: its words, without their endings (T53's stem), in order."""
+    """A phrase as it is looked up: its words, without their endings (`german_stem`), in order."""
     return tuple(german_stem(word) for token in tokens(phrase) for word in token.casefold().split("-") if word)
 
 
@@ -179,6 +179,6 @@ def match(keyword: str, words: WordSet) -> tuple[str | None, str | None]:
     if how:
         return how, None
     for phrase in translations(keyword):
-        if words.has_phrase(phrase):               # two words: next to each other, in that order (T65)
+        if words.has_phrase(phrase):               # two words: next to each other, in that order
             return "translation", phrase
     return None, None

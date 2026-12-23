@@ -43,7 +43,7 @@ class Proposal(CommentBullet):
 
 
 _ABBREVIATION = re.compile(r"\b(e\.g|i\.e|z\.B|etc|vs|ca|bzw|incl|approx|usw)\.(?=\s)", re.IGNORECASE)      # no end of a sentence
-_KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the "+ keyword" chip: the posting's words (T67)
+_KEYWORD_LINE = re.compile(r"^\s*work in:", re.IGNORECASE)      # written by the "+ keyword" chip: the posting's words
 
 
 # ---- the sentences of a text -------------------------------------------------------------------------------------
@@ -60,14 +60,14 @@ _OWN_CLAUSE = (r"(?:i|we|he|she|they|my|our|his|her|their|it|this|that|ich|wir|e
 _CONTRAST = r"(?:but|while|whereas|although|though|however|without|except|aber|jedoch|während|obwohl|sondern|allerdings|ohne|außer)"
 _DENIAL = r"(?:not|never|nicht|nie|kein\w*)"
 # … where an instruction hands over what was done: "you can add that I extended …" (the statement is the piece) — and
-# where it says what to add: "… and add what I did in my thesis" (the piece keeps its "add", T145)
+# where it says what to add: "… and add what I did in my thesis" (the piece keeps its "add")
 _ADD = r"(?:add|include|mention|ergänze|erwähne)"
 _INTRO = r"(?:and|und|you|du|can|could|should|please|also|then|just|bitte|dann)"
 # "that I …" is the statement handed over only right after such a verb ("add that I built …"). Anywhere else the clause
-# stays with the one that governs it: "It is not true that I built …", "The plan is that I build …" (review 17)
+# stays with the one that governs it: "It is not true that I built …", "The plan is that I build …"
 _AFTER_ADD = r"(?:(?<=\badd)|(?<=\binclude)|(?<=\bmention)|(?<=\bergänze)|(?<=\berwähne))"
 # (what kind of cut, where). A part of fewer than `_MIN_PART` words stays with its neighbour only across a cut of a
-# kind in `_MERGED` — never across a contrast or into a named person's part ("I helped, but Tom built …", T144).
+# kind in `_MERGED` — never across a contrast or into a named person's part ("I helped, but Tom built …").
 _CUTS = (
     ("contrast", re.compile(rf"\s*,\s*(?=(?:(?:and|und|oder|or)\s+)?{_CONTRAST}\b)|\s+(?={_CONTRAST}\s)|"
                             rf"\s*,\s*(?=(?:(?:and|und|oder|or|but|aber)\s+)?{_DENIAL}\b)|\s+(?=(?:and|und|oder|or)\s+{_DENIAL}\b)", re.IGNORECASE)),
@@ -103,7 +103,7 @@ rather than which what who whom add include mention feel free thanks thank well 
 der die das dies dieser diese dieses ein eine und oder aber nicht kein keine ja nein bitte auch dann jetzt hier da doch mal
 du ich wir es sie er man kann kannst könntest sollte sollst ergänze erwähne danke vielleicht fall diesem""".split())
 _DENIES = frozenset("not no never nor neither nicht nie nein weder".split())       # … and kein / keine / keinen
-# a piece cut off where it turns: what stands before a "not" / "and" that nothing follows is never a fact (T143)
+# a piece cut off where it turns: what stands before a "not" / "and" that nothing follows is never a fact
 _DANGLING = re.compile(r"\b(not|no|never|nor|neither|without|but|and|or|except|nicht|nie|kein\w*|ohne|aber|und|oder|sondern|außer)[\W_]*$",
                        re.IGNORECASE)
 _WRAPPED = re.compile(r"\b(?:not|no|never|nor|neither|without|nicht|nie|kein\w*|ohne|weder)[ \t]*\n(?=[ \t]*\S)", re.IGNORECASE)
@@ -178,9 +178,9 @@ def pieces(text: str) -> list[tuple[str, int, int]]:
     """The pieces of a text, each with its place: (piece, start, end) — `text[start:end]` is the piece as the
     user wrote it (whatever spaces and line breaks it has inside). The pieces are the text's sentences, and of a
     sentence its clauses where one may be the candidate's work and the next not. Not the lines the "+ keyword" chip
-    wrote (the posting's words, T67), no part that says nothing; none empty; none twice (the first place counts)."""
+    wrote (the posting's words), no part that says nothing; none empty; none twice (the first place counts)."""
     clean = _CONTROL.sub(" ", text or "")                       # signs nobody sees are spaces (one for one: places stay)
-    clean = _WRAPPED.sub(lambda m: m.group(0)[:-1] + " ", clean)             # "I did not⏎build …" is one line (review 17)
+    clean = _WRAPPED.sub(lambda m: m.group(0)[:-1] + " ", clean)             # "I did not⏎build …" is one line
     out: list[tuple[str, int, int]] = []
     for line in _LINE.finditer(clean):
         if _KEYWORD_LINE.match(line.group(0)):
@@ -326,7 +326,7 @@ def adopt(proposals: Sequence[ProposedBullet], profile: Profile, added: dict[str
             ids[proposal.id] = real_id
             continue
         again = _said_before(text, proposal.entry_id, profile, accepted)
-        if again:                             # T129: the fact of an earlier comment, said again — one fact, one "Add to bank"
+        if again:                             # The fact of an earlier comment, said again — one fact, one "Add to bank"
             ids[proposal.id] = again
             continue
         reason = refusal(text, proposal.entry_id, profile)

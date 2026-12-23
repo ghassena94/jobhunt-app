@@ -1,7 +1,7 @@
 """Posting — the text of a job ad: fetched from the job link when the site allows it, and checked
-for the things that rule a job out for a working student (DESIGN §3.14, §4.4, §7).
+for the things that rule a job out for a working student.
 
-A package since T47 (REVIEW STD-7); this file is its interface — callers import from `jobhunt.posting`:
+A package; this file is its interface — callers import from `jobhunt.posting`:
 `fetch` (the SSRF-guarded request, which links of a lead to try), `extract` (page → text and the
 site's structured fields), `check` (the working-student check), `facts` (hours, pay, start, deadline),
 `store` (a Posting is stored with its check and its facts).

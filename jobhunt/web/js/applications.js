@@ -1,5 +1,5 @@
 // The one way the page changes an Application. A second application to one company is asked about
-// once (T43): the server answers 409 `already_applied`, naming the other one; "yes" repeats the request.
+// once: the server answers 409 `already_applied`, naming the other one; "yes" repeats the request.
 import { esc, toast } from './util.js';
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';

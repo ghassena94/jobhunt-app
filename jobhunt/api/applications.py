@@ -17,7 +17,7 @@ DATE = r"^(\d{4}-\d{2}-\d{2})?$"
 
 
 class InterviewBody(BaseModel):
-    """T156: the keys given change, the others stay. `at`: a day or a day and a time; "" clears the interview."""
+    """The keys given change, the others stay. `at`: a day or a day and a time; "" clears the interview."""
     model_config = ConfigDict(extra="forbid")
     at: str | None = Field(default=None, max_length=16)
     place: str | None = Field(default=None, max_length=MAX_PLACE)
@@ -31,7 +31,7 @@ class ApplicationBody(BaseModel):
     follow_up_on: str | None = Field(default=None, pattern=DATE)
     next_step: str | None = Field(default=None, max_length=300)
     notes: str | None = Field(default=None, max_length=20000)
-    confirm_duplicate: bool = False        # "yes, apply at this company a second time" (T43)
+    confirm_duplicate: bool = False        # "yes, apply at this company a second time"
     interview: InterviewBody | None = None
 
 
@@ -67,7 +67,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
 
 @router.post("/leads/{lead_id}/application/followed-up")
 def post_followed_up(lead_id: int, request: Request):
-    """"Done · +7" of Today's follow-up line (T130): the follow-up was sent, the next one is a week from today."""
+    """"Done · +7" of Today's follow-up line: the follow-up was sent, the next one is a week from today."""
     deps = request.app.state.deps
     try:
         application = followed_up(lead_id, store=deps.store, clock=deps.clock)
@@ -80,7 +80,7 @@ def post_followed_up(lead_id: int, request: Request):
 
 @router.post("/leads/{lead_id}/application/thanked")
 def post_thanked(lead_id: int, request: Request):
-    """"Sent" of Today's thank-you line (T156): the thank-you after the interview went out."""
+    """"Sent" of Today's thank-you line: the thank-you after the interview went out."""
     deps = request.app.state.deps
     try:
         application = thanked(lead_id, store=deps.store, clock=deps.clock)

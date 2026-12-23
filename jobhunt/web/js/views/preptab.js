@@ -6,9 +6,9 @@ import { api } from '../api.js';
 import { refreshMeta, state } from '../state.js';
 import { rich } from '../diff.js';
 
-// T122 — the CV you send, line by line: the question each bullet invites and the STAR story to have ready. The
+// The CV you send, line by line: the question each bullet invites and the STAR story to have ready. The
 // sheet belongs to one CV version — the one chosen for the application (the CV you send), else the newest;
-// another version can be chosen (T131). It is read once per version, without an AI request.
+// another version can be chosen. It is read once per version, without an AI request.
 function cvPrepPanel(body, ctx, connected) {
   const versions = ctx.detail.versions || [], saved = versions.filter(x => x.saved);
   const sent = saved[saved.length - 1], v = versions.find(x => x.id === ctx.cvPrepPick) || sent || versions[versions.length - 1];

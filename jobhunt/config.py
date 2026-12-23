@@ -83,8 +83,8 @@ class Config(BaseModel):
     anthropic_api_key: str | None = None
     model: str = DEFAULT_MODEL
     cv_repo: str | None = None
-    gmail_address: str | None = None            # the mailbox the job alerts go to (T191)
-    gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used (T191)
+    gmail_address: str | None = None            # the mailbox the job alerts go to
+    gmail_app_password: str | None = None       # its Google app password — only when the Keychain is not used
     pull_on_start: bool = True
     alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
     alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
@@ -204,7 +204,7 @@ def install_log_redaction() -> None:
 
     def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
         record = current(*args, **kwargs)
-        # The traceback under a `log.exception` is text of the record too (review 2): it is written out
+        # The traceback under a `log.exception` is text of the record too: it is written out
         # here, masked, and kept as `exc_text` — which every Formatter prints instead of formatting again.
         if record.exc_info and record.exc_info[0] is not None and not record.exc_text:
             try:
@@ -266,7 +266,7 @@ class ConfigStore:
             if key and not KEY_SHAPE.match(key):
                 raise ValueError("that does not look like an Anthropic API key (it starts with sk-ant-)")
             changes["anthropic_api_key"] = key or None
-        # T86: a test proves one provider with one key — choosing another, or another key, is not proved by it
+        # A test proves one provider with one key — choosing another, or another key, is not proved by it
         if ("provider" in changes or "anthropic_api_key" in changes) and "ai_tested" not in changes:
             before = self._saved()
             if (changes.get("provider", before.provider) != before.provider

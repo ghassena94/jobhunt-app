@@ -145,9 +145,9 @@ document.addEventListener('click', async e => {
   const id = t.dataset.save || t.dataset.hide;
   const lead = state.leads.find(l => l.id === Number(id));
   if (!lead) return;
-  if (t.dataset.hide) {                                           // T186: archive with a reason, or restore
+  if (t.dataset.hide) {                                           // Archive with a reason, or restore
     const changed = await toggleArchive(lead);
-    if (changed) showArchiveState(changed);                       // T188: in place — the card stays until the list is opened again
+    if (changed) showArchiveState(changed);                       // In place — the card stays until the list is opened again
     return;
   }
   if (await act(patchLead(lead.id, { saved: !lead.saved }))) rerender();

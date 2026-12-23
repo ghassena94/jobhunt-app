@@ -1,6 +1,6 @@
-"""Reading the job-alert e-mails from Gmail over IMAP (T191) — read-only.
+"""Reading the job-alert e-mails from Gmail over IMAP — read-only.
 
-Only the Gmail label "Job Alerts" is opened (T192) — never the inbox or "All Mail" — with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
+Only the Gmail label "Job Alerts" is opened — never the inbox or "All Mail" — with EXAMINE (read-only: nothing is marked read, moved or deleted) and every message is
 fetched with BODY.PEEK. Only mails from the alert senders of LinkedIn, Indeed, Glassdoor and StepStone are asked for, from a
 day on. The login is the Gmail address and a Google *app password* (Google account → Security → App passwords);
 it is never logged — errors are reported without it.
@@ -18,9 +18,9 @@ from email.utils import parsedate_to_datetime
 from typing import Callable
 
 HOST = "imap.gmail.com"
-LABEL = "Job Alerts"            # the one Gmail label the app opens (T192)
+LABEL = "Job Alerts"            # the one Gmail label the app opens
 SENDERS = ("jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "indeed.com", "glassdoor.com",
-           "jobagent.stepstone.de")          # StepStone's "Jobagent": info@jobagent.stepstone.de (T203)
+           "jobagent.stepstone.de")          # StepStone's "Jobagent": info@jobagent.stepstone.de
 MAX_MAILS = 300
 TIMEOUT = 30
 
@@ -48,7 +48,7 @@ def imap_day(day: date) -> str:
 
 
 def _alerts_folder(conn) -> str:
-    """The Gmail label LABEL as an IMAP folder — the only place the app looks (T192: the user's safety rule).
+    """The Gmail label LABEL as an IMAP folder — the only place the app looks (the user's safety rule).
     Never "All Mail" or the inbox: without the label there is nothing to read."""
     typ, folders = conn.list()
     for raw in folders or []:

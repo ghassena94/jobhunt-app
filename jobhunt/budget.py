@@ -1,4 +1,4 @@
-"""A daily budget for AI requests (T59, IDEAS #66).
+"""A daily budget for AI requests.
 
 Every AI call of the app goes through the provider `Deps.provider_factory()` returns; `create_app` wraps
 that factory once, so `BudgetedProvider.complete_json` is the one place a request can be counted and

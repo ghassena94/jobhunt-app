@@ -1,4 +1,4 @@
-"""Routes for the company's own posting of a LinkedIn-only lead (T183, IDEAS #158) — thin: `careers` does the work.
+"""Routes for the company's own posting of a LinkedIn-only lead — thin: `careers` does the work.
 
 Every request to a job board is behind a click: `GET` reads what is remembered, `search` asks the boards, `choose`
 ("this is the job") stores the link with the lead and fetches the posting through the lead's links like "Fetch from

@@ -1,8 +1,7 @@
 """Fetching a posting — the only place where the app requests a URL that came from outside, so the
 SSRF rules live here: http/https only, public addresses only (checked again on every redirect, which
 is followed by hand — and once more when the connection is made, to the very address that was
-checked: `VettedBackend`), 10 s, 2 MB, no cookies, no credentials, a plain browser User-Agent
-(DESIGN §7).
+checked: `VettedBackend`), 10 s, 2 MB, no cookies, no credentials, a plain browser User-Agent.
 """
 from __future__ import annotations
 
@@ -118,7 +117,7 @@ def _public_addresses(host: str, resolve: Callable[[str], Iterable[str]]) -> lis
 
 
 class VettedBackend(httpcore.NetworkBackend):
-    """The network of the app's own client (review 2). `_checked` looks a name up before the request;
+    """The network of the app's own client. `_checked` looks a name up before the request;
     the connection would look it up a second time, and a name that answers "public" first and
     127.0.0.1 then (DNS rebinding) would be connected to. Here the name is looked up when the
     connection is made, every answer must be public, and the socket goes to that address — never to
@@ -162,7 +161,7 @@ class Page:
     url: str
 
 
-PAGE_TIMEOUT = 5.0                  # a job board's public listing answers fast or is skipped (T183)
+PAGE_TIMEOUT = 5.0                  # a job board's public listing answers fast or is skipped
 PAGE_KINDS = ("application/json", "text/xml", "application/xml", "text/plain", "text/html", "application/xhtml+xml")
 PAGE_HEADERS = {**HEADERS, "Accept": "application/json,text/xml,application/xml;q=0.9,text/html;q=0.8,*/*;q=0.5"}
 
@@ -241,7 +240,7 @@ def fetch_posting(url: str, http: httpx.Client | None = None,
 
 def fetch_page(url: str, http: httpx.Client | None = None,
                resolve: Callable[[str], Iterable[str]] = _system_resolve) -> Page:
-    """One GET of a public address that is no posting — a job board's listing, a robots.txt (T183) — under the
+    """One GET of a public address that is no posting — a job board's listing, a robots.txt — under the
     same rules as `fetch_posting`: public addresses only, redirects checked, 2 MB, no cookies, and a shorter
     timeout. Any status is an answer (a 404 says "no such board"). Raises PostingBlocked / PostingTooLarge."""
     own = http is None
@@ -284,7 +283,7 @@ def candidate_links(lead: dict) -> tuple[list[str], list[str]]:
 
 
 def fetch_outlook(lead: dict, limit: int = MAX_LINKS) -> dict:
-    """Before a request is spent on a job without a posting (T82): would a run find a link it may read?
+    """Before a request is spent on a job without a posting: would a run find a link it may read?
     `{fetchable, never: sites never read, hosts: what would be tried, in order}` — no request is made."""
     links, never = candidate_links(lead)
     return {"fetchable": bool(links), "never": never, "hosts": [_host(url) for url in links[:limit]]}

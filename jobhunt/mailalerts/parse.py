@@ -1,10 +1,10 @@
-"""Job-alert e-mails → jobs (T191). Pure, no AI: an alert e-mail is a list of cards — title, company, place, link.
+"""Job-alert e-mails → jobs. Pure, no AI: an alert e-mail is a list of cards — title, company, place, link.
 
 LinkedIn sends a plain-text part ("Jobangebot ansehen: <link>" / "View job: <link>" under each card). Indeed and
 Glassdoor are read from the HTML part: every link to a job page (Indeed `jk=<id>`, Glassdoor `jl=` / `jobListingId=`)
 is one card; its link text (or the first text of the card) is the title, the next texts are company and place.
 
-StepStone (T203) is different: a card's link is a personal click-tracking link that names no job. `parse_stepstone`
+StepStone is different: a card's link is a personal click-tracking link that names no job. `parse_stepstone`
 returns the cards with that link in `link` and no `url` / `key` yet; `stepstone.py` asks the link once for the job
 id (the only network step — this module stays pure). The text part is read first (it cuts long titles later than
 the HTML does), the HTML part otherwise. Only the matches of the user's search are cards: the block "Andere

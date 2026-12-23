@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api")
 
 def ai_failed(exc: AIError) -> ApiError:
     """A provider problem of a synchronous call, as the error envelope."""
-    status = {"no_provider": 409, "budget_reached": 429}.get(exc.code, 502)      # 429: the app's own daily limit (T59)
+    status = {"no_provider": 409, "budget_reached": 429}.get(exc.code, 502)      # 429: the app's own daily limit
     return ApiError(status, exc.code, exc.user_message)
 
 

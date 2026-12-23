@@ -1,4 +1,4 @@
-"""Letter PDF — the cover letter as a one-page PDF in the design of the CV (T69).
+"""Letter PDF — the cover letter as a one-page PDF in the design of the CV.
 
 The letter stays what it is — plain text the user edits (`letters`). `render_letter` puts that text
 into a `cover_letter.tex` that begins with the **CV's own preamble**: the class, the fonts and the
@@ -90,12 +90,12 @@ def letter_date(day: date, language: str, town: str = "") -> str:
 
 # "Werkstudent:in", "Entwickler*innen", "Werkstudent/in", "(gn)" — after a word of letters; "Admin: Linux" is none
 # … only after the stem of a German word for a person ("Entwickler", "Student", "Praktikant", "Berater") — "Plug/in",
-# "Check:in" and "Sign_in" are words of their own (review 18)
+# "Check:in" and "Sign_in" are words of their own
 _GENDER_ENDING = re.compile(r"(?<=er|or|ar|är|nt|ur|st|at|ge|te)(?:[:*_]|/-?)in(?:nen)?\b|\(\s*(?:gn|div|divers)\s*\)", re.IGNORECASE)
 
 
 def subject_title(title: str | None) -> str:
-    """A job title as a subject line says it (T161): without "(m/w/d)", "(all genders)", ":in", "*in", "/in" —
+    """A job title as a subject line says it: without "(m/w/d)", "(all genders)", ":in", "*in", "/in" —
     "Werkstudent:in Data (m/w/d)" is "Werkstudent Data". Nothing else of the title changes."""
     plain = _GENDER_ENDING.sub("", strip_gender(title or ""))
     return re.sub(r"\s+", " ", plain).strip(" -–—|,")
@@ -239,7 +239,7 @@ class LetterPdf:
     pages: int
     layout: Layout
     ats: AtsReport
-    margin: list[Finding] = field(default_factory=list)     # lines that run out of the right margin (T76)
+    margin: list[Finding] = field(default_factory=list)     # lines that run out of the right margin
 
     @property
     def one_page(self) -> bool:
@@ -259,8 +259,8 @@ class LetterPdf:
 
 def letter_margin(tex: str, overfull) -> list[Finding]:
     """A warning for every line of the letter's own part (after the rule under the header) that TeX could not
-    keep inside the right margin (T76, REVIEW I3-11): a letter is set ragged right, so this is a word too long
-    to break — a URL, a compound of 60 letters. The header is the CV's own and is not reported (as in T52)."""
+    keep inside the right margin: a letter is set ragged right, so this is a word too long
+    to break — a URL, a compound of 60 letters. The header is the CV's own and is not reported (as in the CV's margin check)."""
     lines = tex.splitlines()
     start = next((n for n, line in enumerate(lines, start=1) if line.strip() == "\\hrule"), None)
     if start is None:
@@ -321,7 +321,7 @@ def ensure_pdf(doc: dict, lead: dict, posting: dict | None, *, preamble: str, se
     if not force and known.get("source") == source and (folder / f"{known.get('digest')}.pdf").is_file() \
             and (folder / f"{known.get('digest')}.tex").is_file():
         return StoredLetterPdf(known, folder / f"{known['digest']}.pdf", folder / f"{known['digest']}.tex")
-    # T150: one request at a time makes a lead's letter PDF. A second one that waited takes what the first made (it
+    # One request at a time makes a lead's letter PDF. A second one that waited takes what the first made (it
     # read the letter's doc before that existed); files that are already these bytes are left alone — somebody may be
     # downloading them — and only the files of older letters are removed.
     with named(f"letter_pdf:{folder.resolve()}"):

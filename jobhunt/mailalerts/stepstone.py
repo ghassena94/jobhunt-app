@@ -1,4 +1,4 @@
-"""StepStone alert cards → the job (T203). The one network step of "Fetch new jobs" besides Gmail.
+"""StepStone alert cards → the job. The one network step of "Fetch new jobs" besides Gmail.
 
 A card of a StepStone alert links to `https://click.stepstone.de/f/a/<personal token>` — a click-tracking link that
 names no job. Asked once, **without following the redirect**, it answers `302` with a `Location` on stepstone.de

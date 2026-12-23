@@ -1,4 +1,4 @@
-"""ATS readability check (T40) — is the CV still a CV after a machine has read the PDF?
+"""ATS readability check — is the CV still a CV after a machine has read the PDF?
 
 Applicant-tracking systems do not look at a PDF, they extract its text. A page that looks right can
 read as garbage: umlauts as `a¨`, ß as `SS`, quotes gone, columns interleaved, a keyword cut in
@@ -48,9 +48,9 @@ class AtsFinding(BaseModel):
 
 class AtsKeyword(BaseModel):
     keyword: str
-    # word_form (T53): in the CV only as another German word form or as the parts of a compound, and
+    # word_form: in the CV only as another German word form or as the parts of a compound, and
     # readable — a system that stems finds it, a strict keyword search does not
-    # translation (T58): in the CV only in the other language ("Automatisierung" / "automation"), and readable —
+    # translation: in the CV only in the other language ("Automatisierung" / "automation"), and readable —
     # a recruiter finds it, a keyword search for the posting's word does not
     status: Literal["found", "ligature", "word_form", "translation", "unreadable", "not_in_cv"]
     via: str = ""                   # status translation: the phrase of the CV that says it
@@ -350,7 +350,7 @@ def version_report(version: dict[str, Any], data_dir: Path, keywords: Iterable[s
     if stored:
         # The report was made with the keywords of that day. An analysis made since (the usual order for a
         # first CV) has others: the keyword part is read again from the stored text — no PDF, nothing else
-        # changes (review 3).
+        # changes.
         wanted = _keyword_list(keywords)
         if wanted and [k.casefold() for k in wanted] != [str(k.get("keyword", "")).casefold() for k in stored.get("keywords", [])] \
                 and len(stored.get("text", "")) < MAX_TEXT_CHARS:

@@ -3,7 +3,7 @@ import { card } from '../card.js';
 import { topBar } from './home.js';
 import { AGE, AGE_ICON, isApplied, state } from '../state.js';
 
-const dateNum = j => ((j.newest_posted || j.posted_date) ? Date.parse(j.newest_posted || j.posted_date) : 0);   // a repost sorts as new (T42)
+const dateNum = j => ((j.newest_posted || j.posted_date) ? Date.parse(j.newest_posted || j.posted_date) : 0);   // a repost sorts as new
 const ageIdx = j => AGE.indexOf(j.freshness);
 
 const score = j => j.fit_score ?? -1;
