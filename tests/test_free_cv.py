@@ -8,10 +8,10 @@ import json
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import bank_bytes, northwind
-from tests.test_profile import ACME, BSC, HABIT, MSC, TRIAGE
-from tests.test_replace_project import ASKED, CAR, project_from_chat
+from tests.helpers import make_cv
+from tests.helpers import bank_bytes, northwind
+from tests.helpers import ACME, BSC, HABIT, MSC, TRIAGE
+from tests.helpers import ASKED, CAR, project_from_chat
 
 SPLIT = ("in the section project delete everything and only add these two, separate them into two different projects\n"
          + "\n".join(CAR["bullets"]))

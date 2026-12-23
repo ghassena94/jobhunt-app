@@ -7,11 +7,11 @@ import shutil
 from jobhunt.bankhygiene import bank_report
 from jobhunt.contacts import extract_contacts, people_search
 from jobhunt.posting.documents import required_documents
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, events, put
-from tests.test_today import add_job, today
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import at, events, put
+from tests.helpers import add_job, today
 
 POSTING = """Werkstudent (m/w/d) Data & AI — 20 Stunden pro Woche, Berlin.
 
@@ -105,7 +105,7 @@ def test_a_job_shows_the_postings_people_and_the_user_edits_them(client):
 
 
 def test_a_follow_up_is_addressed_to_the_contact_and_a_thank_you_to_the_interviewer(client, clock, deps):
-    from tests.test_api_cv import with_provider
+    from tests.helpers import with_provider
     provider = with_provider(deps)
     lead = lead_of(client, MUELLER)
     client.put(f"/api/leads/{lead['id']}/posting", json={"text": POSTING})

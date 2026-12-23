@@ -8,16 +8,12 @@ import pytest
 from jobhunt.applications import save_version, set_status
 from jobhunt.gitrepo import FakeGitRepo
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import MUELLER, snapshot
 
-MUELLER = "Müller & Söhne GmbH"
 
 
-def snapshot(folder: Path) -> dict[str, str]:
-    """Every file of a folder → the hash of its bytes: two snapshots are equal when nothing was written."""
-    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
 def kw(deps) -> dict:

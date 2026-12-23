@@ -2,10 +2,10 @@
 import pytest
 
 from jobhunt.applications import AlreadyApplied, set_status
-from tests.test_api_leads import lead_of
-from tests.test_applications import snapshot
-from tests.test_pipeline_board import events, put
-from tests.test_today import add_job
+from tests.helpers import lead_of
+from tests.helpers import snapshot
+from tests.helpers import events, put
+from tests.helpers import add_job
 
 FIRST = {"title": "Working Student Solutions Engineering", "status": "applied", "applied_on": "2026-11-20"}
 

@@ -10,10 +10,10 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_follow_up
 from jobhunt.profile import load_profile
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, board, events, put
-from tests.test_today import line, today
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import at, board, events, put
+from tests.helpers import line, today
 
 WHEN = {"at": "2026-12-03T14:00", "place": "Zoom — https://zoom.example/j/1", "interviewer": "Frau Weber"}
 

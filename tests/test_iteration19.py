@@ -2,8 +2,8 @@
 2026-11-28 12:00 UTC. Red before each fix."""
 import pytest
 
-from tests.test_pipeline_board import put
-from tests.test_today import add_job
+from tests.helpers import put
+from tests.helpers import add_job
 
 WS = "Werkstudent (m/w/d), 16–20 Stunden pro Woche, Berlin. Python, SQL und Datenanalyse. "
 
@@ -131,10 +131,10 @@ def test_a_thank_you_greets_with_the_surname(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import write_follow_up
     from jobhunt.profile import load_profile
-    from tests.test_letters import LEAD
+    from tests.helpers import LETTER_LEAD
     answer = {"language": "de", "subject": "Vielen Dank", "greeting": "Sehr geehrte Frau Özlem,",
               "paragraphs": ["vielen Dank für das Gespräch am 3. Dezember 2026."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
-    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), load_profile(cv_repo, "hybrid"), "de", FakeProvider({"follow_up": answer}),
+    mail, _ = write_follow_up(LETTER_LEAD, date(2026, 11, 21), load_profile(cv_repo, "hybrid"), "de", FakeProvider({"follow_up": answer}),
                               kind="thank_you", interview_on=date(2026, 12, 3), contact="Frau Özlem Yılmaz")
     assert mail.text.startswith("Sehr geehrte Frau Yılmaz,")
 
@@ -142,8 +142,8 @@ def test_a_thank_you_greets_with_the_surname(cv_repo):
 # ---- T177: the thank-you goes to the interviewer's address; nothing to send before the interview ------------------
 
 def test_the_thank_you_has_the_address_of_the_interviewer_who_is_a_contact(client, clock):
-    from tests.test_api_leads import lead_of
-    from tests.test_applications import MUELLER
+    from tests.helpers import lead_of
+    from tests.helpers import MUELLER
     lead = lead_of(client, MUELLER)
     people = [{"name": "Tom Recruiter", "role": "recruiter", "email": "tom@mueller.example", "linkedin": ""},
               {"name": "Frau Dr. Jana Weber", "role": "hiring manager", "email": "jana.weber@mueller.example", "linkedin": ""}]
@@ -162,8 +162,8 @@ def test_the_thank_you_has_the_address_of_the_interviewer_who_is_a_contact(clien
 
 
 def test_before_an_interview_the_server_has_nothing_to_send_either(client, clock):
-    from tests.test_api_leads import lead_of
-    from tests.test_applications import MUELLER
+    from tests.helpers import lead_of
+    from tests.helpers import MUELLER
     lead = lead_of(client, MUELLER)
     put(client, lead, status="applied")
     put(client, lead, interview={"at": "2026-12-03T14:00"})
@@ -178,8 +178,8 @@ def test_before_an_interview_the_server_has_nothing_to_send_either(client, clock
 
 
 def test_after_an_interview_the_checklist_has_no_follow_up_date(client, clock):
-    from tests.test_api_leads import lead_of
-    from tests.test_applications import MUELLER
+    from tests.helpers import lead_of
+    from tests.helpers import MUELLER
     lead = lead_of(client, MUELLER)
     steps = lambda: {s["key"]: s["done"] for s in client.get(f"/api/leads/{lead['id']}").json()["checklist"]["steps"]}
     put(client, lead, status="applied")
@@ -193,7 +193,7 @@ def test_after_an_interview_the_checklist_has_no_follow_up_date(client, clock):
 # ---- T180: small things of Today ---------------------------------------------------------------------------------
 
 def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):
-    from tests.test_iteration17 import fresh, start
+    from tests.helpers import fresh, start_items
     fresh(client)
     applied = add_job(client, "Busy GmbH", title="Werkstudent BI", location="Berlin")
     put(client, applied, status="applied")
@@ -201,7 +201,7 @@ def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(clien
     add_job(client, "Twice AG", title="Werkstudent Data", location="Berlin")
     add_job(client, "Twice", title="Werkstudent Softwareentwicklung", location="Berlin")
     add_job(client, "Once Ltd", location="Berlin")
-    assert sorted(start(client)) == ["Once Ltd | Werkstudent Data", "Twice AG | Werkstudent Data"]
+    assert sorted(start_items(client)) == ["Once Ltd | Werkstudent Data", "Twice AG | Werkstudent Data"]
 
 
 # ---- T181: one form of address per document; dates as the language writes them --------------------------------------
@@ -229,26 +229,26 @@ def test_a_du_letter_that_says_sie_gets_a_yellow_note(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import write_cover_letter
     from jobhunt.profile import load_profile
-    from tests.test_letters import letter
-    from tests.test_letters import LEAD
+    from tests.helpers import letter
+    from tests.helpers import LETTER_LEAD
     profile = load_profile(cv_repo, "hybrid")
     mixed = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.",
                    "Gerne stelle ich mich Ihnen persönlich vor.", greeting="Hallo liebes Team,", closing="Viele Grüße\nAlex Example", language="de")
-    made, _ = write_cover_letter(LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": mixed}))
+    made, _ = write_cover_letter(LETTER_LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": mixed}))
     notes = [f for f in made.findings if f.rule == "address"]
     assert "Gerne stelle ich mich Ihnen persönlich vor." in made.text                       # kept: it is no invented fact
     assert [(f.severity, f.action, f.excerpt) for f in notes] == [("warning", "flagged", "Gerne stelle ich mich Ihnen persönlich vor.")]
     assert notes[0].message == "The posting says “du”, this sentence says “Ihnen” — reword it before you send it."
     formal = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.", "Gerne zeige ich dir meine Arbeit.",
                     greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
-    made, _ = write_cover_letter(LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": formal}))
+    made, _ = write_cover_letter(LETTER_LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": formal}))
     assert [f.message for f in made.findings if f.rule == "address"] == [
         "A German letter is formal (“Sie”) unless the posting says “du” — this sentence says “dir”. Reword it before you send it."]
-    clean, _ = write_cover_letter(LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": letter(
+    clean, _ = write_cover_letter(LETTER_LEAD, DU, profile, "", "de", FakeProvider({"cover_letter": letter(
         "ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.", "Gerne zeige ich dir meine Arbeit.",
         greeting="Hallo liebes Team,", closing="Viele Grüße\nAlex Example", language="de")}))
     assert [f for f in clean.findings if f.rule == "address"] == []
-    english, _ = write_cover_letter(LEAD, DU, profile, "", "en", FakeProvider({"cover_letter": letter(
+    english, _ = write_cover_letter(LETTER_LEAD, DU, profile, "", "en", FakeProvider({"cover_letter": letter(
         "I am applying for the Werkstudent KI/Agenten position at Müller & Söhne GmbH.", greeting="")}))
     assert [f for f in english.findings if f.rule == "address"] == []                        # a German matter
 
@@ -258,14 +258,14 @@ def test_mails_are_checked_for_the_form_of_address_too(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import write_follow_up
     from jobhunt.profile import load_profile
-    from tests.test_letters import LEAD
+    from tests.helpers import LETTER_LEAD
     profile = load_profile(cv_repo, "hybrid")
     answer = {"language": "de", "subject": "Nachfrage", "greeting": "Hallo zusammen,",
               "paragraphs": ["am 21. November 2026 habe ich mich bei euch beworben.", "Ich freue mich auf Ihre Rückmeldung."],
               "closing": "Viele Grüße\nAlex Example"}
-    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}), address="du")
+    mail, _ = write_follow_up(LETTER_LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}), address="du")
     assert [f.excerpt for f in mail.findings if f.rule == "address"] == ["Ich freue mich auf Ihre Rückmeldung."]
-    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))      # formal: "euch" is the odd one
+    mail, _ = write_follow_up(LETTER_LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))      # formal: "euch" is the odd one
     assert [f.excerpt for f in mail.findings if f.rule == "address"] == ["am 21. November 2026 habe ich mich bei euch beworben."]
 
 
@@ -286,13 +286,13 @@ def test_letters_and_mails_write_dates_naturally_and_the_prompts_say_so(cv_repo)
     from jobhunt.letters import FOLLOW_UP_SYSTEM, KIND_SYSTEM, write_follow_up
     from jobhunt.letters import system_prompt
     from jobhunt.profile import load_profile
-    from tests.test_letters import LEAD
+    from tests.helpers import LETTER_LEAD
     profile = load_profile(cv_repo, "hybrid")
     for prompt in (system_prompt(profile), FOLLOW_UP_SYSTEM, KIND_SYSTEM["thank_you"], KIND_SYSTEM["after_interview"]):
         assert "never as 2026-12-03" in prompt
     answer = {"language": "de", "subject": "Nachfrage zur Bewerbung vom 2026-11-21", "greeting": "Guten Tag,",
               "paragraphs": ["am 2026-11-21 habe ich mich bei Ihnen beworben."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
-    mail, _ = write_follow_up(LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))
+    mail, _ = write_follow_up(LETTER_LEAD, date(2026, 11, 21), profile, "de", FakeProvider({"follow_up": answer}))
     assert "am 21. November 2026 habe ich mich" in mail.text and mail.subject == "Nachfrage zur Bewerbung vom 21. November 2026"
     assert "2026-11-21" not in mail.text
 

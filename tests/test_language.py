@@ -7,28 +7,16 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.language import describe, detect, resolve
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, paste
 
-# real-looking: the German posting of the first real run, shortened; English words in a German text
-GERMAN = """Werkstudent Data Quality Management (w/m/d)
-Über die Aufgabe: Du unterstützt unser Team bei der Sicherstellung der Datenqualität in SAP und Power BI.
-Du analysierst Stammdaten, erstellst Dashboards und Reports und arbeitest eng mit den Fachbereichen zusammen.
-Dein Profil: Du bist eingeschriebener Student der Wirtschaftsinformatik oder eines vergleichbaren Studiengangs.
-Sehr gute Deutsch- und Englischkenntnisse sind für diese Stelle erforderlich. Wir bieten flexible Arbeitszeiten
-und die Möglichkeit, mobil zu arbeiten. Wir freuen uns auf deine Bewerbung."""
-ENGLISH = """Working Student AI Automation (m/f/d)
-About the role: You will support our team in building AI agents for support teams with Python.
-You analyse workflows, build dashboards and work closely with our product managers.
-Your profile: You are enrolled at a university in computer science or a similar field.
-Very good English skills are required for this position. We offer flexible working hours
-and the option to work remotely. We are looking forward to your application."""
 
 
 # ---- detect -------------------------------------------------------------------------------------
 
 def test_a_german_posting_with_english_tool_names_is_german():
-    assert detect(GERMAN) == "de"
+    assert detect(GERMAN_POSTING) == "de"
 
 
 def test_an_english_posting_with_a_german_job_title_is_english():
@@ -42,7 +30,7 @@ def test_too_little_text_or_another_language_is_not_guessed():
 
 
 def test_the_same_text_gives_the_same_answer():
-    assert [detect(GERMAN) for _ in range(3)] == ["de"] * 3
+    assert [detect(GERMAN_POSTING) for _ in range(3)] == ["de"] * 3
 
 
 # ---- resolve: one order of rules -----------------------------------------------------------------
@@ -110,19 +98,8 @@ def wired(paths, clock):
     return make_client(deps), deps, provider
 
 
-def paste(client, lead_id, text):
-    r = client.put(f"/api/leads/{lead_id}/posting", json={"text": text})
-    assert r.status_code == 200, r.text
-    return r.json()["posting"]
 
 
-def asked_languages(provider) -> dict:
-    """task → the <language> every request of that task carried."""
-    out: dict = {}
-    for req in provider.requests:
-        if "<language>" in req.user:
-            out.setdefault(req.task, set()).add(req.user.split("<language>")[1].split("</language>")[0])
-    return out
 
 
 def everything(client, lead_id) -> dict:
@@ -139,7 +116,7 @@ def everything(client, lead_id) -> dict:
 def test_german_posting_on_auto_makes_every_document_german(wired):
     client, _, provider = wired
     lead_id = lead_of(client, "Northwind AG")["id"]
-    assert paste(client, lead_id, GERMAN)["language"] == "de"
+    assert paste(client, lead_id, GERMAN_POSTING)["language"] == "de"
     assert everything(client, lead_id) == {"cv": "de", "letter": "de", "follow_up": "de", "prep": "de"}
     asked = asked_languages(provider)
     assert {task: asked[task] for task in ("cv_draft", "cover_letter", "follow_up", "interview_prep")} == {
@@ -159,7 +136,7 @@ def test_default_language_of_settings_overrules_the_german_posting(wired):
     client, _, provider = wired
     assert client.put("/api/settings", json={"default_language": "en"}).json()["default_language"] == "en"
     lead_id = lead_of(client, "Northwind AG")["id"]
-    paste(client, lead_id, GERMAN)
+    paste(client, lead_id, GERMAN_POSTING)
     assert set(everything(client, lead_id).values()) == {"en"}
     assert client.put("/api/settings", json={"default_language": "fr"}).status_code == 422
 
@@ -180,7 +157,7 @@ def test_the_lead_says_which_language_each_button_gives_before_anything_is_gener
     assert shown["posting"] is None and shown["default"] == "auto"
     assert shown["choices"]["en"] == {"language": "en", "reason": "chosen", "text": "English — you chose it"}
     assert shown["choices"]["auto"]["reason"] in ("title", "fallback")
-    paste(client, lead["id"], GERMAN)
+    paste(client, lead["id"], GERMAN_POSTING)
     shown = client.get(f"/api/leads/{lead['id']}").json()["language"]
     assert shown["posting"] == "de"
     assert shown["choices"]["auto"] == {"language": "de", "reason": "posting", "text": "German — the posting is German"}
@@ -202,7 +179,7 @@ def test_a_posting_pasted_later_changes_the_stored_language(wired):
     client, deps, _ = wired
     lead_id = lead_of(client, "Northwind AG")["id"]
     assert paste(client, lead_id, ENGLISH)["language"] == "en"
-    assert paste(client, lead_id, GERMAN)["language"] == "de"
+    assert paste(client, lead_id, GERMAN_POSTING)["language"] == "de"
     assert deps.store.get_posting(lead_id)["language"] == "de"
 
 
@@ -210,7 +187,7 @@ def test_postings_stored_before_the_language_column_get_their_language_at_start(
     deps = make_deps(paths, clock)
     client = make_client(deps)
     lead_id = lead_of(client, "Northwind AG")["id"]
-    paste(client, lead_id, GERMAN)
+    paste(client, lead_id, GERMAN_POSTING)
     with sqlite3.connect(paths.db_path) as db:
         db.execute("UPDATE postings SET language = NULL")
     again = make_client(make_deps(paths, clock))
@@ -232,7 +209,7 @@ def test_a_regenerate_stays_in_the_language_of_the_version_unless_the_feedback_a
 def test_the_prep_sheet_is_asked_for_in_the_resolved_language_and_keeps_it(wired):
     client, _, provider = wired
     lead_id = lead_of(client, "Northwind AG")["id"]
-    paste(client, lead_id, GERMAN)
+    paste(client, lead_id, GERMAN_POSTING)
     sheet = client.post(f"/api/leads/{lead_id}/interview-prep", json={"language": "en"}).json()["interview_prep"]
     assert sheet["language"] == "en"
     request = next(r for r in provider.requests if r.task == "interview_prep")

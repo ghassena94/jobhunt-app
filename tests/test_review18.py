@@ -8,10 +8,10 @@ from jobhunt.letterpdf import subject_title
 from jobhunt.letters import du_greeting
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import start_day
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, board, events, put
-from tests.test_today import line
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import at, board, events, put
+from tests.helpers import line
 
 
 # 7 — a start date needs a word that says it is one

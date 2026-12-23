@@ -5,8 +5,8 @@ from jobhunt.cv.commentfacts import neutral_verb
 from jobhunt.language import asked_in_comment, language_ish
 from jobhunt.profile import load_profile
 from jobhunt.today import berlin_or_remote
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import counted, northwind
+from tests.helpers import make_cv
+from tests.helpers import counted, northwind
 
 
 @pytest.fixture

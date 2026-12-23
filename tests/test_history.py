@@ -7,8 +7,9 @@ import pytest
 
 from jobhunt.leads.keys import lead_keys
 from jobhunt.store import Store
-from tests.test_api_leads import lead_of
-from tests.test_today import add_job, section
+from tests.helpers import lead_of
+from tests.helpers import add_job, section
+from tests.helpers import announce
 
 
 @pytest.fixture
@@ -16,13 +17,6 @@ def store(tmp_path: Path) -> Store:
     return Store(tmp_path / "data" / "jobhunt.db")
 
 
-def announce(store: Store, day: str, company: str = "Contoso Energy", title: str = "Werkstudent Softwareentwicklung",
-             url: str = "https://example.com/jobs/1") -> int:
-    """An alert announces the job on `day`."""
-    lead = {"company": company, "title": title, "url": url, "category": "technical", "posted_date": day,
-            "date_approx": False, "platforms": [{"name": "LinkedIn alert", "url": url}], "came_in": "alert"}
-    lead_id, _ = store.record_alert(lead, lead_keys(company, title, [url]), f"{day}T08:00:00+00:00")
-    return lead_id
 
 
 def history(store: Store, lead_id: int) -> list[tuple[str, str, str]]:

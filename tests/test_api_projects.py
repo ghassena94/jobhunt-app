@@ -8,42 +8,23 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import load_profile
 from jobhunt.store import MIGRATIONS, Store
 from tests.conftest import make_client
-from tests.test_api_cv import make_cv, with_provider
-from tests.test_api_leads import lead_of
-from tests.test_git_pull import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
-from tests.test_profile import BSC
+from tests.helpers import make_cv, with_provider
+from tests.helpers import lead_of
+from tests.helpers import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
+from tests.helpers import BSC
+from tests.helpers import NEW, SAID, bank_bytes, budget_used, counted, draft_of, northwind
 
-SAID = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
-        "Python, scikit-learn")
-NEW = "projects-end-to-end-pipeline"
 POSTING = "Working student data quality management: Great Expectations, dbt, Airflow, Kubernetes and SQL."
 
 
-def northwind(client) -> int:
-    return lead_of(client, "Northwind AG")["id"]
 
 
-def used(deps) -> int:
-    return deps.budget.usage()["used"]
 
 
-def counted(deps) -> FakeProvider:
-    """A fake provider the test can read, behind the daily budget like the app's own."""
-    from jobhunt.budget import BudgetedProvider
-    provider = FakeProvider()
-    deps.provider_factory = lambda: BudgetedProvider(provider, deps.budget)
-    return provider
 
 
-def draft_of(client, lead_id, **body) -> dict:
-    """A draft from "You said"."""
-    r = client.post(f"/api/leads/{lead_id}/projects/drafts", json=body)
-    assert r.status_code == 200, r.text
-    return r.json()["draft"]
 
 
-def bank_bytes(cv_repo) -> bytes:
-    return (cv_repo / "master_cv.tex").read_bytes()
 
 
 # ---- the store ------------------------------------------------------------------------------------------
@@ -71,7 +52,7 @@ def test_a_job_has_no_ideas_until_they_are_asked_for(client, deps):
     assert view["ideas"] == [] and view["drafts"] == []
     assert [s["title"] for s in view["targets"]["sections"]] == ["AI Projects"]
     assert BSC in [e["id"] for e in view["targets"]["entries"]]
-    assert used(deps) == 0 and client.get("/api/leads/999999/projects").status_code == 404
+    assert budget_used(deps) == 0 and client.get("/api/leads/999999/projects").status_code == 404
 
 
 def test_ideas_cost_one_request_are_stored_and_are_not_asked_for_again(client, deps, cv_repo):
@@ -94,9 +75,9 @@ def test_more_ideas_is_one_more_request_and_brings_other_ideas(client, deps):
     provider = counted(deps)
     lead_id = northwind(client)
     first = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"]
-    count = used(deps)
+    count = budget_used(deps)
     more = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()
-    assert used(deps) == count + 1
+    assert budget_used(deps) == count + 1
     assert [i["title"] for i in more["ideas"][:2]] == [i["title"] for i in first] and len(more["ideas"]) == 4
     assert len({i["title"] for i in more["ideas"]}) == 4
     for idea in first:
@@ -144,9 +125,9 @@ def test_a_provider_problem_is_an_error_envelope_and_stores_nothing(client, deps
 def test_the_users_text_becomes_a_draft_with_one_request_and_nothing_is_written(client, deps, cv_repo):
     provider = counted(deps)
     lead_id = northwind(client)
-    before, count = bank_bytes(cv_repo), used(deps)
+    before, count = bank_bytes(cv_repo), budget_used(deps)
     draft = draft_of(client, lead_id, said=SAID)
-    assert used(deps) == count + 1 and provider.requests[-1].task == "project_entry"
+    assert budget_used(deps) == count + 1 and provider.requests[-1].task == "project_entry"
     assert (draft["said"], draft["source"], draft["added"], draft["written"]) == (SAID, "said", [], None)
     assert draft["project"]["title"] == "End-to-end pipeline" and len(draft["project"]["bullets"]) == 1
     assert bank_bytes(cv_repo) == before
@@ -156,7 +137,7 @@ def test_the_users_text_becomes_a_draft_with_one_request_and_nothing_is_written(
 def test_without_a_text_no_request_is_spent(client, deps):
     lead_id = northwind(client)
     r = client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": "  "})
-    assert r.status_code == 422 and "what you built" in r.json()["error"]["message"] and used(deps) == 0
+    assert r.status_code == 422 and "what you built" in r.json()["error"]["message"] and budget_used(deps) == 0
     assert client.post(f"/api/leads/{lead_id}/projects/drafts", json={"said": SAID, "idea_id": 999}).status_code == 404
 
 

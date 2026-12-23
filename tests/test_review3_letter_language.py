@@ -6,8 +6,8 @@ A comment that only mentions a language ("I am fluent in German") was read as "w
 import pytest
 
 from jobhunt.language import asked_in_comment
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
 
 GERMAN = ("Sehr geehrte Damen und Herren,\n\nmit großem Interesse habe ich Ihre Ausschreibung gelesen und bewerbe mich "
           "hiermit um die Stelle. In meiner Tätigkeit als Werkstudent habe ich Agenten entwickelt, die wiederkehrende "

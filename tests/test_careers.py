@@ -12,42 +12,17 @@ import pytest
 from jobhunt import careers
 from jobhunt.posting import Page, PostingBlocked, PostingText, fetch_page
 from tests.conftest import make_client, make_deps
-from tests.test_posting import Web as MockWeb
-from tests.test_today import add_job
+from tests.helpers import Web as MockWeb
+from tests.helpers import add_job
+from tests.helpers import Boards, CONTENTBIRD, LINKEDIN, NOW, PERSONIO, lead, linkedin_job, read
 
-ATS = Path(__file__).parent / "fixtures" / "ats"
-read = lambda name: (ATS / name).read_text(encoding="utf-8")
-LINKEDIN = "https://de.linkedin.com/jobs/view/werkstudent-in-forward-deployment-content-agents-m-w-d-at-contentbird-gmbh-4493005303"
-CONTENTBIRD = "Werkstudent*in Forward Deployment Content Agents (m/w/d)"
 POSTING = ("Werkstudent*in Forward Deployment Content Agents (m/w/d) bei contentbird in Berlin. Du arbeitest 16–20 Stunden pro Woche "
            "mit unseren Kunden an Content Agents, baust Workflows mit Python und bringst deine Ideen ein. Wir bieten dir ein Team, "
            "das dich ernst nimmt, flexible Zeiten in der Prüfungsphase und ein Büro in Berlin-Mitte. Bewirb dich mit Lebenslauf. ") * 2
 
 
-class Boards:
-    """A pretend internet of job boards: url → (status, content type, body) — everything else answers 404. Remembers
-    every address that was asked for."""
-
-    def __init__(self, pages: dict | None = None):
-        self.pages, self.asked = dict(pages or {}), []
-
-    def __call__(self, url: str) -> Page:
-        self.asked.append(url)
-        if "linkedin." in url:
-            raise AssertionError("LinkedIn is never requested")
-        answer = self.pages.get(url)
-        if isinstance(answer, Exception):
-            raise answer
-        if answer is None:
-            return Page(404, "", "", url)
-        status, kind, text = answer if isinstance(answer, tuple) else (200, "application/json", answer)
-        return Page(status, kind, text, url)
-
-    def boards(self) -> list[str]:
-        return [u for u in self.asked if not u.endswith("/robots.txt")]
 
 
-PERSONIO = {"https://contentbird.jobs.personio.de/xml": (200, "text/xml", read("personio_contentbird.xml"))}
 
 
 # ---- names a board may be listed under --------------------------------------------------------------------------
@@ -129,9 +104,6 @@ def test_a_description_from_the_listing_is_kept_as_text_for_student_jobs_only():
 
 # ---- which of them is the lead's job ------------------------------------------------------------------------------
 
-def lead(title=CONTENTBIRD, company="contentbird GmbH", location="Berlin, hybrid; 16-20 h/week", **more):
-    return {"id": 1, "company": company, "title": title, "location": location, "url": LINKEDIN,
-            "platforms": [{"name": "LinkedIn", "url": LINKEDIN}], **more}
 
 
 def test_the_job_is_matched_by_title_city_and_employment():
@@ -168,7 +140,6 @@ def test_at_most_three_candidates_best_first():
 
 # ---- the search: one GET per host, robots.txt, a day's cache, never LinkedIn -------------------------------------------
 
-NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
 
 
 def test_a_board_found_by_the_companys_name_gives_the_job(deps):
@@ -318,8 +289,6 @@ def app(paths, clock):
     return make_client(deps), web, pages, deps
 
 
-def linkedin_job(client, company="contentbird GmbH", title=CONTENTBIRD, n=0, **more):
-    return add_job(client, company, title=title, url=f"{LINKEDIN}{n}", location="Berlin", **more)
 
 
 def test_nothing_is_requested_until_the_search_is_clicked(app):

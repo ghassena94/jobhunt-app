@@ -2,8 +2,8 @@
 import pytest
 
 from jobhunt.language import asked_in_comment, language_ish, resolve, unclear_request
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
 
 
 # ---- T137: a language asked for in other words, and never silently ignored -------------------------------------------
@@ -99,8 +99,8 @@ def test_a_german_fact_about_something_else_is_not_the_english_bullet():
 
 # ---- the week's goal -----------------------------------------------------------------------------------------------
 
-from tests.test_pipeline_board import put                        # noqa: E402
-from tests.test_today import today                                # noqa: E402
+from tests.helpers import put                        # noqa: E402
+from tests.helpers import today                                # noqa: E402
 
 
 def test_today_counts_the_applications_sent_this_week_against_the_goal(client, clock):

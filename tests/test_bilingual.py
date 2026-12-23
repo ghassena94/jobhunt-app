@@ -10,7 +10,7 @@ from jobhunt.cv.ats import read_back
 from jobhunt.profile import load_profile
 from jobhunt.words import WordSet, text_words
 
-from .test_ats import CLEAN, TEX
+from tests.helpers import CLEAN, TEX
 
 ENGLISH_CV = ("Built AI agents and workflow automation. Data analytics with Python. Process management for HR. "
               "B.Sc. in Information Systems. REST API integrations, quality assurance, software development.")

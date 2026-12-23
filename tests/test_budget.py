@@ -10,8 +10,8 @@ from jobhunt.api.settings import Ping
 from jobhunt.budget import AIBudgetReached, AiBudget, BudgetedProvider
 from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
 
 TOMORROW = datetime(2026, 11, 29, 9, 0, 0, tzinfo=timezone.utc)
 

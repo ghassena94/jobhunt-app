@@ -2,9 +2,9 @@
 v5 and v6 were made by "Use in this CV" and still carried the note of the run before."""
 
 from jobhunt.ai.fake import FakeProvider
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import northwind
-from tests.test_replace_project import ASKED, GERMAN, project_from_chat, used
+from tests.helpers import make_cv
+from tests.helpers import northwind
+from tests.helpers import ASKED, GERMAN_PROJECT, project_from_chat, used_version
 
 NONE_ADDED = {"request": "Projects for this job", "kind": "other",
               "reason": "The posting asks for RAG systems, LLM evaluation and monitoring, and MLOps, and neither your bank nor your "
@@ -38,7 +38,7 @@ def test_the_note_that_no_project_could_be_added_ends_when_one_is_added(client, 
     assert [n["request"] for n in v1["outcome"]["not_done"]] == ["Projects for this job", SUGGEST["request"], "bigger font"]
     assert [n["projects"] for n in v1["outcome"]["not_done"]] == [True, True, False]       # … each with the way to the panel
 
-    v2 = used(client, project_from_chat(client, lead_id, ASKED, GERMAN), v1)
+    v2 = used_version(client, project_from_chat(client, lead_id, ASKED, GERMAN_PROJECT), v1)
 
     assert [n["request"] for n in v2["outcome"]["not_done"]] == ["bigger font"]             # what is still true stays
     assert any(line.startswith("Added “RAG Assistant for German Public Documents”") for line in v2["outcome"]["applied"])

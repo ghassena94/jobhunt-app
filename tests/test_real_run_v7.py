@@ -5,18 +5,14 @@ this job": ideas to do (never on a CV, never in the bank), the user's own projec
 and written as a new entry only on the click, usable in the CV without an AI request — and a suggestion nobody
 built is marked as a suggestion."""
 from jobhunt.profile import load_profile
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_api_projects import counted, draft_of, used
-from tests.test_profile import BSC, HABIT, TRIAGE
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import counted, draft_of, budget_used
+from tests.helpers import BSC, HABIT, TRIAGE
+from tests.helpers import PIPELINE, TARGET, V7
 
-V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
-      "machine learning models. and search for some data quality projects that could fit here and add them.")
-PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
-            "Python, scikit-learn")
 POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
            "schedule checks with Airflow and write SQL. 20 hours per week, Berlin.")
-TARGET = {"target": "entry", "section": "AI Projects"}
 NEW = "projects-end-to-end-pipeline"
 
 
@@ -40,9 +36,9 @@ def test_run_v7_and_what_the_projects_panel_makes_of_it(client, deps, cv_repo):
     assert (cv_repo / "master_cv.tex").read_bytes() == bank
 
     # ---- 1. ideas: shown, and nowhere else -----------------------------------------------------------------------
-    spent = used(deps)
+    spent = budget_used(deps)
     ideas = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"]
-    assert len(ideas) == 2 and used(deps) == spent + 1
+    assert len(ideas) == 2 and budget_used(deps) == spent + 1
     assert {"dbt", "Airflow"} <= {tool for idea in ideas for tool in idea["tools"]}             # the posting's gaps
     assert (cv_repo / "master_cv.tex").read_bytes() == bank
     v8 = make_cv(client, lead_id, comment="lead with the thesis", language="en", parent_version_id=v7["id"])

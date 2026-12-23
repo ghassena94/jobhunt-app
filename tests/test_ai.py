@@ -10,22 +10,13 @@ from jobhunt.ai import (AIAuthError, AIError, AIInvalidOutput, AIRateLimited, AI
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.config import Config
 from jobhunt.cv.draft import CvDraft
+from tests.helpers import GOOD, Recipe
 
 
-class Step(BaseModel):
-    name: str = Field(max_length=40, pattern=r"^\w+$")
-    minutes: int = Field(ge=1, le=600)
-    kind: Literal["prep", "cook"] = "prep"
-    note: str | None = None
 
 
-class Recipe(BaseModel):
-    title: str = Field(min_length=1)
-    steps: list[Step]
-    servings: int = 2
 
 
-GOOD = {"title": "Soup", "steps": [{"name": "chop", "minutes": 5, "kind": "prep", "note": None}], "servings": 4}
 BASE_DRAFT = {"language": "en", "summary": "S.", "rationale": "r", "skills": [{"group_id": "languages", "items": ["English (C1)"]}],
               "entries": [{"entry_id": "work-acme", "bullets": [{"source_id": "work-acme#aaaaaa", "text": "Did A.", "priority": 1}]},
                           {"entry_id": "education-uni", "bullets": [{"source_id": "education-uni#bbbbbb", "text": "Studied.", "priority": 1}]}]}

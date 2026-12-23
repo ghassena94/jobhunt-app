@@ -14,7 +14,7 @@ from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
 from tests.conftest import entry_of
-from tests.test_profile import ACME
+from tests.helpers import ACME
 
 TAGGED = "[Claude Code] Built AI agents to automate repetitive support workflows, reducing manual effort by **50%**."
 

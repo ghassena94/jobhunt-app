@@ -1,8 +1,8 @@
 """A CV file that is there but can not be read is the user's `profile_error`, not `internal` (S2)."""
 import pytest
 
-from tests.test_api_cv import start
-from tests.test_api_leads import lead_of
+from tests.helpers import start
+from tests.helpers import lead_of
 
 
 # ---- the bank -----------------------------------------------------------------------------------------

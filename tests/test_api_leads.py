@@ -2,10 +2,9 @@
 from datetime import datetime, timezone
 
 from tests.conftest import make_client
+from tests.helpers import lead_of
 
 
-def lead_of(client, company: str) -> dict:
-    return next(l for l in client.get("/api/leads").json()["leads"] if l["company"] == company)
 
 
 def test_the_jobs_in_the_database_are_listed(client):

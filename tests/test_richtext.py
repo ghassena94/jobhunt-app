@@ -4,27 +4,10 @@ import re
 import pytest
 
 from jobhunt.richtext import rich_to_tex, tex_escape, tex_to_rich
+from tests.helpers import HOSTILE
 
 WHITELIST = (r"\textbf{", r"\&", r"\%", r"\$", r"\#", r"\_", r"\{", r"\}", r"\textbackslash{}",
              r"\textasciitilde{}", r"\textasciicircum{}", r"\textquotedbl{}", r"\ss{}")
-HOSTILE = [
-    r"\input{/etc/passwd}",
-    r"\write18{rm -rf ~}",
-    "$$ x^2_1 $$",
-    "100% & more # tags_here",
-    "**a",
-    "a ** b ** c **",
-    "{}",
-    "~^",
-    "line one\nline two\ttabbed",
-    "bell\x07 and escape\x1b[0m and null\x00",
-    r"\\ \newpage \end{document}",
-    r"**\textbf{nested}** and \href{http://x}{y}",
-    "%% comment that would eat the line",
-    "}{ \\def\\x{y} ^^M",
-    "Müller & Söhne – „Qualität“ 50–90%",
-    'the "Agenten" and "obere" systems, "sauber" — straße',
-]
 
 
 def only_whitelisted_backslashes(tex: str) -> bool:

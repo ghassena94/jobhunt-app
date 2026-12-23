@@ -10,9 +10,9 @@ from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_follow_up
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
 
 LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation")
 APPLIED = date(2026, 11, 21)

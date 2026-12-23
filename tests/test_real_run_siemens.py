@@ -4,9 +4,9 @@ the third try, deleted both projects. Now: the link texts change (the address st
 with its entries kept, the thesis fact is in the CV and offered for the bank, nothing doable is "not done"."""
 from jobhunt.cv.layout import Layout
 from jobhunt.profile import load_profile
-from tests.test_api_cv import make_cv, with_provider
-from tests.test_api_leads import lead_of
-from tests.test_profile import BSC, HABIT, TRIAGE
+from tests.helpers import make_cv, with_provider
+from tests.helpers import lead_of
+from tests.helpers import BSC, HABIT, TRIAGE
 
 COMMENT = "Emphasize my bachelor's thesis work on data quality assessment tools."
 RUN_3 = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "

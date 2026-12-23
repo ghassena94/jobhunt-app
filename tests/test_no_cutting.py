@@ -6,8 +6,8 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.runs import FIT_REQUEST
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import northwind
+from tests.helpers import make_cv
+from tests.helpers import northwind
 
 
 def ids(version) -> list[str]:

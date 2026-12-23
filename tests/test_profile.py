@@ -5,14 +5,8 @@ import pytest
 
 from jobhunt.profile import ProfileError, load_profile, parse_cv_tex
 from jobhunt.richtext import rich_to_tex, tex_to_rich
+from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
 
-ACME = "work-working-student-engineering-support-acme-motors"
-INITECH = "work-working-student-technical-project-manager-initech-gmbh"
-PM = "work-project-manager-example-university"
-MSC = "education-example-university-m-sc-computer-science"
-BSC = "education-example-university-b-sc-computer-science"
-TRIAGE = "projects-helpdesk-triage-agent"
-HABIT = "projects-habit-learning-assistant-plugin"
 
 
 def bank_text(repo: Path) -> str:

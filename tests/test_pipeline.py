@@ -15,10 +15,9 @@ from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
 from tests.conftest import AGENTS, bank_id, entry_of
-from tests.test_profile import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
+from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
+from tests.helpers import PIPELINE_LEAD, run, scripted_draft
 
-LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation",
-                location="Berlin, hybrid; 20 h", url="https://mueller-soehne.example/jobs/ki-agenten")
 OTHER_LEAD = LeadInfo(company="Northwind AG", title="AI Platform Working Student", label="MLOps", location="Berlin")
 
 
@@ -27,21 +26,12 @@ def profile(cv_repo):
     return load_profile(cv_repo, "technical")
 
 
-def run(profile, provider=None, compiler=None, **request):
-    provider = provider if provider is not None else FakeProvider()
-    result = generate_cv(CvRequest(lead=request.pop("lead", LEAD), **request), profile=profile,
-                         provider=provider, compiler=compiler or FakeCompiler())
-    return result, provider
 
 
 def statuses(changes) -> dict:
     return {b.source_id: b.status for e in changes.entries for b in e.bullets}
 
 
-def scripted(profile, mutate) -> dict:
-    draft = profile.base_draft.model_copy(deep=True)
-    mutate(draft)
-    return draft.model_dump()
 
 
 # ---- the plain path -----------------------------------------------------------------------------
@@ -74,7 +64,7 @@ def test_reworded_bullet_and_swapped_in_alternative_show_in_the_change_report(pr
             text="Developed and maintained **Odoo ERP modules**, automating workflows and improving efficiency by 60%."))
         draft.rationale = "Leads with agents; adds Odoo depth."
 
-    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}))
+    result, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}))
     status = statuses(result.changes)
     changed = {k: v for k, v in status.items() if v != "kept"}
     reworded_id = profile.base_draft.entries[2].bullets[0].source_id
@@ -92,7 +82,7 @@ def test_reworded_bullet_and_swapped_in_alternative_show_in_the_change_report(pr
 def test_an_entry_the_ai_left_out_stays_out_and_shows_in_the_change_report(profile):
     def mutate(draft):
         draft.entries = [e for e in draft.entries if e.entry_id != INITECH]
-    result, _ = run(profile, FakeProvider({"cv_draft": scripted(profile, mutate)}))
+    result, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}))
     assert "{Initech GmbH}" not in result.tex
     assert [e.in_cv for e in result.changes.entries if e.entry_id == INITECH] == [False]
 
@@ -213,7 +203,7 @@ def german_draft(profile, mutate=lambda draft: None) -> dict:
         draft.language = "de"
         draft.summary = "Masterstudent mit Erfahrung in **KI-Agenten** und Prozessautomatisierung."
         mutate(draft)
-    return scripted(profile, to_german)
+    return scripted_draft(profile, to_german)
 
 
 def test_draft_that_says_german_gives_a_german_cv_when_the_language_is_auto(profile):
@@ -254,7 +244,7 @@ def test_fake_provider_writes_a_german_draft_when_the_comment_asks_for_german(pr
 
 def test_stages_are_reported_in_order(profile):
     stages = []
-    generate_cv(CvRequest(lead=LEAD), profile=profile, provider=FakeProvider(), compiler=FakeCompiler(),
+    generate_cv(CvRequest(lead=PIPELINE_LEAD), profile=profile, provider=FakeProvider(), compiler=FakeCompiler(),
                 on_stage=stages.append)
     assert stages == ["drafting", "checking", "compiling", "fitting"]
 

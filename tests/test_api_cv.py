@@ -7,26 +7,14 @@ import pytest
 from jobhunt.ai.fake import INVENTED, FakeProvider
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
+from tests.helpers import lead_of
+from tests.helpers import make_cv, start, with_provider
 
 
-def start(client, lead_id, **body):
-    """Starts a run."""
-    r = client.post(f"/api/leads/{lead_id}/cv-runs", json=body)
-    assert r.status_code == 202, r.text
-    return r.json()["run_id"]
 
 
-def make_cv(client, lead_id, **body) -> dict:
-    run = client.get(f"/api/cv-runs/{start(client, lead_id, **body)}").json()
-    assert run["status"] == "done", run
-    return client.get(f"/api/cv-versions/{run['version_id']}").json()
 
 
-def with_provider(deps) -> FakeProvider:
-    provider = FakeProvider()
-    deps.provider_factory = lambda: provider
-    return provider
 
 
 def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):

@@ -2,10 +2,10 @@
 lists it in its last week and asks on the day: "Done? Write what you built" — which opens the panel with "You said"
 empty. The plan is a date on an idea and nothing else: it is in no CV, no prompt and not in the bank, and what
 the user then writes is checked like any other text. Plans never become facts."""
-from tests.test_api_cv import make_cv
-from tests.test_api_projects import bank_bytes, counted, draft_of, northwind, used
-from tests.test_pipeline_board import at
-from tests.test_today import section
+from tests.helpers import make_cv
+from tests.helpers import bank_bytes, counted, draft_of, northwind, budget_used
+from tests.helpers import at
+from tests.helpers import section
 
 T = {"target": "entry", "section": "AI Projects"}
 
@@ -26,13 +26,13 @@ def builds(client) -> list[dict]:
 
 def test_build_by_sets_a_date_on_the_idea_and_nothing_else(client, deps, cv_repo):
     lead_id, idea = idea_of(client, deps)
-    before, spent = bank_bytes(cv_repo), used(deps)
+    before, spent = bank_bytes(cv_repo), budget_used(deps)
     r = plan(client, idea, "2026-12-12")
     assert r.status_code == 200, r.text
     assert r.json()["idea"]["todo"] == {"build_by": "2026-12-12", "set_on": "2026-11-28", "done_on": None}
     shown = client.get(f"/api/leads/{lead_id}/projects").json()["ideas"][0]
     assert shown["todo"]["build_by"] == "2026-12-12" and shown["title"] == idea["title"]
-    assert used(deps) == spent and bank_bytes(cv_repo) == before
+    assert budget_used(deps) == spent and bank_bytes(cv_repo) == before
     assert plan(client, idea, "").json()["idea"]["todo"] is None                      # the plan is dropped
     for bad in ("2026-11-27", "2028-01-01", "soon", "2026-13-01"):
         assert plan(client, idea, bad).status_code == 422, bad

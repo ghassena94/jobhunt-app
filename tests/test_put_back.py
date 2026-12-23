@@ -7,9 +7,9 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.letters import NothingToPutBack, put_back
 from jobhunt.letters import sentences
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_letters import AGENTS, MOTIVE, ODOO, OPENING
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import AGENTS, MOTIVE, ODOO, OPENING
 
 INVENTED = "In total I saved the company 120000 euros."
 RUST = "I also wrote a Rust service for 300 customers."

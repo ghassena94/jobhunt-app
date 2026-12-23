@@ -3,8 +3,8 @@ what merely mentions a language asks for none; a request that names both goes to
 import pytest
 
 from jobhunt.language import asked_in_comment, unclear_request
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
 
 
 @pytest.mark.parametrize("comment, language", [

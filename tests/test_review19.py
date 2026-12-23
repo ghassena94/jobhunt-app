@@ -13,8 +13,8 @@ from jobhunt.posting.conflicts import fact_conflicts
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import posting_facts
 from jobhunt.posting.sentences import sentences, spans
-from tests.test_careers import Boards, NOW, PERSONIO, lead, linkedin_job
-from tests.test_posting import Web as MockWeb
+from tests.helpers import Boards, NOW, PERSONIO, lead, linkedin_job
+from tests.helpers import Web as MockWeb
 
 
 # 1 — a greeting is repaired with a person's name only, and never into another person's
@@ -204,7 +204,7 @@ def test_this_is_the_job_fetches_the_page_that_was_picked(paths, clock):
     """Also for a job that has another link the app may read: the picked page is the one that is read."""
     from jobhunt.posting import PostingText
     from tests.conftest import make_client, make_deps
-    from tests.test_today import add_job
+    from tests.helpers import add_job
     asked = []
 
     def fetch(url):

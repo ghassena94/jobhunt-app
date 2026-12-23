@@ -6,7 +6,7 @@ from jobhunt.leads.keys import lead_keys
 from jobhunt.store import MIGRATIONS, Store
 
 CAME_IN = next(i for i, sql in enumerate(MIGRATIONS) if "ADD COLUMN came_in" in sql)      # the migration of these tests
-from tests.test_api_leads import lead_of
+from tests.helpers import lead_of
 
 
 def test_every_job_has_a_dedupe_key():
@@ -55,7 +55,7 @@ def test_the_places_and_remote_rule_are_settings(client):
 
 
 def test_the_fetched_jobs_follow_the_places_setting(deps, client):
-    from tests.test_mailalerts import _mailbox
+    from tests.helpers import _mailbox
     deps.mail_connect = _mailbox()
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
     client.put("/api/settings", json={"alert_places": ["München"], "alert_remote": False})
@@ -119,7 +119,7 @@ def test_an_update_backs_the_database_up_first_and_a_failed_one_changes_nothing(
 
 
 def test_changing_the_places_reads_the_last_alerts_again(deps, client):
-    from tests.test_mailalerts import _mailbox
+    from tests.helpers import _mailbox
     deps.mail_connect = _mailbox()
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
     client.put("/api/settings", json={"alert_places": ["Hamburg"], "alert_remote": False})
@@ -132,7 +132,7 @@ def test_changing_the_places_reads_the_last_alerts_again(deps, client):
 
 def test_a_job_from_linkedin_and_stepstone_is_one_job_with_both_links(tmp_path):
     from jobhunt.store import Store as S
-    from tests.test_mailalerts import FakeImap, FakeStepstone, _fetch, _raw, _resolver, _ss_mail
+    from tests.helpers import FakeImap, FakeStepstone, _fetch, _raw, _resolver, _ss_mail
     text = "Werkstudent:in Data Engineering (m/w/d)\nProseware AG\nBerlin-Mitte\nJobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000077/\n"
     store = S(tmp_path / "x.db")
     box = FakeImap([_raw("LinkedIn <jobalerts-noreply@linkedin.com>", "Neue Jobs", "Sun, 29 Nov 2026 08:00:00 +0100", text=text,

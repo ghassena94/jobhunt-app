@@ -5,8 +5,8 @@ import pytest
 from jobhunt.posting import posting_facts, working_student_check
 from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
-from tests.test_posting import BODY, Web, json_ld, page
+from tests.helpers import lead_of
+from tests.helpers import BODY, Web, json_ld, page
 
 NOTHING = {"hours": None, "max_hours": None, "pay": None, "start": None, "employment": None, "posted": None,
            "valid_through": None, "remote": None, "deadline": None, "start_date": None}

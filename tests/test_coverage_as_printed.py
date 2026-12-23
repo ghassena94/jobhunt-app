@@ -8,8 +8,8 @@ from jobhunt.cv.ats import expected_text, read_back
 from jobhunt.cv.render import printed_text, render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
 
 KEYWORDS = ["Automatisierung", "KI", "Daten", "Deutsch", "Englisch", "Programmierung", "Berufserfahrung", "Python",
             "Kubernetes", "automation", "Sprachen"]

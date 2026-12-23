@@ -8,7 +8,7 @@ from jobhunt.cvimport.check import blocking, findings, left_out, tokens
 from jobhunt.cvimport.propose import NeedsAI, propose
 from jobhunt.cvimport.write import WriteError, bank_files, problems, write_bank
 from jobhunt.profile import CATEGORIES, load_profile
-from tests.test_import_source import FIXTURES, REPO, source_of
+from tests.helpers import FIXTURES, REPO, source_of
 
 
 def test_an_outline_is_proposed_without_a_request_and_adds_nothing():

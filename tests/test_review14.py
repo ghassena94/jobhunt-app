@@ -8,10 +8,10 @@ from jobhunt.letters import write_cover_letter
 from jobhunt.language import asked_in_comment, resolve, unclear_request
 from jobhunt.profile import load_profile
 from jobhunt.projects import added_words, same_fact
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_api_projects import counted, draft_of
-from tests.test_profile import ACME
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import counted, draft_of
+from tests.helpers import ACME
 
 DASH = "Built a data quality dashboard."
 SAP = "Used SAP for order processing at Flavity."

@@ -17,9 +17,9 @@ import pypdf
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.library import cv_pdf
 from tests.conftest import make_client, make_deps
-from tests.test_api_leads import lead_of
-from tests.test_api_letterpdf import write_letter
-from tests.test_applications import MUELLER
+from tests.helpers import lead_of
+from tests.helpers import write_letter
+from tests.helpers import MUELLER
 
 
 @dataclass

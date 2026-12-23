@@ -9,8 +9,8 @@ from jobhunt.cv.draft import BulletDraft
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile, parse_cv_tex
 from tests.conftest import FIXTURE_REPO, TECTONIC
-from tests.test_profile import ACME, HABIT, TRIAGE
-from tests.test_richtext import HOSTILE
+from tests.helpers import ACME, HABIT, TRIAGE
+from tests.helpers import HOSTILE
 
 
 def with_all_alternatives(profile):

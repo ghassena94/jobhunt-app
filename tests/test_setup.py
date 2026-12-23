@@ -4,19 +4,16 @@ import dataclasses
 import sys
 
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import setup, steps
 
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 
 
-def setup(client) -> dict:
-    return client.get("/api/meta").json()["setup"]
 
 
-def steps(client) -> dict:
-    return {s["key"]: s for s in setup(client)["steps"]}
 
 
 def fresh(paths, clock, **kw):

@@ -5,7 +5,7 @@ import pytest
 from jobhunt.cv.commentfacts import refusal
 from jobhunt.profile import load_profile
 from jobhunt.projects import added_words
-from tests.test_profile import ACME
+from tests.helpers import ACME
 
 DBT = "Built a dbt pipeline with Great Expectations checks."
 DASH = "Built a data quality dashboard."
@@ -77,7 +77,7 @@ def test_true_statements_the_tester_found_are_taken(profile, comment, bullet):
     assert refusal(bullet, ACME, profile) is None, comment
 
 
-from tests.test_api_projects import bank_bytes, counted      # noqa: E402
+from tests.helpers import bank_bytes, counted      # noqa: E402
 
 # ---- 4: a language that is refused is not asked for ----------------------------------------------------------------
 
@@ -115,9 +115,9 @@ def test_a_denial_about_a_language_skill_asks_for_nothing(comment):
 
 from jobhunt.cv.commentfacts import adopt      # noqa: E402
 from jobhunt.cv.draft import ProposedBullet      # noqa: E402
-from tests.test_api_cv import make_cv      # noqa: E402
-from tests.test_api_leads import lead_of      # noqa: E402
-from tests.test_profile import BSC      # noqa: E402
+from tests.helpers import make_cv      # noqa: E402
+from tests.helpers import lead_of      # noqa: E402
+from tests.helpers import BSC      # noqa: E402
 
 LLAMAS = "I have painted zebra crossings for 30 llamas"
 
@@ -200,9 +200,9 @@ def test_new_from_your_comment_lists_a_text_once(client, deps):
 
 # ---- 6: follow-ups -------------------------------------------------------------------------------------------------
 
-from tests.test_applications import MUELLER      # noqa: E402
-from tests.test_pipeline_board import at, board, events, put      # noqa: E402
-from tests.test_today import line      # noqa: E402
+from tests.helpers import MUELLER      # noqa: E402
+from tests.helpers import at, board, events, put      # noqa: E402
+from tests.helpers import line      # noqa: E402
 
 
 def test_the_follow_up_is_a_week_after_the_day_it_was_sent(client, clock):

@@ -5,9 +5,9 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.language import describe, resolve
 from tests.conftest import make_client, make_deps
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_language import ENGLISH, GERMAN, asked_languages, paste
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, paste
 
 
 # ---- resolve --------------------------------------------------------------------------------------
@@ -76,7 +76,7 @@ def test_the_button_and_a_comment_overrule_the_cv(wired):
 def test_the_newest_cv_decides_and_without_a_cv_the_posting_does(wired):
     client, _, _ = wired
     lead = lead_of(client, "Northwind AG")
-    paste(client, lead["id"], GERMAN)
+    paste(client, lead["id"], GERMAN_POSTING)
     assert client.post(f"/api/leads/{lead['id']}/cover-letter", json={}).json()["cover_letter"]["language"] == "de"     # no CV yet
     make_cv(client, lead["id"], language="de")
     make_cv(client, lead["id"], language="en")                                # v2, the one that will be sent

@@ -1,28 +1,17 @@
 """T36 — S2: the Today view. What to do today, each line with one next action. Dates are literal;
 the injected clock is moved by hand (the fixture clock starts at 2026-11-28 12:00 UTC)."""
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, put
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import at, put
+from tests.helpers import add_job, cv_and_letter, line, section, today
 
 
-def today(client) -> dict:
-    r = client.get("/api/today")
-    assert r.status_code == 200, r.text
-    return r.json()
 
 
-def section(client, key) -> list[dict]:
-    return next(s for s in today(client)["sections"] if s["key"] == key)["items"]
 
 
-def line(client, key, company) -> dict | None:
-    return next((i for i in section(client, key) if i["company"] == company), None)
 
 
-def add_job(client, company, **more) -> dict:
-    r = client.post("/api/leads", json={"company": company, "title": "Werkstudent Data", "category": "technical", **more})
-    assert r.status_code == 201, r.text
-    return r.json()["lead"]
 
 
 def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_new(client):
@@ -103,11 +92,6 @@ def test_deadline_within_seven_days_is_listed_and_the_action_depends_on_the_cv(c
     assert line(client, "deadlines", MUELLER) is None
 
 
-def cv_and_letter(client, lead_id: int) -> None:
-    """A CV (the fake provider) and a cover letter for the job — what makes it ready to send."""
-    run = client.post(f"/api/leads/{lead_id}/cv-runs", json={}).json()
-    assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
-    assert client.post(f"/api/leads/{lead_id}/cover-letter", json={}).status_code == 200
 
 
 def test_job_with_cv_and_letter_is_ready_to_send_until_it_is_applied_to(client):
@@ -139,16 +123,16 @@ def test_count_is_the_number_of_lines_and_every_line_has_exactly_one_action(clie
 
 
 def test_a_job_ready_to_send_takes_its_company_out_of_start_here(client):
-    from tests.test_iteration17 import fresh, start
+    from tests.helpers import fresh, start_items
     fresh(client)
     ready = add_job(client, "Ready GmbH", title="Werkstudent BI", location="Berlin")
     add_job(client, "Ready", title="Werkstudent Data Engineering", location="Berlin")
     add_job(client, "Other AG", location="Berlin")
-    assert sorted(start(client)) == ["Other AG | Werkstudent Data", "Ready GmbH | Werkstudent BI"]     # the company once
+    assert sorted(start_items(client)) == ["Other AG | Werkstudent Data", "Ready GmbH | Werkstudent BI"]     # the company once
     cv_and_letter(client, ready["id"])
     # a CV and a letter wait to be sent: the user is at this company, so its other job is not offered either
     assert [i["lead_id"] for i in section(client, "ready")] == [ready["id"]]
-    assert start(client) == ["Other AG | Werkstudent Data"]
+    assert start_items(client) == ["Other AG | Werkstudent Data"]
 
 
 def test_the_answers_and_apply_pack_routes_are_gone(client):

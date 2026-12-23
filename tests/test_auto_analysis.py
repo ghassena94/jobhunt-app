@@ -8,9 +8,9 @@ from jobhunt.ai import AIRateLimited
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.test_analysis import ANALYSIS, POSTING
-from tests.test_api_leads import lead_of
-from tests.test_posting import BODY, Web, page
+from tests.helpers import ANALYSIS, POSTING
+from tests.helpers import lead_of
+from tests.helpers import BODY, Web, page
 
 
 @pytest.fixture

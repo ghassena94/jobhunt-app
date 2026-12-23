@@ -11,7 +11,7 @@ from jobhunt.ai import (AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimite
                         AITimeout, AITruncated, AIUnavailable, ask, provider_factory)
 from jobhunt.ai.anthropic_api import AnthropicProvider
 from jobhunt.config import Config
-from tests.test_ai import GOOD, Recipe
+from tests.helpers import GOOD, Recipe
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}

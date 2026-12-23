@@ -5,7 +5,7 @@ import pytest
 from jobhunt.prompts import bank_json
 from jobhunt.profile import ProfileError, load_profile, variant_groups
 from tests.conftest import bank_id
-from tests.test_profile import ACME, BSC, INITECH
+from tests.helpers import ACME, BSC, INITECH
 
 MIGRATION = "Supported the migration from **Odoo 16 to Odoo 18**"
 MIGRATED = "Migrated and standardized ERP systems"

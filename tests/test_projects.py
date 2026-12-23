@@ -14,6 +14,7 @@ from jobhunt.cv.commentfacts import sentences
 from jobhunt.projects import (AskedIdeas, AskedProject, Idea, NothingStated, Project, about_projects, added_words, check_project,
                               reformulate, suggest_ideas)
 from jobhunt.prompts import LeadInfo
+from tests.helpers import SUPPORTED, UNSUPPORTED, _schemas
 
 LEAD = LeadInfo(company="Siemens", title="Working Student Data Quality Management")
 POSTING = "We look for a working student for data quality management: profiling, Great Expectations, dbt, Airflow, SQL."
@@ -31,20 +32,8 @@ def profile(cv_repo):
 
 # ---- the schemas every adapter sends ------------------------------------------------------------------
 
-UNSUPPORTED = {"$ref", "$defs", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-               "pattern", "format", "minItems", "maxItems", "multipleOf", "default", "title", "oneOf", "allOf", "not", "if"}
-SUPPORTED = {"type", "properties", "required", "additionalProperties", "items", "enum", "anyOf", "description"}
 
 
-def _schemas(node: dict):
-    """Every schema of a schema (the name of a property is not a keyword)."""
-    yield node
-    for sub in node.get("properties", {}).values():
-        yield from _schemas(sub)
-    if isinstance(node.get("items"), dict):
-        yield from _schemas(node["items"])
-    for sub in node.get("anyOf", []):
-        yield from _schemas(sub)
 
 
 @pytest.mark.parametrize("model", [AskedIdeas, AskedProject])

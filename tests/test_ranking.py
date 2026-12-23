@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from jobhunt.store import MIGRATIONS, Store
-from tests.test_api_leads import lead_of
+from tests.helpers import lead_of
 
 NO_FIT = next(i for i, sql in enumerate(MIGRATIONS) if "DROP COLUMN fit" in sql)      # the migration of these tests
 JS = Path(__file__).parent.parent / "jobhunt" / "web" / "js"

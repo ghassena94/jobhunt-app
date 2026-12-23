@@ -3,15 +3,14 @@ and as the project the user then wrote for the bank. The app says so and one cli
 and done without the AI."""
 from jobhunt.profile import load_profile
 from jobhunt.projects import same_fact
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_api_projects import counted, draft_of
-from tests.test_profile import BSC
-from tests.test_real_run_v7 import PIPELINE, TARGET, V7
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import counted, draft_of
+from tests.helpers import BSC
+from tests.helpers import PIPELINE, TARGET, V7
+from tests.helpers import version_of
 
 
-def version_of(client, version_id) -> dict:
-    return client.get(f"/api/cv-versions/{version_id}").json()
 
 
 def texts(version, entry_id) -> list[str]:

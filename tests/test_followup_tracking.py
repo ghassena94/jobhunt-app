@@ -1,11 +1,11 @@
 """T123 — follow-up tracking: how long ago an application was sent, a line in Today after one and after two weeks
 without a reply when no follow-up is planned, and the reply rate per CV category. Derived at read time."""
 from jobhunt.applications import NO_CV
-from tests.test_api_cv import make_cv
-from tests.test_api_leads import lead_of
-from tests.test_applications import MUELLER
-from tests.test_pipeline_board import at, board, put
-from tests.test_today import line
+from tests.helpers import make_cv
+from tests.helpers import lead_of
+from tests.helpers import MUELLER
+from tests.helpers import at, board, put
+from tests.helpers import line
 
 
 def test_the_board_says_how_many_days_ago_an_application_was_sent(client, clock):

@@ -6,7 +6,7 @@ import pytest
 
 from jobhunt import bank
 from jobhunt.profile import bullet_id, load_profile, parse_cv_tex
-from tests.test_profile import BSC, HABIT, TRIAGE
+from tests.helpers import BSC, HABIT, TRIAGE
 
 TITLE = "End-to-End Data Cleaning Pipeline"
 TYPE = "Data Quality / Machine Learning"

@@ -1,8 +1,8 @@
 """T84 (UX W-04, W-13) — S2: Today on the first day. A fresh install calls no lead new (T36) — so the first
 session had nothing to triage. Until the user has pressed "Seen" once, `start` lists the newest leads to begin with."""
-from tests.test_api_leads import lead_of
-from tests.test_pipeline_board import at, put
-from tests.test_today import add_job, section, today
+from tests.helpers import lead_of
+from tests.helpers import at, put
+from tests.helpers import add_job, section, today
 
 
 def test_first_day_offers_the_newest_leads_to_start_with(client):

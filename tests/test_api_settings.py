@@ -4,8 +4,8 @@ import shutil
 import stat
 
 from tests.conftest import make_client, make_deps
+from tests.helpers import KEY, cli_client
 
-KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 
 
 def mode(path) -> int:
@@ -128,18 +128,6 @@ def test_cv_repo_setting_moves_the_app_to_another_repo(client, cv_repo, tmp_path
 
 # ---- "Use my Claude subscription" (the fake `claude` executable) ---------------------------------
 
-def cli_client(paths, clock, monkeypatch, tmp_path, mode="structured", answer=None):
-    import dataclasses
-    import json
-    from pathlib import Path
-    fake = str(Path(__file__).parent / "fake_bin" / "claude")
-    monkeypatch.setenv("FAKE_CLAUDE_MODE", mode)
-    monkeypatch.setenv("FAKE_CLAUDE_RECORD", str(tmp_path / "claude-record.json"))
-    if answer is not None:
-        monkeypatch.setenv("FAKE_CLAUDE_ANSWER", json.dumps(answer))
-    client = make_client(make_deps(dataclasses.replace(paths, claude_bin=fake), clock, provider_override=None))
-    assert client.put("/api/settings", json={"provider": "claude_cli", "model": "claude-opus-5-5"}).status_code == 200
-    return client
 
 
 def test_claude_subscription_is_connected_when_the_cli_answers_its_version(paths, clock, monkeypatch, tmp_path):
@@ -172,7 +160,7 @@ def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):
 def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path, cv_repo):
     import json
     from jobhunt.profile import load_profile
-    from tests.test_api_leads import lead_of
+    from tests.helpers import lead_of
     draft = load_profile(cv_repo, "technical").base_draft.model_dump()
     draft["rationale"] = "Kept the base CV."
     client = cli_client(paths, clock, monkeypatch, tmp_path, answer=draft)

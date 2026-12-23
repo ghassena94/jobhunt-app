@@ -12,52 +12,9 @@ from jobhunt.cv.ats import ats_check, extract_text, read_back
 from jobhunt.cv.compile import FakeCompiler, TectonicCompiler, text_pdf
 
 from .conftest import TECTONIC
+from tests.helpers import CLEAN, TEX
 
-TEX = r"""\documentclass{resume}
-\usepackage[T1]{fontenc}
-\name{\Large ALEX EXAMPLE}
-\address{+49 30 0000000 \ \href{mailto:alex@example.com}{alex@example.com}}
 
-\begin{document}
-
-%----------------------------------------------------------------------
-\begin{rSection}{Kurzprofil}
-Masterstudent mit Erfahrung in \textbf{Python} und Qualitätssicherung.
-\end{rSection}
-
-\begin{rSection}{Berufserfahrung}
-
-\begin{rSubsection}{Werkstudent}{Nov 2024 -- heute}{Acme Motors}{Berlin}
-\item Prüfte die Größe der Datensätze für das ,,Händlerportal`` und automatisierte \textbf{Workflows} um 50\%.
-\item Baute CI/CD-Pipelines und eine \textquotedbl{}saubere\textquotedbl{} Stra\ss{}enkarte.
-\end{rSubsection}
-
-\end{rSection}
-
-\begin{rSection}{Kenntnisse}
-\textbf{Programmierung:} Python, SQL \\
-\textbf{Sprachen:} Deutsch (C1)
-\end{rSection}
-
-\end{document}
-"""
-
-# What a healthy PDF of that CV reads as: titles in capitals, a word broken at the line end, the
-# dash and the quotes as the font prints them.
-CLEAN = """ALEX EXAMPLE
-+49 30 0000000 alex@example.com
-KURZPROFIL
-Masterstudent mit Erfahrung in Python und Qualitäts-
-sicherung.
-BERUFSERFAHRUNG
-Werkstudent Nov 2024 – heute
-Acme Motors Berlin
-· Prüfte die Größe der Datensätze für das „Händlerportal“ und automatisierte Workflows um 50%.
-· Baute CI/CD-Pipelines und eine "saubere" Straßenkarte.
-KENNTNISSE
-Programmierung: Python, SQL
-Sprachen: Deutsch (C1)
-"""
 
 
 def rules(report) -> list[tuple[str, str]]:
@@ -264,8 +221,8 @@ def test_the_report_reads_every_page_of_a_cv_that_is_longer_than_one(cv_repo):
 # ---- S2: stored with the version, shown for every document ----------------------------------------------
 
 def test_a_version_returns_its_ats_report(client):
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+    from tests.helpers import make_cv
+    from tests.helpers import lead_of
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
     ats = version["ats"]
     assert ats["ok"] is True and ats["findings"] == [] and ats["lines_found"] == ats["lines_total"]
@@ -274,8 +231,8 @@ def test_a_version_returns_its_ats_report(client):
 
 def test_a_version_stored_before_the_check_existed_gets_it_when_read(client, deps):
     import sqlite3
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+    from tests.helpers import make_cv
+    from tests.helpers import lead_of
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
     with sqlite3.connect(deps.paths.db_path) as db:            # the state of a database written before T40
         db.execute("UPDATE cv_versions SET ats = NULL")
@@ -285,8 +242,8 @@ def test_a_version_stored_before_the_check_existed_gets_it_when_read(client, dep
 
 def test_a_garbled_version_is_stored_and_says_so(paths, clock):
     from tests.conftest import make_client, make_deps
-    from tests.test_api_cv import make_cv
-    from tests.test_api_leads import lead_of
+    from tests.helpers import make_cv
+    from tests.helpers import lead_of
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(garble=lambda line: line.replace("Docker", "Do¨cker"))))
     version = make_cv(client, lead_of(client, "Northwind AG")["id"])
     assert version["ats"]["ok"] is False

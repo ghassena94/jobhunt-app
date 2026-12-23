@@ -8,7 +8,7 @@ from jobhunt.ai import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, 
                         AIUnavailable, ask, provider_factory)
 from jobhunt.ai.claude_cli import ClaudeCliProvider
 from jobhunt.config import Config
-from tests.test_ai import GOOD, Recipe
+from tests.helpers import GOOD, Recipe
 
 FAKE = str(Path(__file__).parent / "fake_bin" / "claude")
 SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}

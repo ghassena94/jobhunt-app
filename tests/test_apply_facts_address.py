@@ -9,8 +9,8 @@ from jobhunt.language import form_of_address, percent_style
 from jobhunt.letterpdf import subject_line
 from jobhunt.letters import write_cover_letter
 from jobhunt.profile import load_profile
-from tests.test_letters import AGENTS, LEAD, letter
-from tests.test_today import today
+from tests.helpers import AGENTS, LETTER_LEAD, letter
+from tests.helpers import today
 
 DU = ("Wir suchen dich als Werkstudent (m/w/d) für unser Team in Berlin. Du arbeitest 16–20 Stunden pro Woche mit uns an "
       "KI-Agenten für Support-Teams. Deine Aufgaben: du baust Automatisierungen und bringst deine Ideen ein. Bewirb dich jetzt!")
@@ -57,13 +57,13 @@ def test_a_letter_to_a_du_posting_does_not_open_with_sehr_geehrte(profile):
     draft = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.",
                    greeting="Sehr geehrte Damen und Herren,", closing="Viele Grüße\nAlex Example", language="de")
     provider = FakeProvider({"cover_letter": draft})
-    made, _ = write_cover_letter(LEAD, DU, profile, "", "de", provider)
+    made, _ = write_cover_letter(LETTER_LEAD, DU, profile, "", "de", provider)
     assert made.text.startswith("Liebes Team von Müller & Söhne,\n\n") and "<address>du</address>" in provider.requests[0].user
     own = FakeProvider({"cover_letter": {**draft, "greeting": "Hallo liebes Müller & Söhne Team,"}})
-    assert write_cover_letter(LEAD, DU, profile, "", "de", own)[0].text.startswith("Hallo liebes Müller & Söhne Team,\n\n")
-    formal, _ = write_cover_letter(LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": draft}))
+    assert write_cover_letter(LETTER_LEAD, DU, profile, "", "de", own)[0].text.startswith("Hallo liebes Müller & Söhne Team,\n\n")
+    formal, _ = write_cover_letter(LETTER_LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": draft}))
     assert formal.text.startswith("Sehr geehrte Damen und Herren,\n\n")
-    english, _ = write_cover_letter(LEAD, DU, profile, "", "en", FakeProvider({"cover_letter": letter(AGENTS, greeting="")}))
+    english, _ = write_cover_letter(LETTER_LEAD, DU, profile, "", "en", FakeProvider({"cover_letter": letter(AGENTS, greeting="")}))
     assert english.text.startswith("Dear Hiring Team,\n\n")                 # the form of address is a German matter
 
 
@@ -99,7 +99,7 @@ def test_a_german_cv_and_its_letter_write_per_cent_the_same_way(profile):
     assert "50\\%" in english and "50 \\%" not in english
     draft = letter("bei Acme Motors habe ich KI-Agenten mit Claude Code gebaut, die den manuellen Aufwand um 50% gesenkt haben.",
                    greeting="Sehr geehrte Damen und Herren,", closing="Mit freundlichen Grüßen\nAlex Example", language="de")
-    made, _ = write_cover_letter(LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": draft}))
+    made, _ = write_cover_letter(LETTER_LEAD, SIE, profile, "", "de", FakeProvider({"cover_letter": draft}))
     assert "um 50 % gesenkt" in made.text and made.findings == []
 
 

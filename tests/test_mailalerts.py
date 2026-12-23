@@ -14,50 +14,10 @@ from jobhunt.store import Store
 from jobhunt.mailalerts.imap import MailError, fetch_alert_mails, imap_day
 from jobhunt.mailalerts.parse import parse_glassdoor, parse_indeed, parse_linkedin, parse_mail, source_of
 from jobhunt.mailalerts.service import fetch_new_jobs, load_state
+from tests.helpers import FakeImap, FakeStepstone, GLASSDOOR_HTML, INDEED_HTML, LINKEDIN_TEXT, PLACES, SS, SS_SENDER, STEPSTONE_HTML, STEPSTONE_TEXT, _fetch, _mailbox, _raw, _resolver, _ss_mail
 
-LINKEDIN_TEXT = """Ihre Jobbenachrichtigung
-Werkstudent KI-Agenten (m/w/d)
-Northwind AG
-Berlin
-Jobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000001/?trackingId=abc&otpToken=SECRET123
 
----------------------------------------------------------
 
-Working Student Data Engineering (f/m/d)
-Contoso GmbH
-Deutschland
-Jobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000002/?otpToken=SECRET456
-
----------------------------------------------------------
-
-Senior Backend Engineer
-Fabrikam
-Berlin
-Jobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000003/
-
----------------------------------------------------------
-
-Werkstudent Vertrieb
-Woodgrove
-München
-Jobangebot ansehen: https://www.linkedin.com/comm/jobs/view/4300000004/
-"""
-
-INDEED_HTML = """<html><head><style>.x{color:red}</style></head><body>
-<table><tr><td><a href="https://de.indeed.com/rc/clk/dl?jk=abc123def456&from=ja&tk=TOKEN">Werkstudent Data Analytics (m/w/d)</a></td></tr>
-<tr><td>Litware GmbH</td></tr><tr><td>Berlin</td></tr><tr><td>Neu</td></tr></table>
-<table><tr><td><a href="https://de.indeed.com/pagead/clk?mo=r&ad=x&vjk=ffee00112233&tk=TOKEN">Werkstudent KI-Automatisierung</a></td></tr>
-<tr><td>Contoso GmbH</td></tr><tr><td>10115 Berlin</td></tr></table>
-<a href="https://de.indeed.com/jobs?q=werkstudent">Alle Jobs ansehen</a>
-<a href="https://de.indeed.com/unsubscribe?t=TOKEN">Abmelden</a>
-</body></html>"""
-
-GLASSDOOR_HTML = """<html><body>
-<div><a href="https://www.glassdoor.de/partner/jobListing.htm?pos=101&jobListingId=1009876543210&token=SECRET">
-<span>Werkstudent Product Management (m/w/d)</span></a><p>Tailspin Toys</p><p>Berlin</p><p>4,2 ★</p></div>
-<div><a href="https://www.glassdoor.de/partner/jobListing.htm?jobListingId=1009876543211">Working Student Data Engineering (f/m/d)</a>
-<p>Contoso GmbH</p><p>Deutschland</p></div>
-</body></html>"""
 
 
 def test_linkedin_cards_are_read_and_the_login_tokens_never_kept():
@@ -93,7 +53,6 @@ def test_a_confirmation_mail_is_no_unreadable_alert():
     assert source_of("someone@example.com") is None
 
 
-PLACES = ["Berlin", "Potsdam", "Teltow"]
 
 
 def test_kept_are_student_jobs_in_the_places_or_remote():
@@ -108,68 +67,10 @@ def test_kept_are_student_jobs_in_the_places_or_remote():
 
 # ---- the mailbox (a fake IMAP server) ------------------------------------------------------------------------------
 
-def _raw(sender: str, subject: str, day: str, *, text: str = "", html: str = "", ident: str) -> bytes:
-    msg = EmailMessage()
-    msg["From"], msg["Subject"], msg["Date"], msg["Message-ID"] = sender, subject, day, ident
-    msg.set_content(text or "-")
-    if html:
-        msg.add_alternative(html, subtype="html")
-    return msg.as_bytes()
 
 
-class FakeImap:
-    """Gmail as the app uses it. Records what is asked so the tests can see it stays read-only."""
-
-    def __init__(self, mails: list[bytes], password: str = "abcdabcdabcdabcd", label: bool = True):
-        self.mails, self.password, self.calls, self.readonly, self.label = mails, password, [], None, label
-
-    def __call__(self):
-        return self
-
-    def login(self, user, password):
-        self.calls.append("login")
-        if password != self.password:
-            raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
-        return "OK", [b""]
-
-    def list(self):
-        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\All \\HasNoChildren) "/" "[Gmail]/Alle Nachrichten"',
-                      *([b'(\\HasNoChildren) "/" "Job Alerts"'] if self.label else [])]
-
-    def select(self, box, readonly=False):
-        self.box, self.readonly = box, readonly
-        return "OK", [str(len(self.mails)).encode()]
-
-    def search(self, charset, *criteria):
-        self.calls.append(("search", criteria))
-        sender = criteria[-1].strip('"')
-        hits = [str(i + 1).encode() for i, raw in enumerate(self.mails) if sender.encode() in raw.split(b"\n", 1)[0] + raw]
-        return "OK", [b" ".join(hits)]
-
-    def fetch(self, num, what):
-        self.calls.append(("fetch", what))
-        assert "PEEK" in what                                   # never marks a mail read
-        raw = self.mails[int(num) - 1]
-        if "HEADER.FIELDS" in what:
-            ident = next(l for l in raw.split(b"\n") if l.lower().startswith(b"message-id"))
-            return "OK", [(b"1", ident + b"\r\n"), b")"]
-        return "OK", [(b"1", raw), b")"]
-
-    def store(self, *a):                                         # pragma: no cover — must never be called
-        raise AssertionError("the app must not change the mailbox")
-
-    def logout(self):
-        self.calls.append("logout")
 
 
-def _mailbox() -> FakeImap:
-    return FakeImap([
-        _raw("LinkedIn <jobalerts-noreply@linkedin.com>", "Neue Jobs", "Thu, 03 Dec 2026 07:00:00 +0100", text=LINKEDIN_TEXT, ident="<li-1@linkedin.com>"),
-        _raw("Indeed <alert@indeed.com>", "2 neue Jobs", "Fri, 04 Dec 2026 07:00:00 +0100", html=INDEED_HTML, ident="<in-1@indeed.com>"),
-        _raw("Glassdoor <noreply@glassdoor.com>", "Neue Jobs für dich", "Fri, 04 Dec 2026 08:00:00 +0100", html=GLASSDOOR_HTML, ident="<gd-1@glassdoor.com>"),
-        _raw("Indeed <donotreply@jobalert.indeed.com>", "Ihre Job-E-Mail wurde aktiviert", "Fri, 04 Dec 2026 09:00:00 +0100",
-             html="<p>Aktiviert</p>", ident="<in-2@indeed.com>"),
-    ])
 
 
 def test_the_mailbox_is_opened_read_only_and_only_alert_senders_are_asked_for():
@@ -202,9 +103,6 @@ def test_imap_days_are_english_whatever_the_locale():
     assert imap_day(date(2026, 3, 5)) == "05-Mar-2026"
 
 
-def _fetch(store, box, *, home=None, places=PLACES, remote=True, today=date(2026, 12, 5), **kw):
-    return fetch_new_jobs(store=store, address="me@gmail.com", password="abcdabcdabcdabcd", today=today,
-                          now=f"{today.isoformat()}T08:00:00Z", places=places, remote=remote, home=home, connect=box, **kw)
 
 
 def test_fetching_twice_adds_nothing_twice_and_writes_no_file(tmp_path, cv_repo):
@@ -294,108 +192,14 @@ def test_connect_fetch_and_the_jobs_appear(deps, client):
 # ---- StepStone ("Jobagent") alerts — cards carry a personal click link; the job id comes from one request ---------
 # Synthetic mail: the structure of a real one (30 Nov 2026), invented tokens and names.
 
-SS = "https://click.stepstone.de/f/a/"
-STEPSTONE_TEXT = f"""Schau dir deine neusten Treffer an!
--------------------------------------------------
-
-Hallo Alex,
-
-wir haben neue Jobs gefunden, die zu deiner Suche passen: Werkstudent IT, Berlin. Kleiner Tipp: Warte nicht zu lange.
-
-Werkstudent KI-Automatisierung & Prozessdig...
-{SS}FAKEcard1~~/AAAfake~/t1~
-Litware GmbH
-Mitte Berlin
-
-Studentenjobs, Werkstudent
-Homeoffice möglich, Teilzeit
-
-Neu
-
-Werkstudent:in Data Engineering (m/w/d)
-{SS}FAKEcard2~~/AAAfake~/t2~
-Proseware AG
-Berlin-Mitte
-
-Studentenjobs, Werkstudent
-
-Werkstudent Vertrieb
-{SS}FAKEcard3~~/AAAfake~/t3~
-Woodgrove
-München
-
-Andere Bewerber interessierten sich auch für diese Jobs
-
-Werkstudent Softwareentwicklung (m/w/d)
-{SS}FAKEreco1
-meinestadt.de
-Berlin
-251-1000 Mitarbeiter
-Feste Anstellung
-
-Weitere passende Jobs anzeigen
-{SS}FAKEmore
-
--------------------------------------------------
-
-E-Mail-Einstellungen verwalten
-{SS}FAKEsettings
-
-Diese E-Mail abbestellen
-{SS}FAKEunsubscribe
-
-Nutzungsbedingungen
-{SS}FAKEterms
-Datenschutzerklärung
-{SS}FAKEprivacy
-"""
 
 
-def _ss_card(n: str, title: str, company: str, place: str) -> str:
-    return (f'<table><tr><td><a href="{SS}FAKElogo{n}" tabindex="-1"><img src="https://www.stepstone.de/upload_de/logo/x.png" alt="{company}"/></a></td></tr></table>'
-            f'<div><a href="{SS}FAKEcard{n}~~/AAAfake~/t{n}~" target="_blank"><strong>{title}</strong></a></div>'
-            f'<table><tr><td><span><img alt="company"/></span><span><span>&nbsp;&nbsp;</span>{company}<span>&nbsp;</span></span></td></tr></table>'
-            f'<table><tr><td><span><img alt="location"/></span><span><span>&nbsp;&nbsp;</span>{place}</span></td></tr></table>'
-            '<table><tr><td><span><img alt="contract type"/></span><span>Studentenjobs, Werkstudent</span></td></tr></table><div>Neu</div>')
 
 
-STEPSTONE_HTML = ('<html><head><style>.x{color:red}</style></head><body>'
-                  f'<a href="{SS}FAKEheader"><img alt="Stepstone logo"/></a><h1>Schau dir deine neusten Treffer an!</h1> Hallo Alex,<br/>wir haben neue Jobs gefunden'
-                  + _ss_card("1", "Werkstudent KI-Automatisierung & Proz...", "Litware GmbH", "Mitte Berlin")
-                  + _ss_card("2", "Werkstudent:in Data Engineering (m/w/d)", "Proseware AG", "Berlin-Mitte")
-                  + _ss_card("3", "Werkstudent Vertrieb", "Woodgrove", "München")
-                  + '<h2>Andere Bewerber interessierten sich auch für diese&nbsp;Jobs</h2>'
-                  + _ss_card("9", "Werkstudent Softwareentwicklung (m/w/d)", "meinestadt.de", "Berlin")
-                  + f'<a href="{SS}FAKEmore">Weitere passende Jobs anzeigen</a><a href="{SS}FAKEsettings">E-Mail-Einstellungen verwalten</a>'
-                    f'<a href="{SS}FAKEunsubscribe">Diese E-Mail abbestellen</a><p>© 2026 The Stepstone Group</p>'
-                    f'<a href="{SS}FAKEterms">Nutzungsbedingungen</a> - <a href="{SS}FAKEprivacy">Datenschutzerklärung</a><a href="{SS}FAKEfacebook"></a></body></html>')
-SS_SENDER = "Lisa Stein von Stepstone <info@jobagent.stepstone.de>"
-SS_IDS = {"FAKEcard1": "14812436", "FAKEcard2": "14812437", "FAKEcard3": "14812438", "FAKEreco1": "666", "FAKElogo1": "14812436"}
 
 
-class FakeStepstone:
-    """click.stepstone.de as the app may use it: one GET, the Location header, nothing followed. Records every link asked."""
-
-    def __init__(self, ids: dict = SS_IDS, broken: tuple = ()):
-        self.ids, self.broken, self.asked = ids, broken, []
-
-    def __call__(self, link: str) -> str | None:
-        self.asked.append(link)
-        token = next((t for t in self.ids if t in link), None)
-        if token is None or token in self.broken:
-            return None
-        return ("https://www.stepstone.de/v2/magiclink/exchange?magicLink=eyFAKE.LOGIN.JWT&returnUrl=%2Fstellenangebote----"
-                f"{self.ids[token]}-inline.html%3FCID%3Dx%26noti_subscription_id%3DJA-1&offer_position=5")
-
-    @property
-    def tokens(self) -> list[str]:
-        return [link.removeprefix(SS).split("~")[0] for link in self.asked]
 
 
-def _resolver(site: FakeStepstone):
-    from functools import partial
-    from jobhunt.mailalerts.stepstone import resolve_click
-    return partial(resolve_click, get=site)
 
 
 def test_stepstone_cards_are_the_matches_only_with_the_longer_title_and_no_job_address_yet():
@@ -480,8 +284,6 @@ def test_only_a_click_link_of_stepstone_is_ever_requested():
     assert resolve_click(f"{SS}FAKEcard1", get=down) is None      # not fatal
 
 
-def _ss_mail(ident: str, day: str = "Mon, 30 Nov 2026 07:00:00 +0100", text: str = STEPSTONE_TEXT, html: str = STEPSTONE_HTML) -> bytes:
-    return _raw(SS_SENDER, "Litware GmbH und 2 andere Firmen suchen Kandidaten wie Dich", day, text=text, html=html, ident=ident)
 
 
 def _ss_fetch(store, box, site, **kw):

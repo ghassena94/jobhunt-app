@@ -13,7 +13,7 @@ from jobhunt.profile import load_profile
 from jobhunt.richtext import rich_to_tex, tex_to_rich
 from tests.conftest import TECTONIC
 from tests.conftest import entry_of
-from tests.test_profile import ACME
+from tests.helpers import ACME
 
 
 @pytest.mark.parametrize("rich, tex", [

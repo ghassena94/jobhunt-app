@@ -4,6 +4,7 @@ user's work apart from a named person's, pieces that say nothing left out, each 
 import pytest
 
 from jobhunt.cv.commentfacts import _cut_off, pieces, sentences
+from tests.helpers import fresh, start_items
 
 
 # ---- the pieces of the split --------------------------------------------------------------------------------------
@@ -96,21 +97,15 @@ def test_the_place_is_the_piece(text):
 
 # ---- Today — one job from two sources is one job; "Start here" takes what a working student can take ------------
 
-from tests.test_api_cv import make_cv                                 # noqa: E402
-from tests.test_pipeline_board import put                             # noqa: E402
-from tests.test_today import add_job, section                         # noqa: E402
+from tests.helpers import make_cv                                 # noqa: E402
+from tests.helpers import put                             # noqa: E402
+from tests.helpers import add_job, section                         # noqa: E402
 
 DQM = "Werkstudent (w/m/d) im Bereich Data Quality Management"
 
 
-def fresh(client):
-    """Hide the fixture's leads without pressing "Seen": the first day, with only the test's own jobs."""
-    for lead in client.get("/api/leads").json()["leads"]:
-        client.patch(f"/api/leads/{lead['id']}", json={"hidden": True})
 
 
-def start(client) -> list[str]:
-    return [f"{i['company']} | {i['title']}" for i in section(client, "start")]
 
 
 def offered(client) -> list[int]:
@@ -129,7 +124,7 @@ def test_a_job_the_user_has_a_cv_for_is_not_offered_again_under_its_other_source
     one = add_job(client, "Siemens AG", title=DQM, location="Berlin")
     make_cv(client, one["id"], language="en")
     two = add_job(client, "Siemens", title=DQM, location="Berlin")
-    assert two["id"] not in offered(client) and start(client) == []
+    assert two["id"] not in offered(client) and start_items(client) == []
 
 
 @pytest.mark.parametrize("done", ["applied", "hidden", "saved"])
@@ -150,10 +145,10 @@ def test_another_job_of_the_same_company_is_no_twin(client):
     fresh(client)
     first = add_job(client, "Siemens AG", title=DQM, location="Berlin")
     add_job(client, "Siemens", title="Werkstudent (w/m/d) Softwareentwicklung", location="Berlin")
-    assert "Siemens AG | " + DQM in start(client)                # a company once in "Start here" — its newest lead
-    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" not in start(client)
+    assert "Siemens AG | " + DQM in start_items(client)                # a company once in "Start here" — its newest lead
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" not in start_items(client)
     client.patch(f"/api/leads/{first['id']}", json={"hidden": True})       # … but it is another job: hiding one does not put the other away
-    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" in start(client)
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" in start_items(client)
 
 
 def test_start_here_offers_only_what_a_working_student_in_berlin_or_remote_can_take(client):
