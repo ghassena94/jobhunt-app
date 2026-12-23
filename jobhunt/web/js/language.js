@@ -1,11 +1,11 @@
-// T63 — the language a document will be written in, shown before a request is spent. The server decides
-// (jobhunt/language.py, one rule for CV, letter, answers, prep and follow-up); this file only shows it.
+// The language a document will be written in, shown before a request is spent. The server decides
+// (jobhunt/language.py, one rule for CV, letter, prep and follow-up); this file only shows it.
 import { $, esc } from './util.js';
 import { api } from './api.js';
 
-const TITLE = 'One rule for the CV, the letter, the answers, the prep sheet and the follow-up: the EN / DE button, else a comment that asks for a language, else (for everything that goes out with a CV) the language of the CV this job already has, else your default in Settings, else the language of the posting.';
+const TITLE = 'One rule for the CV, the letter, the prep sheet and the follow-up: the EN / DE button, else a comment that asks for a language, else (for everything that goes out with a CV) the language of the CV this job already has, else your default in Settings, else the language of the posting.';
 
-// T70: the letter, the answers, the prep sheet and the follow-up follow the job's CV; only the CV tab asks for a CV.
+// The letter, the prep sheet and the follow-up follow the job's CV; only the CV tab asks for a CV.
 const isDocument = key => key !== 'cvLanguageView';
 
 // `key`: where ctx keeps the answer for the comment typed so far (the comment can ask for a language).

@@ -2,73 +2,16 @@
 inputs. Red before the fix."""
 import pytest
 
-from jobhunt.ai.fake import FakeProvider
 from jobhunt.contacts import extract_contacts
 from jobhunt.language import form_of_address, percent_style
 from jobhunt.letterpdf import subject_title
 from jobhunt.letters import du_greeting
-from jobhunt.pack import fact_asked, write_form_answers
 from jobhunt.posting.documents import required_documents
 from jobhunt.posting.facts import start_day
-from jobhunt.profile import load_profile
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
-from tests.test_letters import AGENTS, ODOO
-from tests.test_pack import EN, LEAD, POSTING, WHY, pairs
 from tests.test_pipeline_board import at, board, events, put
 from tests.test_today import line
-
-
-@pytest.fixture
-def profile(cv_repo):
-    return load_profile(cv_repo, "hybrid")
-
-
-# 3 / 4 — questions about a fact
-@pytest.mark.parametrize("question", [
-    "Describe your experience with remote sensing data.", "Have you worked with hybrid cloud setups?",
-    "What is your experience with on-site customer support?", "When did you begin your studies?",
-    "How many hours per week did you work at your last job?", "Are you available from Monday to Friday?",
-])
-def test_these_are_no_questions_about_a_fact(question):
-    assert fact_asked(question) is None
-
-
-def answers(profile, questions, texts, facts=None):
-    provider = FakeProvider({"form_answers": {"language": "en", "answers": texts}})
-    return write_form_answers(LEAD, POSTING, profile, questions, "", "en", provider, facts=facts)[0], provider
-
-
-def test_an_answer_that_survived_is_never_replaced_by_a_bare_fact(profile):
-    result, _ = answers(profile, ["How many hours per week can you work?"], [WHY, AGENTS, ODOO, "I am flexible."], facts={"hours_per_week": "16"})
-    assert result.answers[3].answer == "I am flexible."
-    said = [f for f in result.findings if f.rule == "fact_unstated"]
-    assert len(said) == 1 and "16" in said[0].message and said[0].severity == "warning"
-
-
-def test_without_the_fact_the_ais_guess_about_availability_is_not_kept(profile):
-    result, _ = answers(profile, ["When can you start?"], [WHY, AGENTS, ODOO, "I can start immediately and work on-site every day."])
-    assert result.answers[3].answer == "" and [f.rule for f in result.findings] == ["fact_missing"]
-
-
-# 5 — a standard question is dropped only for a question that asks the same
-@pytest.mark.parametrize("question", [
-    "Why did you apply for a Master's programme?", "Warum hast du bei deinem letzten Arbeitgeber gekündigt?",
-    "Why are you interested in data engineering?", "What makes you unique outside of work?", "Sind Sie für Nachtschichten geeignet?",
-    "Nenne deine Gehaltsvorstellung und deine Erfahrung in Jahren.",
-])
-def test_an_unrelated_question_drops_no_standard_question(profile, question):
-    result, _ = answers(profile, [question], [WHY, AGENTS, ODOO, ""])
-    assert [q for q, _ in pairs(result)][:3] == EN
-
-
-@pytest.mark.parametrize("question, left", [
-    ("Why do you want to join us?", EN[1:]), ("Warum möchtest du bei uns arbeiten?", EN[1:]), ("Why should we hire you?", [EN[0], EN[2]]),
-    ("Warum passt du zu uns?", [EN[0], EN[2]]), ("Tell us about a project you are proud of.", EN[:2]),
-])
-def test_the_forms_own_version_of_a_standard_question_still_replaces_it(profile, question, left):
-    result, _ = answers(profile, [question], [WHY, AGENTS, ODOO])
-    assert [q for q, _ in pairs(result)] == [*left, question]
 
 
 # 7 — a start date needs a word that says it is one

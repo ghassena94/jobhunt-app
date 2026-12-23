@@ -25,7 +25,6 @@ from .edit import apply_edit
 from .plaintext import plain
 from .layout import Layout, LayoutRequest, describe, resolve
 from .render import render_cv
-from ..pack import make_documents
 from ..prompts import LeadInfo
 from .pipeline import CvRequest, Previous, generate_cv
 from ..clock import stamp
@@ -84,12 +83,11 @@ class RunService:
     def __init__(self, *, store: Store, data_dir: Path, cv_repo: Callable[[], Path],
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
-                 facts: Callable[[], dict] = dict,
                  default_language: Callable[[], str] = lambda: "auto",
                  default_layout: Callable[[], Layout] = Layout):
-        self.default_language = default_language                       # Settings: what "Auto" means (T63)
-        self.default_layout = default_layout                           # Settings: link texts and section titles (T99)
-        self.fetch_posting, self.facts = fetch_posting, facts          # facts: the application facts of Settings (T34)
+        self.default_language = default_language                       # Settings: what "Auto" means
+        self.default_layout = default_layout                           # Settings: link texts and section titles
+        self.fetch_posting = fetch_posting
         self.store, self.data_dir, self.cv_repo = store, Path(data_dir), cv_repo
         self.provider_factory, self.compiler, self.clock = provider_factory, compiler, clock
         self.executor = executor or ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-run")
@@ -99,16 +97,13 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None, *, pack: bool = False, questions: list[str] | None = None) -> int:
-        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict.
-        `pack`: an apply-pack run — the CV if the lead has none, then the cover letter if there
-        is none, then answers to the form's `questions`."""
-        run_id = self._create(lead_id, comment, language, category, parent_version_id, pack=pack, questions=questions)
+              parent_version_id: int | None = None) -> int:
+        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
+        run_id = self._create(lead_id, comment, language, category, parent_version_id)
         self.executor.submit(self._execute, run_id)
         return run_id
 
-    def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None, *,
-                pack: bool, questions: list[str] | None) -> int:
+    def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         parent = None
@@ -119,8 +114,7 @@ class RunService:
         # what the user says: the sentences of this text and of the texts of the chain it revises
         stated = said_sentences([comment, *self._chain(parent)])
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
-                                       parent_version_id=parent_version_id, now=self._now(), pack=pack,
-                                       questions=questions, stated=stated)
+                                       parent_version_id=parent_version_id, now=self._now(), stated=stated)
         if run_id is None:
             raise RunConflict(lead_id)
         return run_id
@@ -133,7 +127,6 @@ class RunService:
         return {"id": run["id"], "lead_id": run["lead_id"], "status": run["status"], "stage": run["stage"],
                 "error": error, "version_id": run["version_id"], "parent_version_id": run["parent_version_id"],
                 "comment": run["comment"], "stated": run["stated"], "provider": run["provider"], "model": run["model"],
-                "pack": run["pack"], "pack_result": run["pack_result"],
                 "created_at": run["created_at"], "finished_at": run["finished_at"]}
 
     def recover(self) -> int:
@@ -141,7 +134,7 @@ class RunService:
         return self.store.fail_unfinished_runs(
             "interrupted", "JobHunt was restarted while this CV was being made — start it again.", self._now())
 
-    # ---- layout of one CV, without the AI (T99) ---------------------------------------------
+    # ---- layout of one CV, without the AI ---------------------------------------------------
     def relayout(self, version_id: int, layout: Layout) -> int:
         """A new version of the same CV with `layout` as what this CV changes on top of the default of
         Settings (link texts, section titles) — rendered and compiled again, no AI request. Returns the new
@@ -174,10 +167,10 @@ class RunService:
     def _derive(self, version: dict[str, Any], *, tex: str, pdf: bytes, layout: dict, outcome: dict, failure: str,
                 draft: dict | None = None, guard: dict | None = None, changes: dict | None = None,
                 dropped: list | None = None) -> int:
-        """Store a version the app made from `version` without the AI (T99, T112): what is not given is that
+        """Store a version the app made from `version` without the AI (a layout, bullets of the Bank): what is not given is that
         version's. Its run has an empty comment and `version` as its parent, so a feedback chain passes through."""
         lead_id = version["lead_id"]
-        run_id = self._create(lead_id, "", version["language"], version["category"], version["id"], pack=False, questions=None)
+        run_id = self._create(lead_id, "", version["language"], version["category"], version["id"])
         try:
             n = self.store.next_version_n(lead_id)
             relative = Path("cv") / str(lead_id) / f"{n}.pdf"
@@ -208,7 +201,7 @@ class RunService:
             raise UnknownVersion(version_id)
         return self.start(version["lead_id"], FIT_REQUEST, version["language"], version["category"], parent_version_id=version_id)
 
-    # ---- bullets of the Bank into one CV, without the AI (T112) ------------------------------
+    # ---- bullets of the Bank into one CV, without the AI ------------------------------------
     def drop_duplicate(self, version_id: int, bullet_id: str) -> int:
         """"Keep only the project" (T121): a new version of that CV without the bullet of a comment that says what
         a project entry of the Bank in the same CV says — the fact is the Bank's now. No AI request. Raises
@@ -411,69 +404,55 @@ class RunService:
             info = LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
                             location=lead["location"], url=lead["url"])
             posting_text = posting["text"] if posting else None
-            # One language for everything this run writes (T63): resolved here, after the posting is known — the
+            # One language for everything this run writes: resolved here, after the posting is known — the
             # AI is sent "en" or "de", never "auto". A regenerate stays in the language of the version it revises.
             parent = store.get_version(run["parent_version_id"]) if run["parent_version_id"] else None
-            keep_cv = run["pack"] and store.next_version_n(lead["id"]) > 1      # a pack makes only what is missing
-            versions = store.list_versions(lead["id"]) if keep_cv else []       # T70: its documents follow the CV it keeps
             resolved = for_lead(lead, posting, self.default_language(), run["language"], comment=run["comment"],
-                                previous=parent["language"] if parent else None,
-                                cv_language=versions[-1]["language"] if versions else None)
+                                previous=parent["language"] if parent else None)
             language = resolved.language
-            model = getattr(provider, "model", None)
-            pack_result = None
-            if not keep_cv:
-                comment, previous, stated = self._previous(run)
-                # T99: the layout of this job's CV stays — of the version revised, else of the job's newest one
-                existing = store.list_versions(lead["id"])
-                layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
-                # T101 / T102: on a regenerate the facts of earlier comments (not in the Bank yet) and what was left undone
-                carried = [CommentBullet(bullet_id=p["bullet_id"], entry_id=p["entry_id"], text=p["text"])
-                           for p in (parent["outcome"]["proposed"] if parent else [])
-                           if p["bullet_id"] not in profile.bullets and p.get("added_as") not in profile.bullets]
-                before = parent["outcome"] if parent else {}
-                added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
-                request = CvRequest(
-                    added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
-                    language=language, previous=previous,
-                    keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
-                    default_layout=self.default_layout(),
-                    own_layout=_stored_layout(layout_from), comment_bullets=carried,
-                    previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])])
-                result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
-                                     on_stage=lambda stage: store.update_run(run_id, stage=stage))
-                n = store.next_version_n(lead["id"])
-                relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
-                target = self.data_dir / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(result.pdf)
-                outcome = result.outcome.model_dump()
-                seen = profile.with_cv(result.draft)
-                seen = seen.with_cv({**parent["draft"], "cv_entries": [c for c in parent["draft"].get("cv_entries", [])
-                                                                       if seen.entry(c["entry_id"]) is None]}) if parent else seen
-                title_of = lambda entry_id: getattr(seen.entry(entry_id), "title", entry_id)
-                store.add_version(
-                    lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
-                    draft=result.draft.content(), tex=result.tex, pdf_path=str(relative),
-                    guard={"findings": [f.model_dump() for f in result.notes]}, changes=result.changes.model_dump(),
-                    dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
-                    now=self._now(), ats=result.ats.model_dump() if result.ats else None,
-                    layout=result.layout.model_dump(),
-                    outcome=_with_language({**outcome, "pages": result.pages, "applied": [
-                        *outcome["applied"], *(_since(parent["draft"], result.draft.content(), title_of) if parent else []),
-                        *_page_note(result.pages)]}, resolved, run))
-                if result.ats is not None and not result.ats.ok:      # the CV is kept: the user decides, but must see it
-                    log.warning("CV v%s of lead %s is not ATS-readable: %s", n, lead["id"],
-                                "; ".join(f"{f.rule}: {f.excerpt or f.message}" for f in result.ats.findings[:5]))
-                model = result.model
-            if run["pack"]:
-                pack_result = {"cv": "kept" if keep_cv else "made", **make_documents(
-                    lead, info, posting_text, profile, provider, store=store, now=self._now, comment=run["comment"],
-                    stated=run["stated"],
-                    language=language, questions=run["pack_questions"] or [], facts=self.facts(),
-                    on_stage=lambda stage: store.update_run(run_id, stage=stage))}
-                store.update_run(run_id, pack_result=pack_result)
-            store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=model)
+            comment, previous, stated = self._previous(run)
+            # the layout of this job's CV stays — of the version revised, else of the job's newest one
+            existing = store.list_versions(lead["id"])
+            layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
+            # on a regenerate: the facts of earlier comments (not in the Bank yet) and what was left undone
+            carried = [CommentBullet(bullet_id=p["bullet_id"], entry_id=p["entry_id"], text=p["text"])
+                       for p in (parent["outcome"]["proposed"] if parent else [])
+                       if p["bullet_id"] not in profile.bullets and p.get("added_as") not in profile.bullets]
+            before = parent["outcome"] if parent else {}
+            added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
+            request = CvRequest(
+                added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
+                language=language, previous=previous,
+                keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
+                default_layout=self.default_layout(),
+                own_layout=_stored_layout(layout_from), comment_bullets=carried,
+                previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])])
+            result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
+                                 on_stage=lambda stage: store.update_run(run_id, stage=stage))
+            n = store.next_version_n(lead["id"])
+            relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
+            target = self.data_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(result.pdf)
+            outcome = result.outcome.model_dump()
+            seen = profile.with_cv(result.draft)
+            seen = seen.with_cv({**parent["draft"], "cv_entries": [c for c in parent["draft"].get("cv_entries", [])
+                                                                   if seen.entry(c["entry_id"]) is None]}) if parent else seen
+            title_of = lambda entry_id: getattr(seen.entry(entry_id), "title", entry_id)
+            store.add_version(
+                lead_id=lead["id"], run_id=run_id, n=n, category=category, language=result.draft.language,
+                draft=result.draft.content(), tex=result.tex, pdf_path=str(relative),
+                guard={"findings": [f.model_dump() for f in result.notes]}, changes=result.changes.model_dump(),
+                dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
+                now=self._now(), ats=result.ats.model_dump() if result.ats else None,
+                layout=result.layout.model_dump(),
+                outcome=_with_language({**outcome, "pages": result.pages, "applied": [
+                    *outcome["applied"], *(_since(parent["draft"], result.draft.content(), title_of) if parent else []),
+                    *_page_note(result.pages)]}, resolved, run))
+            if result.ats is not None and not result.ats.ok:      # the CV is kept: the user decides, but must see it
+                log.warning("CV v%s of lead %s is not ATS-readable: %s", n, lead["id"],
+                            "; ".join(f"{f.rule}: {f.excerpt or f.message}" for f in result.ats.findings[:5]))
+            store.update_run(run_id, status="done", stage="done", finished_at=self._now(), model=result.model)
         except AIError as exc:
             self._fail(run_id, exc.code, exc.user_message)
         except CompileError as exc:

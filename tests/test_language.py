@@ -1,4 +1,4 @@
-"""T63 — one language rule for CV, letter, answers, prep and follow-up. Pure cases at
+"""One language rule for CV, letter, prep and follow-up. Pure cases at
 `language.detect` / `language.resolve`; S2 for what the routes send to the AI and what they store."""
 import sqlite3
 
@@ -129,23 +129,21 @@ def everything(client, lead_id) -> dict:
     """One application made with every button on Auto; → kind → the language of what was stored."""
     version = make_cv(client, lead_id)
     letter = client.post(f"/api/leads/{lead_id}/cover-letter", json={}).json()["cover_letter"]
-    answers = client.post(f"/api/leads/{lead_id}/form-answers", json={}).json()["form_answers"]
     client.post(f"/api/cv-versions/{version['id']}/save", json={})
     assert client.put(f"/api/leads/{lead_id}/application", json={"status": "applied"}).status_code == 200
     mail = client.post(f"/api/leads/{lead_id}/follow-up", json={}).json()["follow_up"]
     prep = client.post(f"/api/leads/{lead_id}/interview-prep").json()["interview_prep"]
-    return {"cv": version["language"], "letter": letter["language"], "answers": answers["language"],
-            "follow_up": mail["language"], "prep": prep["language"]}
+    return {"cv": version["language"], "letter": letter["language"], "follow_up": mail["language"], "prep": prep["language"]}
 
 
 def test_german_posting_on_auto_makes_every_document_german(wired):
     client, _, provider = wired
     lead_id = lead_of(client, "Northwind AG")["id"]
     assert paste(client, lead_id, GERMAN)["language"] == "de"
-    assert everything(client, lead_id) == {"cv": "de", "letter": "de", "answers": "de", "follow_up": "de", "prep": "de"}
+    assert everything(client, lead_id) == {"cv": "de", "letter": "de", "follow_up": "de", "prep": "de"}
     asked = asked_languages(provider)
-    assert {task: asked[task] for task in ("cv_draft", "cover_letter", "form_answers", "follow_up", "interview_prep")} == {
-        "cv_draft": {"de"}, "cover_letter": {"de"}, "form_answers": {"de"}, "follow_up": {"de"}, "interview_prep": {"de"}}
+    assert {task: asked[task] for task in ("cv_draft", "cover_letter", "follow_up", "interview_prep")} == {
+        "cv_draft": {"de"}, "cover_letter": {"de"}, "follow_up": {"de"}, "interview_prep": {"de"}}
     assert all(langs <= {"en", "de"} for langs in asked.values())          # "auto" never reaches the AI
 
 
@@ -173,18 +171,6 @@ def test_the_button_overrules_posting_and_settings(wired):
     paste(client, lead_id, ENGLISH)
     assert make_cv(client, lead_id, language="de")["language"] == "de"
     assert client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": "de"}).json()["cover_letter"]["language"] == "de"
-
-
-def test_apply_pack_makes_cv_letter_and_answers_in_the_same_language(wired):
-    client, _, provider = wired
-    lead_id = lead_of(client, "Northwind AG")["id"]
-    paste(client, lead_id, GERMAN)
-    run_id = client.post(f"/api/leads/{lead_id}/apply-pack", json={}).json()["run_id"]
-    assert client.get(f"/api/cv-runs/{run_id}").json()["status"] == "done"
-    detail = client.get(f"/api/leads/{lead_id}").json()
-    assert detail["versions"][-1]["language"] == "de"
-    assert detail["docs"]["cover_letter"]["language"] == "de" and detail["docs"]["form_answers"]["language"] == "de"
-    assert all(langs == {"de"} for langs in asked_languages(provider).values())
 
 
 def test_the_lead_says_which_language_each_button_gives_before_anything_is_generated(wired):

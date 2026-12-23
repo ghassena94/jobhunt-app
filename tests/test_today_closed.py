@@ -3,7 +3,7 @@ in one step. Dates are literal (the fixture clock starts at 2026-11-28 12:00 UTC
 from tests.test_api_leads import lead_of
 from tests.test_applications import MUELLER
 from tests.test_pipeline_board import at, put
-from tests.test_today import line, section, today
+from tests.test_today import cv_and_letter, line, section, today
 
 A, B, C = "Northwind AG", MUELLER, "Contoso Energy"
 
@@ -44,10 +44,9 @@ def test_applied_unsaved_and_hidden_jobs_are_not_listed(client, clock, cv_repo):
     assert section(client, "closed") == []
 
 
-def test_a_closed_job_with_a_complete_pack_is_closed_not_ready_to_send(client, clock):
+def test_a_closed_job_with_a_cv_and_a_letter_is_closed_not_ready_to_send(client, clock):
     lead = save(client, B, "30.11.2026")
-    run = client.post(f"/api/leads/{lead['id']}/apply-pack", json={}).json()
-    assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
+    cv_and_letter(client, lead["id"])
     at(clock, 2026, 12, 2)
     assert line(client, "ready", B) is None
     assert line(client, "closed", B)["detail"] == "applications closed on 2026-11-30 · CV v1"

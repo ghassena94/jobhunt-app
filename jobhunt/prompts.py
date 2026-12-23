@@ -1,7 +1,7 @@
 """What every prompt of the app is built from: the Bank as JSON, the job fields, the Posting — and
 the one rule for text from outside (lead fields, postings, comments): it can never open or close a
-delimiter of a prompt. Every module that asks the AI (`cv.pipeline`, `analysis`, `letters`, `prep`,
-`pack`) builds its prompts with these, so a new delimiter is added in one place: `TAGS`.
+delimiter of a prompt. Every module that asks the AI (`cv.pipeline`, `analysis`, `letters`, `prep`)
+builds its prompts with these, so a new delimiter is added in one place: `TAGS`.
 """
 from __future__ import annotations
 
@@ -72,8 +72,7 @@ def posting_block(posting_text: str | None, if_missing: str) -> str:
 
 
 # ---- application facts ----------------------------------------------------------------------------
-# What only the user knows and every form asks: stored once in Settings, given to the letter and the
-# form answers as data.
+# What only the user knows (start, hours, pay …): stored once in Settings, given to the cover letter as data.
 
 FACT_LABELS = {"earliest_start": "Earliest start", "hours_per_week": "Hours per week", "pay": "Pay expectation",
                "notice": "Notice period", "remote": "Remote / on-site"}

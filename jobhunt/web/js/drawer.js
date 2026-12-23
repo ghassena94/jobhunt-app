@@ -1,4 +1,4 @@
-// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Answers, Prep, Activity.
+// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Prep, Activity.
 import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
 import { $, esc, notesBox, safeUrl, toast } from './util.js';
@@ -11,10 +11,9 @@ import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
 import { prepClick, renderPrepTab } from './views/preptab.js';
-import { answersClick, answersInput, renderAnswersTab } from './views/answerstab.js';
 import { companyPostingClick, companyPostingPanel } from './views/companyposting.js';
 
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['answers', 'Answers'], ['prep', 'Prep'], ['activity', 'Activity']];
+const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['prep', 'Prep'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 
@@ -96,7 +95,7 @@ function renderPosting(body) {
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
-// letter_saved, answers_saved and pushed: what older timelines hold
+// letter_saved, answers_saved and pushed: what older timelines hold (no longer written)
 const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV chosen', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you' };
 
 // What to do next for an open step of the apply checklist (the server decides what is done).
@@ -265,7 +264,6 @@ function renderTab() {
   if (ctx.tab === 'posting') renderPosting(body);
   else if (ctx.tab === 'fit') renderFitTab(body, ctx);
   else if (ctx.tab === 'letter') renderLetterTab(body, ctx);
-  else if (ctx.tab === 'answers') renderAnswersTab(body, ctx);
   else if (ctx.tab === 'prep') renderPrepTab(body, ctx);
   else if (ctx.tab === 'activity') renderActivity(body);
   else renderCvTab(body, ctx);
@@ -311,8 +309,7 @@ export function openDrawer(id, tab, backHash) {
                        postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
-                       answersQuestions: '', answersComment: '', answersLanguage: 'auto', answering: false, answersError: '',
-                       packResult: null, reading: false });
+                       reading: false });
   ctx.openPanel = openPanel;
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) { settle(); renderTab(); } })
@@ -346,7 +343,6 @@ export function closeDrawer() {
 $('#drawer').addEventListener('click', async e => {
   if (ctx.tab === 'fit' && ctx.detail && await fitClick(e, ctx, renderTab, reloadDetail)) return;
   if (ctx.tab === 'letter' && ctx.detail && await letterClick(e, ctx, renderTab)) return;
-  if (ctx.tab === 'answers' && ctx.detail && await answersClick(e, ctx, renderTab)) return;
   if (ctx.tab === 'prep' && ctx.detail && await prepClick(e, ctx, renderTab)) return;
   if (e.target.id === 'act-portal') {                 // the link opens by itself; remember that it was used
     const leadId = ctx.leadId;
@@ -400,7 +396,7 @@ $('#drawer').addEventListener('click', async e => {
     } else if ($('#act-int-day') && time) { return toast('An interview needs its day — pick the date too'); }
     return saveApplication(changes, changes.interview?.at ? 'Saved — the interview is in Today' : 'Application saved');
   }
-  if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // T183
+  if (ctx.tab === 'posting' && ctx.detail && await companyPostingClick(e, ctx, { render: renderTab, reload: reloadDetail })) return;   // the company's own posting
   if (e.target.id === 'posting-paste') {
     let text = '';
     try { text = (await navigator.clipboard.readText()).trim(); }
@@ -436,7 +432,6 @@ $('#drawer').addEventListener('click', async e => {
 $('#drawer').addEventListener('input', e => {
   if (e.target.id === 'posting-text') ctx.postingDraft = e.target.value;
   if (ctx.tab === 'letter' && ctx.detail) letterInput(e, ctx);
-  if (ctx.tab === 'answers' && ctx.detail) answersInput(e, ctx);
 });
 
 // a document the posting asks for is ready — the tick is kept with the job

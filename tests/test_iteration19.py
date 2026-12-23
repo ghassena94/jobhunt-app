@@ -131,7 +131,7 @@ def test_a_thank_you_greets_with_the_surname(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import write_follow_up
     from jobhunt.profile import load_profile
-    from tests.test_pack import LEAD
+    from tests.test_letters import LEAD
     answer = {"language": "de", "subject": "Vielen Dank", "greeting": "Sehr geehrte Frau Özlem,",
               "paragraphs": ["vielen Dank für das Gespräch am 3. Dezember 2026."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
     mail, _ = write_follow_up(LEAD, date(2026, 11, 21), load_profile(cv_repo, "hybrid"), "de", FakeProvider({"follow_up": answer}),
@@ -230,7 +230,7 @@ def test_a_du_letter_that_says_sie_gets_a_yellow_note(cv_repo):
     from jobhunt.letters import write_cover_letter
     from jobhunt.profile import load_profile
     from tests.test_letters import letter
-    from tests.test_pack import LEAD
+    from tests.test_letters import LEAD
     profile = load_profile(cv_repo, "hybrid")
     mixed = letter("ich bewerbe mich auf die Stelle Werkstudent KI/Agenten bei Müller & Söhne GmbH.",
                    "Gerne stelle ich mich Ihnen persönlich vor.", greeting="Hallo liebes Team,", closing="Viele Grüße\nAlex Example", language="de")
@@ -253,17 +253,13 @@ def test_a_du_letter_that_says_sie_gets_a_yellow_note(cv_repo):
     assert [f for f in english.findings if f.rule == "address"] == []                        # a German matter
 
 
-def test_answers_and_mails_are_checked_for_the_form_of_address_too(cv_repo):
+def test_mails_are_checked_for_the_form_of_address_too(cv_repo):
     from datetime import date
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import write_follow_up
-    from jobhunt.pack import write_form_answers
     from jobhunt.profile import load_profile
-    from tests.test_pack import LEAD
+    from tests.test_letters import LEAD
     profile = load_profile(cv_repo, "hybrid")
-    texts = ["Ich möchte bei Ihnen arbeiten, weil mich KI-Agenten interessieren.", "Ich passe zu euch.", "Ich habe Automatisierungen gebaut."]
-    made, _ = write_form_answers(LEAD, DU, profile, [], "", "de", FakeProvider({"form_answers": {"language": "de", "answers": texts}}))
-    assert [(f.where, f.rule) for f in made.findings if f.rule == "address"] == [("answer 1", "address")]
     answer = {"language": "de", "subject": "Nachfrage", "greeting": "Hallo zusammen,",
               "paragraphs": ["am 21. November 2026 habe ich mich bei euch beworben.", "Ich freue mich auf Ihre Rückmeldung."],
               "closing": "Viele Grüße\nAlex Example"}
@@ -284,16 +280,15 @@ def test_an_iso_date_is_written_as_the_language_writes_it(text, language, said):
     assert natural_dates(text, language) == said
 
 
-def test_letters_answers_and_mails_write_dates_naturally_and_the_prompts_say_so(cv_repo):
+def test_letters_and_mails_write_dates_naturally_and_the_prompts_say_so(cv_repo):
     from datetime import date
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.letters import FOLLOW_UP_SYSTEM, KIND_SYSTEM, write_follow_up
     from jobhunt.letters import system_prompt
-    from jobhunt.pack import SYSTEM
     from jobhunt.profile import load_profile
-    from tests.test_pack import LEAD
+    from tests.test_letters import LEAD
     profile = load_profile(cv_repo, "hybrid")
-    for prompt in (system_prompt(profile), FOLLOW_UP_SYSTEM, KIND_SYSTEM["thank_you"], KIND_SYSTEM["after_interview"], SYSTEM):
+    for prompt in (system_prompt(profile), FOLLOW_UP_SYSTEM, KIND_SYSTEM["thank_you"], KIND_SYSTEM["after_interview"]):
         assert "never as 2026-12-03" in prompt
     answer = {"language": "de", "subject": "Nachfrage zur Bewerbung vom 2026-11-21", "greeting": "Guten Tag,",
               "paragraphs": ["am 2026-11-21 habe ich mich bei Ihnen beworben."], "closing": "Mit freundlichen Grüßen\nAlex Example"}

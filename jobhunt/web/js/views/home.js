@@ -51,7 +51,7 @@ function weekChip(week) {
   return `<a class="chip week ${reached ? 'good' : ''}" id="today-week" href="#/settings" title="Applications you marked as sent from ${esc(week.from)} to ${esc(week.to)}. The goal is yours — change it in Settings.">${esc(week.sent)} sent this week${week.goal ? ` / goal ${esc(week.goal)}${reached ? ' ✓' : ''}` : ''}</a>`;
 }
 
-// the application facts every form asks for — until start, hours and remote are set, the first thing Today says.
+// the application facts only the user knows — until start, hours and remote are set, the first thing Today says.
 function factsCard(f) {
   if (!f) return '';
   return `<a class="tfacts" id="today-facts" href="${esc(f.href)}"><span class="twho"><b>✍️ ${esc(f.text)}</b><span>${esc(f.detail)}</span></span>

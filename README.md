@@ -34,7 +34,7 @@ It disappears after your first CV.
    Anthropic API key. The badge reads **chosen — not tested yet** until you press **Test connection** (one small
    request) and it answers. Without an AI the app still shows leads, the pipeline
    and your CVs. While you are there, fill in **Application facts** (earliest start, hours per week, pay
-   expectation, notice period): cover letters and form answers may then state them — and only them.
+   expectation, notice period): cover letters may then state them — and only them.
    **Check your CV repo** (card step 2) needs no click when it is green: it says where the repo was
    found, how many bullets your bank has and that `tectonic` is installed. When it is not green it says
    what is wrong (folder not found, a line of `master_cv.tex` the app cannot read, `tectonic` missing)
@@ -47,10 +47,9 @@ It disappears after your first CV.
    Review *What changed* (every change the AI or the app made) and *Keywords*, look for **ATS-readable ✓** above the PDF (the *ATS* tab shows
    the text a company's applicant-tracking system reads from it), then **Use for the application** — the
    application is kept in the app's database, nothing is written into your CV repo. **Download PDF** gives you the
-   CV. A strip above the Make CV box then says what is next (cover letter, checklist).
-   Or press **Apply pack**: one run makes the CV (if the job has none), a cover letter (if it has none)
-   and short answers to the usual form questions; paste the form's own questions into the **Answers**
-   tab first. Start date, hours and pay are written only as your Application facts (or the comment) state them.
+   CV. A strip above the Make CV box then says what is next (cover letter, checklist). On the **Cover letter**
+   tab **Write letter** writes the letter in one click; start date, hours and pay are written only as your
+   Application facts (or the comment) state them.
 4. **Start the day on Home.** **Today** lists what needs you, most urgent first — follow-ups due, saved
    jobs closing this week, applications ready to send, leads that are new since you last pressed
    **Seen** — each with one button. On the first day, when nothing is new yet, it offers **Start here — the best
@@ -82,7 +81,7 @@ Good to know:
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
   **Closing soon** on Home.
 - **You decide what your documents say.** A request is carried out, also when your bullet bank has nothing on
-  it, and every change is listed in *What changed*: read the CV, the letter and the answers before you send them.
+  it, and every change is listed in *What changed*: read the CV and the letter before you send them.
 - **Chips worth a look:** *🔁 reposted* (an alert announced the job again a week or more later — usually still
   open) and *✉ applied here* (you already have an application at that company).
 - **Where jobs come from:** **📬 Fetch new jobs** reads your job-alert e-mails and puts their jobs straight into
@@ -103,10 +102,10 @@ Good to know:
 - **Put back.** A letter stored when the app still took sentences out lists each such sentence under *Notes*;
   **Put back** returns it where it stood, marked. No AI request.
 - **One language per application.** Under the Auto / EN / DE buttons the app says what you will get before
-  anything is generated — *Language: German — the posting is German*. The CV, the cover letter, the form
-  answers, the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a
+  anything is generated — *Language: German — the posting is German*. The CV, the cover letter,
+  the prep sheet and the follow-up follow one rule: the button, else a comment that asks for a
   language, else **Settings → Language**, else the language of the posting. Once a job has a CV, its letter,
-  answers, prep sheet and follow-up are on Auto in **that CV's** language.
+  prep sheet and follow-up are on Auto in **that CV's** language.
 - **A German CV is read as printed.** Keyword coverage sees "KI / Automatisierung" and "Deutsch (C1)" as the
   page shows them — the Keywords tab and the ATS tab agree.
 - **+ on a keyword** (Keywords tab of a CV): your bank has it, this CV does not use it — one click writes
@@ -213,12 +212,12 @@ real server (`./run.sh`) on a free port with the fake provider, a temp data dir,
 temp copy of the fixture CV repo, and removes all of it afterwards. Both need `tectonic`.
 
 ```sh
-uv run python scripts/smoke.py        # jobs in the database → Make CV → 1-page PDF → use it for the application (the CV repo stays byte for byte as it was) → download → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → apply pack → facts → Today → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter, answers and prep all German on Auto → an edited letter kept as written → import of a CV from a local folder → add to bank written locally, nothing committed or pushed → a claim the bank does not support kept and shown in What changed → SMOKE OK (56 steps)
+uv run python scripts/smoke.py        # jobs in the database → Make CV → 1-page PDF → use it for the application (the CV repo stays byte for byte as it was) → download → applied → fit → pipeline → add job → v2 → German → letter (PDF, upload names) → follow-up → inbox → auto-analysis → deadline → CV and letter → facts → Today → repost history → ATS read-back of every PDF → first-run steps → apply twice asked → urgent job first → a line past the margin flagged → German word forms → closed saved job removed → German posting: CV, letter and prep all German on Auto → an edited letter kept as written → import of a CV from a local folder → add to bank written locally, nothing committed or pushed → a claim the bank does not support kept and shown in What changed → SMOKE OK (56 steps)
 ```
 
 `screenshot.py` clicks through the app like a user — Make CV, Posting, Fit, Keywords, apply checklist and follow-up draft,
 the bookmarklet hand-over, cover letter, prep, a German CV, Pipeline, Add job, CVs,
-the Saved view with a fit score that arrived by itself and a deadline chip, Apply pack, Answers,
+the Saved view with a fit score that arrived by itself and a deadline chip,
 application facts, a flagged experience claim, Today, the repost chips,
 the ATS tab, the "apply twice" question, "Closed or gone" on Today,
 a CV with a line past the margin, keywords matched by word form, "+ keyword" into the feedback box, the prep
@@ -227,7 +226,7 @@ letter tabs for a German posting, "Put back" on a removed sentence, the letter's
 link past its margin, Settings — and a
 first start without an AI (its own server) for the setup card, and — on a third server — **the first session as
 the user guide walks it** (`first_session`: Today's "Start here", Make CV → Posting → "Next: make the CV", the
-question before a title-only pack, the strip after choosing the CV, the letter, the checklist that knows about it, Sync, the announced fit analysis; each check is a finding of
+question before a title-only CV, the strip after choosing the CV, the letter, the checklist that knows about it, Sync, the announced fit analysis; each check is a finding of
 `docs/UX_WALKTHROUGH.md`) — and writes 93 PNGs from `home.png` to `connect-9-docx-added.png` (the last ten are the **Connect your CV** wizard on a fresh install — `scripts/screenshot.py --connect` runs only those); two of them (`letter-page.png`, `letter-page-de.png`) are the letter PDFs themselves,
 rendered with `pdftoppm` (poppler), so the page can be looked at. It fails when the cards do
 not render, the page logs an error, the sidebar scrolls away, or the background is not the dashboard's `#191919`.

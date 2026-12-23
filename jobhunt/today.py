@@ -22,7 +22,7 @@ from .store import Store
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
 MAX_START = 8           # the first day's "Start here"
-READY_DOCS = {"cover_letter", "form_answers"}
+READY_DOCS = {"cover_letter"}
 TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
           ("start", "Start here — your newest leads"), ("closed", "Closed or gone"))
@@ -183,13 +183,13 @@ def berlin_or_remote(lead: dict) -> bool:
 
 
 def is_ready(lead: dict, kinds: dict[int, set[str]]) -> bool:
-    """A pack that waits to be sent: a CV, a cover letter and form answers — and no application beyond `to-apply`."""
+    """An application that waits to be sent: a CV and a cover letter — and no application beyond `to-apply`."""
     return (not lead["hidden"] and lead["application_status"] in (None, "to-apply") and lead["cv_versions"] > 0
             and READY_DOCS <= kinds.get(lead["id"], set()))
 
 
 def companies_busy(leads: list[dict], kinds: dict[int, set[str]]) -> dict[str, set[int]]:
-    """Where the user is already: company → the leads with an application (any status) or a pack that waits."""
+    """Where the user is already: company → the leads with an application (any status) or documents that wait."""
     busy: dict[str, set[int]] = {}
     for lead in leads:
         if lead["application_status"] is not None or is_ready(lead, kinds):
@@ -248,9 +248,9 @@ def budget_note(budget: dict[str, Any] | None) -> dict[str, str] | None:
 
 
 def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
-    """The application facts every form asks for and only the user knows — start, hours a week, remote or
-    on-site. Until the three are stated Today says so, prominently: a question about them would stay empty and a
-    letter would say nothing about availability. None when they are set, or when there are no settings to read."""
+    """The application facts only the user knows — start, hours a week, remote or on-site. Until the three are
+    stated Today says so, prominently: a cover letter would say nothing about availability. None when they are set,
+    or when there are no settings to read."""
     if facts is None:
         return None
     missing = [{"key": name, "label": FACT_LABELS[name]} for name in REQUIRED_FACTS if not (facts.get(name) or "").strip()]
@@ -260,8 +260,8 @@ def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
     return {"missing": missing, "href": "#/settings/facts",
             "text": f"Set your application facts before you apply — {n} {'is' if n == 1 else 'are'} missing: "
                     + ", ".join(m["label"] for m in missing),
-            "detail": "Every form asks for them and only you know them. Until they are set, such a question stays empty "
-                      "and your letters say nothing about your availability. The app never guesses them."}
+            "detail": "Only you know them. Until they are set, your cover letters say nothing about your availability. "
+                      "The app never guesses them."}
 
 
 def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
@@ -349,7 +349,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
 
     for lead in leads:
         if lead["id"] not in listed and is_ready(lead, kinds):
-            sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter · form answers",
+            sections["ready"].append(line(lead, f"CV v{lead['cv_versions']} · cover letter",
                                           "Review & send", "activity"))
 
     # The first day. A fresh install calls no lead new (seen_mark), so the first session had nothing to triage.
@@ -361,7 +361,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                  and l["application_status"] is None and l["cv_versions"] == 0 and l["scopes"]
                  and twins.stands_for(l) and not twins.touched(l) and for_a_working_student(l) and berlin_or_remote(l)]
         start.sort(key=newest)
-        # no company the user is at already (an application, a pack that waits), and a company once: its newest lead
+        # no company the user is at already (an application, documents that wait), and a company once: its newest lead
         busy, once = companies_busy(leads, kinds), set()
         kept = []
         for l in start:

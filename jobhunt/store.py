@@ -164,6 +164,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE cv_versions DROP COLUMN saved_folder;
     DELETE FROM app_state WHERE key = 'bank_edited';
     """,
+    # The answers to application-form questions and the apply-pack run that wrote them with a CV and a letter are
+    # gone: the stored answers are deleted, and a run is a CV run only. Letters, CV versions and their runs stay.
+    """
+    DELETE FROM docs WHERE kind = 'form_answers';
+    ALTER TABLE cv_runs DROP COLUMN pack;
+    ALTER TABLE cv_runs DROP COLUMN pack_questions;
+    ALTER TABLE cv_runs DROP COLUMN pack_result;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting (T39)
@@ -187,7 +195,7 @@ LEAD_SELECT = """
 """
 
 
-DOC_KINDS = ("cover_letter", "interview_prep", "follow_up", "form_answers")
+DOC_KINDS = ("cover_letter", "interview_prep", "follow_up")
 
 
 class Store:
@@ -482,13 +490,11 @@ class Store:
                            (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), doc_id))
 
     # ---- CV runs -------------------------------------------------------------------------
-    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model", "pack_result")
+    RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model")
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
-                   parent_version_id: int | None, now: str, pack: bool = False,
-                   questions: list[str] | None = None, stated: Sequence[str] = ()) -> int | None:
-        """A queued run for the lead, or None when the lead already has a queued/running one.
-        `pack`: an apply-pack run (T33) with the `questions` of the form."""
+                   parent_version_id: int | None, now: str, stated: Sequence[str] = ()) -> int | None:
+        """A queued run for the lead, or None when the lead already has a queued/running one."""
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM cv_runs WHERE lead_id=? AND status IN ('queued','running')",
@@ -496,9 +502,8 @@ class Store:
                 return None
             cur = db.execute(
                 "INSERT INTO cv_runs(lead_id, parent_version_id, comment, language, category, status, stage, "
-                "created_at, pack, pack_questions, stated) VALUES (?,?,?,?,?,'queued','queued',?,?,?,?)",
-                (lead_id, parent_version_id, comment, language, category, now, int(pack),
-                 json.dumps(questions or [], ensure_ascii=False) if pack else None,
+                "created_at, stated) VALUES (?,?,?,?,?,'queued','queued',?,?)",
+                (lead_id, parent_version_id, comment, language, category, now,
                  json.dumps(list(stated), ensure_ascii=False)))
             return cur.lastrowid
 
@@ -506,8 +511,6 @@ class Store:
         unknown = set(changes) - set(self.RUN_FIELDS)
         if unknown:
             raise ValueError(f"not a run field: {sorted(unknown)}")
-        if isinstance(changes.get("pack_result"), dict):
-            changes["pack_result"] = json.dumps(changes["pack_result"], ensure_ascii=False)
         with self._tx() as db:
             sets = ",".join(f"{c}=?" for c in changes)
             db.execute(f"UPDATE cv_runs SET {sets} WHERE id=?", [*changes.values(), run_id])
@@ -519,9 +522,6 @@ class Store:
         if row is None:
             return None
         run = dict(row)
-        run["pack"] = bool(run["pack"])
-        for key in ("pack_questions", "pack_result"):
-            run[key] = json.loads(run[key]) if run[key] else None
         run["stated"] = json.loads(run["stated"]) if run["stated"] else []
         return run
 

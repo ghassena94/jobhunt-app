@@ -60,12 +60,12 @@ class Paths:
         return self.data_dir / "jobhunt.db"
 
 
-# What every application form asks and only the user knows (T34). One line each; empty = not stated.
+# What only the user knows about an application (start, hours, pay …), stated in a cover letter. One line each; empty = not stated.
 FACT_NAMES = ("earliest_start", "hours_per_week", "pay", "notice", "remote")
-REQUIRED_FACTS = ("earliest_start", "hours_per_week", "remote")     # T159: what Today asks for until it is set
+REQUIRED_FACTS = ("earliest_start", "hours_per_week", "remote")     # what Today asks for until it is set
 MAX_FACT_CHARS = 120
 
-DEFAULT_AI_BUDGET = 40          # a first CV with its pack is 3–5 requests: about ten jobs a day
+DEFAULT_AI_BUDGET = 40          # a first CV and its letter are 2–4 requests: about ten jobs a day
 MAX_AI_BUDGET = 500
 DEFAULT_WEEKLY_GOAL, MAX_WEEKLY_GOAL = 5, 50
 
@@ -88,13 +88,13 @@ class Config(BaseModel):
     pull_on_start: bool = True
     alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # an alert job in one of these places is kept
     alert_remote: bool = True               # an alert job that is remote (Germany) is kept too
-    auto_analyse: bool = True               # fit analysis of saved jobs without a click (T32)
-    application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept (T34)
-    ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit (T59)
-    weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal (T141)
-    default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one (T63)
-    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded (T86)
-    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV (T99): cv.layout.Layout as a dict
+    auto_analyse: bool = True               # fit analysis of saved jobs without a click
+    application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
+    ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
+    weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal
+    default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one
+    ai_tested: Literal["anthropic", "claude_cli"] | None = None   # the provider whose "Test connection" last succeeded
+    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV: cv.layout.Layout as a dict
 
     @field_validator("cv_layout", mode="before")
     @classmethod

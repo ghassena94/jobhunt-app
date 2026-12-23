@@ -7,7 +7,7 @@ import { state } from '../state.js';
 
 const lang = ctx => ctx.letterLanguage || 'auto';
 
-// T63: a letter in another language than the newest CV of the job is almost never meant. Since T70 Auto follows
+// A letter in another language than the newest CV of the job is almost never meant. Auto follows
 // the CV, so this shows only when the button or the comment asks for the other language.
 function cvLanguageWarning(ctx) {
   const cv = ctx.detail.versions?.[ctx.detail.versions.length - 1];
@@ -17,7 +17,7 @@ function cvLanguageWarning(ctx) {
 }
 const words = text => (text.trim().match(/\S+/g) || []).length;
 
-// T69 — the letter as the PDF a portal wants: in the CV's design, one page, under the name a recruiter files it by.
+// The letter as the PDF a portal wants: in the CV's design, one page, under the name a recruiter files it by.
 function pdfPanel(ctx, letter, dirty) {
   const up = ctx.detail.upload || {}, pdf = letter.pdf, lead = ctx.detail.lead;
   const recipient = ctx.recipientDraft ?? (letter.recipient ?? (up.recipient || []).join('\n'));
@@ -156,11 +156,11 @@ export async function letterClick(e, ctx, rerender) {
     return true;
   }
   if (t.id === 'letter-write') {
-    // a letter the user edited and kept is theirs too (review 3): the pack keeps it for that reason, so must this button
+    // a letter the user edited and kept is theirs: a new one replaces it only when the user says so
     const mine = !dirty && ctx.detail.docs?.cover_letter?.edited, asked = ctx.leadId;
     if (dirty && !(await confirmDialog({ title: 'Replace the letter?', text: 'Your unsaved edits are lost.', ok: 'Replace it', cancel: 'Keep my text' }))) return true;
     if (mine && !(await confirmDialog({ title: 'Replace the letter?', text: 'It has your own edits — a new one is written from scratch.', ok: 'Replace it', cancel: 'Keep my letter' }))) return true;
-    if (ctx.leadId !== asked) return true;                  // another job was opened while the question stood (review 18)
+    if (ctx.leadId !== asked) return true;                  // another job was opened while the question stood
     const leadId = ctx.leadId;
     Object.assign(ctx, { lettering: true, letterError: '' });
     rerender();

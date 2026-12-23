@@ -1,12 +1,12 @@
-"""Language — the one rule for the language of everything written for an application (T63).
+"""Language — the one rule for the language of everything written for an application.
 
-A CV, its cover letter, the form answers, the prep sheet and the follow-up of one job are in one
+A CV, its cover letter, the prep sheet and the follow-up of one job are in one
 language. `detect` reads the language of a posting once, when it is stored; `resolve` decides, in one
 fixed order, what "Auto" means — and every caller that spends an AI request sends the result ("en" or
 "de"), never "auto": the AI does not choose.
 
 The order: the EN / DE button → a comment that asks for a language → (on a regenerate) the language of
-the version being revised → (for a letter, the answers, the prep sheet and the follow-up, T70) the language
+the version being revised → (for a letter, the prep sheet and the follow-up) the language
 of the CV the job already has → the default of Settings → the posting's language → a German job title when
 there is no posting (or its language is not clear) → English.
 """
@@ -337,7 +337,7 @@ def resolve(asked: str = "auto", *, comment: str = "", default: str = "auto", po
     posting); `posting_language`: what `detect` stored; `has_posting`: there is a posting text (defaults to
     "its language is known"); `previous`: the language of the CV version a regenerate revises;
     `cv_language`: the language of the job's newest CV — given for the documents that go out with it
-    (letter, answers, prep, follow-up), never for a CV run."""
+    (letter, prep, follow-up), never for a CV run."""
     if asked in LANGUAGES:
         return Resolved(asked, "chosen")
     wanted = asked_in_comment(comment)
