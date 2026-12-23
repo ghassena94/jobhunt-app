@@ -1,7 +1,8 @@
 """Today — what to do today, from everything the app already knows.
 
 Five sections in the order of urgency (and on the first day a sixth, "Start here"), each line with exactly one next action:
-follow-ups that are due, saved jobs that close this week, applications whose documents are ready to
+follow-ups that are due, applications that are probably ghosted (a suggestion: the user confirms or dismisses it),
+saved jobs that close this week, applications whose documents are ready to
 send, leads that are new since the user last said "seen" — and, last, saved jobs that can no longer
 be applied to (the deadline has passed, or the job left the lists), with one step that removes
 them from Saved. A job is listed once. Nothing here is stored except the mark of the last visit.
@@ -12,7 +13,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Mapping
 
-from .applications import pipeline_view
+from .applications import GHOSTED_AFTER_DAYS, pipeline_view
 from .config import REQUIRED_FACTS
 from .prompts import FACT_LABELS
 from .leads.view import applied_companies, company_key, job_key, present
@@ -23,7 +24,8 @@ SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
 MAX_START = 8           # the first day's "Start here"
 READY_DOCS = {"cover_letter"}
-TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("deadlines", "Closing this week"), ("ready", "Ready to send"),
+TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("ghosted", "Probably ghosted"),
+          ("deadlines", "Closing this week"), ("ready", "Ready to send"),
           ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
           ("start", "Start here — your newest leads"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}        # the one section-wide action
@@ -290,8 +292,19 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
                                                 "Set the date", "activity"))
             listed.add(app["lead_id"])
 
+    # no reply 30 days after the last follow-up: Ghosted is suggested — the candidate confirms or dismisses, the app
+    # never sets it
     for app in board:
-        if app["lead_id"] in listed or not (app["follow_up_due"] or app["possibly_ghosted"] or app["nudge"] or app["thank_you_due"]
+        if app["lead_id"] in listed or not app["possibly_ghosted"]:
+            continue
+        item = _item(app["lead_id"], app["company"], app["title"], app["category"], app["ghosted_detail"], "Confirm ghosted", "activity")
+        item["action"]["path"] = f"/leads/{app['lead_id']}/application/ghosted"
+        item["second"] = {"label": "Dismiss", "path": f"/leads/{app['lead_id']}/application/ghosted/dismiss"}
+        sections["ghosted"].append(item)
+        listed.add(app["lead_id"])
+
+    for app in board:
+        if app["lead_id"] in listed or not (app["follow_up_due"] or app["nudge"] or app["thank_you_due"]
                                             or app["interview_follow_up_due"]):
             continue
         sent = f"applied on {app['applied_on']}" if app["applied_on"] else ""
@@ -312,11 +325,9 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         if app["follow_up_due"]:
             due_today = app["follow_up_on"] == today.isoformat()
             detail, label = ("follow-up is due today" if due_today else f"follow-up was due on {app['follow_up_on']}"), "Draft e-mail"
-        elif app["nudge"]:                                    # one / two weeks without a reply, nothing planned
+        else:                                                 # one / two weeks without a reply, nothing planned
             advice = "one week: a short follow-up is fine now" if app["nudge"] < 14 else "two weeks: follow up once more, or move on"
             detail, label = f"{app['days_since_applied']} days ago, no reply — {advice}", "Draft e-mail"
-        else:
-            detail, label = f"quiet for {app['days_quiet']} days", "Update status"
         item = _item(app["lead_id"], app["company"], app["title"], app["category"], " · ".join(p for p in (sent, detail) if p), label, "activity")
         if label == "Draft e-mail":                           # sent it? One click plans the next one in a week
             item["second"] = {"label": "Done · +7", "path": f"/leads/{app['lead_id']}/application/followed-up"}
@@ -380,4 +391,4 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     return {"date": today.isoformat(), "since": since, "sections": out,
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),  # a suggestion is not something that waits
             "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts),
-            "review": weekly_review(store, today, weekly_goal, sections)}
+            "review": weekly_review(store, today, weekly_goal, sections), "ghosted_after_days": GHOSTED_AFTER_DAYS}

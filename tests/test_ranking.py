@@ -22,7 +22,7 @@ def test_a_job_has_no_fit_label_and_one_can_not_be_given(client):
 
 def test_today_has_no_picks_and_their_routes_are_gone(client):
     view = client.get("/api/today").json()
-    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "deadlines", "ready", "builds", "new", "start", "closed"]
+    assert [s["key"] for s in view["sections"]] == ["interviews", "follow_ups", "ghosted", "deadlines", "ready", "builds", "new", "start", "closed"]
     for path in ("/api/today/best5/seen", "/api/today/best5/prepare", "/api/today/best5/company-postings"):
         assert client.post(path, json={}).status_code in (404, 405), path
 

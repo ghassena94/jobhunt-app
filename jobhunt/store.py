@@ -187,6 +187,13 @@ MIGRATIONS: list[str] = [
           AND NOT EXISTS (SELECT 1 FROM cv_versions v WHERE v.lead_id = leads.id)
           AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.lead_id = leads.id);
     """,
+    # Where a rejection happened (before_interview / after_interview; NULL for an Application that is not rejected,
+    # and for a rejection recorded before the stage was asked), and the day the candidate dismissed the Ghosted
+    # suggestion for an Application: it is not suggested again.
+    """
+    ALTER TABLE applications ADD COLUMN rejection_stage TEXT;
+    ALTER TABLE applications ADD COLUMN ghosted_dismissed_on TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
@@ -745,7 +752,8 @@ class Store:
             return True
 
     # ---- applications and events ---------------------------------------------------------
-    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview")
+    APPLICATION_FIELDS = ("status", "applied_on", "next_step", "follow_up_on", "notes", "created_on", "interview",
+                          "rejection_stage", "ghosted_dismissed_on")
 
     @staticmethod
     def _application(row: sqlite3.Row) -> dict[str, Any]:
@@ -868,10 +876,10 @@ class Store:
             rows = db.execute("SELECT id, at, kind, detail FROM events WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def last_event_times(self) -> dict[int, str]:
-        """lead id → the time of its newest event."""
+    def list_all_events(self) -> list[dict[str, Any]]:
+        """Every event of every lead, oldest first: `[{lead_id, at, kind, detail}]`."""
         with self._tx() as db:
-            return {r["lead_id"]: r["at"] for r in db.execute("SELECT lead_id, MAX(at) AS at FROM events GROUP BY lead_id")}
+            return [dict(r) for r in db.execute("SELECT lead_id, at, kind, detail FROM events ORDER BY at, id")]
 
     def events_of_kinds(self, kinds: tuple[str, ...]) -> list[dict[str, Any]]:
         """Every event of these kinds, oldest first: `[{lead_id, at, kind, detail}]`."""

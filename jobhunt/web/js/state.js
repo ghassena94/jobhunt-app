@@ -8,6 +8,7 @@ export const state = {
   leads: [],
   applications: [],
   replyRates: [],          // Per CV category — sent, replied, interviews, rate
+  rejections: null,        // Rejected applications per Rejection stage
   meta: null,
   today: null,          // GET /today — what to do today
   // Jobs filters. `since`: the window on the Last alert (the Jobs list only); `reason`: the Archived view's filter.
@@ -33,6 +34,7 @@ export async function loadAll() {
   state.meta = meta;
   state.applications = apps.applications;
   state.replyRates = apps.reply_rates || [];
+  state.rejections = apps.rejections || null;
 }
 
 export async function patchLead(id, patch) {
@@ -96,5 +98,6 @@ export async function refreshApplications() {
   const fresh = await api('GET', '/applications');
   state.applications = fresh.applications;
   state.replyRates = fresh.reply_rates || [];
+  state.rejections = fresh.rejections || null;
   return state.applications;
 }

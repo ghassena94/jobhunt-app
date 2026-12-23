@@ -62,7 +62,7 @@ def test_the_reply_rate_is_counted_per_cv_category(client, clock):
     after = rates()
     assert after[NO_CV]["replied"] == now[NO_CV]["replied"] + 1 and after[NO_CV]["interviews"] == now[NO_CV]["interviews"] + 1
     assert after[NO_CV]["rate"] == round(100 * after[NO_CV]["replied"] / after[NO_CV]["sent"])
-    put(client, mueller, status="rejected")                                 # a reply too, no interview
+    put(client, mueller, status="rejected", rejection_stage="before_interview")   # a reply too, no interview
     assert rates()[NO_CV]["replied"] == after[NO_CV]["replied"] and rates()[NO_CV]["interviews"] == now[NO_CV]["interviews"]
     # the category is the one of the CV that was made for the job, when there is one
     make_cv(client, northwind["id"], category="business", language="en")

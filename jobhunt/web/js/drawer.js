@@ -2,7 +2,7 @@
 import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
 import { $, esc, notesBox, safeUrl, toast } from './util.js';
-import { putApplication } from './applications.js';
+import { REJECTION_STAGE, askRejectionStage, putApplication } from './applications.js';
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { factChips } from './card.js';
@@ -96,7 +96,7 @@ const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } }
 const localDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('sv'); };
 const STATUSES = ['to-apply', 'applied', 'interview', 'offer', 'rejected', 'ghosted'];
 // letter_saved, answers_saved and pushed: what older timelines hold (no longer written)
-const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV chosen', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you' };
+const EVENT = { letter_saved: 'Cover letter saved', answers_saved: 'Form answers saved', cv_saved: 'CV chosen', status: 'Status', pushed: 'Pushed to GitHub', note: 'Note', next_step: 'Next step', follow_up: 'Follow-up date', followed_up: 'Follow-up sent', portal_opened: 'Job page opened', interview: 'Interview', thank_you: 'Thank-you', rejection_stage: 'Rejected', ghosted_dismissed: 'Ghosted suggestion dismissed' };
 
 // What to do next for an open step of the apply checklist (the server decides what is done).
 function stepAction(key, lead) {
@@ -224,12 +224,12 @@ function renderActivity(body) {
   body.innerHTML = `${checklistPanel(d)}${followUpPanel(d, board)}${peoplePanel(d)}<div class="panel" style="margin-top:12px">
     <div class="tag">Application</div>
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save.</p>'}
-    ${board?.possibly_ghosted ? `<div class="okbox warn">No news for ${board.days_quiet} days. Follow up once more, or set the status to <b>ghosted</b>.</div>` : ''}
+    ${board?.possibly_ghosted ? `<div class="okbox warn">👻 Probably ghosted: ${esc(board.ghosted_detail)}. Set the status to <b>ghosted</b> if you agree; nothing changes until you do.</div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
     ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
     ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown and the thank-you.</div>' : ''}
-    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}</div>
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'}${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
@@ -251,7 +251,10 @@ function renderActivity(body) {
 
 async function saveApplication(changes, message) {
   const r = await putApplication(ctx.leadId, changes);
-  if (!r) return;
+  if (!r) {                                   // not saved (refused, or the stage question cancelled): the status shown stays true
+    if ($('#act-status')) $('#act-status').value = ctx.detail.application?.status || '';
+    return;
+  }
   await reloadDetail();
   toast(message);
   renderTab();
@@ -371,8 +374,11 @@ $('#drawer').addEventListener('click', async e => {
     return;
   }
   if (e.target.id === 'followup-done') {
-    const d = new Date(); d.setDate(d.getDate() + 7);
-    return saveApplication({ follow_up_on: d.toLocaleDateString('sv') }, 'Next reminder in 7 days');
+    const r = await act(api('POST', `/leads/${ctx.leadId}/application/followed-up`, {}));     // sent: it counts for Ghosted
+    if (!r) return;
+    await Promise.all([reloadDetail(), refreshApplications()]);
+    toast('Next reminder in 7 days');
+    return renderTab();
   }
   if (e.target.id === 'followup-thanked' || e.target.id === 'followup-asked') {
     const r = await act(api('POST', `/leads/${ctx.leadId}/application/${e.target.id === 'followup-thanked' ? 'thanked' : 'followed-up'}`, {}));
@@ -382,6 +388,10 @@ $('#drawer').addEventListener('click', async e => {
     return renderTab();
   }
   if (e.target.id === 'people-edit') return editPeople();
+  if (e.target.id === 'act-stage') {                 // a rejection recorded before the stage was asked
+    const stage = await askRejectionStage(ctx.leadId);
+    return stage ? saveApplication({ rejection_stage: stage }, 'Rejection stage recorded') : toast('Not changed');
+  }
   if (e.target.id === 'act-applied') return saveApplication({ status: 'applied' }, 'Marked applied — follow-up in 7 days');
   if (e.target.id === 'act-save') {
     const status = $('#act-status').value;
