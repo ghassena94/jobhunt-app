@@ -95,7 +95,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
         _ai_step(provider, ai_tested, skipped),
         _cv_step(Path(cv_repo), tectonic, skipped),
         _step("profile", "Your profile", profile_saved,
-              f"Working-student jobs {candidate.where()}, at most {candidate.max_hours} h a week, in {candidate.languages_text() or 'any language'}"
+              f"Working-student jobs for {candidate.student()} {candidate.where()}, at most {candidate.max_hours} h a week, in {candidate.languages_text() or 'any language'}"
               + ("." if profile_saved else " — check it and save it once."),
               {"label": "Set your profile", "href": f"{SETUP}/profile"}, skipped),
         _step("alerts", "Set up job alerts", mailbox,

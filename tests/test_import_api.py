@@ -88,6 +88,8 @@ def test_without_an_ai_a_file_without_structure_says_what_to_do(paths, clock, tm
                        headers={"Content-Type": "text/plain"})
     r = client.post("/api/workspace/import/propose", json={"source_id": read.json()["source_id"]})
     assert r.status_code == 409 and r.json()["error"]["code"] == "import_needs_ai"
+    message = r.json()["error"]["message"]
+    assert "setup step 1" in message and "Connect an AI" in message and "Settings" not in message
 
 
 def test_only_files_of_the_workspace_are_read(connected, tmp_path):

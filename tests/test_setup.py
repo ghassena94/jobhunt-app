@@ -84,7 +84,10 @@ def test_saving_the_profile_finishes_step_two(fresh):
     assert "Berlin, Potsdam or Teltow" in steps(client)["profile"]["detail"]
     client.put("/api/settings", json={"alert_places": ["Munich"], "max_hours": 16})
     profile = steps(client)["profile"]
-    assert profile["done"] is True and profile["detail"].startswith("Working-student jobs in Munich, or remote in Germany, at most 16 h")
+    assert profile["done"] is True and profile["detail"].startswith(
+        "Working-student jobs for a Master student in Munich, or remote in Germany, at most 16 h")
+    client.put("/api/settings", json={"student_level": "Bachelor"})
+    assert "for a Bachelor student" in steps(client)["profile"]["detail"]
     client.put("/api/settings", json={"weekly_goal": 3})
     assert steps(client)["profile"]["done"] is True
 

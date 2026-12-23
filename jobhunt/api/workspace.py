@@ -95,8 +95,8 @@ def propose_bank(body: ProposeBody, request: Request):
     except UnknownSource:
         raise _gone() from None
     except NeedsAI:
-        raise ApiError(409, "import_needs_ai", "This kind of file has no structure the app can read by itself — connect an AI "
-                       "(Settings → AI connection) and try again. It is asked once, to sort your own text.") from None
+        raise ApiError(409, "import_needs_ai", "This kind of file has no structure the app can read by itself — do setup step 1 "
+                       "“Connect an AI”, then try again. It is asked once, to sort your own text.") from None
     except AIError as exc:
         raise ai_failed(exc) from None
 

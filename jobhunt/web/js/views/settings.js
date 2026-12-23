@@ -126,7 +126,7 @@ function budgetCard() {
 }
 
 const FACT_FIELDS = [['earliest_start', 'Earliest start', 'e.g. 1 February 2027'], ['hours_per_week', 'Hours per week', 'e.g. 16–20'],
-                     ['remote', 'Remote / on-site', 'e.g. hybrid in Berlin, or fully remote'],
+                     ['remote', 'Remote / on-site', 'e.g. hybrid, 2 days on site, or fully remote'],
                      ['pay', 'Pay expectation', 'e.g. 15 €/h'], ['notice', 'Notice period', 'e.g. none / 4 weeks']];
 const NEEDED_FACTS = ['earliest_start', 'hours_per_week', 'remote'];      // what Today asks for until it is set
 
