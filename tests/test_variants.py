@@ -1,5 +1,5 @@
 """Which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
-and overruled by markers in master_cv.tex. S5 (profile), S2 (health route)."""
+and overruled by markers in master_cv.tex. Pure for the profile, over HTTP for the health route."""
 import pytest
 
 from jobhunt.profile import ProfileError, load_profile, variant_groups

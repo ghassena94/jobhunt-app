@@ -95,7 +95,7 @@ def test_a_bullet_from_a_comment_is_moved_into_a_project_of_its_own(client, deps
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment=MOVE, language="en")
     [fact] = v1["outcome"]["proposed"]
-    assert fact["entry_id"] == BSC and fact["text"] in bullets_of(v1, BSC)             # where the v7 run put it
+    assert fact["entry_id"] == BSC and fact["text"] in bullets_of(v1, BSC)             # where the replayed session put it
     draft = draft_of(client, lead_id, version_id=v1["id"], bullet_id=fact["bullet_id"])
     assert draft["said"] == fact["text"] and draft["source"] == "said" and draft["added"] == []
     assert draft["from_bullet"] == {"version_id": v1["id"], "bullet_id": fact["bullet_id"], "entry_id": BSC}

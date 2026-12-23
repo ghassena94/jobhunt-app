@@ -1,4 +1,4 @@
-"""S10, pure: a translated phrase stands together. "Prozessmanagement ≈ process management"
+"""Pure: a translated phrase stands together. "Prozessmanagement ≈ process management"
 is covered only where the CV says the two words next to each other, in that order — not when "process" is in
 one bullet and "management" in another."""
 import pytest

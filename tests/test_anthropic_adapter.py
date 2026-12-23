@@ -1,4 +1,4 @@
-"""S7 — AnthropicProvider.complete_json with a fake client at the SDK boundary. No network."""
+"""AnthropicProvider.complete_json with a fake client at the SDK boundary. No network."""
 import json
 from contextlib import contextmanager
 from types import SimpleNamespace as NS

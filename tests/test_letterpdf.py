@@ -1,4 +1,4 @@
-"""The cover letter as a PDF in the CV's design. Pure for the tex, S1-style with the fake compiler,
+"""The cover letter as a PDF in the CV's design. Pure for the tex, with the fake compiler,
 `tectonic` for the real page."""
 import re
 from datetime import date

@@ -77,7 +77,7 @@ Good to know:
 - **Saved jobs** get their fit analysis by themselves once they have a posting (one AI call per posting;
   switch it off in **Settings → Automatic steps**), and the Saved view is sorted by that score. A deadline named in
   the posting ("Bewerbungsfrist: …", "apply by …") shows as a chip and, within a week, under
-  **Closing soon** on Home.
+  **Closing this week** on Today.
 - **You decide what your documents say.** A request is carried out, also when your bullet bank has nothing on
   it, and every change is listed in *What changed*: read the CV and the letter before you send them.
 - **Chips worth a look:** *🔁 reposted* (an alert announced the job again a week or more later — usually still

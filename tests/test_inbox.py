@@ -1,4 +1,4 @@
-"""Posting from the browser (S2): the bookmarklet's hand-over route. Nothing is fetched."""
+"""Posting from the browser (over HTTP): the bookmarklet's hand-over route. Nothing is fetched."""
 import json
 import stat
 from urllib.parse import unquote

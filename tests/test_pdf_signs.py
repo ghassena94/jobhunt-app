@@ -1,7 +1,7 @@
 """Signs the AI likes to write came out wrong in the PDF although the guard
 had passed the text: a non-breaking space between a number and its "%" printed as "ă" ("50ă%"),
 "×" as "Œ", "²" as "š", "·" as "ů" (the CV's T1 font has other signs in those places), and "→", "≥",
-"•", "−" or a non-breaking hyphen were not printed at all. S4, one test with the real compiler."""
+"•", "−" or a non-breaking hyphen were not printed at all. One test with the real compiler."""
 import io
 
 import pypdf

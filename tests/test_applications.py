@@ -1,4 +1,4 @@
-"""S9 — save_version / set_status: Applications live in the database only; S2 — the routes on top of them."""
+"""`save_version` / `set_status`: Applications live in the database only; over HTTP: the routes on top of them."""
 from datetime import datetime, timezone
 
 import pytest

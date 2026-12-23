@@ -1,4 +1,4 @@
-"""S2: saved jobs that can no longer be applied to are listed on Today and removed from Saved
+"""Over HTTP: saved jobs that can no longer be applied to are listed on Today and removed from Saved
 in one step. Dates are literal (the fixture clock starts at 2026-11-28 12:00 UTC)."""
 from tests.helpers import MUELLER, at, cv_and_letter, lead_of, line, put, section, today
 

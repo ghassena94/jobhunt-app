@@ -62,7 +62,7 @@ def test_two_documents_do_not_wait_for_each_other(cv_repo, tmp_path):
 
 
 def test_pdf_and_ats_in_parallel_after_the_cache_is_deleted(paths, clock):
-    """What the screenshot run does: the CVs view asks for every PDF and its ATS report at once."""
+    """What the CVs view does when it opens: it asks for every PDF and its ATS report at once."""
     compiler = SlowCompiler(wait=0.05)
     deps = make_deps(paths, clock, compiler=compiler)
     client = make_client(deps)

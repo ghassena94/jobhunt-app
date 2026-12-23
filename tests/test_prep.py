@@ -1,5 +1,5 @@
-"""Interview prep. S2 for the route and what the lead detail shows after a reload; two
-S1-style cases at `prep.interview_prep` for the clean-up of the AI's answer."""
+"""Interview prep. Over HTTP for the route and what the lead detail shows after a reload; two
+cases with the fake AI at `prep.interview_prep` for the clean-up of the AI's answer."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
@@ -70,7 +70,7 @@ def test_fake_provider_links_every_question_to_real_bullets(profile):
     assert result.questions_to_ask and [g.topic for g in result.gaps] == ["Kubernetes"]
 
 
-# ---- routes (S2) --------------------------------------------------------------------------------
+# ---- routes (over HTTP) --------------------------------------------------------------------------------
 
 def test_prep_sheet_is_stored_and_shown_with_the_bullet_texts_after_a_reload(client, deps, paths, clock, profile):
     lead = lead_of(client, "Müller & Söhne GmbH")

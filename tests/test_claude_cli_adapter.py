@@ -1,4 +1,4 @@
-"""S7 — ClaudeCliProvider.complete_json against the fake `claude` executable (tests/fake_bin/claude)."""
+"""ClaudeCliProvider.complete_json against the fake `claude` executable (tests/fake_bin/claude)."""
 import json
 from pathlib import Path
 

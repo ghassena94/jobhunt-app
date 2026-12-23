@@ -1,5 +1,5 @@
 """A sentence taken out of a letter comes back with one click. The app no longer takes sentences out, but letters
-stored before still carry such findings: they are built here as they were stored. Pure for `letters.put_back`, S2
+stored before still carry such findings: they are built here as they were stored. Pure for `letters.put_back`, over HTTP
 for the route."""
 import pytest
 

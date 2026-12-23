@@ -1,4 +1,4 @@
-"""S2: the Today view. What to do today, each line with one next action. Dates are literal;
+"""Over HTTP: the Today view. What to do today, each line with one next action. Dates are literal;
 the injected clock is moved by hand (the fixture clock starts at 2026-11-28 12:00 UTC)."""
 import pytest
 

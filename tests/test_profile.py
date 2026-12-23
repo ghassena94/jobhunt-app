@@ -1,4 +1,4 @@
-"""S5 — the fixture bank and base CVs as a Profile. Expected values are read off the .tex files by hand."""
+"""The fixture bank and base CVs as a Profile. Expected values are read off the .tex files by hand."""
 from pathlib import Path
 
 import pytest

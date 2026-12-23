@@ -574,7 +574,7 @@ DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and 
 
 
 def job_projects() -> None:
-    """Run v7 against the real tectonic — the refused search leads to "Projects for this
+    """The replayed comment session against the real tectonic — the refused search leads to "Projects for this
     job": ideas (never on a CV, never in the bank), the user's own project as an entry (nothing added; what is
     added needs their yes), written only on the click, in the CV without an AI request (1 page, ATS-readable),
     master_cv.tex changed in the local folder and nothing committed or pushed."""
@@ -585,14 +585,14 @@ def job_projects() -> None:
         before = bank_file.read_bytes()
         v1 = server.make_cv(lead["id"], comment=V7, language="en")
         undone = v1["outcome"]["not_done"]
-        check(not [n for n in undone if n["kind"] == "bank"], f"run v7, refused for want of a record: {undone}")
-        check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"run v7, the pipeline: {v1['outcome']['proposed']}")
+        check(not [n for n in undone if n["kind"] == "bank"], f"replayed session, refused for want of a record: {undone}")
+        check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"replayed session, the pipeline: {v1['outcome']['proposed']}")
         used = server.get("/api/meta")["ai_budget"]["used"]
         ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
         check(len(ideas) == 2 and server.get("/api/meta")["ai_budget"]["used"] == used + 1, f"ideas: {len(ideas)}")
         tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
         check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
-        step(f"run v7: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
+        step(f"replayed session: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
 
         embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
         words = [w for f in embellished["added"] for w in f["words"]]

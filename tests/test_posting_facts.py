@@ -1,5 +1,5 @@
-"""Posting facts as chips. S10: `posting.posting_facts` on literal texts and the JSON-LD fields
-kept by `fetch_posting`; S2: the facts on the lead card data. Nothing is guessed."""
+"""Posting facts as chips. Pure: `posting.posting_facts` on literal texts and the JSON-LD fields
+kept by `fetch_posting`; over HTTP: the facts on the lead card data. Nothing is guessed."""
 import pytest
 
 from jobhunt.posting import posting_facts, working_student_check
@@ -131,7 +131,7 @@ def test_full_time_employment_type_is_a_warning_unless_the_posting_is_for_workin
     assert working_student_check("Backend Engineer in Berlin.", employment=["PART_TIME"]).ok is True
 
 
-# ---- on the card (S2) ----------------------------------------------------------------------------
+# ---- on the card (over HTTP) ----------------------------------------------------------------------------
 
 def test_fetched_posting_puts_its_facts_on_the_lead(paths, clock):
     web = Web({"https://mueller-soehne.example/jobs/ki-agenten": page(

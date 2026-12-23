@@ -1,4 +1,4 @@
-"""S10, pure: a German posting keyword against an English CV (and the other way round). A small
+"""Pure: a German posting keyword against an English CV (and the other way round). A small
 fixed table, no model: the same input gives the same answer."""
 from pathlib import Path
 

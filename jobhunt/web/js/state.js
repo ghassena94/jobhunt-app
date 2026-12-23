@@ -68,7 +68,7 @@ export async function refreshLead(id) {
 }
 
 // An answer that was asked for before a newer one arrived is dropped: "Seen" must not be undone by
-// the re-read that Home started a moment earlier (found by scripts/screenshot.py).
+// the re-read that Home started a moment earlier (found in a scripted walk through the UI).
 let todayAsked = 0;
 export async function refreshToday() {
   const mine = ++todayAsked;

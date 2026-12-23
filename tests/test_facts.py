@@ -1,5 +1,5 @@
-"""Application facts from Settings, which a cover letter may state. S1-style at `write_cover_letter` (fake
-provider), S8 at `ConfigStore`, S2 for the routes."""
+"""Application facts from Settings, which a cover letter may state. Tested at `write_cover_letter` with the
+fake AI, at `ConfigStore` for the config file, over HTTP for the routes."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
@@ -43,7 +43,7 @@ def test_cover_letter_may_state_the_facts_and_remembers_them(profile):
     assert without.facts == {} and BLOCK not in plain.requests[0].user
 
 
-# ---- S8 -------------------------------------------------------------------------------------------
+# ---- the config file -------------------------------------------------------------------------------------------
 
 def test_facts_are_saved_trimmed_and_empty_ones_are_not_kept(tmp_path):
     store = ConfigStore(tmp_path / "home")
@@ -62,7 +62,7 @@ def test_malformed_facts_are_refused_and_nothing_is_written(tmp_path, bad):
     assert not (tmp_path / "home" / "config.json").exists()
 
 
-# ---- S2 -------------------------------------------------------------------------------------------
+# ---- over HTTP -------------------------------------------------------------------------------------------
 
 def test_settings_route_stores_and_returns_the_facts(client):
     r = client.put("/api/settings", json={"application_facts": {"earliest_start": "1 February 2027", "hours_per_week": "16"}})

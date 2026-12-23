@@ -1,5 +1,5 @@
 """One language rule for CV, letter, prep and follow-up. Pure cases at
-`language.detect` / `language.resolve`; S2 for what the routes send to the AI and what they store."""
+`language.detect` / `language.resolve`; over HTTP for what the routes send to the AI and what they store."""
 import sqlite3
 
 import pytest

@@ -1,5 +1,5 @@
 """A letter follows its CV: when the job already has a CV, "Auto" for the letter,
-the prep sheet and the follow-up is the CV's language. Pure for `resolve`, S2 for the routes."""
+the prep sheet and the follow-up is the CV's language. Pure for `resolve`, over HTTP for the routes."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider

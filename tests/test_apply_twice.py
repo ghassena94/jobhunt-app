@@ -1,4 +1,4 @@
-"""S2 / S9: a second application to one company needs a second, informed click."""
+"""A second application to one company needs a second, informed click."""
 import pytest
 
 from jobhunt.applications import AlreadyApplied, set_status

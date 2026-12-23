@@ -1,5 +1,5 @@
-"""Apply checklist (S2: it reads only stored facts) and follow-up e-mail draft (S1-style at
-`letters.write_follow_up` with the fake provider, S2 for the routes)."""
+"""Apply checklist (over HTTP: it reads only stored facts) and follow-up e-mail draft (at
+`letters.write_follow_up` with the fake AI, over HTTP for the routes)."""
 from datetime import date
 
 import pytest

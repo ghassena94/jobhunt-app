@@ -1,6 +1,6 @@
 """DNS rebinding against the posting fetcher: the host name was checked with
 one DNS answer and the connection was then made with another one, so a name that first answers with
-a public address and then with 127.0.0.1 reached a service on this machine. S10, with a listener on
+a public address and then with 127.0.0.1 reached a service on this machine. Tested with a listener on
 the loopback interface standing in for that service (nothing leaves the machine)."""
 import socket
 import threading

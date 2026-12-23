@@ -1,4 +1,4 @@
-"""S2: Today on the first day. A fresh install calls no lead new — so the first
+"""Over HTTP: Today on the first day. A fresh install calls no lead new — so the first
 session had nothing to triage. Until the user has pressed "Seen" once, `start` lists the newest leads to begin with."""
 from tests.helpers import add_job, at, lead_of, put, section, today
 

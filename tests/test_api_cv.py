@@ -1,4 +1,4 @@
-"""S2 — Make CV over HTTP: runs, progress, versions, PDF, posting, error mapping."""
+"""Make CV over HTTP: runs, progress, versions, PDF, posting, error mapping."""
 import io
 
 import pypdf

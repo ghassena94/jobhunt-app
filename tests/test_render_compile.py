@@ -1,4 +1,4 @@
-"""S4 — CV draft → cv.tex → PDF. Tests marked `tectonic` run the real binary."""
+"""LaTeX rendering: CV draft → cv.tex → PDF. Tests marked `tectonic` run the real binary."""
 import io
 
 import pypdf

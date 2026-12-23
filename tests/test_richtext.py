@@ -1,4 +1,4 @@
-"""S4 — rich text ⇄ TeX. The escaping is the LaTeX-injection barrier, so the cases are literal."""
+"""LaTeX rendering: rich text ⇄ TeX. The escaping is the LaTeX-injection barrier, so the cases are literal."""
 import re
 
 import pytest

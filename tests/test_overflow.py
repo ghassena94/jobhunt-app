@@ -1,5 +1,5 @@
 """Lines that stick out of the right margin. Pure: `compile.overfull_lines`, `cv.overflow`;
-S1: `generate_cv` with the fake compiler; `@tectonic`: the two real cases (a word no spacing can save,
+`generate_cv` with the fake compiler; `@tectonic`: the two real cases (a word no spacing can save,
 and a line that only needs looser spacing)."""
 import pytest
 

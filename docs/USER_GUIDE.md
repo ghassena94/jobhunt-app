@@ -254,7 +254,7 @@ can happen to what you ask, and the result tells you which, **on top, before any
 | **Emphasis and wording** — "lead with the thesis", "shorter summary", "drop the plugin project", "German CV" | The AI. It chooses, orders and rewords bullets **of your bullet bank**, writes the summary, orders the skills. | The CV, and *What changed*. |
 | **The page itself** — the text of a link in the header ("show only LinkedIn and GitHub, keep the link"), the title of a section ("call AI Projects just Projects") | **The app**, exactly as asked. The AI only passes the request on; it never writes your header. The address a link opens is never changed, and a renamed section **keeps its entries**. | Green: **✓ Changed by the app (no AI — exact)**. |
 | **Something new about you** — "I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV says it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
-| Anything that could not be done — a project that is not in your bank, "search the web", a fact you did not state | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
+| Anything that could not be done — a layout the app can not make, a language it could not read, "search the web" | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
 
 ### How facts from your comments work
 
@@ -264,8 +264,6 @@ against your bank — read *What changed* before you send the CV. The same holds
 
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
-- **Add to bank…** — the thing is missing from your bullet bank. Write it as a bullet (see below), then
-  regenerate.
 - **Rename section / link text…** — opens *Header & section titles*; you type it yourself, no AI.
 - **Switch to English / German** — one AI request: the same CV in the other language.
 - **Projects for this job…** — you asked the AI to find, suggest or add projects. It cannot look anything up
@@ -418,14 +416,13 @@ interviewer reads your CV and asks about its lines; for every bullet of that CV 
 - the **question** the line invites, and the one that follows a first, general answer;
 - the **story** to have ready, as S · T · A · R (situation, task, action, result). Where your CV line does not
   say it — most lines state no situation and many no result — the sheet says **Have ready: …** and what to
-  recall. The app does not invent your story; "⚠ Not in your bullet bank" marks anything the AI wrote beyond it.
+  recall.
 - **⚠ be ready to explain — from your comment** on every bullet that you stated in a comment and that is not
   in your bullet bank: nothing but your memory backs it, and a good interviewer asks exactly there.
 
 The sheet belongs to one CV version. The panel starts with **the version you chose for the application** — the
 CV you send — or, when none is chosen yet, the newest; **For which CV?** lets you choose another one (its stored
-sheet is shown; a new one costs one request). The story is checked against your bullet bank as it is today, and
-so are the questions: a number or a tool the AI put into a question is listed under "⚠ Not in your bullet bank".
+sheet is shown; a new one costs one request).
 
 ## 7. Choose the CV for the application (1 minute)
 

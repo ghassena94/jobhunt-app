@@ -1,4 +1,4 @@
-"""Cover letter. S1-style at `letters.write_cover_letter` (fake provider), S2 for the routes. The letter lives in
+"""Cover letter. Tested at `letters.write_cover_letter` with the fake AI, over HTTP for the routes. The letter lives in
 the database; nothing is written into the CV repo."""
 import pytest
 
@@ -98,7 +98,7 @@ def mueller(client):
     return lead
 
 
-# ---- routes (S2) --------------------------------------------------------------------------------
+# ---- routes (over HTTP) --------------------------------------------------------------------------------
 
 def test_generate_edit_and_keep_a_cover_letter_over_http(client, deps, paths, clock, mueller):
     lead_id = mueller["id"]

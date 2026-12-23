@@ -184,7 +184,7 @@ def test_a_german_cv_keeps_umlauts_sharp_s_quotes_and_dashes_in_the_real_pdf(cv_
     assert [k.status for k in report.keywords] == ["found", "found"]
 
 
-# ---- S1: every CV the pipeline makes is read back -----------------------------------------------------
+# ---- every CV the pipeline makes is read back -----------------------------------------------------
 
 def _generate(cv_repo, compiler, **request):
     from jobhunt.ai.fake import FakeProvider
@@ -216,7 +216,7 @@ def test_the_report_reads_every_page_of_a_cv_that_is_longer_than_one(cv_repo):
     assert result.ats.ok and result.ats.lines_found == result.ats.lines_total
 
 
-# ---- S2: stored with the version, shown for every document ----------------------------------------------
+# ---- over HTTP: stored with the version, shown for every document ----------------------------------------------
 
 def test_a_version_returns_its_ats_report(client):
     from tests.helpers import lead_of, make_cv

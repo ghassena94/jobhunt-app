@@ -1,4 +1,4 @@
-"""S2: the first-run setup card (`GET /api/meta` → `setup`): connect an AI → check the CV repo →
+"""Over HTTP: the first-run setup card (`GET /api/meta` → `setup`): connect an AI → check the CV repo →
 make your first CV. Shown until an AI is connected and one CV has been made in the app."""
 import dataclasses
 import sys

@@ -1,4 +1,4 @@
-"""S7-style, at `ask` — the one function the app uses to get validated structured output."""
+"""At `ask` — the one function the app uses to get validated structured output."""
 import json
 
 import pytest

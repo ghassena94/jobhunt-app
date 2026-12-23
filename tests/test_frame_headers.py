@@ -1,5 +1,5 @@
 """Another site could show the app inside a frame and have the user click
-"Make CV" without seeing it (clickjacking): no response forbade framing. S2."""
+"Make CV" without seeing it (clickjacking): no response forbade framing. Over HTTP."""
 import pytest
 
 

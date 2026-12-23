@@ -1,6 +1,6 @@
 """Keyword coverage reads the CV as it is printed: a German CV prints "KI / Automatisierung"
 for the skill group "AI / Automation", "Deutsch (C1)" for "German (C1)", "Berufserfahrung" for the work
-section — the Keywords tab must find what the ATS check finds. Pure, and S2 for the version route."""
+section — the Keywords tab must find what the ATS check finds. Pure, and over HTTP for the version route."""
 import pytest
 
 from jobhunt.analysis import cv_plain_text, keyword_coverage

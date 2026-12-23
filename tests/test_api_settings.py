@@ -1,4 +1,4 @@
-"""S2 — Settings over HTTP: key handling, model choice, connection test, health."""
+"""Settings over HTTP: key handling, model choice, connection test, health."""
 import logging
 import shutil
 import stat

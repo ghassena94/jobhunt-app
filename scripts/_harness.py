@@ -1,4 +1,4 @@
-"""Used by smoke.py: boot the real server on throwaway state, talk to it, read PNGs.
+"""Used by smoke.py: boot the real server on throwaway state, and talk to it.
 
 The server is `./run.sh` on a free port with the fake provider, a temp data dir, a temp home and a
 temp copy of the fixture CV repo — nothing of the user's is read or written.
@@ -10,7 +10,6 @@ import os
 import shutil
 import signal
 import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -18,7 +17,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -244,54 +242,3 @@ class Server:
                 return value
             time.sleep(0.2)
         raise Failure(f"{what} did not happen within {timeout:.0f} s")
-
-
-# ---- PNG (enough to read one pixel; no imaging library) ------------------------------------------
-
-def png_pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:
-    """RGB of pixel (x, y) of an 8-bit RGB/RGBA, non-interlaced PNG (what Chrome writes)."""
-    if png[:8] != b"\x89PNG\r\n\x1a\n":
-        raise Failure("not a PNG file")
-    pos, idat, header = 8, b"", None
-    while pos < len(png):
-        length, kind = struct.unpack(">I4s", png[pos:pos + 8])
-        chunk = png[pos + 8:pos + 8 + length]
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", chunk)
-        elif kind == b"IDAT":
-            idat += chunk
-        pos += 12 + length
-    if header is None:
-        raise Failure("PNG without a header")
-    width, height, depth, colour, _, _, interlace = header
-    if depth != 8 or colour not in (2, 6) or interlace:
-        raise Failure(f"unsupported PNG format (depth {depth}, colour type {colour})")
-    if not (0 <= x < width and 0 <= y < height):
-        raise Failure(f"pixel ({x}, {y}) is outside the {width}×{height} image")
-    bpp = 4 if colour == 6 else 3
-    stride = width * bpp
-    raw = zlib.decompressobj().decompress(idat, (stride + 1) * (y + 1))
-    previous = bytearray(stride)
-    for row in range(y + 1):
-        start = row * (stride + 1)
-        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
-        for i in range(stride):
-            left = line[i - bpp] if i >= bpp else 0
-            up = previous[i]
-            upper_left = previous[i - bpp] if i >= bpp else 0
-            if kind == 1:
-                line[i] = (line[i] + left) & 255
-            elif kind == 2:
-                line[i] = (line[i] + up) & 255
-            elif kind == 3:
-                line[i] = (line[i] + (left + up) // 2) & 255
-            elif kind == 4:
-                p = left + up - upper_left
-                pa, pb, pc = abs(p - left), abs(p - up), abs(p - upper_left)
-                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else upper_left)) & 255
-        previous = line
-    return tuple(previous[x * bpp:x * bpp + 3])
-
-
-def png_size(png: bytes) -> tuple[int, int]:
-    return struct.unpack(">II", png[16:24])

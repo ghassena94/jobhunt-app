@@ -181,7 +181,7 @@ class FakeProvider:
                 continue
             f, r, t = re.escape(first.casefold()), re.escape(rest.casefold()), re.escape(section["title"].casefold())
             renamed = re.search(rf"rename\s+(?:the\s+)?(?:section\s+)?[\"“']?{t}[\"”']?\s+(?:to|as|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
-            if not renamed:                               # "change the section name from AI-projects to projects" (run v7)
+            if not renamed:                               # "change the section name from AI-projects to projects" (a real comment)
                 loose = r"[\s-]+".join(re.escape(word) for word in section["title"].casefold().split())
                 renamed = re.search(rf"(?:change|rename)\s+(?:the\s+)?section\s+(?:name|title)\s+from\s+[\"“']?{loose}[\"”']?\s+"
                                     rf"(?:to|into)\s+[\"“']?([\w &/-]+?)[\"”']?\s*(?:[.,;\n]|$)", low)
@@ -214,7 +214,7 @@ class FakeProvider:
 
             home = max(entries, key=fit)
             proposed.append({"id": f"new-{len(proposed) + 1}", "entry_id": home["id"], "text": text})
-        # "add an end to end pipeline to test …" (run v7): the thing itself, in the candidate's words
+        # "add an end to end pipeline to test …" (a real comment): the thing itself, in the candidate's words
         for tick in ticks if entries else []:               # a ticked thing without a verb: "an end to end pipeline to test …"
             if not cls._DID.search(tick) and not cls._ADD.search(tick) and re.match(r"\s*(?:an?|the|my)\s+\S", tick, re.IGNORECASE):
                 facts += f"\nadd {tick}"

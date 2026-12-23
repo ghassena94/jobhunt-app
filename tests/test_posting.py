@@ -1,5 +1,5 @@
-"""S10 — `posting.fetch_posting` on an httpx MockTransport (no network, no DNS) and
-`working_student_check`; S2 — the fetch route and the automatic attempt of a CV run."""
+"""`posting.fetch_posting` on an httpx MockTransport (no network, no DNS) and
+`working_student_check`; over HTTP: the fetch route and the automatic attempt of a CV run."""
 
 import httpx
 import pytest

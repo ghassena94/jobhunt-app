@@ -1,4 +1,4 @@
-"""S2 — leads over HTTP: listing, read-time freshness and scopes, persistent flags, meta."""
+"""Leads over HTTP: listing, read-time freshness and scopes, persistent flags, meta."""
 from datetime import datetime, timezone
 
 from tests.conftest import make_client

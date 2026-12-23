@@ -1,4 +1,4 @@
-"""S2 / S9 — the application pipeline: moving a card, follow-ups due, "possibly ghosted", timeline.
+"""The application pipeline over HTTP: moving a card, follow-ups due, "possibly ghosted", timeline.
 Dates are literal; the injected clock is moved by hand."""
 
 from tests.helpers import MUELLER, at, board, events, lead_of, make_cv, put, snapshot

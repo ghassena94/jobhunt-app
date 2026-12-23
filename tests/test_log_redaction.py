@@ -1,6 +1,6 @@
 """The log redaction masked a key in a record's message but not in the
 traceback that `log.exception` prints under it: an exception whose text holds the key (an HTTP
-library quoting a header, a subprocess error quoting its environment) put it into the log. S8."""
+library quoting a header, a subprocess error quoting its environment) put it into the log."""
 import io
 import logging
 

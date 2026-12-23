@@ -1,4 +1,4 @@
-"""Ready-to-upload files over HTTP (S2): the letter PDF, the recruiter's file names, the CV chosen for the
+"""Ready-to-upload files over HTTP: the letter PDF, the recruiter's file names, the CV chosen for the
 application, the downloads. Nothing is written into the CV repo."""
 import io
 

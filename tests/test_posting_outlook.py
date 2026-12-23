@@ -1,6 +1,6 @@
 """Before a request is spent on a job without a posting: can the app read the posting itself?
 
-Pure for the rule (`posting.fetch_outlook`), S2 for where the drawer reads it (`GET /leads/{id}`)."""
+Pure for the rule (`posting.fetch_outlook`), over HTTP for where the drawer reads it (`GET /leads/{id}`)."""
 from jobhunt.posting import fetch_outlook
 
 

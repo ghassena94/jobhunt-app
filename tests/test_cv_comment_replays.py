@@ -5,7 +5,7 @@ The first session, CV runs 3, 4 and 5: the AI could do almost none of what the c
 try, deleted both projects. Now the link texts change (the address stays), the section is renamed with its entries
 kept, the thesis fact is in the CV and offered for the bank, and nothing doable is "not done".
 
-The second session, run v7: one comment asked for a rename, a new project of the user's own and a search for
+The second session: one comment asked for a rename, a new project of the user's own and a search for
 projects that fit. The rename worked, the pipeline became a bullet under the B.Sc. (the app could not make an
 entry) and the search was refused. Now the refusal leads to "Projects for this job": ideas to do (never on a CV,
 never in the bank), the user's own project reformulated without added facts and written as a new entry only on the
@@ -120,13 +120,13 @@ def test_the_default_layout_of_settings_is_in_every_new_cv(client, deps):
     assert version["layout"] == Layout().model_dump()                          # nothing of its own: the default did it
 
 
-# ---- run v7: the projects panel ------------------------------------------------------------------------------------
+# ---- the second session: the projects panel --------------------------------------------------------------------------------
 
 POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
            "schedule checks with Airflow and write SQL. 20 hours per week, Berlin.")
 
 
-def test_run_v7_and_what_the_projects_panel_makes_of_it(client, deps, cv_repo):
+def test_a_rename_an_own_project_and_a_search_in_one_comment_and_the_projects_panel(client, deps, cv_repo):
     provider = counted(deps)
     lead_id = lead_of(client, "Northwind AG")["id"]
     client.put(f"/api/leads/{lead_id}/posting", json={"text": POSTING})

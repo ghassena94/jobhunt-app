@@ -1,6 +1,6 @@
 """Text the AI writes is escaped, but a bullet that starts with "[" was still
 read by LaTeX as the optional argument of \\item: "[Claude Code] Built …" lost its bullet sign and
-its brackets ("Claude Code Built …"). S4, one test with the real compiler."""
+its brackets ("Claude Code Built …"). One test with the real compiler."""
 import io
 
 import pypdf

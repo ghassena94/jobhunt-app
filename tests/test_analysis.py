@@ -1,5 +1,5 @@
-"""S10 — `analysis.keyword_coverage` (pure); S1-style — `analyse_fit` with the fake provider;
-S2 — the analysis route, coverage of a CV version, keywords reaching the CV run."""
+"""`analysis.keyword_coverage` (pure); `analyse_fit` with the fake AI;
+Over HTTP: the analysis route, coverage of a CV version, keywords reaching the CV run."""
 import json
 
 import pytest

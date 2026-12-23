@@ -1,4 +1,4 @@
-"""A daily budget for AI requests. S6 at `budget.AiBudget` / `BudgetedProvider`, S2 for
+"""A daily budget for AI requests. Tested at `budget.AiBudget` / `BudgetedProvider`, over HTTP for
 Settings, meta, Today and a CV run."""
 from datetime import datetime, timezone
 

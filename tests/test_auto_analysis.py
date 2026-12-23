@@ -1,4 +1,4 @@
-"""Saved jobs get their fit analysis without a click. S2: the routes that store a Posting or
+"""Saved jobs get their fit analysis without a click. Over HTTP: the routes that store a Posting or
 bookmark a job, with the fake provider and the inline executor (the background job runs at once)."""
 from datetime import datetime, timezone
 
