@@ -85,7 +85,7 @@ def _copy_settings(target: Paths, old_home: Path, keychain: Callable[[], str | N
     elif old is None:
         report.add("settings", f"nothing to copy (no config.json in {old_home})")
     else:
-        store._write(old)
+        store._write(old.model_copy(update={"profile_confirmed": True}))     # the owner's Profile is the defaults
         report.add("settings", f"copied from {old_home / 'config.json'}")
     saved = store.load()
     if saved.gmail_address and not saved.gmail_app_password and keychain is not None:

@@ -90,6 +90,7 @@ class Config(BaseModel):
     remote_country: str = "Germany"
     max_hours: int = 20                     # hours per week the candidate can work during the semester
     languages: list[str] = ["German", "English"]   # the languages the candidate works in
+    profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 2)
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit
@@ -140,7 +141,7 @@ class Config(BaseModel):
             raise ValueError("a whole number of hours from 1 to 20 (a working student works at most 20 h a week)")
         return value
 
-    @field_validator("alert_remote", "auto_analyse", mode="before")
+    @field_validator("alert_remote", "auto_analyse", "profile_confirmed", mode="before")
     @classmethod
     def _really_a_switch(cls, value: Any) -> bool:
         if not isinstance(value, bool):

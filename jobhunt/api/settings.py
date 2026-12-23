@@ -47,6 +47,8 @@ async def put_settings(request: Request):
         raise ApiError(422, "invalid_request", f"Settings accepts only: {', '.join(sorted(FIELDS))}")
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
+    if PROFILE_FIELDS & set(changes):
+        changes["profile_confirmed"] = True                             # setup step 2 is done
     before = deps.config.load()
     try:
         after = deps.config.update(**changes)

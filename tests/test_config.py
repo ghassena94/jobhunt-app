@@ -39,7 +39,7 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
         "remote_country": "Germany", "max_hours": 20, "languages": ["German", "English"],
         "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
         "default_language": "auto", "ai_tested": None,
-        "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
+        "profile_confirmed": False, "cv_layout": {"link_labels": {}, "section_titles": {}}, "gmail_address": None, "gmail_app_password": None}
     assert [p.name for p in home.iterdir()] == ["config.json"]   # no temp file left behind
     assert ConfigStore(home).load() == config                    # a new store reads the same
 

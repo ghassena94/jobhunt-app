@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..careers import seed_sources
 from ..errors import ApiError
-from ..mailalerts.imap import MailError, check_login
+from ..mailalerts.imap import LABEL, MailError, check_login, probe_mailbox
 from ..mailalerts.service import NotConnected, fetch_new_jobs, load_state, mark_undone
 
 router = APIRouter(prefix="/api")
@@ -59,6 +59,22 @@ def disconnect(request: Request):
     deps.gmail.delete()
     deps.config.update(gmail_address=None)
     return _view(deps)
+
+
+@router.post("/alerts/test")
+def test_mailbox(request: Request):
+    """Test mailbox (setup step 4): does the saved address and app password open the label "Job Alerts"? Never
+    raises for a mailbox problem: {"ok", "message"} in plain words."""
+    deps = request.app.state.deps
+    address, password = deps.config.load().gmail_address, deps.gmail.get()
+    if not address or not password:
+        return {"ok": False, "code": "not_connected", "message": "Connect the mailbox first: your Gmail address and the app password."}
+    try:
+        count = probe_mailbox(address, password, connect=deps.mail_connect)
+    except MailError as exc:
+        return {"ok": False, "code": "mail_failed", "message": str(exc)}
+    return {"ok": True, "code": "ok", "message": f"It works: Gmail took the app password and the label “{LABEL}” is there "
+                                                 f"({count} e-mail{'' if count == 1 else 's'} in it)."}
 
 
 @router.post("/alerts/fetch")

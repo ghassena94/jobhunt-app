@@ -15,17 +15,18 @@ export const topBar = () => `<div class="top"><button class="burger" id="burger"
 
 const row = list => `<div class="row">${list.map(card).join('') || '<p class="note">Nothing yet.</p>'}</div>`;
 
-// ---- First run: connect an AI → check the CV repo → make your first CV ---------------------------
+// ---- First run: upload your CV → your profile → connect an AI → job alerts → fetch new jobs -------------
 function setupHtml() {
   const S = state.meta?.setup;
   if (!S || !S.needed) return '';
-  const next = S.steps.findIndex(s => !s.done);
-  return `<section class="setup" id="setup"><div class="today-head"><h2>Set up JobHunt <span class="count">${S.done} of ${S.steps.length} done</span></h2></div>
+  const next = S.steps.findIndex(s => !s.done && !s.skipped);
+  return `<section class="setup" id="setup"><div class="today-head"><h2>Set up JobHunt <span class="count">${S.done} of ${S.steps.length} done</span></h2>
+    <a class="btn" href="#/setup">Open the setup</a></div>
     <ol class="setup-steps">${S.steps.map((s, i) => `<li class="${s.done ? 'done' : i === next ? 'next' : 'todo'}" data-step="${esc(s.key)}">
       <span class="num">${s.done ? '✓' : i + 1}</span>
-      <span class="what"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></span>
-      ${s.action ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
-    <p class="note">Without an AI the app still shows your leads, the pipeline and your CVs. This card disappears after your first CV.</p>
+      <span class="what"><b>${esc(s.title)}</b><span>${s.skipped ? 'Skipped for now.' : esc(s.detail)}</span></span>
+      ${s.action && !s.skipped ? `<a class="btn ${i === next ? 'pri' : ''}" href="${esc(s.action.href)}">${esc(s.action.label)}</a>` : '<span></span>'}</li>`).join('')}</ol>
+    <p class="note">Every step can be skipped and done later (Settings → Setup steps). This card disappears when every step is done or skipped.</p>
     <p class="note">What the app does by itself: it reads your CV from its <code>data/</code> folder. It talks to the AI only when you press a button${state.meta?.ai_budget?.limit ? `, at most ${esc(state.meta.ai_budget.limit)} requests a day (Settings → AI budget)` : ''}, and writes into your CV only when you import it or click “Add to bank”.</p></section>`;
 }
 

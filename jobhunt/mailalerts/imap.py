@@ -153,3 +153,33 @@ def check_login(address: str, password: str, *, connect: Callable = None) -> Non
             conn.logout()
         except Exception:
             pass
+
+
+def probe_mailbox(address: str, password: str, *, connect: Callable = None) -> int:
+    """The check of the setup's "Test mailbox": the login works and the label is there, read-only. → how many e-mails
+    the label holds. Raises MailError with a plain reason (wrong password, label missing, Gmail not reached)."""
+    connect = connect or (lambda: imaplib.IMAP4_SSL(HOST, timeout=TIMEOUT))
+    try:
+        conn = connect()
+    except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
+        raise MailError(f"Gmail could not be reached ({type(exc).__name__}) — check the internet connection.") from None
+    try:
+        try:
+            conn.login(address, password)
+        except imaplib.IMAP4.error:
+            raise MailError("Wrong password: Gmail refused the login. Use a Google app password (16 letters, "
+                            "myaccount.google.com/apppasswords) — your normal Google password does not work here.") from None
+        typ, data = conn.select(_alerts_folder(conn), readonly=True)
+        if typ != "OK":
+            raise MailError(f"Gmail did not open the label “{LABEL}”.")
+        try:
+            return int((data or [b"0"])[0])
+        except (TypeError, ValueError):
+            return 0
+    except (OSError, socket.timeout) as exc:
+        raise MailError(f"The connection to Gmail broke off ({type(exc).__name__}). Try again.") from None
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass

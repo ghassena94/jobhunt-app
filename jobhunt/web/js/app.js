@@ -10,6 +10,7 @@ import { renderSettings } from './views/settings.js';
 import { renderPipeline } from './views/pipeline.js';
 import { renderCvs } from './views/cvs.js';
 import { renderConnect } from './views/connect.js';
+import { renderSetup } from './views/setup.js';
 import { addJobDialog } from './addjob.js';
 import { closeDrawer, openDrawer } from './drawer.js';
 
@@ -24,7 +25,7 @@ function parse(hash) {
 function renderPage(hash) {
   const { view, a } = parse(hash);
   $$('.nav').forEach(n => n.classList.toggle('on',
-    n.dataset.v === (view === 'connect' ? 'settings' : view) && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
+    n.dataset.v === (view === 'connect' || view === 'setup' ? 'settings' : view) && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
   if (view === 'home') renderHome(main);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
@@ -33,6 +34,7 @@ function renderPage(hash) {
   else if (view === 'pipeline') renderPipeline(main);
   else if (view === 'cvs') renderCvs(main);
   else if (view === 'connect') renderConnect(main, a);
+  else if (view === 'setup') renderSetup(main, a);
   else main.innerHTML = '<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div><h2>Not found</h2><div class="empty">Unknown page.</div>';
 }
 
@@ -190,8 +192,8 @@ document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d
   }
   main.innerHTML = '';
   renderSidebar();
-  // a new install: no bullet bank yet — uploading the CV is the first page
-  const ws = state.meta?.workspace;
-  if (ws && ws.state !== 'ready' && ['', '#/home'].includes(location.hash)) location.hash = '#/connect';
+  // a new install: nothing set up yet — the first-run setup is the first page
+  const setup = state.meta?.setup;
+  if (setup?.needed && !setup.steps.some(s => s.done || s.skipped) && ['', '#/home'].includes(location.hash)) location.hash = '#/setup';
   route();
 })();

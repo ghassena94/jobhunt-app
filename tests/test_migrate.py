@@ -79,11 +79,14 @@ def test_the_old_settings_secrets_and_cv_repo_end_up_in_data_and_the_old_places_
     assert {name: snapshot(path) for name, path in old.items() if name in ("home", "repo")} == before   # nothing changed there
     assert KEY not in report.text() and PASSWORD not in report.text()
 
-    client = make_client(make_deps(target, FixedClock()))
+    import dataclasses
+    client = make_client(make_deps(dataclasses.replace(target, tectonic_bin=sys.executable), FixedClock()))
     assert len(client.get("/api/leads").json()["leads"]) == 16                    # the jobs, from the same database
     assert client.get("/api/settings/health").json()["cv_repo"]["ok"] is True     # the bank, from data/cv_repo
     assert client.get("/api/alerts").json()["connected"] is True                  # the mailbox, with its password
     assert lead_of(client, "Northwind AG")
+    assert config.profile_confirmed is True                                       # the owner's Profile is the defaults
+    assert client.get("/api/meta").json()["setup"]["needed"] is False             # no first-run card for the owner
 
 
 def test_running_it_twice_changes_nothing(tmp_path):

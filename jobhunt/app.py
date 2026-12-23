@@ -225,9 +225,9 @@ def create_app(deps: Deps) -> FastAPI:
     from .cvimport.service import ImportService
     app.state.cv_import = ImportService(deps.cv_repo)           # import any CV
     app.state.runs.recover()
-    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, workspace as workspace_api
+    from .api import alerts as alerts_api, bank as bank_api, careers as careers_api, projects as projects_api, setup as setup_api, workspace as workspace_api
     for api in (leads_api, cv_api, applications_api, settings_api, extras_api, docs_api, library_api, cvrepo_api, today_api,
-                workspace_api, bank_api, projects_api, careers_api, alerts_api):
+                workspace_api, bank_api, projects_api, careers_api, alerts_api, setup_api):
         app.include_router(api.router)
 
     from .posting import backfill_facts
