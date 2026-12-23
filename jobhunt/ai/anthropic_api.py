@@ -19,7 +19,7 @@ from . import (AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefu
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # `fallbacks="default"` lets the API re-run a declined request on the model Anthropic recommends for
 # that refusal category. All three offered models accept it (a model without a fallback just runs alone).
-FALLBACK_MODELS = frozenset(MODELS)
+FALLBACK_MODELS = frozenset(MODELS) - {"claude-haiku-5-5"}      # the models the server-side fallback was built for
 TIMEOUT_S = 300
 
 

@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable
 
-from ..config import redact
+from ..config import MODELS, redact
 from . import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AIResult, AITimeout,
                AITruncated, AIUnavailable, ProviderStatus)
 
@@ -43,6 +43,8 @@ class ClaudeCliProvider:
                 "--setting-sources", "", "--no-session-persistence"]
         if req.effort in EFFORTS:
             args += ["--effort", req.effort]
+        if fallbacks := [m for m in MODELS if m != self.model]:
+            args += ["--fallback-model", ",".join(fallbacks)]     # busy or not on the plan: the next one answers
         return args                                   # the user prompt goes over stdin, never in argv
 
     def check(self) -> ProviderStatus:
@@ -94,7 +96,8 @@ class ClaudeCliProvider:
         if not isinstance(data, dict):
             raise AIInvalidOutput()
         usage = out.get("usage") if isinstance(out.get("usage"), dict) else None
-        return AIResult(data=data, model=_served_by(out.get("modelUsage")) or self.model, usage=usage,
+        served = _served_by(out.get("modelUsage")) or self.model
+        return AIResult(data=data, model=served, fallback_used=served != self.model, usage=usage,
                         request_id=out.get("session_id"))
 
     @staticmethod

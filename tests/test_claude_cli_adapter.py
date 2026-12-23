@@ -128,3 +128,20 @@ def test_ask_gets_a_validated_model_through_the_cli(cli, monkeypatch, tmp_path):
 def test_factory_builds_the_cli_adapter_with_the_configured_binary_and_model():
     provider = provider_factory(Config(provider="claude_cli", model="claude-sonnet-5-5"), claude_bin=FAKE)
     assert (provider.name, provider.model, provider.bin) == ("claude_cli", "claude-sonnet-5-5", FAKE)
+
+
+# ---- reliability: the other Claude models stand in when the chosen one is busy or not on the plan -----------------
+
+def test_the_other_models_are_named_as_fallbacks_in_order(cli):
+    _, seen = cli(model="claude-opus-5-5")
+    assert option(seen["argv"], "--fallback-model") == "claude-fable-5-2,claude-sonnet-5-5,claude-haiku-5-5"
+    _, seen = cli(model="claude-haiku-5-5")
+    assert option(seen["argv"], "--fallback-model") == "claude-fable-5-2,claude-opus-5-5,claude-sonnet-5-5"
+
+
+def test_an_answer_from_a_fallback_model_says_so(cli, monkeypatch):
+    outcome, _ = cli(model="claude-fable-5-2")
+    assert (outcome.model, outcome.fallback_used) == ("claude-fable-5-2", False)
+    monkeypatch.setenv("FAKE_CLAUDE_SERVED", "claude-sonnet-5-5")
+    outcome, _ = cli(model="claude-fable-5-2")
+    assert (outcome.model, outcome.fallback_used) == ("claude-sonnet-5-5", True)

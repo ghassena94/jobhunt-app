@@ -1,4 +1,5 @@
 // Settings: AI connection (API key or a subscription's command line), your CV and its health, the Profile, alerts.
+import { modelOptions } from '../models.js';
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { CATEGORY, refreshMeta, state } from '../state.js';
@@ -12,9 +13,6 @@ let B = null;          // GET /postings/inbox/bookmarklet
 let L = null;          // GET /settings/layout — the header links and section titles the default layout can change
 let testResult = null;
 let root = null;
-
-const MODEL_NOTE = { 'claude-fable-5-2': 'most capable (default)', 'claude-opus-5-5': 'strong, lower cost', 'claude-sonnet-5-5': 'fast, lowest cost',
-  'gpt-6.2-sol': 'everyday work (default)', 'gpt-6.3-astra': 'most capable, uses more of your plan', 'gpt-6-luna': 'fast, also on Free and Go' };
 
 function aiCard() {
   const p = state.meta?.provider || {};
@@ -57,7 +55,7 @@ function aiCard() {
     </div>
     <div class="ctlrow">
       <label class="note" for="set-model">Model</label>
-      <select class="sel" id="set-model">${S.models.map(m => `<option value="${esc(m)}" ${m === S.model ? 'selected' : ''}>${esc(m)} — ${esc(MODEL_NOTE[m] || '')}</option>`).join('')}</select>
+      <select class="sel" id="set-model">${modelOptions(S)}</select>
       <button class="btn ${p.connected && !proven ? 'pri' : ''}" id="set-test" style="margin-left:auto">Test connection</button>
     </div>
     <div id="test-result">${testBox()}</div>

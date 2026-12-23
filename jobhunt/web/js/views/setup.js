@@ -7,6 +7,7 @@ import { refreshMeta } from '../state.js';
 import { profileForm } from '../profile.js';
 import { connectDialog, fetchJobsButton } from '../alerts.js';
 import { loginBox } from '../login.js';
+import { modelOptions } from '../models.js';
 
 let root = null;
 let V = null;              // GET /setup
@@ -45,6 +46,9 @@ function aiBody(s) {
       <div class="rcard"><div><b>API key</b> (pay per use)
         <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>, then press Test connection here.</p></div></div>
     </div>
+    ${S?.provider ? `<p class="note"><label for="setup-model">Model</label>
+      <select class="sel" id="setup-model">${modelOptions(S)}</select>
+      If it is busy or not on your plan, the next one answers (Claude subscription); you can change it any time in Settings.</p>` : ''}
     <p class="note">The step is done when a Test connection went through — choosing a subscription alone does not log you in.</p>
     <div class="acts"><button class="btn" data-setup-test-ai>Test connection</button></div>${resultBox(aiTest)}`;
 }
@@ -107,6 +111,11 @@ async function after() {
   await refreshMeta().catch(() => {});
   await reload();
 }
+
+document.addEventListener('change', async e => {
+  if (!root || e.target.id !== 'setup-model') return;
+  if (await act(api('PUT', '/settings', { model: e.target.value }))) { toast('Model saved'); aiTest = null; await after(); }
+});
 
 document.addEventListener('click', async e => {
   if (!root || !e.target.closest('#setup-page')) return;

@@ -86,7 +86,7 @@ DEFAULT_AI_BUDGET = 40          # a first CV and its letter are 2–4 requests: 
 MAX_AI_BUDGET = 500
 DEFAULT_WEEKLY_GOAL, MAX_WEEKLY_GOAL = 5, 50
 
-MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
+MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")   # best first; the user picks one
 DEFAULT_MODEL = MODELS[0]
 # The Codex models a ChatGPT plan can use (developers.openai.com/codex/models, 23 Dec 2026); the first is the default.
 CODEX_MODELS = ("gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna")

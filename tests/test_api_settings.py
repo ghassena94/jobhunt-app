@@ -40,9 +40,9 @@ def test_empty_key_deletes_it_and_the_environment_key_takes_over(paths, clock):
     assert "FROMENV" not in (paths.home / "config.json").read_text()
 
 
-def test_model_select_offers_exactly_the_three_models_and_rejects_others(client):
+def test_model_select_offers_the_four_claude_models_and_rejects_others(client):
     settings = client.get("/api/settings").json()
-    assert settings["models"] == ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"]
+    assert settings["models"] == ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
     assert settings["model"] == "claude-fable-5-2"
     assert client.put("/api/settings", json={"model": "claude-opus-5-5"}).json()["model"] == "claude-opus-5-5"
     r = client.put("/api/settings", json={"model": "claude-2"})
@@ -157,7 +157,9 @@ def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path
     run = client.get(f"/api/cv-runs/{run_id}").json()
     assert (run["status"], run["provider"], run["error"]) == ("done", "claude_cli", None)
     version = client.get(f"/api/cv-versions/{run['version_id']}").json()
-    assert version["model"] == "claude-fable-5-2" and version["draft"]["rationale"] == "Kept the base CV."
+    # the model chosen in Settings answered (cli_client picks Opus), no fallback
+    assert version["model"] == "claude-opus-5-5" and version["fallback_used"] is False
+    assert version["draft"]["rationale"] == "Kept the base CV."
     seen = json.loads((tmp_path / "claude-record.json").read_text())
     assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"] and "<bank>" in seen["argv"][seen["argv"].index("--system-prompt") + 1]
 
