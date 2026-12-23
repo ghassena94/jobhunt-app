@@ -348,9 +348,9 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     kinds = store.doc_kinds()
     sections["builds"] = planned_builds(store, by_id, today)
 
-    new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back
+    new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back, in the Profile's places
            and l["id"] not in listed and not l["hidden"]
-           and l["application_status"] is None and l["scopes"]]
+           and l["application_status"] is None and l["scopes"] and in_the_profile_places(l, candidate)]
     newest = lambda l: (-(date.fromisoformat(l["newest_posted"]).toordinal() if l["newest_posted"] else 0), l["id"])
     new.sort(key=newest)
     total_new = len(new)

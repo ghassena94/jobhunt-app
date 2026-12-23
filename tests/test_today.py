@@ -46,6 +46,16 @@ def test_new_leads_the_user_has_dealt_with_are_not_listed_and_the_newest_comes_f
     assert new["total"] == 2
 
 
+def test_new_leads_follow_the_profile_places_like_start_here(client, clock):
+    assert client.put("/api/settings", json={"alert_places": ["Munich"], "alert_remote": False}).status_code == 200
+    at(clock, 2026, 11, 29)
+    add_job(client, "Munich Ltd", location="München")
+    add_job(client, "Hamburg Ltd", location="Hamburg")
+    add_job(client, "Hessen Ltd", location="Wiesbaden, Hessen")
+    assert [i["company"] for i in section(client, "new")] == ["Munich Ltd"]
+    assert next(s for s in today(client)["sections"] if s["key"] == "new")["total"] == 1
+
+
 def test_only_twelve_new_leads_are_shown_and_the_total_says_how_many_there_are(client, clock):
     at(clock, 2026, 11, 29)
     for n in range(14):
