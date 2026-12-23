@@ -78,7 +78,7 @@ _ABOUT_IT = re.compile(r"\b(?:posting|job\s+ad|ad|company|team|role|they|website
                        re.IGNORECASE)
 
 
-# More ways to say it (the independent tester's list): "make it English", "English please", "bitte Deutsch",
+# More ways to say it (the list a tester typed): "make it English", "English please", "bitte Deutsch",
 # "translate it into German", "use German", "language: German", and the name alone. Never after a possessive ("my
 # German, please") and never where a noun follows that the language describes ("use German keywords").
 _ITEM = rf"(?:it|this|that|everything|all|es|alles|das|(?:the|this|my|den|das|die|der)\s+{_THING})"

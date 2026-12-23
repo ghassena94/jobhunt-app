@@ -197,9 +197,11 @@ uv run pytest -q              # offline; tests marked `tectonic` run when the bi
 uv run pytest -q -m "not tectonic"
 ```
 
-Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir. No test
-reads the real CV repo. Pull runs against a local bare repository — nothing leaves the machine — and the
+Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
+`tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
+languages; the two companies renamed). No test reads the real CV repo. Pull runs against a local bare repository — nothing leaves the machine — and the
 Keychain and the Claude CLI are stand-in binaries (`tests/fake_bin/security`, `tests/fake_bin/claude`).
+This repository contains no personal data beyond those facts.
 
 ## Verify
 
