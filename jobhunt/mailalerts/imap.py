@@ -178,6 +178,8 @@ def probe_mailbox(address: str, password: str, *, connect: Callable = None) -> i
             return 0
     except (OSError, socket.timeout) as exc:
         raise MailError(f"The connection to Gmail broke off ({type(exc).__name__}). Try again.") from None
+    except imaplib.IMAP4.error:                          # after the login: listing or opening the label failed
+        raise MailError("Gmail answered with an error. Try again in a minute.") from None
     finally:
         try:
             conn.logout()

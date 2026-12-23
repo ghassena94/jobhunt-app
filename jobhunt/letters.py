@@ -414,7 +414,7 @@ KIND_SUBJECT = {
 MAIL_KINDS = tuple(KIND_SUBJECT)
 def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
                     provider: AIProvider, *, kind: str = "status", interview_on: date | None = None,
-                    contact: str = "", address: str = "") -> tuple[FollowUp, AIResult]:
+                    contact: str = "", address: str = "", candidate: CandidateProfile | None = None) -> tuple[FollowUp, AIResult]:
     """A short e-mail about an application sent on `applied_on` (a date). Its greeting and closing are checked like
     the cover letter's. `kind`: "status" — nobody answered, how does it stand; "thank_you" — the day after the interview on
     `interview_on`; "after_interview" — some days after it without word. Only the last two may speak of an interview,
@@ -435,7 +435,8 @@ def write_follow_up(lead: LeadInfo, applied_on, profile: Profile, language: str,
         f"<language>{language}</language>",
         "Write the thank-you e-mail." if kind == "thank_you" else "Write the follow-up e-mail.",
     ])
-    raw, result = ask(provider, "follow_up", open_prompt(with_bank(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM, profile)),
+    system = (candidate or CandidateProfile()).in_prompt(KIND_SYSTEM[kind] if after else FOLLOW_UP_SYSTEM)
+    raw, result = ask(provider, "follow_up", open_prompt(with_bank(system, profile)),
                       user, FollowUpDraft, max_tokens=4000)
     lang = language if language in ("en", "de") else raw.language
     findings: list[Finding] = []

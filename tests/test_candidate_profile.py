@@ -19,7 +19,8 @@ def system_of(provider: FakeProvider, task: str) -> str:
 def test_the_profile_defaults_are_the_owners_values(client):
     profile = client.get("/api/settings").json()["profile"]
     assert profile == {"places": ["Berlin", "Potsdam", "Teltow"], "remote": True, "remote_country": "Germany", "max_hours": 20,
-                       "languages": ["German", "English"], "where": "in Berlin, Potsdam or Teltow, or remote in Germany"}
+                       "languages": ["German", "English"], "where": "in Berlin, Potsdam or Teltow, or remote in Germany",
+                       "student_level": "Master"}
 
 
 def test_a_profile_is_saved_and_checked(client):
@@ -114,3 +115,19 @@ def test_a_title_with_more_hours_than_the_profile_is_no_working_student_job_for_
     from jobhunt.posting.check import working_student_check
     assert working_student_check("Werkstudent (18 h/Woche)").ok is True
     assert working_student_check("Werkstudent (18 h/Woche)", max_hours=16).ok is False
+
+
+def test_the_prompts_say_bachelor_or_master_as_the_profile_does(client, deps):
+    assert client.get("/api/settings").json()["profile"]["student_level"] == "Master"
+    assert client.put("/api/settings", json={"student_level": "PhD"}).status_code == 422
+    provider = with_provider(deps)
+    lead_id = lead_of(client, "Northwind AG")["id"]
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": POSTING})
+    saved = client.put("/api/settings", json={"student_level": "Bachelor"})
+    assert saved.status_code == 200 and saved.json()["profile"]["student_level"] == "Bachelor"
+    client.post(f"/api/leads/{lead_id}/analysis")
+    client.post(f"/api/leads/{lead_id}/cover-letter", json={})
+    client.post(f"/api/leads/{lead_id}/interview-prep", json={})
+    for task in ("fit_analysis", "cover_letter", "interview_prep"):
+        prompt = system_of(provider, task).split("<bank>")[0]                  # the bank may say "Master" of itself
+        assert "a Bachelor student" in prompt and "Master student" not in prompt, task

@@ -10,6 +10,7 @@ export function profileForm(p) {
     <p class="note">A city counts under its usual other spellings too (Munich, München, Muenchen). No cities and no remote: every job is kept.</p>
     <label class="ctlrow" style="cursor:pointer"><input type="checkbox" data-pf="remote" ${p.remote ? 'checked' : ''}> <span>Also remote jobs in</span>
       <input class="inp" data-pf="country" maxlength="60" style="max-width:160px" value="${esc(p.remote_country || 'Germany')}" aria-label="Country"></label>
+    <label class="ctlrow">I am a <select class="sel" data-pf="level" aria-label="Student level">${['Bachelor', 'Master'].map(l => `<option ${(p.student_level || 'Master') === l ? 'selected' : ''}>${l}</option>`).join('')}</select> student</label>
     <label class="ctlrow">At most <input class="inp num" type="number" data-pf="hours" min="1" max="20" step="1" value="${esc(p.max_hours ?? 20)}" aria-label="Hours per week"> hours per week</label>
     <label class="wide">Languages you work in (comma-separated)<input class="inp" data-pf="languages" maxlength="300" placeholder="e.g. German, English" value="${esc((p.languages || []).join(', '))}"></label>
     <div class="acts"><button class="btn pri" data-profile-save>Save profile</button></div>
@@ -26,7 +27,7 @@ document.addEventListener('click', async e => {
   if (!Number.isInteger(hours) || hours < 1 || hours > 20) return toast('Hours per week: a whole number from 1 to 20');
   const r = await act(api('PUT', '/settings', {
     alert_places: list(get('places').value), alert_remote: get('remote').checked, remote_country: get('country').value.trim() || 'Germany',
-    max_hours: hours, languages: list(get('languages').value) }));
+    max_hours: hours, languages: list(get('languages').value), student_level: get('level').value }));
   if (!r) return;
   toast(`Profile saved — working-student jobs ${r.profile.where}, at most ${r.profile.max_hours} h a week`);
   document.dispatchEvent(new CustomEvent('jobhunt:profile', { detail: r.profile }));

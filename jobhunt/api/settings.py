@@ -15,8 +15,8 @@ from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 from ..workspace import has_bank
 
 router = APIRouter(prefix="/api")
-PROFILE_FIELDS = {"alert_places", "alert_remote", "remote_country", "max_hours", "languages"}      # the Profile
-FIELDS = {"provider", "anthropic_api_key", "model", "remote_country", "max_hours", "languages", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
+PROFILE_FIELDS = {"alert_places", "alert_remote", "remote_country", "max_hours", "languages", "student_level"}      # the Profile
+FIELDS = {"provider", "anthropic_api_key", "model", "remote_country", "max_hours", "languages", "student_level", "alert_places", "alert_remote", "auto_analyse", "application_facts", "ai_daily_budget", "weekly_goal",
           "default_language", "cv_layout"}
 
 

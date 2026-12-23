@@ -90,6 +90,7 @@ class Config(BaseModel):
     remote_country: str = "Germany"
     max_hours: int = 20                     # hours per week the candidate can work during the semester
     languages: list[str] = ["German", "English"]   # the languages the candidate works in
+    student_level: Literal["Bachelor", "Master"] = "Master"   # what the AI prompts call the candidate
     profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 3)
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
@@ -363,6 +364,7 @@ class ConfigStore:
                 "key_hint": key_hint(key) if key else None, "key_source": source,
                 "alert_places": effective.alert_places, "alert_remote": effective.alert_remote,
                 "remote_country": effective.remote_country, "max_hours": effective.max_hours, "languages": effective.languages,
+                "student_level": effective.student_level,
                 "auto_analyse": effective.auto_analyse, "ai_daily_budget": effective.ai_daily_budget, "weekly_goal": effective.weekly_goal,
                 "default_language": effective.default_language,
                 "ai_tested": effective.provider is not None and effective.ai_tested == effective.provider,

@@ -15,6 +15,7 @@ DEFAULT_PLACES = ("Berlin", "Potsdam", "Teltow")
 DEFAULT_COUNTRY = "Germany"
 DEFAULT_MAX_HOURS = 20                  # what a working student may work during the semester in Germany
 DEFAULT_LANGUAGES = ("German", "English")
+DEFAULT_LEVEL = "Master"                # Bachelor or Master: what the AI prompts call the candidate
 MAX_HOURS_LIMIT = 20
 
 # How a location names a country, so "Deutschland" is Germany too (written as `_fold` writes them).
@@ -97,6 +98,7 @@ class CandidateProfile:
     remote_country: str = DEFAULT_COUNTRY
     max_hours: int = DEFAULT_MAX_HOURS
     languages: tuple[str, ...] = DEFAULT_LANGUAGES
+    student_level: str = DEFAULT_LEVEL
 
     @classmethod
     def of(cls, config: Any) -> "CandidateProfile":
@@ -104,7 +106,7 @@ class CandidateProfile:
         if config is None:
             return cls()
         return cls(places=tuple(config.alert_places), remote=config.alert_remote, remote_country=config.remote_country,
-                   max_hours=config.max_hours, languages=tuple(config.languages))
+                   max_hours=config.max_hours, languages=tuple(config.languages), student_level=config.student_level)
 
     # ---- in words, for the prompts and the pages ----------------------------------------------------------------
 
@@ -117,22 +119,31 @@ class CandidateProfile:
     def languages_text(self) -> str:
         return _joined(self.languages, "and")
 
+    def student(self) -> str:
+        """"a Master student" / "a Bachelor student", for the prompts."""
+        return f"a {self.student_level} student"
+
+    def in_prompt(self, system: str) -> str:
+        """A prompt written for "a Master student", said of this candidate."""
+        return system.replace("a Master student", self.student())
+
     def looking_for(self) -> str:
         """The sentence the AI prompts start from."""
-        text = (f"The candidate is a Master student looking for a working-student job (at most {self.max_hours} hours per "
+        text = (f"The candidate is {self.student()} looking for a working-student job (at most {self.max_hours} hours per "
                 f"week during the semester) {self.where()}.")
         return text + (f" They work in {self.languages_text()}." if self.languages else "")
 
     def applying(self) -> str:
         """The sentence the cover letter's prompt starts from. What the letter may state about hours stays the
         application facts' (Settings) — this only says what the candidate looks for."""
-        text = (f"The candidate is a Master student applying for a working-student job; they look for one {self.where()}, "
+        text = (f"The candidate is {self.student()} applying for a working-student job; they look for one {self.where()}, "
                 f"at most {self.max_hours} hours per week.")
         return text + (f" They work in {self.languages_text()}." if self.languages else "")
 
     def view(self) -> dict[str, Any]:
         return {"places": list(self.places), "remote": self.remote, "remote_country": self.remote_country,
-                "max_hours": self.max_hours, "languages": list(self.languages), "where": self.where()}
+                "max_hours": self.max_hours, "languages": list(self.languages), "where": self.where(),
+                "student_level": self.student_level}
 
     # ---- which jobs fit ------------------------------------------------------------------------------------------
 

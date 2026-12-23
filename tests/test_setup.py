@@ -199,3 +199,17 @@ def test_a_bank_that_does_not_parse_and_a_missing_tectonic_are_said(paths, clock
     bank.write_text(bank.read_text(encoding="utf-8").replace(r"\begin{document}", r"\begin{dokument}"), encoding="utf-8")
     detail = steps(client)["cv"]["detail"]
     assert detail.startswith("Your bullet bank could not be read: ") and "master_cv.tex" in detail
+
+
+def test_test_mailbox_says_why_when_gmail_answers_with_an_error_after_the_login(fresh):
+    import imaplib
+    deps, client = fresh
+    box = FakeImap([], password=PASSWORD)
+
+    def broken(*a, **kw):
+        raise imaplib.IMAP4.error("LIST failed: connection dropped")
+    box.list = broken
+    deps.mail_connect = box
+    client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": PASSWORD})
+    r = client.post("/api/alerts/test")
+    assert r.status_code == 200 and r.json()["ok"] is False and "Gmail answered with an error" in r.json()["message"]
