@@ -3,7 +3,7 @@ import { showArchiveState, toggleArchive } from './archive.js';
 import { $, $$, ago, toast } from './util.js';
 import { putApplication } from './applications.js';
 import { act, api } from './api.js';
-import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
+import { awaitAnalysis, loadAll, patchLead, refreshApplications, refreshLead, refreshMeta, state, watchRuns } from './state.js';
 import { renderHome } from './views/home.js';
 import { countFor, renderJobs } from './views/jobs.js';
 import { renderSettings } from './views/settings.js';
@@ -114,7 +114,7 @@ function go(target) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-f],[data-go],#burger,#drawer-back');
+  const t = e.target.closest('[data-save],[data-hide],[data-applied],[data-make-cv],[data-f],[data-go],#burger,#drawer-back');
   if (!t) {
     // a click on the empty part of a job card opens the job — not on its buttons and links, nor after selecting text
     const c = e.target.closest('.card[data-lead]');
@@ -128,6 +128,16 @@ document.addEventListener('click', async e => {
     await refreshLead(Number(t.dataset.applied));
     await Promise.all([refreshMeta(), refreshApplications()]);
     toast(`Marked applied — follow up on ${r.application.follow_up_on}. Edit it under “✓ applied”.`);
+    return rerender();
+  }
+  if (t.dataset.makeCv) {                                         // a CV run in the background; the job stays closed
+    t.disabled = true;
+    const bare = !state.leads.find(l => l.id === Number(t.dataset.makeCv))?.has_posting;
+    const r = await act(api('POST', `/leads/${t.dataset.makeCv}/cv-runs`, {}));
+    await refreshLead(Number(t.dataset.makeCv)).catch(() => null);
+    if (r) toast(bare ? 'CV queued — no posting, so from the job title only. Paste the posting and make it again for a tailored CV.'
+                      : 'CV queued — it shows on the row when it is ready');
+    watchRuns();
     return rerender();
   }
   if (t.id === 'burger') return $('#side').classList.toggle('open');
@@ -178,6 +188,22 @@ document.addEventListener('jobhunt:ai', () => {                    // shortly af
   clearTimeout(aiTimer);
   aiTimer = setTimeout(() => refreshMeta().catch(() => {}), 1500);
 });
+// A CV run of a row changed: only the lists are drawn again, keeping both scroll positions — never Settings, the
+// Connect wizard or a page where something is being typed (it is drawn when the field is left).
+const LISTS = new Set(['home', 'jobs', 'saved', 'archived', 'pipeline']);
+let runsLate = false;
+function redrawForRuns() {
+  renderSidebar();
+  if (!LISTS.has(parse(pageHash).view)) return;
+  if (document.activeElement?.matches('input,textarea,select,[contenteditable]')) { runsLate = true; return; }
+  runsLate = false;
+  const d = $('#drawer'), dy = d.scrollTop, y = window.scrollY;
+  renderPage(pageHash);
+  window.scrollTo(0, y);
+  d.scrollTop = dy;
+}
+document.addEventListener('jobhunt:runs', redrawForRuns);
+document.addEventListener('focusout', () => { if (runsLate) setTimeout(() => { if (runsLate) redrawForRuns(); }); });
 document.addEventListener('jobhunt:leads', () => { const d = $('#drawer'), y = d.scrollTop; renderPage(pageHash); renderSidebar(); d.scrollTop = y; });
 
 (async function start() {

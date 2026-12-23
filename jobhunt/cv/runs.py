@@ -100,7 +100,11 @@ class RunService:
               parent_version_id: int | None = None) -> int:
         """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
         run_id = self._create(lead_id, comment, language, category, parent_version_id)
-        self.executor.submit(self._execute, run_id)
+        try:
+            self.executor.submit(self._execute, run_id)
+        except Exception:                        # never left queued: a queued run blocks the job's next click
+            log.exception("CV run %s could not be scheduled", run_id)
+            self._fail(run_id, "internal", "The CV could not be started — see the server log, then try again.")
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None) -> int:
@@ -185,8 +189,9 @@ class RunService:
                 changes=changes or version["changes"], dropped=version["dropped"] if dropped is None else dropped,
                 model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
                 ats=ats.model_dump() if ats else None, layout=layout, outcome=outcome)
+            made_from = self.store.get_run(version["run_id"]) if version.get("run_id") else None
             self.store.update_run(run_id, status="done", stage="done", finished_at=self._now(), provider="app",
-                                  model=version["model"])
+                                  model=version["model"], posting=made_from["posting"] if made_from else None)
             return new_id
         except Exception:
             self._fail(run_id, "internal", failure)
@@ -397,6 +402,7 @@ class RunService:
             store.update_run(run_id, status="running", stage="preparing")
             lead = store.get_lead(run["lead_id"])
             posting = store.get_posting(lead["id"]) or self._try_fetch(lead)
+            store.update_run(run_id, posting=int(posting is not None))      # without one: the title only — the row says so
             category = run["category"] or lead["category"]
             profile = load_profile(self.cv_repo(), category)
             provider = self.provider_factory()

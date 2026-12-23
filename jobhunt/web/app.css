@@ -118,7 +118,9 @@ a.nav{text-decoration:none}
 .side .foot{padding:10px 0 0}
 .dot{width:9px;height:9px;border-radius:50%;background:#ffb86b;flex:none;margin:0 4px}
 .dot.on{background:var(--accent)}
-.chip.cv{background:#9cee6922;color:var(--accent)}
+.chip.cv{background:#9cee6922;color:var(--accent);text-decoration:none}
+.chip.run{background:#6ec8ff1f;color:var(--hyb)}
+.chip.short{display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .chip.app{background:#6ec8ff1f;color:var(--hyb)}
 .btn.icon{padding:6px 8px;margin-left:auto}
 .card.is-hidden{opacity:.55}
