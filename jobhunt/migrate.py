@@ -35,15 +35,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from pydantic import ValidationError
-
-from .config import Config, ConfigStore, Paths, _chmod, private_dir
+from .config import SECRET_FIELDS as SECRETS, Config, ConfigStore, Paths, _chmod, private_dir, valid_fields
 
 KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT = "JobHunt", "gmail-app-password"
 SETTINGS_FILES = ("inbox_token", "alerts_state.json")
 SKIP_IN_CV_REPO = {".git", "node_modules", ".DS_Store"}
 DB_FILES = {"jobhunt.db", "jobhunt.db-wal", "jobhunt.db-shm"}
-SECRETS = ("anthropic_api_key", "gmail_address", "gmail_app_password")
 CACHE_TABLES = {"app_state", "web_cache", "company_sources", "sqlite_sequence"}   # what a first start may fill by itself
 PARTIAL = ".migrating"                                  # a file being copied; renamed when complete
 LEFTOVER = re.compile(r"^\..+\.[A-Za-z0-9_]{8}" + re.escape(PARTIAL) + "$")   # _write_atomic's temp name
@@ -224,19 +221,9 @@ def _old_config(old_home: Path) -> tuple[Config | None, dict, list[str], str | N
         return None, {}, [], f"{path} could not be read ({type(exc).__name__})"
     if not isinstance(raw, dict):
         return None, {}, [], f"{path} is not a settings object"
-    known = {k: v for k, v in raw.items() if k in Config.model_fields}
-    dropped: list[str] = []
-    for _ in range(len(known) + 1):
-        try:
-            return Config.model_validate(known), raw, dropped, None
-        except ValidationError as exc:
-            bad = {str(e["loc"][0]) for e in exc.errors() if e["loc"] and str(e["loc"][0]) in known}
-            if not bad:                                       # a rule across fields: keep only the secrets
-                bad = set(known) - set(SECRETS)
-                if not bad:
-                    break
-            dropped += sorted(bad)
-            known = {k: v for k, v in known.items() if k not in bad}
+    config, dropped = valid_fields({k: v for k, v in raw.items() if k in Config.model_fields})
+    if config is not None:
+        return config, raw, dropped, None
     return None, raw, dropped, f"{path}: its settings are no longer valid ({', '.join(dropped) or 'all'})"
 
 

@@ -270,6 +270,28 @@ def private_dir(path: Path) -> None:
     _chmod(path, 0o700)
 
 
+SECRET_FIELDS = ("anthropic_api_key", "gmail_address", "gmail_app_password")
+
+
+def valid_fields(known: Mapping[str, Any]) -> tuple[Config | None, list[str]]:
+    """Settings by name (Config's own fields only) as a Config, each invalid one left out so that it takes its
+    default, and the names left out. A rule across fields that no single field explains keeps only the secrets;
+    None when not even they are valid."""
+    known, dropped = dict(known), []
+    for _ in range(len(known) + 1):
+        try:
+            return Config.model_validate(known), dropped
+        except ValidationError as exc:
+            bad = {str(e["loc"][0]) for e in exc.errors() if e["loc"] and str(e["loc"][0]) in known}
+            if not bad:
+                bad = set(known) - set(SECRET_FIELDS)
+                if not bad:
+                    break
+            dropped += sorted(bad)
+            known = {k: v for k, v in known.items() if k not in bad}
+    return None, dropped
+
+
 class ConfigStore:
     """data/settings/config.json (0600, dir 0700). The only place the API key and the mailbox password are written.
 
@@ -287,7 +309,7 @@ class ConfigStore:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             saved = Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
         except (OSError, ValueError, AttributeError):           # missing, unreadable, not JSON, not a valid config
-            return Config()
+            return self._field_by_field()
         if set(data) - set(Config.model_fields):                # a key of an older version (the git token among them):
             try:                                                # the file is written once without it
                 self._write(saved)
@@ -300,6 +322,19 @@ class ConfigStore:
         if saved.anthropic_api_key or not self._env_key:
             return saved
         return saved.model_copy(update={"anthropic_api_key": self._env_key})
+
+    def _field_by_field(self) -> Config:
+        """config.json when it does not validate as a whole: one invalid value (an unknown provider, a bad level,
+        a hand edit) takes its default alone — the key, the mailbox password and every valid value stay, also
+        through the next save. Missing, unreadable or not a settings object: the defaults."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return Config()
+        if not isinstance(data, dict):
+            return Config()
+        config, _ = valid_fields({k: v for k, v in data.items() if k in Config.model_fields})
+        return config or Config()
 
     def update(self, **changes: Any) -> Config:
         """Change the given fields and write the file atomically. `anthropic_api_key=""` deletes the
