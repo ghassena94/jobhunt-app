@@ -140,3 +140,35 @@ def test_log_records_have_keys_redacted(caplog):
         logging.getLogger("other").error(f"header x-api-key: {KEY}")
     assert KEY not in caplog.text and "TESTKEY" not in caplog.text
     assert caplog.text.count("sk-ant-***") == 2
+
+
+@pytest.mark.parametrize("provider, model, fallback", [("codex_cli", "gpt-5-retired", "gpt-6.2-sol"),
+                                                       ("anthropic", "claude-old-1", "claude-fable-5-2"),
+                                                       ("claude_cli", "gpt-6.2-sol", "claude-fable-5-2")])
+def test_a_saved_model_no_longer_listed_falls_back_to_the_default_and_keeps_every_other_value(
+        tmp_path, provider, model, fallback):
+    home = tmp_path / "home"
+    home.mkdir()
+    saved = {"provider": provider, "anthropic_api_key": KEY, "model": model, "gmail_address": "me@example.org",
+             "gmail_app_password": "abcd efgh ijkl mnop", "weekly_goal": 9}
+    (home / "config.json").write_text(json.dumps(saved))
+    store = ConfigStore(home)
+    config = store.load()
+    assert (config.provider, config.model, config.anthropic_api_key, config.gmail_app_password, config.weekly_goal) == (
+        provider, fallback, KEY, "abcd efgh ijkl mnop", 9)
+    assert store.public_view()["model"] == fallback                  # Settings shows the model in use
+    store.update(auto_analyse=False)                                  # any later save keeps the key and the password
+    on_disk = json.loads((home / "config.json").read_text())
+    assert (on_disk["anthropic_api_key"], on_disk["gmail_app_password"], on_disk["model"]) == (
+        KEY, "abcd efgh ijkl mnop", fallback)
+
+
+def test_a_bad_value_is_labelled_with_its_own_field(tmp_path):
+    store = ConfigStore(tmp_path / "home")
+    with pytest.raises(ValueError, match=r"^model: "):
+        store.update(model="gpt-4")
+    with pytest.raises(ValueError, match=r"^weekly_goal: "):
+        store.update(weekly_goal=-1)
+    store.update(provider="codex_cli")
+    with pytest.raises(ValueError, match=r"^model: .*gpt-6.2-sol"):
+        store.update(model="claude-opus-5-5")

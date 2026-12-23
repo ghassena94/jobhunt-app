@@ -10,9 +10,9 @@ import tempfile
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Mapping
+from typing import Any, Literal, Mapping, get_args
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, ValidationInfo, field_validator
 
 DEFAULT_PORT = 8765
 
@@ -160,11 +160,13 @@ class Config(BaseModel):
                 out[name] = text.strip()
         return {name: out[name] for name in FACT_NAMES if name in out}
 
-    @model_validator(mode="after")
-    def _known_model(self) -> "Config":
-        if self.model not in models_for(self.provider):
-            raise ValueError(f"unknown model — choose one of {', '.join(models_for(self.provider))}")
-        return self
+    @field_validator("model")
+    @classmethod
+    def _known_model(cls, value: str, info: ValidationInfo) -> str:
+        allowed = models_for(info.data.get("provider"))         # `provider` is declared before `model`
+        if value not in allowed:
+            raise ValueError(f"unknown model — choose one of {', '.join(allowed)}")
+        return value
 
     def __repr__(self) -> str:
         key = "***" if self.anthropic_api_key else None
@@ -251,7 +253,13 @@ class ConfigStore:
     def _saved(self) -> Config:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            saved = Config.model_validate({k: v for k, v in data.items() if k in Config.model_fields})
+            fields = {k: v for k, v in data.items() if k in Config.model_fields}
+            # A model the provider no longer lists (OpenAI's ids change) is not a broken file: only that field
+            # falls back to the provider's default — the key, the password and the rest stay as saved
+            provider = fields.get("provider")
+            if "model" in fields and provider in (None, *get_args(Provider)) and fields["model"] not in models_for(provider):
+                fields["model"] = models_for(provider)[0]
+            saved = Config.model_validate(fields)
         except (OSError, ValueError, AttributeError):           # missing, unreadable, not JSON, not a valid config
             return Config()
         if set(data) - set(Config.model_fields):                # a key of an older version (the git token among them):
@@ -289,7 +297,7 @@ class ConfigStore:
             saved = Config.model_validate({**self._saved().model_dump(), **changes})
         except ValidationError as exc:
             first = exc.errors()[0]
-            where = ".".join(str(p) for p in first["loc"]) or "model"     # the one check of the whole config
+            where = ".".join(str(p) for p in first["loc"]) or "settings"
             raise ValueError(f"{where}: {first['msg']}") from None     # never echo the input
         self._write(saved)
         return self.load()
