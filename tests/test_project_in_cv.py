@@ -1,12 +1,9 @@
-"""T112 — "Use in this CV": a project the user added to the bank becomes part of a CV version without an AI
+""""Use in this CV": a project the user added to the bank becomes part of a CV version without an AI
 request — put in by the app, fitted to one page — and a bullet from a comment can be
 moved into a project of its own."""
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv, with_provider
-from tests.helpers import lead_of
-from tests.helpers import NEW, SAID, counted, draft_of, northwind, budget_used
-from tests.helpers import BSC, HABIT, TRIAGE
+from tests.helpers import BSC, HABIT, NEW, SAID, TRIAGE, budget_used, counted, draft_of, lead_of, make_cv, northwind, with_provider
 
 TARGET = {"target": "entry", "section": "AI Projects"}
 MOVE = "add that i have built an end to end pipeline to test the data cleaning on machine learning models"
@@ -61,7 +58,7 @@ def test_a_full_page_gets_longer_and_nothing_is_dropped_for_the_project(paths, c
     count = lambda v: sum(len(e["bullets"]) for e in v["draft"]["entries"])
     assert count(v1) == 15 and v1["pages"] == 1
     v2 = use(client, written(client, lead_id, said=SAID), v1)
-    assert count(v2) == 16 and len(bullets_of(v2, NEW)) == 1                           # T199: everything of v1 is still there
+    assert count(v2) == 16 and len(bullets_of(v2, NEW)) == 1                           # nothing is cut: everything of v1 is still there
     assert v2["pages"] == 2 and v2["dropped"] == v1["dropped"] == []
     assert any("2 pages long" in line and "Make it fit on one page" in line for line in v2["outcome"]["applied"])
     assert not any(b["status"] == "dropped_for_fit" for e in v2["changes"]["entries"] for b in e["bullets"])

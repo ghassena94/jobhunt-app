@@ -1,4 +1,4 @@
-"""T72 — keyword coverage reads the CV as it is printed (IDEAS #83): a German CV prints "KI / Automatisierung"
+"""Keyword coverage reads the CV as it is printed: a German CV prints "KI / Automatisierung"
 for the skill group "AI / Automation", "Deutsch (C1)" for "German (C1)", "Berufserfahrung" for the work
 section — the Keywords tab must find what the ATS check finds. Pure, and S2 for the version route."""
 import pytest
@@ -8,8 +8,7 @@ from jobhunt.cv.ats import expected_text, read_back
 from jobhunt.cv.render import printed_text, render_cv
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
+from tests.helpers import lead_of, make_cv
 
 KEYWORDS = ["Automatisierung", "KI", "Daten", "Deutsch", "Englisch", "Programmierung", "Berufserfahrung", "Python",
             "Kubernetes", "automation", "Sprachen"]

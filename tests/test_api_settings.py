@@ -7,7 +7,6 @@ from tests.conftest import make_client, make_deps
 from tests.helpers import KEY, cli_client
 
 
-
 def mode(path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
@@ -159,6 +158,7 @@ def test_missing_cli_is_reported_in_meta_and_health(paths, clock, tmp_path):
 
 def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path, cv_repo):
     import json
+
     from jobhunt.profile import load_profile
     from tests.helpers import lead_of
     draft = load_profile(cv_repo, "technical").base_draft.model_dump()

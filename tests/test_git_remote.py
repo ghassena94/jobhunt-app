@@ -5,7 +5,7 @@ a temp repository for `remote()` (no network: `git remote get-url` only reads th
 import pytest
 
 from jobhunt.gitrepo import SubprocessGitRepo, shown_remote
-from tests.helpers import app, git, recorder, remote      # noqa: F401 — fixtures
+from tests.helpers import app, git, recorder, remote  # noqa: F401 — fixtures
 
 
 @pytest.mark.parametrize("url, shown", [

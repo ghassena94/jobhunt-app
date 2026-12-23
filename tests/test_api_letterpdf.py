@@ -8,10 +8,7 @@ import pytest
 from jobhunt.cv.ats import extract_text
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import MUELLER, snapshot
-from tests.helpers import write_letter
+from tests.helpers import MUELLER, lead_of, make_cv, snapshot, write_letter
 
 CV_NAME = "Example_Alex_CV_Mueller_Soehne.pdf"
 LETTER_EN = "Example_Alex_Cover_Letter_Mueller_Soehne.pdf"

@@ -1,8 +1,7 @@
-"""Review 3 (T57) — the ATS report of a CV version is stored with the keywords the posting's analysis had
+"""The ATS report of a CV version is stored with the keywords the posting's analysis had
 when the CV was made. A fit analysis made afterwards (the usual order for a first CV, and every
 re-analysis) never reached it: the ATS tab went on saying "After a fit analysis this also checks …"."""
-from tests.helpers import make_cv
-from tests.helpers import lead_of
+from tests.helpers import lead_of, make_cv
 
 
 def keywords_of(client, version_id):

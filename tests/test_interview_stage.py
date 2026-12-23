@@ -10,10 +10,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import write_follow_up
 from jobhunt.profile import load_profile
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
-from tests.helpers import at, board, events, put
-from tests.helpers import line, today
+from tests.helpers import MUELLER, at, board, events, lead_of, line, put, today
 
 WHEN = {"at": "2026-12-03T14:00", "place": "Zoom — https://zoom.example/j/1", "interviewer": "Frau Weber"}
 
@@ -179,7 +176,7 @@ def test_the_route_drafts_the_e_mail_the_stage_needs(client, clock):
     kind = lambda **body: client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en", **body}).json()["follow_up"]["kind"]
     assert kind() == "status"
     put(client, lead, interview=WHEN)
-    r = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})      # before the interview there is nothing to send (T177)
+    r = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})      # before the interview there is nothing to send
     assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_send"
     at(clock, 2026, 12, 4)
     made = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"}).json()["follow_up"]
@@ -189,3 +186,109 @@ def test_the_route_drafts_the_e_mail_the_stage_needs(client, clock):
     assert kind(kind="thank_you") == "thank_you"                            # the user's choice wins
     r = client.post(f"/api/leads/{lead_of(client, 'Northwind AG')['id']}/follow-up", json={"kind": "thank_you"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "not_applied"
+
+
+# ---- the thank-you and what there is to send around an interview ---------------------------------------------------
+
+def test_an_interview_on_a_job_never_marked_applied_can_still_be_thanked_for(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, interview={"at": "2026-11-27T10:00"})
+    assert board(client)[MUELLER]["status"] == "interview" and board(client)[MUELLER]["applied_on"] == "2026-11-28"
+    made = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})
+    assert made.status_code == 200 and made.json()["follow_up"]["kind"] == "thank_you"
+
+
+def test_between_the_thank_you_and_day_five_there_is_nothing_to_send(client, clock):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied", applied_on="2026-11-21")
+    put(client, lead, interview={"at": "2026-12-03T14:00"})
+    at(clock, 2026, 12, 4)
+    assert client.post(f"/api/leads/{lead['id']}/application/thanked", json={}).status_code == 200
+    assert client.post(f"/api/leads/{lead['id']}/application/thanked", json={}).status_code == 200
+    assert [e for e in events(client, lead) if e[0] == "thank_you"] == [("thank_you", "sent")]          # once
+    r = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_send"
+    put(client, lead, interview={"at": "2026-12-03T15:00"})                 # the time corrected: the thank-you stays sent
+    assert board(client)[MUELLER]["interview"]["thanked_on"] == "2026-12-04" and line(client, "follow_ups", MUELLER) is None
+    at(clock, 2026, 12, 8)
+    assert client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"}).json()["follow_up"]["kind"] == "after_interview"
+
+
+def test_a_year_no_calendar_has_is_refused(client):
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    for bad in ("9999-12-31T23:30", "9999-12-31", "0001-01-01"):
+        assert client.put(f"/api/leads/{lead['id']}/application", json={"interview": {"at": bad}}).status_code == 422, bad
+
+
+def test_the_thank_you_has_the_address_of_the_interviewer_who_is_a_contact(client, clock):
+    from tests.helpers import MUELLER, lead_of
+    lead = lead_of(client, MUELLER)
+    people = [{"name": "Tom Recruiter", "role": "recruiter", "email": "tom@mueller.example", "linkedin": ""},
+              {"name": "Frau Dr. Jana Weber", "role": "hiring manager", "email": "jana.weber@mueller.example", "linkedin": ""}]
+    assert client.put(f"/api/leads/{lead['id']}/contacts", json={"contacts": people}).status_code == 200
+    put(client, lead, status="applied")
+    make = lambda: client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})
+    for typed in ("Frau Weber", "Jana Weber", "jana weber", "Ms Weber", "Dr. Weber"):
+        put(client, lead, interview={"at": "2026-11-27T14:00", "interviewer": typed})
+        mail = make().json()["follow_up"]
+        assert (mail["kind"], mail["to"], mail["to_name"]) == ("thank_you", "jana.weber@mueller.example", typed), typed
+    put(client, lead, interview={"at": "2026-11-27T14:00", "interviewer": "Herr Schmidt"})       # nobody of the list: no address is guessed
+    mail = make().json()["follow_up"]
+    assert (mail["to"], mail["to_name"]) == ("", "Herr Schmidt")
+    put(client, lead, interview={"at": "2026-11-27T14:00", "interviewer": "Petra Weber"})        # another Weber
+    assert make().json()["follow_up"]["to"] == ""
+
+
+def test_before_an_interview_the_server_has_nothing_to_send_either(client, clock):
+    from tests.helpers import MUELLER, lead_of
+    lead = lead_of(client, MUELLER)
+    put(client, lead, status="applied")
+    put(client, lead, interview={"at": "2026-12-03T14:00"})
+    r = client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_send", r.text
+    assert "interview" in r.json()["error"]["message"] and client.get(f"/api/leads/{lead['id']}").json()["docs"].get("follow_up") is None
+    put(client, lead, interview={"at": ""})                                    # in the interview stage without a date: the same
+    assert client.get(f"/api/leads/{lead['id']}").json()["application"]["status"] == "interview"
+    assert client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"}).status_code == 409
+    put(client, lead, status="applied")                                        # nobody answered after all: the question is fine again
+    assert client.post(f"/api/leads/{lead['id']}/follow-up", json={"language": "en"}).json()["follow_up"]["kind"] == "status"
+
+
+def test_after_an_interview_the_checklist_has_no_follow_up_date(client, clock):
+    from tests.helpers import MUELLER, lead_of
+    lead = lead_of(client, MUELLER)
+    steps = lambda: {s["key"]: s["done"] for s in client.get(f"/api/leads/{lead['id']}").json()["checklist"]["steps"]}
+    put(client, lead, status="applied")
+    assert steps()["follow_up"] is True
+    put(client, lead, interview={"at": "2026-12-03T14:00"})
+    assert "follow_up" not in steps() and client.get(f"/api/leads/{lead['id']}").json()["checklist"]["next"] is None or "follow_up" not in steps()
+    put(client, lead, status="applied")
+    assert "follow_up" in steps()
+
+
+def test_a_thank_you_greets_with_the_surname(cv_repo):
+    from datetime import date
+
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.letters import write_follow_up
+    from jobhunt.profile import load_profile
+    from tests.helpers import LETTER_LEAD
+    answer = {"language": "de", "subject": "Vielen Dank", "greeting": "Sehr geehrte Frau Özlem,",
+              "paragraphs": ["vielen Dank für das Gespräch am 3. Dezember 2026."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
+    mail, _ = write_follow_up(LETTER_LEAD, date(2026, 11, 21), load_profile(cv_repo, "hybrid"), "de", FakeProvider({"follow_up": answer}),
+                              kind="thank_you", interview_on=date(2026, 12, 3), contact="Frau Özlem Yılmaz")
+    assert mail.text.startswith("Sehr geehrte Frau Yılmaz,")
+
+
+def test_the_company_is_no_person_whose_name_repairs_a_greeting(cv_repo):
+    from jobhunt.ai.fake import FakeProvider
+    from jobhunt.letters import write_follow_up
+    from jobhunt.profile import load_profile
+    from jobhunt.prompts import LeadInfo
+    answer = {"language": "de", "subject": "Vielen Dank", "greeting": "Sehr geehrte Frau Fischer,",
+              "paragraphs": ["vielen Dank für das Gespräch am 3. Dezember 2026."], "closing": "Mit freundlichen Grüßen\nAlex Example"}
+    info = LeadInfo(company="Fischer Consulting GmbH", title="Werkstudent Data", label="", location="Berlin", url="")
+    mail, _ = write_follow_up(info, date(2026, 11, 21), load_profile(cv_repo, "hybrid"), "de", FakeProvider({"follow_up": answer}),
+                              kind="thank_you", interview_on=date(2026, 12, 3), contact="Frau Fischer")
+    assert mail.text.startswith("Sehr geehrte Frau Fischer,")

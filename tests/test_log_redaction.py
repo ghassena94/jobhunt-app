@@ -1,4 +1,4 @@
-"""Independent review 2 — the log redaction masked a key in a record's message but not in the
+"""The log redaction masked a key in a record's message but not in the
 traceback that `log.exception` prints under it: an exception whose text holds the key (an HTTP
 library quoting a header, a subprocess error quoting its environment) put it into the log. S8."""
 import io
@@ -14,7 +14,7 @@ def logged(emit) -> str:
     out = io.StringIO()
     handler = logging.StreamHandler(out)
     handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
-    log = logging.getLogger("jobhunt.review2")
+    log = logging.getLogger("jobhunt.redaction")
     log.addHandler(handler)
     try:
         emit(log)

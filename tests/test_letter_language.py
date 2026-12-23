@@ -1,4 +1,4 @@
-"""Independent review 3 — one application, one language.
+"""One application, one language.
 
 A letter typed by hand was stored as English whatever it said, and an edit never changed the stored
 language: a German text got "29 November 2026", "Application for …" and `…_Cover_Letter_….pdf`.
@@ -6,8 +6,7 @@ A comment that only mentions a language ("I am fluent in German") was read as "w
 import pytest
 
 from jobhunt.language import asked_in_comment
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
+from tests.helpers import MUELLER, lead_of
 
 GERMAN = ("Sehr geehrte Damen und Herren,\n\nmit großem Interesse habe ich Ihre Ausschreibung gelesen und bewerbe mich "
           "hiermit um die Stelle. In meiner Tätigkeit als Werkstudent habe ich Agenten entwickelt, die wiederkehrende "
@@ -47,7 +46,7 @@ def test_a_short_edit_keeps_the_language_the_letter_has(client):
 
 @pytest.mark.parametrize("comment", [
     "mention that I am fluent in German", "I studied in German universities", "my thesis was written in English",
-    "Erwähne, dass ich fließend in Englisch kommuniziere",      # ("not in German please" asks for English since T128)
+    "Erwähne, dass ich fließend in Englisch kommuniziere",      # ("not in German please" asks for English)
     "I speak C1 in German and English", "I worked in English-speaking teams",
 ])
 def test_a_comment_that_mentions_a_language_does_not_ask_for_it(comment):

@@ -1,14 +1,10 @@
-"""T196 — a project that takes the place of another one in a CV. Lead 584: the user added a planned project to
+"""A project that takes the place of another one in a CV. Lead 584: the user added a planned project to
 the CV, then said in the project chat that the idea has no value and asked for another one instead — the new one was
 added and the rejected one stayed. Now "Use in this CV" swaps: the new version has the new project and not the
 replaced one — made by the app, no AI request, the bank untouched."""
 
 from jobhunt.projects import rejected_projects
-from tests.helpers import make_cv
-from tests.helpers import bank_bytes, counted, draft_of, northwind
-from tests.helpers import version_of
-from tests.helpers import BSC, HABIT, TRIAGE
-from tests.helpers import ASKED, CAR, CAR_ID, GERMAN_ID, GERMAN_PROJECT, project_from_chat, use, used_version
+from tests.helpers import ASKED, BSC, CAR, CAR_ID, GERMAN_ID, GERMAN_PROJECT, HABIT, TRIAGE, bank_bytes, counted, make_cv, northwind, project_from_chat, use, used_version, version_of
 
 REJECTS = ("maybe make another data science project related to caronsale and include something related to cars that suggest "
            "the best cars for this user or a chatbot the guide users and replies to their questions. \nwhat do you think. \n"

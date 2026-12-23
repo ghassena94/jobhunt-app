@@ -1,14 +1,9 @@
-"""T103–T104 over HTTP — the layout of a CV version (per CV and the default of Settings), what a version
+"""Over HTTP: the layout of a CV version (per CV and the default of Settings), what a version
 tells about the requests of its comment, and "Add to my bullet bank"."""
 
-from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import bullet_id, load_profile
 from jobhunt.store import Store
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
-from tests.helpers import ACME, BSC
-from tests.helpers import scripted_provider
+from tests.helpers import ACME, BSC, app, git, lead_of, make_cv, recorder, remote, scripted_provider  # noqa: F401 — fixtures: the CV repo as a git repository
 
 FACT = "Built a data quality pipeline that validates nightly exports."
 
@@ -53,6 +48,7 @@ def test_a_version_made_before_the_columns_existed_reads_like_one_without_reques
 
 def test_the_store_migrates_a_database_of_the_version_before(tmp_path):
     import sqlite3
+
     from jobhunt.store import MIGRATIONS
     path = tmp_path / "old.db"
     db = sqlite3.connect(path)
@@ -245,7 +241,7 @@ def test_the_cover_letter_has_the_header_of_the_cv(client, deps):
     assert "\\href{https://github.com/alex-example}{GitHub}" in letter and "\\begin{rSection}" not in letter
 
 
-# ---- found by the review of iteration 12 -------------------------------------------------------------
+# ---- found in review -------------------------------------------------------------------------------
 
 def test_a_file_with_windows_line_ends_gets_one_line_more_and_keeps_the_others(client, cv_repo):
     path = cv_repo / "master_cv.tex"

@@ -76,7 +76,7 @@ def test_characters_the_cv_font_does_not_have_at_their_own_slot_are_spelled_out(
 
 
 def test_straight_double_quote_is_spelled_out_so_german_babel_cannot_read_it_as_an_umlaut_shorthand():
-    # review finding: with [ngerman]{babel} the pair "A prints Ä — a quoted word changed its spelling in the PDF
+    # found in review: with [ngerman]{babel} the pair "A prints Ä — a quoted word changed its spelling in the PDF
     assert tex_escape('"Agenten"') == r"\textquotedbl{}Agenten\textquotedbl{}"
     assert rich_to_tex('**"a"**') == r"\textbf{\textquotedbl{}a\textquotedbl{}}"
     assert tex_to_rich(r"\textquotedbl{}Agenten\textquotedbl{}") == '"Agenten"'

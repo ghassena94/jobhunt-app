@@ -1,4 +1,4 @@
-"""T94 — propose a bullet bank from a CV that was read, prove nothing was added, write it in the app's format."""
+"""Propose a bullet bank from a CV that was read, prove nothing was added, write it in the app's format."""
 
 import pytest
 
@@ -232,6 +232,7 @@ def test_an_entry_whose_bullets_were_all_dropped_is_still_left_out(cv_repo):
 @pytest.mark.tectonic
 def test_imported_bank_compiles_with_the_bundled_class_and_no_bullets_under_a_degree(tmp_path):
     import shutil
+
     from jobhunt.cv.compile import TectonicCompiler
     write_bank(tmp_path, propose(source_of("moderncv.tex"), None)[0])
     result = TectonicCompiler(shutil.which("tectonic"), tmp_path / "build").compile((tmp_path / "master_cv.tex").read_text(), tmp_path)

@@ -5,8 +5,6 @@ from tests.conftest import make_client
 from tests.helpers import lead_of
 
 
-
-
 def test_the_jobs_in_the_database_are_listed(client):
     r = client.get("/api/leads")
     assert r.status_code == 200
@@ -25,7 +23,7 @@ def test_listed_lead_has_flags_freshness_scopes_and_application_state(client):
 
 def test_freshness_buckets_at_the_fixture_clock(client):
     assert lead_of(client, "Contoso Energy")["freshness"] == "1–2 weeks"     # ≈2026-11-20, 8 days
-    assert lead_of(client, "Adatum SE")["freshness"] == "this week"          # 2026-11-05, posted again 2026-11-22 (T42)
+    assert lead_of(client, "Adatum SE")["freshness"] == "this week"          # 2026-11-05, posted again 2026-11-22
     assert lead_of(client, "Tailspin Toys")["freshness"] == "older"          # 2026-10-10
     assert lead_of(client, "Fabrikam")["freshness"] == "unknown"             # —
 
@@ -103,6 +101,7 @@ def test_meta_reports_counts_and_the_last_fetch(client):
 
 def test_missing_cv_repo_does_not_stop_the_app(deps, tmp_path):
     import dataclasses
+
     from jobhunt.app import Deps
     paths = dataclasses.replace(deps.paths, cv_repo=tmp_path / "nowhere", data_dir=tmp_path / "data2")
     c = make_client(Deps.for_paths(paths, clock=deps.clock))

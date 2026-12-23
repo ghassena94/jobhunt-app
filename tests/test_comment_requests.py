@@ -181,7 +181,7 @@ def test_a_revision_sees_what_was_left_undone(profile):
     assert '"layout_requests"' not in user                       # the drafts shown are the CV's content only
 
 
-# ---- found in the real run (VERIFICATION §15) --------------------------------------------------------
+# ---- found in a real run -------------------------------------------------------------------------------
 
 def test_a_fact_of_the_comment_is_not_dropped_as_another_wording_of_a_bank_bullet(profile):
     """The real thesis bullet and the stated fact share "benchmark of data … tools" — the app took the new bullet

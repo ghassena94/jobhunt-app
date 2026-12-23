@@ -1,21 +1,13 @@
 """S7-style, at `ask` — the one function the app uses to get validated structured output."""
 import json
-from typing import Literal
 
 import pytest
-from pydantic import BaseModel, Field
 
-from jobhunt.ai import (AIAuthError, AIError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest,
-                        AIUnavailable, ask, provider_factory, strict_schema)
+from jobhunt.ai import AIAuthError, AIError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AIUnavailable, ask, provider_factory, strict_schema
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.config import Config
 from jobhunt.cv.draft import CvDraft
 from tests.helpers import GOOD, Recipe
-
-
-
-
-
 
 BASE_DRAFT = {"language": "en", "summary": "S.", "rationale": "r", "skills": [{"group_id": "languages", "items": ["English (C1)"]}],
               "entries": [{"entry_id": "work-acme", "bullets": [{"source_id": "work-acme#aaaaaa", "text": "Did A.", "priority": 1}]},
@@ -80,7 +72,7 @@ def test_cv_draft_schema_is_strict_for_all_nested_objects():
 
 
 def test_the_requests_of_a_cv_draft_are_structured_data_in_the_schema_every_adapter_sends():
-    """T99–T102: a layout change, a new fact and a refusal are objects with fixed fields — never free LaTeX."""
+    """A layout change, a new fact and a refusal are objects with fixed fields — never free LaTeX."""
     properties = strict_schema(CvDraft)["properties"]
     layout = properties["layout_requests"]["items"]
     assert layout["required"] == ["kind", "target", "label"] and layout["additionalProperties"] is False

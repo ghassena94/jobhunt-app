@@ -4,12 +4,11 @@ import pytest
 
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.config import ConfigStore
+from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.letters import system_prompt, write_cover_letter
 from jobhunt.profile import load_profile
 from tests.conftest import make_client, make_deps
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
-from tests.helpers import AGENTS, LETTER_LEAD
+from tests.helpers import AGENTS, LETTER_LEAD, MUELLER, lead_of
 
 POSTING = "We build AI agents for support teams. Werkstudent, 16–20 h/Woche."
 FACTS = {"earliest_start": "1 February 2027", "hours_per_week": "16", "pay": "", "notice": ""}
@@ -90,3 +89,35 @@ def test_the_letter_route_uses_the_facts_from_settings_and_a_cv_run_does_not(pat
     assert client.get(f"/api/cv-runs/{run['run_id']}").json()["status"] == "done"
     drafts = [r.user for r in provider.requests if r.task == "cv_draft"]
     assert drafts and all("<my_facts>" not in user for user in drafts)
+
+
+# ---- a start date said as a wish -----------------------------------------------------------------------------------
+
+@pytest.fixture
+def technical_profile(cv_repo):
+    return load_profile(cv_repo, "technical")
+
+
+GLOBEX = LeadInfo(company="Globex", title="Working Student Data", label="Data", location="Berlin")
+
+
+GLOBEX_OPENING = "I am applying for the working student position at Globex."
+
+
+def globex_letter(technical_profile, sentence, comment):
+    """A letter whose AI writes `sentence`."""
+    answer = {"language": "en", "greeting": "Dear Globex team,", "paragraphs": [GLOBEX_OPENING, sentence], "closing": "Kind regards,\nAlex Example"}
+    result, _ = write_cover_letter(GLOBEX, "We are hiring a working student.", technical_profile, comment, "en", FakeProvider({"cover_letter": answer}),
+                                   stated=[comment])
+    return result
+
+
+@pytest.mark.parametrize("comment", [
+    "I could start on 15 January 2027 and work 18 hours per week", "I would like to start on 15 January 2027 with 18 hours per week",
+    "I want to work 18 hours per week from 15 January 2027", "I will be available from 15 January 2027 for 18 hours per week",
+    "ich möchte ab 15 January 2027 18 hours per week arbeiten", "I'm planning to start on 15 January 2027, 18 hours per week",
+    "not before 15 January 2027, 18 hours per week",
+])
+def test_a_start_date_said_as_a_wish_stays_in_the_letter(technical_profile, comment):
+    sentence = "I can start on 15 January 2027 and work 18 hours per week."
+    assert sentence in globex_letter(technical_profile, sentence, comment).text

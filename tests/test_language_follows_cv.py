@@ -5,10 +5,7 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.language import describe, resolve
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, paste
-
+from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, lead_of, make_cv, paste
 
 # ---- resolve --------------------------------------------------------------------------------------
 
@@ -88,7 +85,7 @@ def test_the_cv_run_itself_does_not_follow_an_older_cv(wired):
     lead = lead_of(client, "Northwind AG")
     paste(client, lead["id"], ENGLISH)
     make_cv(client, lead["id"], language="de")
-    assert make_cv(client, lead["id"])["language"] == "en"                    # a new CV on Auto: the posting, as before (T63)
+    assert make_cv(client, lead["id"])["language"] == "en"                    # a new CV on Auto: the posting, as before
 
 
 def test_the_lead_says_what_auto_means_for_the_documents_before_a_request_is_spent(wired):

@@ -1,4 +1,4 @@
-"""T108 — a new project entry in the bullet bank (closes IDEA #123): `bank.preview_entry` / `add_entry` write one
+"""A new project entry in the bullet bank: `bank.preview_entry` / `add_entry` write one
 `rSubsection` into a project section of master_cv.tex, `preview_bullets` / `add_bullets` several bullets into an
 entry it has. Same safeguards as "Add to bank": the new file must parse with exactly that more and nothing else
 changed, line ends and a link are kept, nothing typed becomes a TeX command."""

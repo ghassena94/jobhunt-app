@@ -1,13 +1,10 @@
-"""T49 — S2: the first-run setup card (`GET /api/meta` → `setup`): connect an AI → check the CV repo →
+"""S2: the first-run setup card (`GET /api/meta` → `setup`): connect an AI → check the CV repo →
 make your first CV. Shown until an AI is connected and one CV has been made in the app."""
 import dataclasses
 import sys
 
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import setup, steps
-
+from tests.helpers import lead_of, make_cv, setup, steps
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 

@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt.ai import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AITimeout,
-                        AIUnavailable, ask, provider_factory)
+from jobhunt.ai import AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AITimeout, AIUnavailable, ask, provider_factory
 from jobhunt.ai.claude_cli import ClaudeCliProvider
 from jobhunt.config import Config
 from tests.helpers import GOOD, Recipe

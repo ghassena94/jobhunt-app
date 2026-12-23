@@ -4,12 +4,9 @@ for the route."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
-from jobhunt.letters import NothingToPutBack, put_back
-from jobhunt.letters import sentences
+from jobhunt.letters import NothingToPutBack, put_back, sentences
 from tests.conftest import make_client, make_deps
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
-from tests.helpers import AGENTS, MOTIVE, ODOO, OPENING
+from tests.helpers import AGENTS, MOTIVE, MUELLER, ODOO, OPENING, lead_of
 
 INVENTED = "In total I saved the company 120000 euros."
 RUST = "I also wrote a Rust service for 300 customers."

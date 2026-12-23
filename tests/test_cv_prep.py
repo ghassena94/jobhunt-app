@@ -1,4 +1,4 @@
-"""T122 — interview prep for one CV version, line by line: for every bullet the CV prints, the question it invites
+"""Interview prep for one CV version, line by line: for every bullet the CV prints, the question it invites
 and the STAR story the candidate must be able to tell — and a bullet that comes from a comment (not in the bank) is
 marked "be ready to explain". Advice for the user's eyes; one AI request; nothing reaches a CV or the bank."""
 import pytest
@@ -8,11 +8,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.prep import AskedCvPrep, CvLine, cv_prep
 from jobhunt.profile import load_profile
 from jobhunt.prompts import LeadInfo
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import counted, budget_used
-from tests.helpers import SUPPORTED, UNSUPPORTED, _schemas
-from tests.helpers import V7
+from tests.helpers import SUPPORTED, UNSUPPORTED, V7, _schemas, budget_used, counted, lead_of, make_cv
 
 LEAD = LeadInfo(company="Globex", title="Working Student Data", label="Data", location="Berlin")
 LINES = [CvLine(bullet_id="a#1", entry="Acme Motors", text="Built AI agents with **Claude Code** to automate support workflows."),

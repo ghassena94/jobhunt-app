@@ -1,4 +1,4 @@
-"""T165–T169 — what else an application needs: the documents the posting asks for in the Apply checklist, the people
+"""What else an application needs: the documents the posting asks for in the Apply checklist, the people
 of the job (read from the posting, the user's to edit; follow-ups and thank-yous are addressed to them; a LinkedIn
 people search as a link, nothing is fetched), one timeline entry per saved letter, reply rates that do not credit a CV
 the app never made, a read-only report on the bullet bank, and Friday's review of the week."""
@@ -7,11 +7,7 @@ import shutil
 from jobhunt.bankhygiene import bank_report
 from jobhunt.contacts import extract_contacts, people_search
 from jobhunt.posting.documents import required_documents
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
-from tests.helpers import at, events, put
-from tests.helpers import add_job, today
+from tests.helpers import MUELLER, add_job, at, lead_of, make_cv, put, today
 
 POSTING = """Werkstudent (m/w/d) Data & AI — 20 Stunden pro Woche, Berlin.
 

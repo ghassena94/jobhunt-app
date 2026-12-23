@@ -1,4 +1,4 @@
-"""T52 — lines that stick out of the right margin. Pure: `compile.overfull_lines`, `cv.overflow`;
+"""Lines that stick out of the right margin. Pure: `compile.overfull_lines`, `cv.overflow`;
 S1: `generate_cv` with the fake compiler; `@tectonic`: the two real cases (a word no spacing can save,
 and a line that only needs looser spacing)."""
 import pytest
@@ -6,13 +6,11 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler, Overfull, TectonicCompiler, overfull_lines
 from jobhunt.cv.overflow import LOOSE, body_overfull, loosen, margin_findings
-from jobhunt.cv.pipeline import generate_cv, CvRequest
+from jobhunt.cv.pipeline import CvRequest, generate_cv
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
-from tests.conftest import TECTONIC
-from tests.conftest import entry_of
-from tests.helpers import PIPELINE_LEAD, run, scripted_draft
-from tests.helpers import ACME
+from tests.conftest import TECTONIC, entry_of
+from tests.helpers import ACME, PIPELINE_LEAD, run, scripted_draft
 
 LOG = """\
 note: Running TeX ...

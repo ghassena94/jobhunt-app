@@ -1,7 +1,6 @@
-"""T93 — read any CV: the text that counts as the truth, and an outline where the class says what is what."""
+"""Read any CV: the text that counts as the truth, and an outline where the class says what is what."""
 import io
 import zipfile
-from pathlib import Path
 
 import pytest
 
@@ -9,9 +8,6 @@ from jobhunt.cv.compile import text_pdf
 from jobhunt.cvimport import SourceError, read_source
 from jobhunt.cvimport.tex import parse, plain
 from tests.helpers import REPO, docx_of, source_of
-
-
-
 
 
 def test_moderncv_text_holds_every_fact():

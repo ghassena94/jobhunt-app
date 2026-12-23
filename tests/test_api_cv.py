@@ -4,17 +4,10 @@ import io
 import pypdf
 import pytest
 
-from jobhunt.ai.fake import INVENTED, FakeProvider
+from jobhunt.ai.fake import INVENTED
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.helpers import lead_of
-from tests.helpers import make_cv, start, with_provider
-
-
-
-
-
-
+from tests.helpers import lead_of, make_cv, start, with_provider
 
 
 def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
@@ -110,7 +103,7 @@ def test_compile_failure_is_mapped_and_a_cv_that_is_too_long_is_kept_with_its_pa
     run = client.get(f"/api/cv-runs/{start(client, lead_id)}").json()
     assert run["error"]["code"] == "compile_failed" and "Undefined control sequence" in run["error"]["message"]
     client = make_client(make_deps(paths, clock, compiler=FakeCompiler(lines_per_page=3)))
-    version = make_cv(client, lead_id)                                 # T199: nothing is cut, nothing fails
+    version = make_cv(client, lead_id)                                 # nothing is cut to fit a page, nothing fails
     assert version["pages"] == 5 and version["dropped"] == []
     assert any("5 pages long" in line and "nothing was cut" in line for line in version["outcome"]["applied"])
 

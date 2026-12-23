@@ -5,11 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt.leads.keys import lead_keys
 from jobhunt.store import Store
-from tests.helpers import lead_of
-from tests.helpers import add_job, section
-from tests.helpers import announce
+from tests.helpers import add_job, announce, lead_of, section
 
 
 @pytest.fixture
@@ -109,8 +106,9 @@ def test_a_job_mailed_again_day_after_day_is_no_repost(store):
 
 
 def test_the_first_alert_of_a_job_added_by_hand_is_no_repost(store):
-    from jobhunt.leads.jobs import add_job_by_hand
     from datetime import date
+
+    from jobhunt.leads.jobs import add_job_by_hand
     lead_id, _ = add_job_by_hand(store, company="Contoso Energy", title="Werkstudent Softwareentwicklung", category="technical",
                                  url="https://example.com/jobs/1", today=date(2026, 11, 1), now="2026-11-01T08:00:00+00:00")
     assert announce(store, "2026-11-20") == lead_id

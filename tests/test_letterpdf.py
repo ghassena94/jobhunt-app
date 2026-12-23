@@ -1,4 +1,4 @@
-"""T69 — the cover letter as a PDF in the CV's design. Pure for the tex, S1-style with the fake compiler,
+"""The cover letter as a PDF in the CV's design. Pure for the tex, S1-style with the fake compiler,
 `tectonic` for the real page."""
 import re
 from datetime import date
@@ -7,8 +7,7 @@ import pytest
 
 from jobhunt.cv.ats import extract_text
 from jobhunt.cv.compile import CompileError, FakeCompiler, TectonicCompiler
-from jobhunt.letterpdf import (LAYOUTS, compile_letter, default_recipient, header_town, letter_date, letter_expected,
-                               posting_address, render_letter, subject_line)
+from jobhunt.letterpdf import LAYOUTS, compile_letter, default_recipient, header_town, letter_date, letter_expected, posting_address, render_letter, subject_line, subject_title
 from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC
 
@@ -253,7 +252,7 @@ def test_real_long_letter_gets_a_smaller_layout_or_says_two_pages(profile, tecto
     assert made.one_page or made.layout == LAYOUTS[-1]
 
 
-# ---- T76: a line that runs out of the margin is reported (REVIEW I3-11) ------------------------------
+# ---- a line that runs out of the margin is reported -------------------------------------------------
 
 # TeX hyphenates a long word of letters by itself (checked with real tectonic: a German compound of 136 letters
 # stays inside the margin); what it can not break is a link or an id.
@@ -279,7 +278,7 @@ def test_a_word_too_long_to_break_is_reported_with_the_word(profile):
 
 
 def test_the_headers_own_lines_are_not_the_letters(profile):
-    """What the CV's header does is the owner's class and preamble (as for a CV, T52)."""
+    """What the CV's header does is the owner's class and preamble (as for a CV)."""
     from jobhunt.cv.compile import Overfull
     from jobhunt.letterpdf import letter_margin
     tex = render(profile)
@@ -296,3 +295,14 @@ def test_real_long_word_is_reported_and_a_real_usual_letter_is_not(profile, tect
     made = compile_letter(with_long_word(), preamble=profile.preamble, search_path=profile.cv_repo, language="en",
                           title="Working Student", recipient=["Acme Motors"], today=DAY, compiler=tectonic)
     assert len(made.margin) == 1 and made.margin[0].excerpt.startswith("https://example.com/a1b2")
+
+
+# ---- the job title in the subject line -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("title, said", [
+    ("Plug/in Developer", "Plug/in Developer"), ("Dev/in-house", "Dev/in-house"), ("Sign_in Flow Engineer", "Sign_in Flow Engineer"),
+    ("Check:in", "Check:in"), ("Opt*in Manager", "Opt*in Manager"), ("Stand/in Teacher", "Stand/in Teacher"),
+    ("Praktikant/-in Marketing", "Praktikant Marketing"), ("Berater:in Data", "Berater Data"), ("Entwickler*innen KI", "Entwickler KI"),
+])
+def test_only_a_gender_ending_is_cut_from_a_title(title, said):
+    assert subject_title(title) == said

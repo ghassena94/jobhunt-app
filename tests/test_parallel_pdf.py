@@ -1,6 +1,6 @@
-"""T150 — a PDF somebody is reading is never taken away.
+"""A PDF somebody is reading is never taken away.
 
-The tester's flaky 500 of `GET /api/cvs/general/pdf`: two requests found no cached PDF, both compiled, both wrote the
+A flaky 500 of `GET /api/cvs/general/pdf`: two requests found no cached PDF, both compiled, both wrote the
 same `.{pid}.part`, and the cleanup of the second deleted the PDF the first was being served from. One document is
 compiled by one request at a time (the others wait and take the cached file), a partial file has its own name, and the
 file of the current version is never deleted. The letter's PDF had the same shape."""
@@ -17,9 +17,7 @@ import pypdf
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.library import cv_pdf
 from tests.conftest import make_client, make_deps
-from tests.helpers import lead_of
-from tests.helpers import write_letter
-from tests.helpers import MUELLER
+from tests.helpers import MUELLER, lead_of, write_letter
 
 
 @dataclass

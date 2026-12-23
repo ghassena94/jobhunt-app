@@ -7,11 +7,7 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.language import describe, detect, resolve
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, paste
-
-
+from tests.helpers import ENGLISH, GERMAN_POSTING, asked_languages, lead_of, make_cv, paste
 
 # ---- detect -------------------------------------------------------------------------------------
 

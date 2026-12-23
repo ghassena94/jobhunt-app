@@ -1,12 +1,9 @@
-"""T201 — the user edits a CV version directly: every edit is a new version made by the app at once — no AI request,
-the bank untouched. What is edited or added lives in that CV only, until "Save to bank". (T195, the ✕ of a project,
+"""The user edits a CV version directly: every edit is a new version made by the app at once — no AI request,
+the bank untouched. What is edited or added lives in that CV only, until "Save to bank". (The ✕ of a project,
 is one of these edits now.) The next AI run starts from the edited version."""
 import pytest
 
-from tests.helpers import make_cv
-from tests.helpers import bank_bytes, counted, northwind
-from tests.helpers import version_of
-from tests.helpers import ACME, BSC, HABIT, MSC, TRIAGE
+from tests.helpers import ACME, BSC, HABIT, MSC, TRIAGE, bank_bytes, counted, make_cv, northwind, version_of
 
 
 @pytest.fixture
@@ -193,7 +190,7 @@ def test_a_project_of_the_cv_can_be_saved_to_the_bank(client, cv, cv_repo):
 
 
 def test_a_heading_added_by_hand_stays_when_a_project_is_put_in_afterwards(client, cv):
-    from tests.helpers import ASKED, GERMAN_PROJECT, GERMAN_ID, project_from_chat, used_version
+    from tests.helpers import ASKED, GERMAN_ID, GERMAN_PROJECT, project_from_chat, used_version
     v1, _, _ = cv
     v2 = edit(client, v1, op="add_entry", section="work", title="Tutor", right="2022", line2_left="Example University", line2_right="Berlin")
     v3 = used_version(client, project_from_chat(client, v1["lead_id"], ASKED, GERMAN_PROJECT), v2)

@@ -13,10 +13,8 @@ from jobhunt.cv.draft import BulletDraft, Finding
 from jobhunt.cv.pipeline import CvRequest, LeadInfo, Previous, generate_cv
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
-from tests.conftest import TECTONIC
-from tests.conftest import AGENTS, bank_id, entry_of
-from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
-from tests.helpers import PIPELINE_LEAD, run, scripted_draft
+from tests.conftest import AGENTS, TECTONIC, bank_id, entry_of
+from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PIPELINE_LEAD, PM, TRIAGE, run, scripted_draft
 
 OTHER_LEAD = LeadInfo(company="Northwind AG", title="AI Platform Working Student", label="MLOps", location="Berlin")
 
@@ -192,7 +190,7 @@ def test_forced_language_wins_over_the_drafts_language(profile):
     assert "<language>de</language>" in provider.requests[0].user
 
 
-# ---- German (T20) ---------------------------------------------------------------------------------
+# ---- German ------------------------------------------------------------------------------------
 
 GERMAN_AGENTS_70 = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Support-Abläufe automatisieren und "
                     "den manuellen Aufwand um **70%** senken.")
@@ -260,7 +258,7 @@ def test_unchanged_draft_with_real_tectonic_is_a_real_one_page_pdf(profile, tmp_
     assert "ALEX EXAMPLE" in text and "Acme Motors" in text
 
 
-# ---- T29: length budget per language --------------------------------------------------------------
+# ---- length budget per language -------------------------------------------------------------------
 
 def budget_block(provider, n=0) -> str:
     user = provider.requests[n].user

@@ -8,11 +8,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.profile import load_profile
 from jobhunt.store import MIGRATIONS, Store
 from tests.conftest import make_client
-from tests.helpers import make_cv, with_provider
-from tests.helpers import lead_of
-from tests.helpers import app, git, recorder, remote      # noqa: F401 — fixtures: the CV repo as a git repository
-from tests.helpers import BSC
-from tests.helpers import NEW, SAID, bank_bytes, budget_used, counted, draft_of, northwind
+from tests.helpers import BSC, NEW, SAID, app, bank_bytes, budget_used, counted, draft_of, git, lead_of, make_cv, northwind, recorder, remote, with_provider  # noqa: F401 — fixtures: the CV repo as a git repository
 
 POSTING = "Working student data quality management: Great Expectations, dbt, Airflow, Kubernetes and SQL."
 

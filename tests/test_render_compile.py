@@ -9,8 +9,7 @@ from jobhunt.cv.draft import BulletDraft
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile, parse_cv_tex
 from tests.conftest import FIXTURE_REPO, TECTONIC
-from tests.helpers import ACME, HABIT, TRIAGE
-from tests.helpers import HOSTILE
+from tests.helpers import ACME, HABIT, HOSTILE, TRIAGE
 
 
 def with_all_alternatives(profile):
@@ -40,7 +39,7 @@ def test_rendered_base_draft_starts_with_the_base_preamble_verbatim(profile, cv_
     base = (cv_repo / "application_cvs" / "technical" / "base_cv.tex").read_text()
     preamble = base[: base.index("\\begin{document}")]
     assert tex.startswith(preamble)
-    added = tex[len(preamble): tex.index("\\begin{document}")].splitlines()       # T40: the one thing the app adds
+    added = tex[len(preamble): tex.index("\\begin{document}")].splitlines()       # the one thing the app adds (for the ATS check)
     assert len(added) == 2 and added[0].startswith("% ATS:") and added[1].startswith("\\ifdefined\\XeTeXinterchartoks")
     assert tex.rstrip().endswith("\\end{document}")
 
@@ -181,7 +180,7 @@ def test_german_cv_with_umlauts_compiles_to_one_page(profile, cv_repo, tectonic)
 
 @pytest.mark.tectonic
 def test_quoted_words_in_a_german_cv_keep_their_letters(profile, cv_repo, tectonic):
-    # review finding: "Agenten" printed as Ägenten", "sauber" as ßauber" (babel's "a / "s shorthands)
+    # found in review: "Agenten" printed as Ägenten", "sauber" as ßauber" (babel's "a / "s shorthands)
     draft = german(profile)
     draft.summary = 'Baut "Agenten" und "obere" Systeme, "sauber" und "Tools".'
     result = tectonic.compile(render_cv(profile, draft), cv_repo)
@@ -257,11 +256,12 @@ def test_tex_error_returns_not_ok_with_a_log_tail(cv_repo, tmp_path, tectonic):
     assert list((tmp_path / "build").iterdir()) == []
 
 
-# ---- T96: the class comes from the workspace, else from the app --------------------------------------------
+# ---- the class comes from the workspace, else from the app --------------------------------------------
 
 @pytest.mark.tectonic
 def test_a_workspace_without_a_class_is_typeset_with_the_bundled_one(tmp_path):
     import shutil as sh
+
     from jobhunt.cv.compile import BUNDLED, TectonicCompiler
     from jobhunt.cv.render import render_cv
     from jobhunt.profile import load_profile
@@ -283,7 +283,9 @@ def test_a_workspace_without_a_class_is_typeset_with_the_bundled_one(tmp_path):
 def test_the_workspaces_own_class_wins_over_the_bundled_one(tmp_path):
     import io
     import shutil as sh
+
     import pypdf
+
     from jobhunt.cv.compile import TectonicCompiler
     (tmp_path / "resume.cls").write_text("\\NeedsTeXFormat{LaTeX2e}\\ProvidesClass{resume}\\LoadClass{article}\n"
                                          "\\AtBeginDocument{WORKSPACE CLASS IN USE}\n")

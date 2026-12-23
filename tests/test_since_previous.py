@@ -8,9 +8,7 @@ import pytest
 from jobhunt.cv.changes import diff_versions
 from jobhunt.cv.draft import CvDraft
 from jobhunt.profile import load_profile
-from tests.helpers import make_cv
-from tests.helpers import scripted_provider
-from tests.helpers import northwind
+from tests.helpers import make_cv, northwind, scripted_provider
 
 
 @pytest.fixture

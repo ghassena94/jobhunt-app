@@ -1,6 +1,5 @@
 """Pull on start and Pull now — the only git the app runs — against a temp git repo with a local bare remote (never
 a real remote). The app never adds, commits or pushes; the routes of the old publish action are gone."""
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -8,17 +7,7 @@ import pytest
 from jobhunt.app import create_app
 from jobhunt.gitrepo import GitError, SubprocessGitRepo
 from tests.conftest import make_client, make_deps
-from tests.helpers import app, git, recorder, remote      # noqa: F401 — fixtures
-
-
-
-
-
-
-
-
-
-
+from tests.helpers import app, git, recorder, remote  # noqa: F401 — fixtures
 
 
 def other_clone_pushes(tmp_path: Path, remote: Path, file: str, text: str) -> None:

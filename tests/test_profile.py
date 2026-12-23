@@ -8,7 +8,6 @@ from jobhunt.richtext import rich_to_tex, tex_to_rich
 from tests.helpers import ACME, BSC, HABIT, INITECH, MSC, PM, TRIAGE
 
 
-
 def bank_text(repo: Path) -> str:
     return (repo / "master_cv.tex").read_text()
 

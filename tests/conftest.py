@@ -78,7 +78,7 @@ def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw)
     kw.setdefault("executor", InlineExecutor())
     kw.setdefault("fetch_posting", no_network)
     kw.setdefault("fetch_page", no_network)
-    kw.setdefault("resolve_alert_link", lambda link: None)      # T203: no test asks click.stepstone.de
+    kw.setdefault("resolve_alert_link", lambda link: None)      # no test asks click.stepstone.de
     return Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
 
 

@@ -1,4 +1,4 @@
-"""T199 — nothing is cut to fit a page. Lead 584 (runs 23 / 24): the user pasted the bullet of a planned project and
+"""Nothing is cut to fit a page. Lead 584 (runs 23 / 24): the user pasted the bullet of a planned project and
 asked for it by name; the page overflowed and the app dropped exactly that bullet, without a word. Now a CV may be
 longer than a page: the version says how long it is, and "Make it fit on one page" is a request the user makes — one
 AI request whose result names every bullet it took out or shortened."""
@@ -6,8 +6,7 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.runs import FIT_REQUEST
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import northwind
+from tests.helpers import make_cv, northwind
 
 
 def ids(version) -> list[str]:

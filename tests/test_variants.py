@@ -1,9 +1,9 @@
-"""T27 — which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
+"""Which Bank bullets make the same point: detected (`words.same_point`), shown in Settings,
 and overruled by markers in master_cv.tex. S5 (profile), S2 (health route)."""
 import pytest
 
-from jobhunt.prompts import bank_json
 from jobhunt.profile import ProfileError, load_profile, variant_groups
+from jobhunt.prompts import bank_json
 from tests.conftest import bank_id
 from tests.helpers import ACME, BSC, INITECH
 

@@ -2,22 +2,17 @@
 No AI; Gmail is a fake here (never the real mailbox)."""
 from __future__ import annotations
 
-import imaplib
 import json
 from datetime import date
-from email.message import EmailMessage
 
 import pytest
 
 from jobhunt.mailalerts import rules
-from jobhunt.store import Store
 from jobhunt.mailalerts.imap import MailError, fetch_alert_mails, imap_day
 from jobhunt.mailalerts.parse import parse_glassdoor, parse_indeed, parse_linkedin, parse_mail, source_of
-from jobhunt.mailalerts.service import fetch_new_jobs, load_state
-from tests.helpers import FakeImap, FakeStepstone, GLASSDOOR_HTML, INDEED_HTML, LINKEDIN_TEXT, PLACES, SS, SS_SENDER, STEPSTONE_HTML, STEPSTONE_TEXT, _fetch, _mailbox, _raw, _resolver, _ss_mail
-
-
-
+from jobhunt.mailalerts.service import load_state
+from jobhunt.store import Store
+from tests.helpers import GLASSDOOR_HTML, INDEED_HTML, LINKEDIN_TEXT, PLACES, SS, SS_SENDER, STEPSTONE_HTML, STEPSTONE_TEXT, FakeImap, FakeStepstone, _fetch, _mailbox, _raw, _resolver, _ss_mail
 
 
 def test_linkedin_cards_are_read_and_the_login_tokens_never_kept():
@@ -245,6 +240,7 @@ def test_a_job_about_data_protection_is_a_card_and_a_link_that_changes_the_subsc
 
 def test_the_http_library_does_not_log_a_click_link_or_the_login_token(caplog):
     import logging
+
     import jobhunt.mailalerts.stepstone  # noqa: F401 — installs the filter
     caplog.set_level(logging.DEBUG)
     logging.getLogger("httpx").info('HTTP Request: %s %s "%s"', "GET", f"{SS}FAKEcard1~~/x", "HTTP/1.1 302 Found")

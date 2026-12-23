@@ -1,4 +1,4 @@
-"""T59 — a daily budget for AI requests (IDEAS #66). S6 at `budget.AiBudget` / `BudgetedProvider`, S2 for
+"""A daily budget for AI requests. S6 at `budget.AiBudget` / `BudgetedProvider`, S2 for
 Settings, meta, Today and a CV run."""
 from datetime import datetime, timezone
 
@@ -7,11 +7,10 @@ import pytest
 from jobhunt.ai import AIAuthError, AIRateLimited, ask
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.api.settings import Ping
-from jobhunt.budget import AIBudgetReached, AiBudget, BudgetedProvider
+from jobhunt.budget import AiBudget, AIBudgetReached, BudgetedProvider
 from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
+from tests.helpers import lead_of, make_cv
 
 TOMORROW = datetime(2026, 11, 29, 9, 0, 0, tzinfo=timezone.utc)
 
@@ -148,7 +147,7 @@ def test_an_automatic_analysis_is_not_started_without_budget(paths, clock):
 
 
 def test_a_failure_that_may_have_reached_a_model_is_counted(tmp_path, clock):
-    """T80 (REVIEW I3-12): `AIUnavailable` is also a CLI that ran and failed, and a 5xx of the API — the request
+    """`AIUnavailable` is also a CLI that ran and failed, and a 5xx of the API — the request
     may have been worked on, so it is not given back. Only what surely was not sent is."""
     from jobhunt.ai import AIRequest, AIUnavailable
     from jobhunt.ai.claude_cli import ClaudeCliProvider

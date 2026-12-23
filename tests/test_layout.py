@@ -1,4 +1,4 @@
-"""T99 — layout edits the app applies itself: the text of a header link and the title of a section."""
+"""Layout edits the app applies itself: the text of a header link and the title of a section."""
 import pytest
 
 from jobhunt.cv.layout import Layout, LayoutRequest, apply_links, links, resolve, section_titles, view

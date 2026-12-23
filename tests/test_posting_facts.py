@@ -1,12 +1,12 @@
-"""T28 — posting facts as chips. S10: `posting.posting_facts` on literal texts and the JSON-LD fields
+"""Posting facts as chips. S10: `posting.posting_facts` on literal texts and the JSON-LD fields
 kept by `fetch_posting`; S2: the facts on the lead card data. Nothing is guessed."""
 import pytest
 
 from jobhunt.posting import posting_facts, working_student_check
+from jobhunt.posting.facts import start_day
 from jobhunt.store import Store
 from tests.conftest import make_client, make_deps
-from tests.helpers import lead_of
-from tests.helpers import BODY, Web, json_ld, page
+from tests.helpers import BODY, Web, json_ld, lead_of, page
 
 NOTHING = {"hours": None, "max_hours": None, "pay": None, "start": None, "employment": None, "posted": None,
            "valid_through": None, "remote": None, "deadline": None, "start_date": None}
@@ -176,7 +176,7 @@ def test_postings_stored_before_this_version_get_their_facts_on_start(paths, clo
     assert lead_of(again, "Northwind AG")["posting_facts"]["max_hours"] == 18
 
 
-# ---- T31: deadline reminder -----------------------------------------------------------------------
+# ---- deadline reminder ----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, day", [
     ("Bewerbungsfrist: 15.12.2026", "2026-12-15"),
@@ -266,7 +266,7 @@ def test_postings_stored_before_this_version_get_their_deadline_on_start(paths, 
     client = make_client(make_deps(paths, clock))
     lead = lead_of(client, "Northwind AG")
     Store(paths.db_path).put_posting(lead["id"], "Werkstudent. Bewerbungsfrist: 04.12.2026", "pasted", "2026-11-01T10:00:00+00:00",
-                                     facts={"hours": None, "pay": "15 €/h", "valid_through": None})     # facts as T28 stored them
+                                     facts={"hours": None, "pay": "15 €/h", "valid_through": None})     # facts as older versions stored them
     assert lead_of(client, "Northwind AG")["closes_on"] is None
     again = make_client(make_deps(paths, clock))
     assert lead_of(again, "Northwind AG")["closes_on"] == "2026-12-04"
@@ -291,3 +291,51 @@ def test_postings_stored_before_this_version_get_their_deadline_on_start(paths, 
 ])
 def test_the_start_date_of_a_posting_is_read_in_german_and_english(text, day):
     assert posting_facts(text)["start_date"] == day
+
+
+# ---- the start date, as postings write it --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, day, shown", [
+    ("Start: as of 1 March 2026", "2026-03-01", "2026-03-01"),
+    ("Start: as of March 2027", "2027-03-01", "March 2027"),
+    ("Starting date: 01.03.2026", "2026-03-01", "2026-03-01"),
+    ("Start date: as of 01.03.2026", "2026-03-01", "2026-03-01"),
+    ("Start: March 1, 2026", "2026-03-01", "2026-03-01"),
+    ("Starting date: March 1st, 2026 in Berlin", "2026-03-01", "2026-03-01"),
+    ("Earliest start: from 1st of March 2027", "2027-03-01", "2027-03-01"),
+    ("Eintrittsdatum: per 01.04.2027", "2027-04-01", "2027-04-01"),
+    ("Wir suchen dich, z.B. im Bereich Daten, ab 1. März 2027.", "2027-03-01", "2027-03-01"),
+    ("Start: ab sofort", None, "now"),
+    ("Start: zum nächstmöglichen Zeitpunkt", None, "now"),
+    ("Wir suchen dich zum nächstmöglichen Zeitpunkt. Gegründet 2019.", None, "now"),
+    ("Start date: as soon as possible", None, "now"),
+    ("Start: ab sofort oder zum 01.03.2027", None, "now"),                  # "now" first: the posting is open today
+    ("As of March 2024 we are 200 people. Starting date: flexible.", None, None),
+])
+def test_start_dates_as_postings_write_them(text, day, shown):
+    from jobhunt.posting.facts import posting_facts
+    facts = posting_facts(text)
+    assert (facts["start_date"], facts["start"]) == (day, shown)
+
+
+def test_a_posting_that_starts_now_has_no_start_date():
+    from jobhunt.posting.facts import posting_facts
+    assert posting_facts("Start: ab sofort. Wir wurden zum 1. Januar 2020 gegründet.")["start_date"] is None
+    assert posting_facts("Start date: as of 01.03.2026")["start_date"] == "2026-03-01"
+
+
+@pytest.mark.parametrize("text, day", [
+    ("Wir sind zum 1. Januar 2025 nach Berlin umgezogen.", None), ("As of December 2023 we have 200 employees.", None),
+    ("Per 01.01.2024 gilt ein neuer Tarif.", None), ("Seit dem Start im Januar 2021 wachsen wir.", None),
+    ("Ab März 2022 Marktführer; Start: 01.02.2027", "2027-02-01"), ("Rückmeldung zum 5. Januar 2027.", None),
+    ("Wir suchen dich ab 1. März 2027.", "2027-03-01"), ("Wir suchen zum 1. Juli 2026 eine:n Werkstudent:in.", "2026-07-01"),
+    ("We are looking for a working student as of March 2027.", "2027-03-01"),
+])
+def test_history_is_no_start_date(text, day):
+    assert start_day(text) == day
+
+
+def test_the_start_of_the_company_is_no_start_of_the_job():
+    facts = posting_facts("Nach unserem Start im März 2020 sind wir auf 40 Leute gewachsen. Start: ab sofort.")
+    assert (facts["start"], facts["start_date"]) == ("now", None)
+    assert posting_facts("Since our start in March 2020 we have grown. Start date: 1 February 2027")["start_date"] == "2027-02-01"

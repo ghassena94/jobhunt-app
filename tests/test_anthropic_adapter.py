@@ -7,8 +7,7 @@ import anthropic
 import httpx2
 import pytest
 
-from jobhunt.ai import (AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest,
-                        AITimeout, AITruncated, AIUnavailable, ask, provider_factory)
+from jobhunt.ai import AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AITimeout, AITruncated, AIUnavailable, ask, provider_factory
 from jobhunt.ai.anthropic_api import AnthropicProvider
 from jobhunt.config import Config
 from tests.helpers import GOOD, Recipe

@@ -1,19 +1,12 @@
 """S9 — save_version / set_status: Applications live in the database only; S2 — the routes on top of them."""
-import hashlib
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 
 from jobhunt.applications import save_version, set_status
 from jobhunt.gitrepo import FakeGitRepo
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import MUELLER, snapshot
-
-
-
+from tests.helpers import MUELLER, lead_of, make_cv, put, snapshot
 
 
 def kw(deps) -> dict:
@@ -174,6 +167,7 @@ def test_applications_list_has_the_applications_of_the_database(client):
 
 def test_an_older_database_keeps_every_application_and_which_cv_was_saved(tmp_path):
     import sqlite3
+
     from jobhunt.store import MIGRATIONS, Store
     db_only = next(i for i, sql in enumerate(MIGRATIONS) if "DROP COLUMN tracker_row" in sql)
     path = tmp_path / "old.db"
@@ -203,3 +197,17 @@ def test_an_older_database_keeps_every_application_and_which_cv_was_saved(tmp_pa
     assert db.execute("SELECT key FROM app_state").fetchall() == [("today_seen_at",)]
     db.close()
     assert (tmp_path / f"old.db.bak-v{db_only}").exists()
+
+
+# ---- reply rates ---------------------------------------------------------------------------------------------------
+
+def test_the_reply_rate_counts_the_category_of_the_cv_that_was_saved(client, clock):
+    rates = lambda: {r["category"]: r["sent"] for r in client.get("/api/applications").json()["reply_rates"]}
+    start = rates()
+    lead = lead_of(client, "Northwind AG")
+    sent = make_cv(client, lead["id"], category="business", language="en")
+    assert client.post(f"/api/cv-versions/{sent['id']}/save", json={}).status_code == 200
+    make_cv(client, lead["id"], category="hybrid", language="en")               # tried afterwards, never saved
+    put(client, lead, status="applied")
+    now = rates()
+    assert now["business"] == start.get("business", 0) + 1 and now.get("hybrid", 0) == start.get("hybrid", 0)

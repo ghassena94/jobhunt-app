@@ -9,13 +9,8 @@ from jobhunt.ai.fake import FakeProvider
 from jobhunt.analysis import FitAnalysis, analyse_fit, cv_plain_text, keyword_coverage
 from jobhunt.cv.pipeline import LeadInfo
 from jobhunt.profile import load_profile
-from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.conftest import entry_of
-from tests.helpers import ACME
-from tests.helpers import ANALYSIS, POSTING
-
+from tests.conftest import entry_of, make_client, make_deps
+from tests.helpers import ACME, ANALYSIS, POSTING, lead_of, make_cv
 
 
 @pytest.fixture

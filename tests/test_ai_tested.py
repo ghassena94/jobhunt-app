@@ -1,7 +1,6 @@
-"""T86 (UX W-10) — S2: Settings says what is true about the AI connection. Choosing "Use my Claude subscription"
+"""S2: Settings says what is true about the AI connection. Choosing "Use my Claude subscription"
 showed CONNECTED at once — the CLI was found, but whether the login works is only known after a test."""
-from tests.helpers import KEY, cli_client
-from tests.helpers import steps
+from tests.helpers import KEY, cli_client, steps
 
 
 def proven(client) -> bool:

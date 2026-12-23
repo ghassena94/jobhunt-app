@@ -1,4 +1,4 @@
-"""Independent review 2 — text the AI writes is escaped, but a bullet that starts with "[" was still
+"""Text the AI writes is escaped, but a bullet that starts with "[" was still
 read by LaTeX as the optional argument of \\item: "[Claude Code] Built …" lost its bullet sign and
 its brackets ("Claude Code Built …"). S4, one test with the real compiler."""
 import io
@@ -6,14 +6,13 @@ import io
 import pypdf
 import pytest
 
+from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.ats import expected_text
 from jobhunt.cv.compile import FakeCompiler, TectonicCompiler
 from jobhunt.cv.pipeline import CvRequest, LeadInfo, generate_cv
-from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.render import render_cv
 from jobhunt.profile import load_profile
-from tests.conftest import TECTONIC
-from tests.conftest import entry_of
+from tests.conftest import TECTONIC, entry_of
 from tests.helpers import ACME
 
 TAGGED = "[Claude Code] Built AI agents to automate repetitive support workflows, reducing manual effort by **50%**."

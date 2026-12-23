@@ -1,4 +1,4 @@
-"""T32 — saved jobs get their fit analysis without a click. S2: the routes that store a Posting or
+"""Saved jobs get their fit analysis without a click. S2: the routes that store a Posting or
 bookmark a job, with the fake provider and the inline executor (the background job runs at once)."""
 from datetime import datetime, timezone
 
@@ -8,9 +8,7 @@ from jobhunt.ai import AIRateLimited
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.helpers import ANALYSIS, POSTING
-from tests.helpers import lead_of
-from tests.helpers import BODY, Web, page
+from tests.helpers import ANALYSIS, BODY, POSTING, Web, lead_of, page
 
 
 @pytest.fixture
@@ -155,7 +153,7 @@ def test_analysis_runs_in_the_background_one_at_a_time_per_job(paths, clock):
     assert client.get(f"/api/leads/{lead_id}").json()["auto_analysis"] == {"pending": False, "error": None}
 
 
-# ---- REVIEW SEC-9: the bookmarklet's token can not be used to spend AI requests in a loop --------------
+# ---- security: the bookmarklet's token can not be used to spend AI requests in a loop --------------
 
 def test_text_handed_over_from_the_browser_is_analysed_at_most_once_in_ten_minutes_per_job(app, clock):
     """The token is readable by the page the bookmarklet runs on (SEC-5); a page that kept it can open

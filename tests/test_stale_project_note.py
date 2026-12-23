@@ -1,10 +1,8 @@
-"""T198 — a version does not say "no project could be added" when a project was added in that very step. Lead 584:
+"""A version does not say "no project could be added" when a project was added in that very step. Lead 584:
 v5 and v6 were made by "Use in this CV" and still carried the note of the run before."""
 
 from jobhunt.ai.fake import FakeProvider
-from tests.helpers import make_cv
-from tests.helpers import northwind
-from tests.helpers import ASKED, GERMAN_PROJECT, project_from_chat, used_version
+from tests.helpers import ASKED, GERMAN_PROJECT, make_cv, northwind, project_from_chat, used_version
 
 NONE_ADDED = {"request": "Projects for this job", "kind": "other",
               "reason": "The posting asks for RAG systems, LLM evaluation and monitoring, and MLOps, and neither your bank nor your "

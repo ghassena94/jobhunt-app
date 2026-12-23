@@ -2,37 +2,30 @@
 from __future__ import annotations
 
 import hashlib
-import httpx
 import imaplib
 import io
 import json
-import pytest
 import subprocess
 import zipfile
-from datetime import date
-from datetime import datetime
-from datetime import timezone
+from datetime import date, datetime, timezone
 from email.message import EmailMessage
+from pathlib import Path
+from typing import Literal
+
+import httpx
+import pytest
+from pydantic import BaseModel, Field
+
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
-from jobhunt.cv.pipeline import CvRequest
-from jobhunt.cv.pipeline import LeadInfo
-from jobhunt.cv.pipeline import generate_cv
+from jobhunt.cv.pipeline import CvRequest, LeadInfo, generate_cv
 from jobhunt.cvimport import read_source
 from jobhunt.gitrepo import SubprocessGitRepo
 from jobhunt.leads.keys import lead_keys
 from jobhunt.mailalerts.service import fetch_new_jobs
-from jobhunt.posting import Page
-from jobhunt.posting import PostingText
-from jobhunt.posting import fetch_posting
+from jobhunt.posting import Page, PostingText, fetch_posting
 from jobhunt.store import Store
-from pathlib import Path
-from pydantic import BaseModel
-from pydantic import Field
-from tests.conftest import make_client
-from tests.conftest import make_deps
-from typing import Literal
-
+from tests.conftest import make_client, make_deps
 
 # ---- profile ------------------------------------------------------------------------------
 
@@ -112,7 +105,7 @@ def cv_and_letter(client, lead_id: int) -> None:
     assert client.post(f"/api/leads/{lead_id}/cover-letter", json={}).status_code == 200
 
 
-# ---- iteration17 --------------------------------------------------------------------------
+# ---- start here ---------------------------------------------------------------------------
 
 def fresh(client):
     """Hide the fixture's leads without pressing "Seen": the first day, with only the test's own jobs."""
@@ -466,7 +459,7 @@ def announce(store: Store, day: str, company: str = "Contoso Energy", title: str
     """An alert announces the job on `day`."""
     lead = {"company": company, "title": title, "url": url, "category": "technical", "posted_date": day,
             "date_approx": False, "platforms": [{"name": "LinkedIn alert", "url": url}], "came_in": "alert"}
-    lead_id, _ = store.record_alert(lead, lead_keys(company, title, [url]), f"{day}T08:00:00+00:00")
+    lead_id, _ = store.record_alert(lead, lead_keys(company, title, [url]), f"{day}T{8:02d}:00:00+00:00")
     return lead_id
 
 
@@ -574,7 +567,7 @@ def _mailbox() -> FakeImap:
     ])
 def _fetch(store, box, *, home=None, places=PLACES, remote=True, today=date(2026, 12, 5), **kw):
     return fetch_new_jobs(store=store, address="me@gmail.com", password="abcdabcdabcdabcd", today=today,
-                          now=f"{today.isoformat()}T08:00:00Z", places=places, remote=remote, home=home, connect=box, **kw)
+                          now=f"{today.isoformat()}T{8:02d}:00:00Z", places=places, remote=remote, home=home, connect=box, **kw)
 SS = "https://click.stepstone.de/f/a/"
 STEPSTONE_TEXT = f"""Schau dir deine neusten Treffer an!
 -------------------------------------------------
@@ -667,6 +660,7 @@ class FakeStepstone:
         return [link.removeprefix(SS).split("~")[0] for link in self.asked]
 def _resolver(site: FakeStepstone):
     from functools import partial
+
     from jobhunt.mailalerts.stepstone import resolve_click
     return partial(resolve_click, get=site)
 def _ss_mail(ident: str, day: str = "Mon, 30 Nov 2026 07:00:00 +0100", text: str = STEPSTONE_TEXT, html: str = STEPSTONE_HTML) -> bytes:

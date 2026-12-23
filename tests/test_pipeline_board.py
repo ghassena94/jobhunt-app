@@ -1,19 +1,7 @@
 """S2 / S9 — the application pipeline: moving a card, follow-ups due, "possibly ghosted", timeline.
 Dates are literal; the injected clock is moved by hand."""
-from datetime import datetime, timezone
 
-from tests.helpers import make_cv
-from tests.helpers import lead_of
-from tests.helpers import MUELLER, snapshot
-from tests.helpers import at, board, events, put
-
-
-
-
-
-
-
-
+from tests.helpers import MUELLER, at, board, events, lead_of, make_cv, put, snapshot
 
 
 def test_moving_a_card_changes_the_status_adds_an_event_and_writes_no_file(client, cv_repo):

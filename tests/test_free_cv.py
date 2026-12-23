@@ -1,17 +1,13 @@
-"""T200 — the AI can build the CV the comment asks for. Lead 584 (runs 23 / 24): "in the section project delete
+"""The AI can build the CV the comment asks for. Lead 584 (runs 23 / 24): "in the section project delete
 everything and only add these two, separate them into two different projects" was answered with "Project headings
 come from the bank" — an entry could only be an entry of the Bank. Now a CV version can have entries and bullets of
 its own (ids "cv-…"): made by the AI on request, stored with that version, never written to the Bank."""
 import json
 
-
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from tests.conftest import make_client, make_deps
-from tests.helpers import make_cv
-from tests.helpers import bank_bytes, northwind
-from tests.helpers import ACME, BSC, HABIT, MSC, TRIAGE
-from tests.helpers import ASKED, CAR, project_from_chat
+from tests.helpers import ACME, ASKED, BSC, CAR, HABIT, MSC, TRIAGE, bank_bytes, make_cv, northwind, project_from_chat
 
 SPLIT = ("in the section project delete everything and only add these two, separate them into two different projects\n"
          + "\n".join(CAR["bullets"]))

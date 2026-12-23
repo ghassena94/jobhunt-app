@@ -1,17 +1,9 @@
-"""T36 — S2: the Today view. What to do today, each line with one next action. Dates are literal;
+"""S2: the Today view. What to do today, each line with one next action. Dates are literal;
 the injected clock is moved by hand (the fixture clock starts at 2026-11-28 12:00 UTC)."""
-from tests.helpers import lead_of
-from tests.helpers import MUELLER
-from tests.helpers import at, put
-from tests.helpers import add_job, cv_and_letter, line, section, today
+import pytest
 
-
-
-
-
-
-
-
+from jobhunt.today import Twins, berlin_or_remote
+from tests.helpers import MUELLER, add_job, at, cv_and_letter, fresh, lead_of, line, make_cv, put, section, start_items, today
 
 
 def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_new(client):
@@ -68,9 +60,9 @@ def test_due_follow_up_is_listed_with_the_draft_action(client, clock):
     at(clock, 2026, 12, 5)
     assert line(client, "follow_ups", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": "Werkstudent (m/w/d) KI/Agenten", "category": "hybrid",
-        "detail": "applied on 2026-11-28 · follow-up is due today",              # T84: on the day itself
+        "detail": "applied on 2026-11-28 · follow-up is due today",              # on the day itself
         "action": {"label": "Draft e-mail", "href": f"#/lead/{lead['id']}/activity"},
-        "second": {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}}      # T130
+        "second": {"label": "Done · +7", "path": f"/leads/{lead['id']}/application/followed-up"}}
 
 
 def test_deadline_within_seven_days_is_listed_and_the_action_depends_on_the_cv(client, clock):
@@ -140,3 +132,127 @@ def test_the_answers_and_apply_pack_routes_are_gone(client):
     for path in (f"/api/leads/{lead['id']}/form-answers", f"/api/leads/{lead['id']}/apply-pack"):
         assert client.post(path, json={}).status_code in (404, 405), path
     assert "form_answers" not in client.get(f"/api/leads/{lead['id']}").json()["docs"]
+
+
+# ---- "Start here": what a working student in Berlin or remote can take, each job and company once ------------------
+
+DQM = "Werkstudent (w/m/d) im Bereich Data Quality Management"
+
+
+def offered(client) -> list[int]:
+    return [i["lead_id"] for i in section(client, "start")]
+
+
+def test_start_here_offers_only_what_a_working_student_in_berlin_or_remote_can_take(client):
+    fresh(client)
+    job = lambda company, title="Werkstudent Data", **more: add_job(client, company, title=title, **more)
+    job("Berlin Ltd", location="Berlin")
+    job("Remote Ltd", location="Köln / Germany (Homeoffice)")
+    job("Munich Ltd", location="München")
+    job("Onsite Ltd", location="Hamburg, no remote work")
+    job("Intern Ltd", title="Praktikum Data Engineering", location="Berlin")
+    job("Fulltime Ltd", title="Data Engineer (Vollzeit)", location="Berlin")
+    job("Hours Ltd", title="Werkstudent Data (30 h)", location="Berlin")
+    job("Senior Ltd", title="Senior Data Engineer", location="Berlin")
+    assert sorted(i["company"] for i in section(client, "start")) == ["Berlin Ltd", "Remote Ltd"]
+
+
+def test_start_here_leaves_out_what_the_title_rules_out(client):
+    for lead in client.get("/api/leads").json()["leads"]:
+        client.patch(f"/api/leads/{lead['id']}", json={"hidden": True})
+    for n, title in enumerate(["Senior Data Engineer", "Ausbildung Fachinformatiker", "Master Thesis Data Quality",
+                               "Data Engineer, Teilzeit 30 Stunden", "Data Engineer 32 hours", "Werkstudent Git Go German go-to-market"]):
+        add_job(client, f"Company {n}", title=title, location="Berlin")
+    assert [i["title"] for i in section(client, "start")] == ["Werkstudent Git Go German go-to-market"]
+
+
+def test_a_location_that_says_no_remote_is_not_remote():
+    assert not berlin_or_remote({"location": "No remote work, Munich", "scopes": []})
+    assert berlin_or_remote({"location": "Remote (Germany)", "scopes": []}) and not berlin_or_remote({"location": "kein Homeoffice, Köln"})
+
+
+def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):
+    from tests.helpers import fresh, start_items
+    fresh(client)
+    applied = add_job(client, "Busy GmbH", title="Werkstudent BI", location="Berlin")
+    put(client, applied, status="applied")
+    add_job(client, "Busy", title="Werkstudent Data Engineering", location="Berlin")             # the user is at this company already
+    add_job(client, "Twice AG", title="Werkstudent Data", location="Berlin")
+    add_job(client, "Twice", title="Werkstudent Softwareentwicklung", location="Berlin")
+    add_job(client, "Once Ltd", location="Berlin")
+    assert sorted(start_items(client)) == ["Once Ltd | Werkstudent Data", "Twice AG | Werkstudent Data"]
+
+
+def test_the_same_job_from_two_sources_is_offered_once(client):
+    fresh(client)
+    one = add_job(client, "Siemens AG", title=DQM, location="Berlin")
+    two = add_job(client, "Siemens", title="Werkstudent (m/w/d) im Bereich Data Quality Management", location="Berlin")
+    assert len([i for i in offered(client) if i in (one["id"], two["id"])]) == 1
+
+
+def test_a_job_the_user_has_a_cv_for_is_not_offered_again_under_its_other_source(client):
+    fresh(client)
+    one = add_job(client, "Siemens AG", title=DQM, location="Berlin")
+    make_cv(client, one["id"], language="en")
+    two = add_job(client, "Siemens", title=DQM, location="Berlin")
+    assert two["id"] not in offered(client) and start_items(client) == []
+
+
+@pytest.mark.parametrize("done", ["applied", "hidden", "saved"])
+def test_what_the_user_did_with_a_job_counts_for_its_twin(client, done):
+    fresh(client)
+    one = add_job(client, "Siemens AG", title=DQM, location="Berlin")
+    two = add_job(client, "Siemens", title=DQM, location="Berlin")
+    if done == "applied":
+        put(client, one, status="applied")
+    else:
+        client.patch(f"/api/leads/{one['id']}", json={done: True})
+    assert two["id"] not in [i["lead_id"] for i in section(client, "start")]
+    if done != "saved":
+        assert two["id"] not in offered(client) and one["id"] not in offered(client)
+
+
+def test_another_job_of_the_same_company_is_no_twin(client):
+    fresh(client)
+    first = add_job(client, "Siemens AG", title=DQM, location="Berlin")
+    add_job(client, "Siemens", title="Werkstudent (w/m/d) Softwareentwicklung", location="Berlin")
+    assert "Siemens AG | " + DQM in start_items(client)                # a company once in "Start here" — its newest lead
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" not in start_items(client)
+    client.patch(f"/api/leads/{first['id']}", json={"hidden": True})       # … but it is another job: hiding one does not put the other away
+    assert "Siemens | Werkstudent (w/m/d) Softwareentwicklung" in start_items(client)
+
+
+def twin_lead(id, **more):
+    return {"id": id, "company": "Siemens", "title": "Werkstudent (w/m/d) Softwareentwicklung", "location": "Berlin", "hidden": False, "saved": False,
+            "gone": False, "scopes": ["berlin"], "application_status": None, "cv_versions": 0, "posting_facts": None, **more}
+
+
+def test_the_same_title_in_another_city_is_another_job():
+    munich, berlin = twin_lead(17, company="Siemens AG", location="München", hidden=True), twin_lead(18)
+    twins = Twins([munich, berlin])
+    assert twins.stands_for(berlin) and not twins.put_away(berlin)
+    same = Twins([twin_lead(3, company="Siemens AG", location="Berlin (also Düsseldorf, Hamburg)", cv_versions=7), twin_lead(403)])
+    assert not same.stands_for(twin_lead(403)) and same.touched(twin_lead(403))
+
+
+# ---- the week's goal -----------------------------------------------------------------------------------------------
+
+def test_today_counts_the_applications_sent_this_week_against_the_goal(client, clock):
+    assert today(client)["week"] == {"sent": 0, "goal": 5, "from": "2026-11-23", "to": "2026-11-29"}       # 28 Nov 2026 is a Saturday
+    first, second, third = (lead_of(client, name) for name in ("Northwind AG", "Contoso Energy", "Fabrikam"))
+    put(client, first, status="applied")                                         # today
+    put(client, second, status="applied", applied_on="2026-11-23")               # Monday of this week
+    put(client, third, status="applied", applied_on="2026-11-22")                # Sunday before: last week
+    assert today(client)["week"]["sent"] == 2
+    put(client, first, status="rejected")                                        # an answer does not unsend it
+    assert today(client)["week"]["sent"] == 2
+
+
+def test_the_goal_is_a_setting(client):
+    assert client.get("/api/settings").json()["weekly_goal"] == 5
+    assert client.put("/api/settings", json={"weekly_goal": 3}).status_code == 200
+    assert today(client)["week"]["goal"] == 3
+    assert client.put("/api/settings", json={"weekly_goal": 0}).status_code == 200            # 0: no goal
+    assert today(client)["week"]["goal"] == 0
+    for bad in (-1, 51, "five", True, 2.5):
+        assert client.put("/api/settings", json={"weekly_goal": bad}).status_code == 422, bad
