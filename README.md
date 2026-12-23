@@ -128,15 +128,29 @@ Good to know:
 | `docker compose down` | stop |
 | `docker compose exec jobhunt bash` | a shell inside the container |
 
-`./docker.sh` is a shortcut for the same (`./docker.sh`, `logs`, `restart`, `stop`, `shell`, `status`). It starts
-again by itself whenever Docker runs, until `docker compose down`. Another port: `JOBHUNT_PORT=9000 docker compose
-up -d` (the app answers only when the port is the same inside and outside). The port is open to this computer only.
+`./docker.sh` is a shortcut for the same (`./docker.sh`, `logs`, `restart`, `stop`, `shell`, `status`); it and
+`./run.sh` need a POSIX shell (macOS, Linux, Git Bash or WSL on Windows) — the `docker compose` commands above work in
+any terminal, PowerShell too. The app starts again by itself whenever Docker runs, until `docker compose down`.
+
+**Another port** (the app answers only when the port is the same inside and outside; it is open to this computer
+only). The simplest, the same everywhere: a line `JOBHUNT_PORT=9000` in a file `.env` in this folder, then
+`docker compose up -d`. Or for one start:
+
+| Shell | Command |
+| --- | --- |
+| macOS / Linux / Git Bash | `JOBHUNT_PORT=9000 docker compose up -d` |
+| Windows PowerShell | `$env:JOBHUNT_PORT=9000; docker compose up -d` |
+| Windows cmd | `set "JOBHUNT_PORT=9000" && docker compose up -d` |
+
+The image is named after this folder (the compose project), so two checkouts do not overwrite each other's image.
 
 **Linux:** the container runs as user 1000, the owner of `data/` on most systems. If the log says *JobHunt cannot
-write to ./data*, put your own ids into `.env`: `echo "JOBHUNT_UID=$(id -u)" >> .env && echo "JOBHUNT_GID=$(id -g)" >> .env`.
+write to ./data*, put your own ids into `.env`: `echo "JOBHUNT_UID=$(id -u)" >> .env && echo "JOBHUNT_GID=$(id -g)" >> .env`,
+then `docker compose up -d` again (or give the folder to user 1000: `sudo chown -R 1000:1000 data`).
 
-**What is in the image:** Python and the app, `tectonic` (it typesets the CVs; its LaTeX bundle is cached in a
-Docker volume), the Claude Code CLI and the OpenAI Codex CLI at pinned versions (`Dockerfile`). The container's home
+**What is in the image:** Python and the app, `tectonic` (it typesets the CVs; its LaTeX bundle is cached in the
+Docker volume `…_tectonic-bundle` — an older setup's `…_tectonic-cache` volume is no longer used and can be removed
+with `docker volume ls` / `docker volume rm`), the Claude Code CLI and the OpenAI Codex CLI at pinned versions (`Dockerfile`). The container's home
 folder is `data/home`, so the CLI logins are kept with the rest of your data.
 
 ### Moving an install from before the data/ folder

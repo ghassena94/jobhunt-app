@@ -31,7 +31,7 @@ _Avoid_: last seen, repost date
 ## The candidate
 
 **Profile**:
-What the candidate looks for, set in Settings: the places (cities, and remote in one country), the most hours per week they can work during the semester, and the languages they work in. For now always a working-student job. The AI prompts, the **Alert** filter and Today read it.
+What the candidate looks for, set in Settings: the places (cities, and remote in one country), the most hours per week they can work during the semester, the languages they work in, and whether they are a Bachelor or a Master student. For now always a working-student job. The AI prompts, the **Alert** filter and Today read it.
 _Avoid_: preferences, search criteria, settings (for these three)
 
 ## Ranking

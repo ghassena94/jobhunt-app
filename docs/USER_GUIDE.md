@@ -26,6 +26,9 @@ Deleting it resets the app.
 On Linux, if the log says *JobHunt cannot write to ./data*: your user is not number 1000. Run
 `echo "JOBHUNT_UID=$(id -u)" >> .env && echo "JOBHUNT_GID=$(id -g)" >> .env`, then `docker compose up -d` again.
 
+On Windows the commands of this guide work in PowerShell as they are written (`docker compose …`). Only
+`./docker.sh` and `./run.sh` need Git Bash or WSL; you do not need them.
+
 A first start opens **Set up JobHunt** with five steps — every one can be skipped and done later (**Settings →
 Setup steps**). The next sections are those steps.
 
@@ -45,7 +48,8 @@ Setup steps**). The next sections are those steps.
    *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it
    (with your file beside it) in `data/cv_repo`.
 3. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
-   you can work during the semester (20 at most) and the languages you work in. **Save profile.** The fit analysis
+   you can work during the semester (20 at most), the languages you work in, and whether you are a Bachelor or a
+   Master student. A city counts under its usual other spellings too (Munich = München = Muenchen). **Save profile.** The fit analysis
    and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
 4. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
    alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent* (StepStone and
