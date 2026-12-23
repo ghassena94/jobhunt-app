@@ -6,7 +6,7 @@ import { REJECTION_STAGE, askRejectionStage, putApplication } from './applicatio
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { factChips } from './card.js';
-import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, state } from './state.js';
+import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
@@ -258,6 +258,7 @@ async function saveApplication(changes, message) {
   await reloadDetail();
   toast(message);
   renderTab();
+  await refreshMeta();                                      // the sidebar's counts
   document.dispatchEvent(new Event('jobhunt:leads'));      // the Pipeline behind shows the card where it now is
 }
 
@@ -377,7 +378,7 @@ $('#drawer').addEventListener('click', async e => {
   if (e.target.id === 'followup-done') {
     const r = await act(api('POST', `/leads/${ctx.leadId}/application/followed-up`, {}));     // sent: it counts for Ghosted
     if (!r) return;
-    await Promise.all([reloadDetail(), refreshApplications()]);
+    await Promise.all([reloadDetail(), refreshMeta()]);       // reloadDetail refreshes the applications too
     toast('Next reminder in 7 days');
     renderTab();
     return document.dispatchEvent(new Event('jobhunt:leads'));

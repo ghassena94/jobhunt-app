@@ -267,11 +267,13 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 
 /* ---- pipeline ---- */
 /* the columns share the width — none scrolls off a laptop screen; an empty one is a narrow strip, still a drop target */
-.kanban{display:flex;gap:10px;padding-bottom:10px;align-items:flex-start}
+.kanban{display:flex;gap:10px;padding-bottom:10px;align-items:stretch;overflow-x:auto}
 .kanban[hidden]{display:none}
-.kcol{flex:1 1 0;min-width:0;background:#1d1d1d;border:1px solid #262626;border-radius:var(--r);padding:10px;min-height:160px}
-.kcol.empty{flex:0 0 42px;padding:10px 4px}
-.kcol.empty h3{writing-mode:vertical-rl;margin:2px auto;justify-content:flex-start;gap:8px}
+.kcol{flex:1 1 0;min-width:0;max-width:340px;background:#1d1d1d;border:1px solid #262626;border-radius:var(--r);padding:10px;min-height:160px}
+.kcol:not(.is-empty){min-width:150px}
+.kcol.is-empty{flex:0 0 42px;padding:10px 4px}
+.kcol.is-empty h3{writing-mode:vertical-rl;margin:2px auto;justify-content:flex-start;gap:8px}
+.kcol.is-empty .note{display:none}
 .kcol.over{border-color:var(--accent);background:#9cee690a}
 .kcol h3{margin:2px 4px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);display:flex;justify-content:space-between}
 .kcards{display:flex;flex-direction:column;gap:8px}
@@ -285,7 +287,6 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 .kline{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kline.due{color:#ffcf9a;font-weight:600}
 .chip.due{background:#ffb86b2b;color:#ffcf9a}
-.row .kcard{min-width:250px;max-width:250px;scroll-snap-align:start}
 h2 .count{margin-left:8px;font-weight:400}
 
 /* ---- sync + add job ---- */
@@ -550,7 +551,9 @@ pre.diff .dat{color:var(--dim)}
   .ktabs[hidden]{display:none}
   .kanban{display:block}
   .kanban .kcol{display:none;min-height:0}
-  .kcol.empty{padding:10px}.kcol.empty h3{writing-mode:horizontal-tb;margin:2px 4px 10px;justify-content:space-between}
+  .kanban .kcol{max-width:none}
+  .kcol.is-empty{padding:10px}.kcol.is-empty h3{writing-mode:horizontal-tb;margin:2px 4px 10px;justify-content:space-between}
+  .kcol.is-empty .note{display:block}
   .kanban[data-show="to-apply"] .kcol[data-status="to-apply"],.kanban[data-show="applied"] .kcol[data-status="applied"],
   .kanban[data-show="interview"] .kcol[data-status="interview"],.kanban[data-show="offer"] .kcol[data-status="offer"],
   .kanban[data-show="rejected"] .kcol[data-status="rejected"],.kanban[data-show="ghosted"] .kcol[data-status="ghosted"]{display:block}

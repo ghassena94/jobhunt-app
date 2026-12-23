@@ -1,7 +1,7 @@
 // Pipeline — the applications as a kanban board with their six statuses.
 // A card moves by drag and drop, or with the status on the Job drawer's Activity tab (keyboard).
 import { esc, toast } from '../util.js';
-import { REJECTION_STAGE, putApplication } from '../applications.js';
+import { putApplication } from '../applications.js';
 import { CATEGORY, refreshApplications, refreshLead, refreshMeta, state } from '../state.js';
 
 export const STATUSES = [['to-apply', 'To apply'], ['applied', 'Applied'], ['interview', 'Interview'],
@@ -9,22 +9,28 @@ export const STATUSES = [['to-apply', 'To apply'], ['applied', 'Applied'], ['int
 
 const shortDate = iso => { const [, m, d] = String(iso || '').split('-'); return m && d ? `${Number(d)}.${Number(m)}.` : ''; };
 
+const followUpNow = a => !!(a.follow_up_due || a.nudge || a.interview_follow_up_due);
+const STAGE = { before_interview: 'Rejected · before interview', after_interview: 'Rejected · after interview' };
+
 // The one line under the position: what needs you now, highlighted — else a quiet word on where it stands
 function cardLine(a) {
   const iv = a.interview, days = a.interview_in_days;
   const when = iv ? `${shortDate(iv.at.slice(0, 10))}${iv.at.slice(11) ? ' ' + iv.at.slice(11) : ''}` : '';
   if (a.possibly_ghosted) return ['due', 'Probably ghosted', a.ghosted_detail];
-  if (a.follow_up_due || a.nudge || a.interview_follow_up_due) return ['due', 'Follow up now', 'Draft the e-mail on the Activity tab'];
+  if (followUpNow(a)) return ['due', 'Follow up now', 'Draft the e-mail on the Activity tab'];
   if (a.thank_you_due) return ['due', 'Send a thank-you', 'Draft it on the Activity tab'];
   if (a.status === 'interview' && !iv) return ['due', 'Interview: add the date', 'Today counts down to it'];
-  if (a.status === 'interview' && days >= 0) return ['due', `Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : when}${days <= 1 && iv.at.slice(11) ? ' ' + iv.at.slice(11) : ''}`, `${iv.at.replace('T', ' ')}${iv.place ? ' · ' + iv.place : ''}`];
-  if (a.status === 'rejected') return ['', a.rejection_stage ? `Rejected ${REJECTION_STAGE[a.rejection_stage]}` : 'Rejection stage not recorded', ''];
+  if (a.status === 'interview' && days != null && days >= 0) return ['due', `Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : when}${days <= 1 && iv.at.slice(11) ? ' ' + iv.at.slice(11) : ''}`, `${iv.at.replace('T', ' ')}${iv.place ? ' · ' + iv.place : ''}`];
+  if (a.status === 'rejected') return ['', STAGE[a.rejection_stage] || 'Stage not recorded', ''];
   if (a.status === 'to-apply') {
     const d = a.closes_in_days;
-    if (d != null && d >= 0 && d <= 7) return ['due', d === 0 ? 'Closes today' : d === 1 ? 'Closes tomorrow' : `Closes in ${d} days`, `Applications close on ${a.closes_on}`];
+    const close = `Applications close on ${a.closes_on}`;
+    if (d != null && d < 0) return ['', `Closed ${shortDate(a.closes_on)}`, close];
+    if (d != null && d <= 7) return ['due', d === 0 ? 'Closes today' : d === 1 ? 'Closes tomorrow' : `Closes in ${d} days`, close];
+    if (d != null && d <= 14) return ['', `closes in ${d} days`, close];
     return ['', 'not applied yet', ''];
   }
-  if (iv) return ['', `interview was ${when}`, ''];
+  if (iv && ['interview', 'offer'].includes(a.status)) return ['', `interview was ${when}`, ''];
   if (!a.applied_on) return ['', '', ''];
   const n = a.days_since_applied || 0;
   return ['', n ? `applied ${n} day${n === 1 ? '' : 's'} ago` : 'applied today', `Applied on ${a.applied_on}`];
@@ -56,7 +62,7 @@ function replyRates() {
 
 export function renderPipeline(main) {
   const apps = state.applications;
-  const due = apps.filter(a => a.follow_up_due).length, ghost = apps.filter(a => a.possibly_ghosted).length;
+  const due = apps.filter(followUpNow).length, ghost = apps.filter(a => a.possibly_ghosted).length;
   // On a phone one column is shown at a time (the tabs above the board); first the one that matters most —
   // interviews, else what was sent, else what waits to be sent. The user's choice is kept while the page is open.
   const has = s => apps.some(a => a.status === s);
@@ -68,8 +74,8 @@ export function renderPipeline(main) {
     <div class="ktabs" role="tablist" aria-label="Column" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => `<button class="ktab ${s === shown ? 'on' : ''}" role="tab" aria-selected="${s === shown}" data-kcol="${s}">${label} <span>${apps.filter(a => a.status === s).length}</span></button>`).join('')}</div>
     <div class="kanban" data-show="${shown}" ${apps.length ? '' : 'hidden'}>${STATUSES.map(([s, label]) => {
       const cards = apps.filter(a => a.status === s);
-      return `<section class="kcol ${cards.length ? '' : 'empty'}" data-status="${s}"><h3>${label} <span>${cards.length}</span></h3>
-        <div class="kcards">${cards.map(appCard).join('')}</div></section>`;
+      return `<section class="kcol ${cards.length ? '' : 'is-empty'}" data-status="${s}"><h3>${label} <span>${cards.length}</span></h3>
+        <div class="kcards">${cards.map(appCard).join('') || '<p class="note">—</p>'}</div></section>`;
     }).join('')}</div>
     <p class="note" style="margin-top:14px">Drag a card to another column, or open it and change the status on its Activity tab (on a phone: the tabs above show one column at a time). Every change is kept in JobHunt’s database. “To apply” is sorted by deadline: the job that closes first is on top.</p>`;
 }
@@ -94,7 +100,7 @@ async function change(leadId, body, message) {
 // A click anywhere on a card opens its Job drawer, as the title link does
 document.addEventListener('click', e => {
   const card = e.target.closest?.('.kcard[data-app]');
-  if (card && !e.target.closest('a')) location.hash = `#/lead/${card.dataset.app}/activity`;
+  if (card && !e.target.closest('a') && !e.metaKey && !e.ctrlKey) location.hash = `#/lead/${card.dataset.app}/activity`;
 });
 
 // ---- drag and drop --------------------------------------------------------------------------
