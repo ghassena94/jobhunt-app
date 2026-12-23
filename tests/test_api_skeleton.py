@@ -88,6 +88,8 @@ def test_by_default_everything_is_in_the_data_folder_of_the_app(tmp_path):
     assert not hasattr(p, "reports_dir") and not hasattr(p, "keychain")
     assert p.tectonic_bin == "tectonic"
     assert p.claude_bin == "claude"
+    assert p.codex_bin == "codex"
+    assert Paths.from_env({"HOME": str(tmp_path), "JOBHUNT_CODEX_BIN": "/opt/codex"}, app_root=tmp_path).codex_bin == "/opt/codex"
 
 
 def test_shell_and_scripts_load_nothing_from_other_hosts(client):
