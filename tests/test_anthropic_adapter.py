@@ -73,6 +73,13 @@ def test_other_models_are_sent_as_configured_with_the_same_fallback_opt_in(model
     assert client.calls[0]["model"] == model and client.calls[0]["fallbacks"] == "default"
 
 
+def test_haiku_is_sent_without_the_server_side_fallback_it_does_not_support():
+    p, client = provider(message(model="claude-haiku-5-5"), model="claude-haiku-5-5")
+    assert p.complete_json(REQ).model == "claude-haiku-5-5"
+    assert client.calls[0]["model"] == "claude-haiku-5-5"
+    assert "betas" not in client.calls[0] and "fallbacks" not in client.calls[0]
+
+
 def test_result_carries_model_usage_and_request_id():
     p, _ = provider(message())
     result = p.complete_json(REQ)

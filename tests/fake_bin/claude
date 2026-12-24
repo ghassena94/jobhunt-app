@@ -25,7 +25,10 @@ if record:
 BASE = {"type": "result", "subtype": "success", "is_error": False, "duration_ms": 1200, "num_turns": 1,
         "stop_reason": "end_turn", "session_id": "s", "total_cost_usd": 0.01, "api_error_status": None,
         "usage": {"input_tokens": 9, "output_tokens": 4},
-        "modelUsage": {"claude-fable-5-2": {"inputTokens": 9, "outputTokens": 4}}}
+        # the model that answered: FAKE_CLAUDE_SERVED (a fallback), else the one asked for with --model
+        "modelUsage": {os.environ.get("FAKE_CLAUDE_SERVED")
+                       or (argv[argv.index("--model") + 1] if "--model" in argv else "claude-fable-5-2"):
+                       {"inputTokens": 9, "outputTokens": 4}}}
 mode = os.environ.get("FAKE_CLAUDE_MODE", "structured")
 answer = os.environ.get("FAKE_CLAUDE_ANSWER", '{"ok": true}')
 

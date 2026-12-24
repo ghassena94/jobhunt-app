@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable
 
-from ..config import redact
+from ..config import MODELS, redact
 from . import (AIAuthError, AIInvalidOutput, AIRateLimited, AIRefused, AIRequest, AIResult, AITimeout,
                AITruncated, AIUnavailable, ProviderStatus)
 
@@ -43,6 +43,8 @@ class ClaudeCliProvider:
                 "--setting-sources", "", "--no-session-persistence"]
         if req.effort in EFFORTS:
             args += ["--effort", req.effort]
+        if fallbacks := fallbacks_for(self.model):
+            args += ["--fallback-model", ",".join(fallbacks)]     # busy or unavailable: the next one answers
         return args                                   # the user prompt goes over stdin, never in argv
 
     def check(self) -> ProviderStatus:
@@ -94,7 +96,8 @@ class ClaudeCliProvider:
         if not isinstance(data, dict):
             raise AIInvalidOutput()
         usage = out.get("usage") if isinstance(out.get("usage"), dict) else None
-        return AIResult(data=data, model=_served_by(out.get("modelUsage")) or self.model, usage=usage,
+        served, fell_back = answered_by(out.get("modelUsage"), self.model)
+        return AIResult(data=data, model=served, fallback_used=fell_back, usage=usage,
                         request_id=out.get("session_id"))
 
     @staticmethod
@@ -135,11 +138,30 @@ def _json_in(text: Any) -> Any:
     return None
 
 
-def _served_by(model_usage: Any) -> str | None:
-    """The model that wrote the answer: the one with the most output tokens in `modelUsage`."""
-    if not isinstance(model_usage, dict) or not model_usage:
-        return None
-    def output(name: str) -> float:
-        usage = model_usage[name]
-        return usage.get("outputTokens", 0) if isinstance(usage, dict) else 0
-    return max(model_usage, key=output)
+def fallbacks_for(model: str) -> list[str]:
+    """The models that stand in when `model` is busy or unavailable: the nearest first, cheaper before dearer
+    (MODELS is best first) — whoever chose a cheap model is not moved to the dearest one first."""
+    if model not in MODELS:
+        return [m for m in MODELS if m != model]
+    i = MODELS.index(model)
+    return list(MODELS[i + 1:]) + list(reversed(MODELS[:i]))
+
+
+_SUFFIX = re.compile(r"(\[[^\]]*\]|-\d{8})$")      # "claude-fable-5-2[1m]", "claude-fable-5-2-20260801"
+
+
+def answered_by(model_usage: Any, chosen: str) -> tuple[str, bool]:
+    """(the model that wrote the answer, whether that was a fallback) from `modelUsage`. The chosen model counts as
+    the writer whenever it wrote anything — a helper call of another model beside it is no fallback; only when it
+    wrote nothing and another model did, that one answered."""
+    if not isinstance(model_usage, dict):
+        return chosen, False
+    written: dict[str, float] = {}
+    for name, usage in model_usage.items():
+        tokens = usage.get("outputTokens", 0) if isinstance(usage, dict) else 0
+        key = _SUFFIX.sub("", str(name))
+        written[key] = written.get(key, 0) + (tokens if isinstance(tokens, (int, float)) else 0)
+    if written.get(chosen, 0) > 0 or not any(written.values()):
+        return chosen, False
+    served = max(written, key=lambda name: written[name])
+    return served, served != chosen

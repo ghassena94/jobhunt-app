@@ -18,8 +18,10 @@ from . import (AIAuthError, AIBadRequest, AIInvalidOutput, AIRateLimited, AIRefu
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # `fallbacks="default"` lets the API re-run a declined request on the model Anthropic recommends for
-# that refusal category. All three offered models accept it (a model without a fallback just runs alone).
-FALLBACK_MODELS = frozenset(MODELS)
+# that refusal category. The beta supports Fable 5.2, Opus 5.5 and Sonnet 5.5, not Haiku 5.5 (platform docs, 23 Dec
+# 2026): a request with Haiku is sent without it.
+WITHOUT_SERVER_FALLBACK = frozenset({"claude-haiku-5-5"})
+FALLBACK_MODELS = frozenset(MODELS) - WITHOUT_SERVER_FALLBACK
 TIMEOUT_S = 300
 
 

@@ -7,6 +7,7 @@ import { refreshMeta } from '../state.js';
 import { profileForm } from '../profile.js';
 import { connectDialog, fetchJobsButton } from '../alerts.js';
 import { loginBox } from '../login.js';
+import { modelOptions } from '../models.js';
 
 let root = null;
 let V = null;              // GET /setup
@@ -24,7 +25,8 @@ const code = text => `<code class="cmd">${esc(text)}</code> <button class="btn s
 function resultBox(r) {
   if (r === 'running') return '<p class="note">Testing…</p>';
   if (!r) return '';
-  return r.ok ? `<div class="okbox">✓ ${esc(r.message)}</div>` : `<div class="errbox">${esc(r.message)}</div>`;
+  const by = r.model ? ` Answered by ${esc(r.model)}${r.fallback_used ? ' — a fallback: the chosen model was busy or unavailable' : ''}.` : '';
+  return r.ok ? `<div class="okbox">✓ ${esc(r.message)}${by}</div>` : `<div class="errbox">${esc(r.message)}</div>`;
 }
 
 function cvBody(s) {
@@ -45,6 +47,9 @@ function aiBody(s) {
       <div class="rcard"><div><b>API key</b> (pay per use)
         <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>, then press Test connection here.</p></div></div>
     </div>
+    ${S?.provider ? `<p class="note"><label for="setup-model">Model</label>
+      <select class="sel" id="setup-model">${modelOptions(S)}</select>
+      With a Claude subscription, when it is busy or unavailable the nearest other model answers (and says so); you can change it any time in Settings.</p>` : ''}
     <p class="note">The step is done when a Test connection went through — choosing a subscription alone does not log you in.</p>
     <div class="acts"><button class="btn" data-setup-test-ai>Test connection</button></div>${resultBox(aiTest)}`;
 }
@@ -107,6 +112,13 @@ async function after() {
   await refreshMeta().catch(() => {});
   await reload();
 }
+
+document.addEventListener('change', async e => {
+  if (!root || e.target.id !== 'setup-model') return;
+  if (await act(api('PUT', '/settings', { model: e.target.value }))) toast('Model saved');
+  aiTest = null;
+  await after();                       // also when the save failed: the list shows the saved model again
+});
 
 document.addEventListener('click', async e => {
   if (!root || !e.target.closest('#setup-page')) return;
