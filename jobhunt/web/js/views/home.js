@@ -104,9 +104,22 @@ function todayHtml() {
     </div>`).join('')}</section>`;
 }
 
+// Under Today: the jobs in progress (a CV or a letter, not applied to), the newest work first. A job Today lists
+// as Ready to send is only there; the link opens the whole list.
+function progressHtml() {
+  const P = state.today?.in_progress;
+  if (!P || !P.total) return '';
+  return `<section class="today" id="home-progress"><div class="tsec" data-today="in_progress">
+    <h3>⏳ In progress <span>${P.total}</span></h3>
+    <p class="note tstart">Jobs you made a CV or a cover letter for and have not applied to yet, the last worked on first.${state.today.sections.some(s => s.key === 'ready' && s.items.length) ? ' Those ready to send are under “Ready to send” above.' : ''}</p>
+    ${P.items.map(i => todayRow(i, 'in_progress')).join('')}
+    ${P.total > P.items.length ? `<a class="note tmore" href="#/progress">All ${P.total} in progress →</a>` : ''}
+  </div></section>`;
+}
+
 function paintToday() {
   const el = document.getElementById('today');
-  if (el) el.innerHTML = todayHtml();
+  if (el) el.innerHTML = todayHtml() + progressHtml();
 }
 
 document.addEventListener('click', async e => {
@@ -152,7 +165,7 @@ export function renderHome(main) {
   <section class="hero"><h1>Find the <em>right</em> working-student role</h1>
   <p>${jobs.length} leads · ${esc(state.meta?.profile?.where || '')} · max ${esc(state.meta?.profile?.max_hours ?? 20)} h/week</p>${searchBar(true)}</section>
   ${setupHtml()}
-  <div id="today">${todayHtml()}</div>
+  <div id="today">${todayHtml()}${progressHtml()}</div>
   <div class="stats">
     <div class="stat" data-go="fresh"><b>${countFor({ scope: 'all', since: '7d', max20: false, hasPay: false })}</b><span>🟢 Alert in the last 7 days</span></div>
     <div class="stat" data-go="alerts"><b>${countFor({ scope: 'alerts', max20: false, hasPay: false })}</b><span>From alerts</span></div>

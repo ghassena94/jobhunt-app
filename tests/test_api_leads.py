@@ -95,7 +95,7 @@ def test_meta_reports_counts_and_the_last_fetch(client):
     lead_id = lead_of(client, "Fabrikam")["id"]
     client.patch(f"/api/leads/{lead_id}", json={"saved": True})
     meta = client.get("/api/meta").json()
-    assert meta["counts"] == {"all": 16, "alerts": 15, "saved": 1, "applied": 2, "archived": 0}
+    assert meta["counts"] == {"all": 16, "alerts": 15, "saved": 1, "in_progress": 0, "applied": 2, "archived": 0}
     assert meta["last_fetch"] is None                         # no "Fetch new jobs" yet
     assert meta["cv_repo"]["ok"] is True
 

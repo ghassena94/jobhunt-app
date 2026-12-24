@@ -33,6 +33,7 @@ function renderPage(hash) {
   else if (view === 'universe') renderUniverse(main, a, b);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
+  else if (view === 'progress') renderJobs(main, { progressOnly: true });
   else if (view === 'archived') renderJobs(main, { archivedOnly: true });
   else if (view === 'settings') renderSettings(main);
   else if (view === 'pipeline') renderPipeline(main);
@@ -98,6 +99,7 @@ function renderSidebar() {
   const working = state.leads.filter(l => !l.hidden);   // the tab's whole list: its filters (date window, search …) act inside it
   set('#n-all', working.length); set('#n-alerts', working.filter(alertOnly).length);
   set('#n-saved', state.leads.filter(l => l.saved && !l.hidden).length);
+  set('#n-progress', state.leads.filter(l => l.in_progress).length);
   set('#n-archived', state.leads.filter(l => l.hidden).length);
   set('#n-applied', c.applied);
   $('#ai-dot').classList.toggle('on', !!state.meta?.provider?.connected);
@@ -178,7 +180,7 @@ document.addEventListener('submit', e => {
   state.F.q = $('#sq').value.trim();
   if (state.F.q) state.F.since = 'all';                   // a search looks at every date
   state.F.cat = $('#scat').value;
-  if (pageHash.startsWith('#/jobs') || pageHash.startsWith('#/saved') || pageHash.startsWith('#/archived')) rerender();
+  if (['#/jobs', '#/saved', '#/progress', '#/archived'].some(p => pageHash.startsWith(p))) rerender();
   else location.hash = '#/jobs/all';
 });
 
@@ -200,7 +202,7 @@ document.addEventListener('jobhunt:ai', () => {                    // shortly af
 });
 // A CV run of a row changed: only the lists are drawn again, keeping both scroll positions — never Settings, the
 // Connect wizard or a page where something is being typed (it is drawn when the field is left).
-const LISTS = new Set(['home', 'jobs', 'saved', 'archived', 'pipeline']);
+const LISTS = new Set(['home', 'jobs', 'saved', 'progress', 'archived', 'pipeline']);
 let runsLate = false;
 function redrawForRuns() {
   renderSidebar();

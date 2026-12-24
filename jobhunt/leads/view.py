@@ -120,6 +120,28 @@ def row_run(run: dict[str, Any] | None) -> dict[str, Any] | None:
             "posting": None if run["posting"] is None else bool(run["posting"])}
 
 
+def in_progress(lead: dict[str, Any]) -> bool:
+    """In progress: worked on — a CV version or a cover letter — but neither applied to (no status beyond `to-apply`)
+    nor archived."""
+    return bool((lead["cv_versions"] or lead.get("letter_at")) and not lead["hidden"]
+                and lead["application_status"] in (None, "to-apply"))
+
+
+# The job page tab where each next step is done.
+STEP_TAB = {"Make the CV": "cv", "Write the cover letter": "letter", "Download and send, then Mark applied": "activity"}
+
+
+def next_step(lead: dict[str, Any]) -> str | None:
+    """The one thing left to do on a job in progress."""
+    if not in_progress(lead):
+        return None
+    if not lead["cv_versions"]:
+        return "Make the CV"
+    if not lead.get("letter_at"):
+        return "Write the cover letter"
+    return "Download and send, then Mark applied"
+
+
 def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """The lead as the API returns it. `applied` (`applied_companies`): when given, `also_applied` is
     the newest application to *another* job of the same company — the user should know before
@@ -132,16 +154,21 @@ def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str,
     out["alert_age"] = (today - date.fromisoformat(lead["last_alert"])).days     # days since its Last alert
     out["has_cv"] = lead["cv_versions"] > 0
     out["cv_run"] = row_run(lead.get("cv_run"))
+    out["has_letter"] = bool(lead.get("letter_at"))
+    out["last_work_at"] = max((at for at in (lead.get("cv_at"), lead.get("letter_at")) if at), default=None)   # newest CV or letter
+    out["in_progress"] = in_progress(lead)
+    out["next_step"] = next_step(lead)
     out["also_applied"] = next((a for a in (applied or {}).get(company_key(lead["company"]), []) if a["lead_id"] != lead["id"]), None)
     return out
 
 
 def counts(leads: Iterable[dict[str, Any]]) -> dict[str, int]:
-    """How many jobs each sidebar entry holds: all (not archived), from alerts, saved, applied to, archived."""
+    """How many jobs each sidebar entry holds: all (not archived), from alerts, saved, in progress, applied to, archived."""
     leads = list(leads)
     working = [lead for lead in leads if not lead["hidden"]]
     return {"all": len(working), "alerts": sum(lead["came_in"] == "alert" for lead in working),
             "saved": sum(bool(lead["saved"]) for lead in working),
+            "in_progress": sum(in_progress(lead) for lead in working),
             "applied": sum(lead["application_status"] not in (None, "to-apply") for lead in leads),
             "archived": len(leads) - len(working)}
 

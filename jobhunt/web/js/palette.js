@@ -3,7 +3,7 @@ import { $, esc, initials } from './util.js';
 import { addJobDialog } from './addjob.js';
 import { state } from './state.js';
 
-const PAGES = [['🏠', 'Home', '#/home'], ['🪐', 'Universe', '#/universe'], ['💼', 'All jobs', '#/jobs/all'], ['📬', 'From alerts', '#/jobs/alerts'], ['🔖', 'Saved', '#/saved'],
+const PAGES = [['🏠', 'Home', '#/home'], ['🪐', 'Universe', '#/universe'], ['💼', 'All jobs', '#/jobs/all'], ['📬', 'From alerts', '#/jobs/alerts'], ['🔖', 'Saved', '#/saved'], ['⏳', 'In progress', '#/progress'],
                ['📋', 'Pipeline', '#/pipeline'], ['📄', 'CVs', '#/cvs'], ['🗄', 'Archived', '#/archived'], ['⚙️', 'Settings', '#/settings'], ['＋', 'Add a job', null]];
 const MOST = 9;
 

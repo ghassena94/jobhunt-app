@@ -17,13 +17,14 @@ from .applications import GHOSTED_AFTER_DAYS, pipeline_view
 from .candidate import CandidateProfile
 from .config import REQUIRED_FACTS
 from .prompts import FACT_LABELS
-from .leads.view import applied_companies, company_key, job_key, present
+from .leads.view import STEP_TAB, applied_companies, company_key, job_key, present
 from .posting.check import working_student_check
 from .store import Store
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
 MAX_START = 8           # the first day's "Start here"
+MAX_IN_PROGRESS = 5     # Home's In progress list under Today; the rest is one link away
 READY_DOCS = {"cover_letter"}
 TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("ghosted", "Probably ghosted"),
           ("deadlines", "Closing this week"), ("ready", "Ready to send"),
@@ -389,4 +390,21 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     return {"date": today.isoformat(), "since": since, "sections": out,
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),  # a suggestion is not something that waits
             "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts),
-            "review": weekly_review(store, today, weekly_goal, sections), "ghosted_after_days": GHOSTED_AFTER_DAYS}
+            "review": weekly_review(store, today, weekly_goal, sections), "ghosted_after_days": GHOSTED_AFTER_DAYS,
+            "in_progress": in_progress_list(leads, {i["lead_id"] for i in sections["ready"]})}
+
+
+def in_progress_list(leads: list[dict], ready: set[int]) -> dict[str, Any]:
+    """Home's list under Today: the Jobs in progress (the sidebar's In progress), the newest work first, at most
+    `MAX_IN_PROGRESS`. A Job that Today lists as Ready to send is left out here, so it shows once, with its
+    "Review & send"; `total` counts every Job in progress, as the sidebar does. Not a Today section: Today's count is unchanged."""
+    jobs = sorted((l for l in leads if l["in_progress"]), key=lambda l: (l["last_work_at"], l["id"]), reverse=True)
+    items = []
+    for lead in (l for l in jobs if l["id"] not in ready):
+        done = [f"CV v{lead['cv_versions']} · {lead['cv_at'][:10]}" if lead["cv_versions"] else "no CV yet",
+                "cover letter" if lead["has_letter"] else "no cover letter", "posting" if lead["has_posting"] else "no posting"]
+        item = _item(lead["id"], lead["company"], lead["title"], lead["category"], " · ".join(done),
+                     lead["next_step"], STEP_TAB[lead["next_step"]])
+        item["last_work_at"] = lead["last_work_at"]
+        items.append(item)
+    return {"items": items[:MAX_IN_PROGRESS], "total": len(jobs)}
