@@ -246,6 +246,23 @@ def drop_duplicate(version_id: int, body: DuplicateBody, request: Request):
         raise ApiError(409, "compile_failed", str(exc)) from None
 
 
+class NotDoneBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    index: int = Field(ge=0, le=100)
+    request: str = Field(max_length=4000)
+
+
+@router.post("/cv-versions/{version_id}/not-done/drop")
+def drop_not_done(version_id: int, body: NotDoneBody, request: Request):
+    """Delete one "not done" item of this version: the warning goes, the version itself is not changed."""
+    store = request.app.state.deps.store
+    if store.get_version(version_id) is None:
+        raise not_found("CV version")
+    if not store.drop_not_done(version_id, body.index, body.request):
+        raise ApiError(409, "not_done_changed", "This item is not there any more — reload the CV.")
+    return {"ok": True}
+
+
 class EditBody(BaseModel):
     """One edit of a CV version by hand. Which fields count depends on `op` (`cv.edit.apply_edit`)."""
     model_config = ConfigDict(extra="forbid")

@@ -487,7 +487,10 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .notdone>b{color:#ffdf6b;font-size:13.5px}
 .notdone ul,.factbox ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .notdone li{background:#00000033;border-left:3px solid #ffd24a;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
-.notdone .req{font-weight:600;color:#fff3c4;margin-bottom:2px}
+.notdone .req{font-weight:600;color:#fff3c4;margin-bottom:2px;display:flex;align-items:flex-start;gap:8px}
+.notdone .undone-x{margin-left:auto;flex:none;background:none;border:none;color:#ffe9a3aa;cursor:pointer;font-size:12px;line-height:1;padding:3px 5px;border-radius:999px}
+.notdone .undone-x:hover:not(:disabled){color:#fff;background:#ffffff1a}
+.notdone .undone-x:disabled{opacity:.4;cursor:default}
 .notdone li b{color:#ffe9a3;font-weight:600}
 .factbox{border:1px solid #6ec8ff55;background:#6ec8ff12;border-radius:10px;padding:12px 14px;font-size:13px;margin:10px 0}
 .factbox>b{color:var(--hyb)}

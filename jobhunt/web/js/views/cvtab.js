@@ -228,7 +228,7 @@ function needsYou(v) {
   const undone = o.not_done || [], proposed = o.proposed || [];
   const notDone = undone.length ? `<div class="notdone" id="cv-not-done" role="status">
       <b>⚠ ${undone.length} thing${undone.length === 1 ? '' : 's'} you asked for ${undone.length === 1 ? 'was' : 'were'} not done</b>
-      <ul>${undone.map((n, i) => `<li><div class="req">${esc(n.request)}</div>
+      <ul>${undone.map((n, i) => `<li><div class="req">${esc(n.request)}<button class="undone-x" data-drop-undone="${i}" title="Delete this warning. The CV is not changed, and a revision of it is no longer told about this request." aria-label="Delete this warning">✕</button></div>
         <div><b>Why:</b> ${esc(n.reason)}</div>${n.how_to_fix ? `<div><b>What you can do:</b> ${esc(n.how_to_fix)}</div>` : ''}${undoneAction(n, i, v)}</li>`).join('')}</ul></div>` : '';
   const facts = proposed.length ? `<div class="factbox" id="cv-proposed"><b>New from your comment</b> <span class="note">— not in your bullet bank yet</span>
       <ul>${proposed.map((p, i) => `<li><div>${rich(p.text)}</div>
@@ -482,7 +482,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry],[data-drop-undone]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // nothing is written before the second click
     const o = ctx.version.outcome;
@@ -495,6 +495,15 @@ $('#drawer').addEventListener('click', async e => {
     return render();
   }
   if (t.dataset.projectsOpen !== undefined) return openProjects();
+  if (t.dataset.dropUndone !== undefined) {              // the warning goes, the CV stays as it is
+    const i = Number(t.dataset.dropUndone), versionId = ctx.versionId, item = ctx.version.outcome.not_done[i];
+    t.disabled = true;
+    const r = await act(api('POST', `/cv-versions/${versionId}/not-done/drop`, { index: i, request: item.request }));
+    if (ctx.versionId !== versionId) return;
+    if (!r) { t.disabled = false; return; }
+    ctx.version.outcome.not_done.splice(i, 1);
+    return render();
+  }
   if (t.dataset.removeEntry !== undefined) {            // the app takes the project out — no AI request
     const leadId = ctx.leadId, title = t.dataset.title;
     t.disabled = true;

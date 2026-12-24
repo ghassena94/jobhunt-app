@@ -706,6 +706,21 @@ class Store:
                     proposed["added_as"] = bank_id
             db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
 
+    def drop_not_done(self, version_id: int, index: int, request: str) -> bool:
+        """The user deleted item `index` of what this version left undone; `request` must still be its text (else
+        the list changed meanwhile and nothing is deleted). Its later revisions are no longer told about it."""
+        with self._tx() as db:
+            row = db.execute("SELECT outcome FROM cv_versions WHERE id=?", (version_id,)).fetchone()
+            if row is None or not row["outcome"]:
+                return False
+            outcome = json.loads(row["outcome"])
+            undone = outcome.get("not_done", [])
+            if not 0 <= index < len(undone) or undone[index].get("request") != request:
+                return False
+            del undone[index]
+            db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
+            return True
+
     # ---- projects for a job: ideas to do, and drafts of the user's own project ---------------------
     @staticmethod
     def _project(row: sqlite3.Row) -> dict[str, Any]:
