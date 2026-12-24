@@ -44,6 +44,14 @@ function pdfPanel(ctx, letter, dirty) {
     </div>`;
 }
 
+// What the AI was given (#67). A letter written before it has neither field: no line.
+function basedOn(letter) {
+  if (!letter || !('cv_version' in letter)) return '';
+  const cv = letter.cv_version ? `Based on CV v${letter.cv_version}` : 'Based on your bullet bank — this job has no CV yet';
+  const kw = letter.keywords?.length ? ` · keywords: ${letter.keywords.map(esc).join(', ')}` : ' · keywords: picked from the posting';
+  return `<p class="note" id="letter-based-on">${esc(cv)}${kw}</p>`;
+}
+
 const findingsBox = letter => notesBox(letter.findings, 'Nothing to note.', 'you send it', true);
 
 export function renderLetterTab(body, ctx) {
@@ -77,9 +85,10 @@ export function renderLetterTab(body, ctx) {
         ${letter && !ctx.lettering ? '<p class="note">“Write again” replaces the text on the left.</p>' : ''}
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
+        ${basedOn(letter)}
       </div>
       ${letter ? `<div class="panel"><div class="tag">Notes</div>${findingsBox(letter)}${letter.edited ? '' : factsNote(letter)}</div>` : ''}
-      <div class="panel"><p class="note" style="margin:0">The AI writes from your bullet bank and your comment; nothing is checked against the bank, so read the letter before you send it. The letter is plain text for an e-mail or a form; “Make PDF” sets the same text as a page in your CV’s design for the upload.</p></div>
+      <div class="panel"><p class="note" style="margin:0">The AI builds on this job’s CV (the chosen one, else the newest), the posting’s keywords, your bullet bank and your comment; nothing is checked against the bank, so read the letter before you send it. The letter is plain text for an e-mail or a form; “Make PDF” sets the same text as a page in your CV’s design for the upload.</p></div>
     </div></div>`;
 }
 

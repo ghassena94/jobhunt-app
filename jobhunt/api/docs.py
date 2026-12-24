@@ -18,7 +18,10 @@ from ..cv.compile import CompileError
 from ..cv.pipeline import LeadInfo
 from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
-from ..letters import NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, write_cover_letter, write_follow_up
+from ..analysis import cv_plain_text
+from ..cv.draft import CvDraft
+from ..letters import (JobCv, NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, sent_version,
+                       write_cover_letter, write_follow_up)
 from ..uploadnames import header_name, upload_names
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
 from ..profile import ProfileError, load_profile
@@ -61,6 +64,19 @@ def _facts(deps) -> dict:
     return deps.config.load().application_facts if deps.config is not None else {}
 
 
+def _job_cv(deps, lead_id: int) -> JobCv | None:
+    """The CV sent with the application (`sent_version`) as printed; None without one, or when it can not be read."""
+    chosen = sent_version(deps.store.list_versions(lead_id))
+    version = deps.store.get_version(chosen["id"]) if chosen else None
+    if version is None:
+        return None
+    try:
+        profile = load_profile(deps.cv_repo(), version["category"]).with_cv(version["draft"])
+        return JobCv(n=version["n"], text=cv_plain_text(CvDraft.model_validate(version["draft"]), profile))
+    except (ProfileError, OSError, ValueError):
+        return None
+
+
 @router.post("/leads/{lead_id}/cover-letter")
 def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
@@ -74,7 +90,8 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
                                             body.comment.strip(),
                                             deps.language(lead, posting, body.language, body.comment, follow_cv=True).language,
                                             deps.provider_factory(), facts=_facts(deps),
-                                            stated=stated, candidate=deps.candidate())
+                                            stated=stated, candidate=deps.candidate(), cv=_job_cv(deps, lead_id),
+                                            keywords=(deps.store.latest_analysis(lead_id) or {}).get("keywords", []))
     except AIError as exc:
         raise ai_failed(exc) from None
     return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated),
@@ -202,8 +219,7 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
         name = ""
     letter = docs.get("cover_letter") or {}
     names = upload_names(name, lead["company"], letter.get("language") or deps.language(lead, posting, follow_cv=True).language)
-    saved = [v for v in versions if v["saved"]]
-    chosen = (saved or versions or [None])[-1]
+    chosen = sent_version(versions)
     return {"cv": names.cv, "letter": names.letter, "cv_version_id": chosen["id"] if chosen else None,
             "recipient": clean_recipient(letter.get("recipient")) or default_recipient(lead["company"], (posting or {}).get("text"))}
 
