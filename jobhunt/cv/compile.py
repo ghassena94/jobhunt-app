@@ -66,6 +66,14 @@ class Compiler(Protocol):
 
 
 BUNDLED = Path(__file__).resolve().parent.parent / "assets"       # the app's own resume.cls
+PAGE_BREAKS = "jobhunt-pages"          # assets/jobhunt-pages.sty: keeps short sections and each entry on one page
+
+
+def with_page_breaks(tex: str) -> str:
+    """The tex with JobHunt's page-break rules loaded just before `\\begin{document}`, on the same line, so the
+    line numbers of the log (Overfull) still match the tex. A tex without `\\begin{document}` is left as it is."""
+    return re.sub(r"^([ \t]*)\\begin\{document\}", lambda m: m[1] + "\\usepackage{%s}\\begin{document}" % PAGE_BREAKS,
+                  tex, count=1, flags=re.M)
 
 
 class TectonicCompiler:
@@ -82,6 +90,8 @@ class TectonicCompiler:
         work = self.build_root / uuid.uuid4().hex
         work.mkdir()
         try:
+            if self.fallback and (Path(self.fallback) / f"{PAGE_BREAKS}.sty").is_file():
+                tex = with_page_breaks(tex)
             (work / "cv.tex").write_text(tex, encoding="utf-8")
             try:
                 paths = [Path(search_path).resolve()] + ([Path(self.fallback).resolve()] if self.fallback else [])
