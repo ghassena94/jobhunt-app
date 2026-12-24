@@ -72,7 +72,7 @@ def test_a_date_that_is_none_is_refused_and_nothing_changes(client):
 
 # ---- Today ----------------------------------------------------------------------------------------------------
 
-def test_today_counts_down_to_the_interview_and_links_the_prep_tab(client, clock):
+def test_today_counts_down_to_the_interview_and_links_the_job(client, clock):
     lead = lead_of(client, MUELLER)
     interview(client, lead)
     view = today(client)
@@ -80,7 +80,7 @@ def test_today_counts_down_to_the_interview_and_links_the_prep_tab(client, clock
     assert line(client, "interviews", MUELLER) == {
         "lead_id": lead["id"], "company": MUELLER, "title": lead["title"], "category": lead["category"],
         "detail": "Interview in 5 days · Thursday 3 December, 14:00 · Zoom — https://zoom.example/j/1 · with Frau Weber",
-        "action": {"label": "Prep", "href": f"#/lead/{lead['id']}/prep"}}
+        "action": {"label": "Open", "href": f"#/lead/{lead['id']}/activity"}}
     at(clock, 2026, 12, 2)
     assert line(client, "interviews", MUELLER)["detail"].startswith("Interview tomorrow · Thursday 3 December, 14:00")
     at(clock, 2026, 12, 3)
