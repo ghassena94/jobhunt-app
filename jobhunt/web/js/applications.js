@@ -6,6 +6,7 @@ import { esc, toast } from './util.js';
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { state } from './state.js';
+import { celebrate } from './motion.js';
 
 export const REJECTION_STAGE = { before_interview: 'before any interview', after_interview: 'after an interview' };
 
@@ -21,10 +22,17 @@ export async function askRejectionStage(leadId) {
   return ok === true ? stage : null;
 }
 
+// Confetti when this change sent the application or brought the offer — not when only a date or a note changed.
+function cheer(leadId, r) {
+  const was = state.applications.find(a => a.lead_id === Number(leadId))?.status, now = r?.application?.status;
+  if (now !== was && (now === 'offer' || (now === 'applied' && (!was || was === 'to-apply')))) celebrate(now === 'offer');
+  return r;
+}
+
 export async function putApplication(leadId, body) {
   const path = `/leads/${leadId}/application`;
   try {
-    return await api('PUT', path, body);
+    return cheer(leadId, await api('PUT', path, body));
   } catch (e) {
     if (e.code === 'rejection_stage_needed') {
       const stage = await askRejectionStage(leadId);
@@ -35,6 +43,6 @@ export async function putApplication(leadId, body) {
     if (e.code !== 'already_applied') { if (e.code !== 'offline') toast(e.message); return null; }
     const ok = await dialog({ title: 'A second application at this company?', ok: 'Yes, apply here too', cancel: 'No, leave it',
                               body: `<p id="twice">${esc(e.message)}</p><p class="note">Two applications at one company are fine when they are meant — recruiters see both.</p>` });
-    return ok ? act(api('PUT', path, { ...body, confirm_duplicate: true })) : null;
+    return ok ? cheer(leadId, await act(api('PUT', path, { ...body, confirm_duplicate: true }))) : null;
   }
 }

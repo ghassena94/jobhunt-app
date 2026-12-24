@@ -20,6 +20,10 @@ _Avoid_: search result, notification
 A job site whose **Alerts** JobHunt reads (LinkedIn, Indeed, Glassdoor, StepStone); one **Job** can come from several Platforms.
 _Avoid_: source, board, portal
 
+**Theme**:
+What the work of a **Job** is about (Data & Analytics, Software Development, SAP & ERP, …), read from its title; each Job has exactly one, inside its category (technical, hybrid, business).
+_Avoid_: topic, field, planet (that is only how the Universe page draws it)
+
 **Job date**:
 The earliest date any **Alert** announced the **Job**, or the publication date in its **Posting** when the Posting gives one.
 _Avoid_: posted date, publication date (unless taken from the Posting)

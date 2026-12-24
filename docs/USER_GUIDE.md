@@ -137,6 +137,26 @@ the jobs that arrive later.
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
 
+## Getting around: the sidebar, ⌘K and the Universe
+
+- **The sidebar** is a slim row of icons that opens when you point at it. The pin beside the logo keeps it open; this
+  browser remembers that. On a phone it is the ☰ menu. The bar on top hides while you scroll down and comes back as
+  soon as you scroll up.
+- **⌘K** (Ctrl K on Windows and Linux), or **Go to…** in the sidebar: type a few letters of a job, a company or a page
+  and press Enter.
+- **🪐 Universe** shows your jobs as a sky. Each sun is a category (Technical, Hybrid, Business / IS), each planet a theme
+  read from the job titles (no AI), each small moon a job. Drag to turn, scroll to zoom, click a sun or a planet to go
+  there, Esc to go back. **7 days / 30 days / All** is this page's own window on the last alert; saved jobs and jobs you
+  worked on always show, archived ones never.
+- **At a planet, distance is time**: the newest jobs are right in front of you, older ones further out, behind gates such
+  as "1 week ago". Fly with the scroll wheel or **W / S** (Shift: faster), steer with **A / D**, or drag the slider at the
+  bottom. Click a job to open it; the list on the right holds the same
+  jobs. It slides away as soon as you fly; the tab at the right edge or **L** brings it back, at the job you have reached.
+  The green marks on the slider jump to a gate. **🚀 Fly through the latest jobs** does this
+  with all jobs of the Universe or of one sun.
+
+All jobs, Saved and the Pipeline work as before. If your system asks for reduced motion, the animations are off.
+
 ## New jobs from your alert e-mails: 📬 Fetch new jobs (1 minute, no AI)
 
 **📬 Fetch new jobs** (top bar) reads the job-alert e-mails of **LinkedIn, Indeed, Glassdoor and StepStone** and adds

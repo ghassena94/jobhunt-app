@@ -1,4 +1,5 @@
-// Client state. Leads and flags live in the server's database; nothing is kept in localStorage.
+// Client state. Leads and flags live in the server's database; nothing about them is kept in localStorage
+// (only whether this browser's sidebar is pinned: motion.js).
 import { api } from './api.js';
 
 export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };

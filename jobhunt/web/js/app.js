@@ -13,6 +13,9 @@ import { renderConnect } from './views/connect.js';
 import { renderSetup } from './views/setup.js';
 import { addJobDialog } from './addjob.js';
 import { closeDrawer, openDrawer } from './drawer.js';
+import { renderUniverse } from './views/universe.js';
+import { enter } from './motion.js';
+import './palette.js';
 
 const main = $('#main');
 let pageHash = '#/home';          // the page under the job page (kept as it was, for “← Back”)
@@ -23,10 +26,11 @@ function parse(hash) {
 }
 
 function renderPage(hash) {
-  const { view, a } = parse(hash);
+  const { view, a, b } = parse(hash);
   $$('.nav').forEach(n => n.classList.toggle('on',
     n.dataset.v === (view === 'connect' || view === 'setup' ? 'settings' : view) && (view !== 'jobs' || n.dataset.scope === state.F.scope)));
   if (view === 'home') renderHome(main);
+  else if (view === 'universe') renderUniverse(main, a, b);
   else if (view === 'jobs') renderJobs(main);
   else if (view === 'saved') renderJobs(main, { savedOnly: true });
   else if (view === 'archived') renderJobs(main, { archivedOnly: true });
@@ -73,9 +77,12 @@ function route() {
   if (view === 'jobs') {
     state.F.scope = a === 'alerts' ? 'alerts' : 'all';
   }
+  const opened = pageHash !== hash || !main.innerHTML;      // not the way back from a job page to the same list
   pageHash = hash;
+  document.body.classList.remove('bar-away');
   $('#side').classList.remove('open');
   renderPage(hash);
+  if (opened && view !== 'universe') enter(main);
 }
 
 function rerender() {            // keep the scroll position when a card or filter changes
