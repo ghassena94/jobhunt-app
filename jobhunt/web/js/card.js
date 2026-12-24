@@ -53,7 +53,22 @@ function makeButton(j) {
   return `<button class="btn pri" data-make-cv="${j.id}" ${off ? 'disabled' : ''} title="${esc(title)}">Make CV</button>`;
 }
 
-export function card(j) {
+// The job page tab where the next step is done.
+export const stepTab = step => ({ 'Make the CV': 'cv', 'Write the cover letter': 'letter' })[step] || 'activity';
+
+// In progress: what is done on the job and the one step left (the server's `next_step`).
+function progressBlock(j) {
+  const mark = (done, text, title) => `<span class="${done ? 'done' : 'todo'}" title="${esc(title)}">${done ? '✓' : '○'} ${text}</span>`;
+  const cv = j.cv_versions ? `CV v${j.cv_versions} · ${esc((j.cv_at || '').slice(0, 10))}` : 'CV';
+  return `<div class="progress">
+        <div class="steps">${mark(j.cv_versions > 0, cv, j.cv_versions ? 'The newest CV version and the day it was made' : 'No CV yet')}${mark(j.has_letter, 'cover letter', j.has_letter ? 'A cover letter is written' : 'No cover letter yet')}${mark(j.has_posting, 'posting', j.has_posting ? 'The posting is stored' : 'No posting stored — paste it on the Posting tab')}</div>
+        ${j.next_step ? `<div class="next">Next: <a href="#/lead/${j.id}/${stepTab(j.next_step)}">${esc(j.next_step)}</a></div>` : ''}
+      </div>`;
+}
+
+export const progressCard = j => card(j, { progress: true });
+
+export function card(j, opts) {
   // the title opens the job in the app (its panel); the external ad stays one click away there, under "Open posting ↗"
   const title = `<a class="title" href="#/lead/${j.id}/posting" title="Open this job">${esc(j.title)}</a>`;
   const where = j.remote
@@ -85,6 +100,7 @@ export function card(j) {
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or asks for more hours a week than your profile">⚠ check posting</a>` : ''}
       </div>
       <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}<span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
+      ${opts?.progress ? progressBlock(j) : ''}
       <div class="plats">${plats}</div>
       <div class="acts">
         ${makeButton(j)}

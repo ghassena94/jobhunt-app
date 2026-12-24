@@ -227,6 +227,8 @@ CAME_IN = ("alert", "hand")
 LEAD_SELECT = """
     SELECT l.*, a.status AS application_status,
            (SELECT MAX(n) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_versions,
+           (SELECT MAX(v.created_at) FROM cv_versions v WHERE v.lead_id = l.id) AS cv_at,
+           (SELECT MAX(d.created_at) FROM docs d WHERE d.lead_id = l.id AND d.kind = 'cover_letter') AS letter_at,
            (SELECT p.ws_check FROM postings p WHERE p.lead_id = l.id) AS ws_check,
            (SELECT p.facts FROM postings p WHERE p.lead_id = l.id) AS posting_facts,
            (SELECT json_extract(n.data, '$.score') FROM analyses n WHERE n.lead_id = l.id ORDER BY n.id DESC LIMIT 1) AS fit_score,

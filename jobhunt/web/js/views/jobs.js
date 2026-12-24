@@ -1,5 +1,5 @@
 import { esc } from '../util.js';
-import { card } from '../card.js';
+import { card, progressCard } from '../card.js';
 import { topBar } from './home.js';
 import { ALL_REASONS } from '../archive.js';
 import { SINCE, alertOnly, inWindow, isApplied, state } from '../state.js';
@@ -7,6 +7,7 @@ import { SINCE, alertOnly, inWindow, isApplied, state } from '../state.js';
 const score = j => j.fit_score ?? -1;
 
 // `mode`: "jobs" — the working jobs inside the date window (All jobs / From alerts); "saved" — saved jobs, any date;
+// "progress" — the jobs in progress (a CV or a letter, not applied to), the newest work first;
 // "archived" — the archived jobs, by reason. `over`: filters that differ from the page's (a count for another link).
 export function filtered(list, { mode = 'jobs', sort = state.F.sort, over = {} } = {}) {
   const F = { ...state.F, ...over }, q = F.q.toLowerCase();
@@ -25,6 +26,7 @@ export function filtered(list, { mode = 'jobs', sort = state.F.sort, over = {} }
   if (sort === 'score') r.sort((a, b) => score(b) - score(a) || newest(a, b));      // unscored jobs after, newest first
   if (sort === 'new') r.sort(newest);
   if (sort === 'co') r.sort((a, b) => a.company.localeCompare(b.company));
+  if (sort === 'work') r.sort((a, b) => (b.last_work_at || '').localeCompare(a.last_work_at || '') || b.id - a.id);
   return r;
 }
 
@@ -51,15 +53,17 @@ function chipGroup(key, opts, accent) {
 
 const TITLES = { all: 'All jobs', alerts: '📬 From email alerts' };
 
-export function renderJobs(main, { savedOnly = false, archivedOnly = false } = {}) {
+export function renderJobs(main, { savedOnly = false, archivedOnly = false, progressOnly = false } = {}) {
   const F = state.F;
-  const mode = archivedOnly ? 'archived' : savedOnly ? 'saved' : 'jobs';
-  const list = archivedOnly ? state.leads.filter(j => j.hidden) : savedOnly ? state.leads.filter(j => j.saved && !j.hidden) : state.leads.filter(j => !j.hidden);
+  const mode = archivedOnly ? 'archived' : savedOnly ? 'saved' : progressOnly ? 'progress' : 'jobs';
+  const list = archivedOnly ? state.leads.filter(j => j.hidden) : savedOnly ? state.leads.filter(j => j.saved && !j.hidden)
+    : progressOnly ? state.leads.filter(j => j.in_progress) : state.leads.filter(j => !j.hidden);
   const plats = [...new Set(state.leads.flatMap(j => j.platforms.map(p => p.name)))].sort();
-  const sort = savedOnly ? F.savedSort : F.sort;       // Saved has its own order: the analysis score first
+  const sort = progressOnly ? 'work' : savedOnly ? F.savedSort : F.sort;     // Saved has its own order: the analysis score first; In progress: the newest work
   const r = filtered(list, { mode, sort });             // a saved job is always shown under Saved
-  const head = archivedOnly ? '🗄 Archived jobs' : savedOnly ? '🔖 Saved jobs' : TITLES[F.scope] || 'All jobs';
+  const head = archivedOnly ? '🗄 Archived jobs' : savedOnly ? '🔖 Saved jobs' : progressOnly ? '⏳ In progress' : TITLES[F.scope] || 'All jobs';
   main.innerHTML = topBar() + `<h2 style="margin-top:6px">${head}</h2>
+  ${progressOnly ? '<p class="note">Jobs you made a CV or a cover letter for and have not applied to yet, the last worked on first. A job leaves this list when you mark it applied or archive it.</p>' : ''}
   ${archivedOnly ? '<p class="note">Out of every other list, never deleted. “Stale”: no alert for more than 60 days and never saved, given a CV, applied to or noted — a new alert brings it back. Restore brings any of them back.</p>' + undoLines() : ''}
   <div class="filters">
     ${archivedOnly ? chipGroup('reason', [['all', 'Any reason'], ...Object.entries(ALL_REASONS)], true)
@@ -70,11 +74,11 @@ export function renderJobs(main, { savedOnly = false, archivedOnly = false } = {
   <div class="filters">
     ${chipGroup('remote', [['all', 'Any remote'], ['fully', '🏠 Fully'], ['remote-first', '🔀 Remote-first']])}
     <select class="sel" id="plat" aria-label="Platform"><option value="all">All platforms</option>${plats.map(p => `<option ${F.plat === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
-    <select class="sel" id="sort" aria-label="Sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest first</option><option value="score" ${sort === 'score' ? 'selected' : ''}>Analysis score</option><option value="co" ${sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>
+    ${progressOnly ? '' : `<select class="sel" id="sort" aria-label="Sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest first</option><option value="score" ${sort === 'score' ? 'selected' : ''}>Analysis score</option><option value="co" ${sort === 'co' ? 'selected' : ''}>Company A–Z</option></select>`}
     ${mode === 'jobs' ? `<div class="fgroup"><button class="f ${F.hideDone ? 'on' : ''}" data-f="hideDone" data-val="toggle" title="Hide jobs you already applied to (archived jobs are only under “Archived”)">Hide applied</button></div>` : ''}
     <div class="fgroup" title="From the stored posting of a job — jobs without a posting are not shown"><button class="f ${F.max20 ? 'on' : ''}" data-f="max20" data-val="toggle">⏱ ≤ 20 h</button><button class="f ${F.hasPay ? 'on' : ''}" data-f="hasPay" data-val="toggle">💶 has pay</button></div>
     <span class="count">${r.length} of ${list.length} jobs</span>
   </div>
-  ${r.length ? `<div class="grid">${r.map(card).join('')}</div>` : `<div class="empty">${list.length ? (mode === 'jobs' && F.since !== 'all' ? 'No jobs match these filters — try a longer date window.' : 'No jobs match these filters.') : archivedOnly ? 'Nothing archived.' : savedOnly ? 'Nothing saved yet — use the bookmark on a job card.' : 'No jobs yet — “Fetch new jobs” reads your alert e-mails.'}</div>`}`;
+  ${r.length ? `<div class="grid">${r.map(progressOnly ? progressCard : card).join('')}</div>` : `<div class="empty">${list.length ? (mode === 'jobs' && F.since !== 'all' ? 'No jobs match these filters — try a longer date window.' : 'No jobs match these filters.') : archivedOnly ? 'Nothing archived.' : progressOnly ? 'Nothing in progress — a job shows here once you make a CV or a cover letter for it.' : savedOnly ? 'Nothing saved yet — use the bookmark on a job card.' : 'No jobs yet — “Fetch new jobs” reads your alert e-mails.'}</div>`}`;
   document.getElementById('scat').value = F.cat;
 }

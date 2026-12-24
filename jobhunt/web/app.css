@@ -119,6 +119,11 @@ a.nav{text-decoration:none}
 .dot{width:9px;height:9px;border-radius:50%;background:#ffb86b;flex:none;margin:0 4px}
 .dot.on{background:var(--accent)}
 .chip.cv{background:#9cee6922;color:var(--accent);text-decoration:none}
+.card .progress{font-size:12.5px;margin:6px 0 2px;display:grid;gap:3px}
+.card .progress .steps{display:flex;gap:10px;flex-wrap:wrap}
+.card .progress .done{color:var(--accent)}
+.card .progress .todo{color:var(--muted)}
+.card .progress .next a{color:inherit;font-weight:600}
 .chip.run{background:#6ec8ff1f;color:var(--hyb)}
 .chip.short{display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .chip.app{background:#6ec8ff1f;color:var(--hyb)}
