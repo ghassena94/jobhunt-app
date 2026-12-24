@@ -282,7 +282,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     for app in sorted((a for a in board if a["interview_in_days"] is not None and a["interview_in_days"] >= 0),
                       key=lambda a: a["interview"]["at"]):
         sections["interviews"].append(_item(app["lead_id"], app["company"], app["title"], app["category"],
-                                            _interview_detail(app), "Prep", "prep"))
+                                            _interview_detail(app), "Open", "activity"))   # the Prep tab is hidden for now
         listed.add(app["lead_id"])
     for app in board:                                         # … and the ones without a date: nothing else would ask
         if app["status"] == "interview" and not app["interview"]:

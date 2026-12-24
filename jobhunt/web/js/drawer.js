@@ -13,7 +13,8 @@ import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js'
 import { prepClick, renderPrepTab } from './views/preptab.js';
 import { companyPostingClick, companyPostingPanel } from './views/companyposting.js';
 
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['prep', 'Prep'], ['activity', 'Activity']];
+// The Prep tab (interview preparation) is hidden for now (owner, 24 Dec): its code stays; add ['prep', 'Prep'] back to show it.
+const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['activity', 'Activity']];
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 
@@ -189,8 +190,7 @@ function followUpPanel(d, board) {
   const kind = mailKind(a, board);
   if (kind === 'wait') {
     return `<div class="panel" id="followup" style="margin-top:12px"><div class="tag">E-mail</div>
-      <p class="note" style="margin:0">You are in the interview stage — nothing to chase. ${a.interview && board?.interview_in_days <= 0 ? 'The thank-you is out; a follow-up is fine from five days after the interview on.' : a.interview ? 'After the interview this is where the thank-you is drafted (within 24 hours is best).' : 'Add the interview’s date below: Today then counts down to it, and afterwards asks for the thank-you.'}
-      <a href="#/lead/${d.lead.id}/prep">Prepare for the interview →</a></p></div>`;
+      <p class="note" style="margin:0">You are in the interview stage — nothing to chase. ${a.interview && board?.interview_in_days <= 0 ? 'The thank-you is out; a follow-up is fine from five days after the interview on.' : a.interview ? 'After the interview this is where the thank-you is drafted (within 24 hours is best).' : 'Add the interview’s date below: Today then counts down to it, and afterwards asks for the thank-you.'}</p></div>`;
   }
   const mine = mail && (mail.kind || 'status') === kind;      // a draft of an earlier stage is not this stage's e-mail
   const to = mail?.to ? `<a href="mailto:${esc(encodeURIComponent(mail.to).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent(mail.subject))}&amp;body=${esc(encodeURIComponent(mail.text))}" id="followup-mailto" class="btn">Open in your mail app</a>` : '';
@@ -226,7 +226,7 @@ function renderActivity(body) {
     ${a ? '' : '<p class="note">Not tracked yet. Mark it applied, or pick a status and save.</p>'}
     ${board?.possibly_ghosted ? `<div class="okbox warn">👻 Probably ghosted: ${esc(board.ghosted_detail)}. Set the status to <b>ghosted</b> if you agree; nothing changes until you do. <button class="btn" id="act-ghost">Mark ghosted</button></div>` : ''}
     ${board?.follow_up_due ? '<div class="okbox warn">⏰ The follow-up date has come. After you followed up, move the date forward.</div>' : ''}
-    ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}. <a href="#/lead/${d.lead.id}/prep">Open Prep →</a></div>` : ''}
+    ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}.</div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
     ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown and the thank-you.</div>' : ''}
     <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'} <span class="chip" title="CV category">${esc(CATEGORY[d.lead.category] || d.lead.category)}</span>${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
