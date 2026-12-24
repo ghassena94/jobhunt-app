@@ -1,0 +1,28 @@
+% jobhunt-pages.sty: page breaks for resume.cls CVs. JobHunt loads it when it typesets a CV (TectonicCompiler);
+% the .tex files themselves do not name it, so they still compile anywhere without it.
+%  - A short section (at most .3 of a page, such as Skills or the Summary) is kept whole: it moves to the next
+%    page instead of leaving its heading, or a few lines, at the bottom of this one.
+%  - Each entry (rSubsection: a job, a degree, a project) is kept whole.
+%  - A longer section breaks between its entries, and its heading stays with its first entry.
+% A long section is not kept whole: moving it would leave much of a page blank and could add a page.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{jobhunt-pages}[2026/12/24 JobHunt page breaks for resume.cls]
+\newbox\jh@section
+\newbox\jh@entry
+\newdimen\jh@first          % height of the current section's first entry
+\newif\ifjh@infirst
+% Like needspace: start a new page unless #1 is left on this one.
+\def\jh@needspace#1{\par\penalty-100\begingroup\dimen@#1\relax
+  \dimen@ii\pagegoal\advance\dimen@ii-\pagetotal
+  \ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi\penalty-\@M\fi\endgroup}
+\AddToHook{env/rSection/before}{\par\global\jh@first\z@\global\jh@infirsttrue
+  \setbox\jh@section\vbox\bgroup\@beginparpenalty\@M}
+\AddToHook{env/rSection/after}{\par\egroup
+  \ifdim\dimexpr\ht\jh@section+\dp\jh@section\relax>.3\textheight
+    \jh@needspace{\dimexpr\jh@first+4\baselineskip\relax}\unvbox\jh@section
+  \else\box\jh@section\fi}
+\AddToHook{env/rSubsection/before}{\par\setbox\jh@entry\vbox\bgroup}
+\AddToHook{env/rSubsection/after}{\par\egroup
+  \ifjh@infirst\global\jh@first\dimexpr\ht\jh@entry+\dp\jh@entry\relax\global\jh@infirstfalse\fi
+  \box\jh@entry}
+\endinput

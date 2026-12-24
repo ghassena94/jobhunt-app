@@ -293,3 +293,41 @@ def test_the_workspaces_own_class_wins_over_the_bundled_one(tmp_path):
         "\\documentclass{resume}\\begin{document} body \\end{document}\n", tmp_path)
     assert result.ok, result.log
     assert "WORKSPACE CLASS IN USE" in pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text()
+
+
+# ---- page breaks: short sections and each entry stay on one page ------------------------------------------
+
+def test_page_break_rules_are_loaded_on_the_begin_document_line():
+    from jobhunt.cv.compile import with_page_breaks
+    tex = "\\documentclass{resume}\n% not here: \\begin{document}\n\\begin{document}\nx\n\\end{document}\n"
+    out = with_page_breaks(tex)
+    assert out.splitlines()[2] == "\\usepackage{jobhunt-pages}\\begin{document}"
+    assert len(out.splitlines()) == len(tex.splitlines())                # Overfull line numbers still match
+    assert with_page_breaks("no document here") == "no document here"
+
+
+def _cv(pad_pt: int) -> str:
+    def entry(n):
+        return (f"\\begin{{rSubsection}}{{Job {n}}}{{2020}}{{Company}}{{Berlin}}\n"
+                + "".join(f"\\item Entry {n} bullet {b} with enough words to fill a line of the page.\n" for b in range(5))
+                + "\\end{rSubsection}\n")
+    return ("\\documentclass{resume}\n\\name{Test}\n\\begin{document}\n"
+            f"\\vspace{{{pad_pt}pt}}\n"
+            "\\begin{rSection}{Experience}\n" + "".join(entry(n) for n in range(6)) + "\\end{rSection}\n"
+            "\\begin{rSection}{Technical Skills}\n"
+            + "".join(f"\\textbf{{Skill {n}:}} first, second, third\\\\\n" for n in range(5))
+            + "\\textbf{Skill end:} last line\n\\end{rSection}\n\\end{document}\n")
+
+
+@pytest.mark.tectonic
+def test_a_short_section_and_each_entry_stay_on_one_page(tmp_path):
+    compiler = TectonicCompiler(TECTONIC, tmp_path / "build")
+    for pad in range(0, 400, 50):
+        result = compiler.compile(_cv(pad), tmp_path)                  # no resume.cls here: the bundled one
+        assert result.ok, result.log
+        pages = [p.extract_text() for p in pypdf.PdfReader(io.BytesIO(result.pdf)).pages]
+        on = lambda text: [i for i, page in enumerate(pages) if text in page]
+        assert on("TECHNICAL SKILLS") == on("Skill end:"), f"pad {pad}: the skills section split"
+        for n in range(6):
+            assert on(f"Entry {n} bullet 0") == on(f"Entry {n} bullet 4"), f"pad {pad}: job {n} split"
+        assert on("EXPERIENCE") == on("Job 0"), f"pad {pad}: heading left alone"
