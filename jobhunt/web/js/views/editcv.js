@@ -5,13 +5,15 @@ import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { confirmDialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
+import { rich } from '../diff.js';
+import { tool } from './tools.js';
 
 let ctx = null, hooks = null;            // hooks: { busy(), show(versionId), render() }
 
 export function bindEdit(drawerCtx, callbacks) {
   ctx = drawerCtx;
   hooks = callbacks;
-  ctx.edit = ctx.edit || { open: false, at: null };          // at: { kind, id } — the one small form that is open
+  ctx.edit = ctx.edit || { at: null, shown: new Set() };     // at: { kind, id } — the one small form that is open; shown: the opened entries
 }
 
 const at = (kind, id) => ctx.edit.at && ctx.edit.at.kind === kind && ctx.edit.at.id === id;
@@ -25,13 +27,12 @@ function bulletRow(entry, b, i, n) {
       <div class="acts">${btn('save-bullet', 'Save — new version', 'The bullet reads like this in this CV. No AI request.', id, 'pri')}${btn('cancel', 'Cancel', 'Nothing changes')}</div>
       <p class="note">**two asterisks** make bold. The change is in this CV only.</p></li>`;
   }
-  const bank = b.in_bank ? '' : entry.local
+  const bank = b.in_bank ? '' : `<span class="edfrom">${entry.local
     ? '<span class="note" title="Save the project to your bank first — its bullets go with it.">this CV only</span>'
-    : btn('bank-bullet', 'Save to bank…', 'Opens the bullet for you to read. It is written into master_cv.tex only when you confirm.', `${id} data-entry="${esc(entry.entry_id)}"`);
-  return `<li class="edrow"><span class="edtext">${esc(b.text)}</span>
-    <span class="edacts">${i ? btn('move-bullet', '↑', 'Move this bullet up', `${id} data-dir="up"`) : ''}${i < n - 1 ? btn('move-bullet', '↓', 'Move this bullet down', `${id} data-dir="down"`) : ''}
-      ${btn('open', 'Edit', 'Rewrite this bullet by hand', `data-kind="bullet" ${id}`)}${bank}
-      ${btn('delete-bullet', '✕', 'A new version of this CV without this bullet. No AI request.', id)}</span></li>`;
+    : `<span class="note">this CV only</span> ${btn('bank-bullet', 'Save to bank…', 'Opens the bullet for you to read. It is written into master_cv.tex only when you confirm.', `${id} data-entry="${esc(entry.entry_id)}"`)}`}</span>`;
+  const icon = (action, label, title, data) => `<button class="edicon" data-ed="${action}" ${data} ${off()} title="${esc(title)}" aria-label="${esc(title)}">${label}</button>`;
+  return `<li class="edrow"><div class="edmain"><button class="edtext" data-ed="open" data-kind="bullet" ${id} ${off()} title="Click to rewrite">${rich(b.text)}</button>${bank}</div>
+    <span class="edacts">${icon('move-bullet', '↑', 'Move this bullet up', `${id} data-dir="up" ${i ? '' : 'disabled'}`)}${icon('move-bullet', '↓', 'Move this bullet down', `${id} data-dir="down" ${i < n - 1 ? '' : 'disabled'}`)}${icon('delete-bullet', '✕', 'Take this bullet out — a new version, no AI request', id)}</span></li>`;
 }
 
 function headingForm(action, entry, label) {
@@ -51,26 +52,30 @@ function entryBlock(section, entry, i, n) {
   const sub = [entry.right, entry.line2_left, entry.line2_right].filter(Boolean).map(esc).join(' · ');
   const bank = entry.local && !entry.in_bank && section.kind === 'projects'
     ? btn('bank-entry', 'Save to bank…', 'Writes this project — its heading and its bullets as they stand here — into master_cv.tex. Not committed.', `${id} data-title="${esc(entry.title)}"`) : '';
-  return `<div class="edentry">
-      <div class="edhead"><b>${esc(entry.title)}</b>${sub ? ` <span class="note">${sub}</span>` : ''}${entry.local ? ' <span class="chip" title="This entry is in this CV only — not in your bullet bank.">this CV only</span>' : ''}
-        <span class="edacts">${i ? btn('move-entry', '↑', 'Move this entry up in its section', `${id} data-dir="up"`) : ''}${i < n - 1 ? btn('move-entry', '↓', 'Move this entry down in its section', `${id} data-dir="down"`) : ''}
-          ${btn('open', 'Rename', 'Change the heading this CV prints — your bank keeps its own', `data-kind="rename" ${id}`)}${bank}
-          ${btn('delete-entry', 'Delete', 'A new version of this CV without this entry. No AI request.', `${id} data-title="${esc(entry.title)}"`)}</span></div>
+  const count = entry.bullets.length;
+  return `<details class="fold edentry" data-entry="${esc(entry.entry_id)}" ${ctx.edit.shown.has(String(entry.entry_id)) ? 'open' : ''}>
+      <summary><span class="fwords"><b>${esc(entry.title)}</b>${sub ? `<span class="note">${sub}</span>` : ''}</span><span class="fmeta">${entry.local ? '<span class="chip" title="This entry is in this CV only — not in your bullet bank.">this CV only</span>' : ''}${count} bullet${count === 1 ? '' : 's'}</span></summary>
+      <div class="fbody">
       ${at('rename', entry.entry_id) ? headingForm('save-rename', entry, 'Save heading — new version') : ''}
-      <ul class="edlist">${entry.bullets.map((b, k) => bulletRow(entry, b, k, entry.bullets.length)).join('')}</ul>
+      <ul class="edlist">${entry.bullets.map((b, k) => bulletRow(entry, b, k, count)).join('')}</ul>
       ${at('add-bullet', entry.entry_id)
         ? `<div class="edform"><textarea class="ta sm" id="ed-text" maxlength="600" placeholder="The new bullet, in your words"></textarea>
-            <div class="acts">${btn('save-add-bullet', 'Add — new version', 'The bullet is added to this entry, in this CV only. No AI request.', id, 'pri')}${btn('cancel', 'Cancel', 'Nothing changes')}</div></div>`
-        : btn('open', '+ Bullet', 'Add a bullet to this entry — in this CV only', `data-kind="add-bullet" ${id}`)}
-    </div>`;
+            <div class="acts">${btn('save-add-bullet', 'Add — new version', 'The bullet is added to this entry, in this CV only. No AI request.', id, 'pri')}${btn('cancel', 'Cancel', 'Nothing changes')}</div></div>` : ''}
+      <div class="edfoot">${btn('open', '+ Bullet', 'Add a bullet to this entry — in this CV only', `data-kind="add-bullet" ${id}`)}
+        ${btn('open', 'Change heading', 'Change the heading this CV prints — your bank keeps its own', `data-kind="rename" ${id}`)}
+        ${i ? btn('move-entry', '↑ Move up', 'Move this entry up in its section', `${id} data-dir="up"`) : ''}${i < n - 1 ? btn('move-entry', '↓ Move down', 'Move this entry down in its section', `${id} data-dir="down"`) : ''}${bank}
+        ${btn('delete-entry', 'Delete entry', 'A new version of this CV without this entry. No AI request.', `${id} data-title="${esc(entry.title)}"`, 'danger')}</div>
+      </div></details>`;
 }
+
+const allLabel = () => (ctx.version.editor.sections.flatMap(s => s.entries).every(e => ctx.edit.shown.has(String(e.entry_id))) ? 'Close all' : 'Open all');
 
 function sectionBlock(s) {
   const key = `data-key="${esc(s.key)}"`;
   return `<div class="edsection">
       <div class="edsechead"><span class="tag">${esc(s.title)}</span>
         <span class="edacts">${btn('open', '+ Entry', 'Add an entry to this section — in this CV only', `data-kind="add-entry" data-id="${esc(s.key)}"`)}
-          ${btn('delete-section', 'Delete section', 'A new version of this CV without this whole section. No AI request.', `${key} data-title="${esc(s.title)}"`)}</span></div>
+          ${btn('delete-section', 'Delete section', 'A new version of this CV without this whole section. No AI request.', `${key} data-title="${esc(s.title)}"`, 'danger')}</span></div>
       ${at('add-entry', s.key) ? headingForm('save-entry', { section: s.kind, section_title: s.kind === 'projects' ? s.section_title : '' }, 'Add entry — new version') : ''}
       ${s.entries.map((e, i) => entryBlock(s, e, i, s.entries.length)).join('')}
     </div>`;
@@ -80,16 +85,18 @@ export function editPanel(v) {
   const ed = v.editor;
   if (!ed || !ctx) return '';
   const missing = [['education', 'Education'], ['work', 'Work Experience']].filter(([k]) => !ed.sections.some(s => s.key === k));
-  return `<details class="panel editpanel" id="cv-edit" ${ctx.edit.open ? 'open' : ''}>
-      <summary><span class="tag">Edit this CV</span> <span class="note">delete, rewrite, add or move anything yourself — a new version at once, no AI</span></summary>
-      <p class="note">Every change here makes a new version of this CV immediately; the version before stays. Nothing is sent to the AI and your bullet bank is not changed — what you type is in this CV only, until you press “Save to bank”. The next “Regenerate” starts from the version you see.</p>
+  const entries = ed.sections.flatMap(s => s.entries), bullets = entries.reduce((n, e) => n + e.bullets.length, 0);
+  return tool({ name: 'edit', title: 'Edit this CV', cls: 'editpanel',
+    meta: `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${bullets} bullet${bullets === 1 ? '' : 's'} · by hand, no AI`, body: `
+      <div class="edintro"><p class="note">Open an entry, click a bullet to rewrite it. Each change is a new version at once; the one before stays, and your bullet bank changes only with “Save to bank”.</p>
+        ${entries.length ? `<button class="btn sm" data-ed="all">${allLabel()}</button>` : ''}</div>
       <div class="edsection">
-        <div class="edsechead"><span class="tag">Summary</span><span class="edacts">${at('summary', '') ? '' : btn('open', 'Edit', 'Rewrite the summary by hand', 'data-kind="summary" data-id=""')}
-          ${ed.summary ? btn('delete-section', 'Delete section', 'A new version of this CV without the summary. No AI request.', 'data-key="summary" data-title="Summary"') : ''}</span></div>
+        <div class="edsechead"><span class="tag">Summary</span><span class="edacts">${at('summary', '') || ed.summary ? '' : btn('open', '+ Summary', 'Rewrite the summary by hand', 'data-kind="summary" data-id=""')}
+          ${ed.summary ? btn('delete-section', 'Delete section', 'A new version of this CV without the summary. No AI request.', 'data-key="summary" data-title="Summary"', 'danger') : ''}</span></div>
         ${at('summary', '')
           ? `<div class="edform"><textarea class="ta" id="ed-text" maxlength="1500">${esc(ed.summary)}</textarea>
               <div class="acts">${btn('save-summary', 'Save — new version', 'The summary reads like this in this CV. No AI request.', '', 'pri')}${btn('cancel', 'Cancel', 'Nothing changes')}</div></div>`
-          : `<p class="edtext">${ed.summary ? esc(ed.summary) : '<span class="note">This CV has no summary.</span>'}</p>`}
+          : ed.summary ? `<button class="edtext" data-ed="open" data-kind="summary" data-id="" ${off()} title="Click to rewrite">${rich(ed.summary)}</button>` : '<p class="note">This CV has no summary.</p>'}
       </div>
       ${ed.sections.map(sectionBlock).join('')}
       <div class="edsection">
@@ -100,10 +107,11 @@ export function editPanel(v) {
         ${at('add-entry', 'projects:') ? `<label class="edform"><span class="note">Title of the new section</span><input class="inp" id="ed-new-section" maxlength="80" placeholder="e.g. Open Source"></label>
           ${headingForm('save-entry', { section: 'projects', section_title: '' }, 'Add entry — new version')}` : ''}
       </div>
-      ${ed.has_skills ? `<div class="edsection"><div class="edsechead"><span class="tag">Skills</span><span class="edacts">${btn('delete-section', 'Delete section', 'A new version of this CV without the skills section. No AI request.', 'data-key="skills" data-title="Skills"')}</span></div>
-        <p class="note">The items of the skills section are chosen by the AI — ask for a change in the feedback box.</p></div>` : ''}
-    </details>`;
+      ${ed.has_skills ? `<div class="edsection"><div class="edsechead"><span class="tag">Skills</span><span class="edacts">${btn('delete-section', 'Delete section', 'A new version of this CV without the skills section. No AI request.', 'data-key="skills" data-title="Skills"', 'danger')}</span></div>
+        <p class="note">The items of the skills section are chosen by the AI — ask for a change in the feedback box.</p></div>` : ''}` });
 }
+
+const entryIds = () => (ctx.version?.editor?.sections || []).flatMap(s => s.entries).map(e => String(e.entry_id));
 
 async function send(op, done) {
   const leadId = ctx.leadId;
@@ -111,19 +119,27 @@ async function send(op, done) {
   if (!ctx || ctx.leadId !== leadId) return;
   if (!r) return hooks.render();
   ctx.edit.at = null;
+  const before = entryIds();
   await hooks.show(r.version_id);
+  if (op.op === 'add_entry') entryIds().filter(id => !before.includes(id)).forEach(id => ctx.edit.shown.add(id));      // the new one is open
   toast(`CV v${ctx.version.n} — ${done}, no AI request`);
   hooks.render();
 }
 
-$('#drawer').addEventListener('toggle', e => { if (ctx?.edit && e.target.id === 'cv-edit') ctx.edit.open = e.target.open; }, true);
+$('#drawer').addEventListener('toggle', e => {
+  if (!ctx?.edit || !e.target.matches('.edentry') || !e.target.isConnected) return;
+  ctx.edit.shown[e.target.open ? 'add' : 'delete'](e.target.dataset.entry);
+  const all = $('[data-ed="all"]');
+  if (all) all.textContent = allLabel();
+}, true);
 
 $('#drawer').addEventListener('click', async e => {
   const t = e.target.closest('[data-ed]');
   if (!t || !ctx?.edit || !ctx.version) return;
   const d = t.dataset, action = d.ed;
   const text = () => ($('#ed-text')?.value || '').trim();
-  if (action === 'open') { ctx.edit.open = true; ctx.edit.at = { kind: d.kind, id: d.id }; hooks.render(); $('#ed-text, .edform .inp')?.focus(); return; }
+  if (action === 'all') { const all = [...document.querySelectorAll('.edentry')], on = all.some(el => !el.open); all.forEach(el => { el.open = on; }); return; }
+  if (action === 'open') { ctx.tool = 'edit'; ctx.edit.at = { kind: d.kind, id: d.id }; hooks.render(); $('#ed-text, .edform .inp')?.focus(); return; }
   if (action === 'cancel') { ctx.edit.at = null; return hooks.render(); }
   if (action === 'bank-bullet') {
     const b = ctx.version.editor.sections.flatMap(s => s.entries).flatMap(en => en.bullets).find(x => x.id === d.id);

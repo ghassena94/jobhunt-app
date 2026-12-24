@@ -352,7 +352,7 @@ posting* decides nothing by itself: "write in english even though the posting is
 buttons' own names work too: "EN please", "in DE". And when a comment talks about the language in words the app
 cannot read as a request ("german is fine", "change language", "bitte übersetzen"), it does not guess and does not
 stay silent: the CV follows the other rules and the yellow box says *This talks about a language, but the app could
-not read it as a request* — with **Switch to …**. Each version says its own language in its header (*v3 · English*);
+not read it as a request* — with **Switch to …**. Each version says its own language at the top of *What changed* (*v3 · English*);
 the line under the **Generate** button is about the *next* CV (*A new CV would be in: German — the posting is
 German*), and **Regenerate** says that it keeps the version's language. To never get German by itself: **Settings → Language → Always English**.
 
@@ -360,14 +360,14 @@ What the AI still cannot do in a CV run: look anything up on the internet.
 
 ## Projects for this job (when the posting wants something your bank does not show)
 
-In the CV studio of every job, below the feedback box: the panel **Projects for this job**. The yellow box
+In the CV studio of every job, below the feedback box: the card **Work on this CV**, row **Projects for this job**. The yellow box
 opens it for you when you asked for projects ("search for some data quality projects that fit and add them").
 It does two different things, and keeps them apart:
 
-**1 · Ideas — projects you could build.** Press **Suggest projects — 1 AI request**. You get two or three
+**Ideas to build.** Press **Suggest projects — 1 AI request**. You get two or three
 small projects that would close the gaps between this posting and your bullet bank: a title, what to build,
-the tools, which requirements of the posting it would show, a rough effort in hours, and why it fits. Each
-card says **idea — not on your CV**: an idea is something to *do*. It is never put on a CV and never into
+the tools, which requirements of the posting it would show, a rough effort in hours, and why it fits. Click an
+idea to open or close it. An idea is something to *do*. It is never put on a CV and never into
 your bank by the app. The ideas are kept with the job (opening the panel again costs nothing); **More ideas**
 is one more request and brings different ones.
 
@@ -379,7 +379,7 @@ fill it in from the idea. **Not yet · +7** moves the date a week; **Drop the pl
 fact: it is in no CV, no AI request and not in your bank, and the to-do ends only when you write, in your own
 words, what you built.
 
-**2 · Your own project.** Write in the box what you actually built — a sentence is enough:
+**Your own project.** Write in the box what you actually built — a sentence is enough:
 
 > built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN,
 > Python, scikit-learn
@@ -415,12 +415,21 @@ When a version is longer, **2 pages** stands beside the version buttons with **M
 request that shortens bullets and takes out the least important ones. The new version lists every bullet it took
 out or shortened ("Taken out in this version: …"). Or take out what you do not need yourself under *Edit this CV*.
 
-**Edit this CV.** Below the result, *Edit this CV* shows the CV piece by piece. Every click makes a new version at
+**Work on this CV.** One card below the feedback box holds four rows: *What changed*, *Edit this CV*, *Projects for
+this job* and *Header & section titles*. Click a row to open it; the one that was open closes. The head of the open row
+stays in sight while you scroll, so you can close it from anywhere. How a version came about (your comment, what the app
+changed itself, why the AI made it this way) is at the top of *What changed*; a box of its own appears only when
+something needs you, such as a request that was not done.
+
+*Make CV* and *Ask the AI for a change* close and open the same way, each on its own. The app remembers in this browser
+which ones you closed, for every job. A running request and its errors stay visible when *Make CV* is closed.
+
+**Edit this CV** shows your CV as an outline: click an entry to open it (or **Open all**). Every change makes a new version at
 once — no AI request, and your bullet bank is not changed:
-- **✕ / Delete / Delete section** — a bullet, an entry (also a degree or a job), or a whole section (summary and
+- **✕ / Delete entry / Delete section** — a bullet, an entry (also a degree or a job), or a whole section (summary and
   skills too);
-- **Edit** — rewrite a bullet or the summary by hand (`**two asterisks**` make bold);
-- **Rename** — the heading this CV prints for an entry (title, the text beside it, the second line);
+- **Click a bullet or the summary** — rewrite it by hand (`**two asterisks**` make bold);
+- **Change heading** — the heading this CV prints for an entry (title, the text beside it, the second line);
 - **+ Bullet**, **+ Entry**, **+ Entry in a new section** — your own text; a project needs at least one bullet;
 - **↑ ↓** — move a bullet inside its entry, or an entry inside its section.
 What you add is marked *this CV only*. **Save to bank…** writes a bullet (into its entry) or a whole project you
