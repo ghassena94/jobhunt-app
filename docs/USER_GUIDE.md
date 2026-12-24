@@ -341,6 +341,11 @@ the new text, in a few seconds. For every new CV and cover letter at once: **Set
 German CV a title is translated ("Projects" → "Projekte"). The e-mail address cannot be given another text —
 a recruiter's system must be able to read it.
 
+**Address and phone number.** **Settings → CV layout → Address and phone**: type the new postal address or
+phone number (empty = as in your CV file) and press **Save layout**. Every new CV and cover letter prints them;
+the e-mail and the links stay as they are, and the AI cannot change them. A CV made before keeps its old header
+until you open it and press **Apply** under *Header & section titles* — the new version says what changed.
+
 **Why is my CV German?** Under the comment of every result: *Language of this CV: German — the posting is
 German*, with **Switch to English**. A comment can ask for the language in plain words — "make it
 English", "in english please", "auf Deutsch bitte", "German version", "write it in German", "language: German".

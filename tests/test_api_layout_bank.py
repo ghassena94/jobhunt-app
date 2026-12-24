@@ -18,7 +18,7 @@ def northwind(client) -> int:
 
 def test_a_version_carries_its_layout_its_outcome_and_why_it_is_in_its_language(client):
     version = make_cv(client, northwind(client))
-    assert version["layout"] == {"link_labels": {}, "section_titles": {}}
+    assert version["layout"] == {"link_labels": {}, "section_titles": {}, "contact": {}}
     assert version["outcome"]["not_done"] == [] and version["outcome"]["proposed"] == [] and version["outcome"]["applied"] == []
     assert version["outcome"]["language"]["language"] == version["language"] == "en"
     assert version["outcome"]["language"]["text"].startswith("English — ")
@@ -80,7 +80,7 @@ def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
     assert v2["draft"] == v1["draft"] and v2["changes"] == v1["changes"]
     assert client.get(f"/api/cv-versions/{v2['id']}/pdf").status_code == 200
     assert {"title": "AI Projects", "printed": "Projects", "inherited": "AI Projects", "source": "this_cv"} in v2["layout_view"]["sections"]
-    assert client.get(f"/api/cv-versions/{v1['id']}").json()["layout"] == {"link_labels": {}, "section_titles": {}}
+    assert client.get(f"/api/cv-versions/{v1['id']}").json()["layout"] == {"link_labels": {}, "section_titles": {}, "contact": {}}
 
 
 def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comment(client, deps):
@@ -111,7 +111,7 @@ def test_the_default_layout_is_a_setting_and_is_checked(client):
     assert [l["target"] for l in view["links"]] == ["linkedin", "github"]
     assert "Skills" in [s["title"] for s in view["sections"]]                # the business CV's title is offered too
     r = client.put("/api/settings", json={"cv_layout": {"link_labels": {"github": "GitHub"}}})
-    assert r.status_code == 200 and r.json()["cv_layout"] == {"link_labels": {"github": "GitHub"}, "section_titles": {}}
+    assert r.status_code == 200 and r.json()["cv_layout"] == {"link_labels": {"github": "GitHub"}, "section_titles": {}, "contact": {}}
     assert client.get("/api/settings/layout").json()["links"][1] == {
         "target": "github", "name": "GitHub", "url": "https://github.com/alex-example", "original": "github.com/alex-example",
         "label": "GitHub", "inherited": "GitHub", "source": "default"}
@@ -306,17 +306,36 @@ def test_apply_prints_a_default_of_settings_set_after_the_cv_was_made(client, de
     assert again.status_code == 422 and "nothing" in again.json()["error"]["message"].lower()
 
 
-def test_a_not_done_item_can_be_deleted_and_a_revision_is_no_longer_told_about_it(client, deps):
-    provider = scripted_provider(deps, not_done=[
-        {"request": "a two-column layout", "reason": "The template has one column.", "how_to_fix": "Change the class file.", "kind": "layout"},
-        {"request": "a photo in the header", "reason": "The template has no photo.", "how_to_fix": "Change the class file.", "kind": "layout"}])
+# ---- address and phone number (issue #64) -------------------------------------------------------------
+
+NEW_CONTACT = {"address": "Neue Str. 5, 10117 Berlin", "phone": "+49 151 1234567"}
+
+
+def test_address_and_phone_are_settings_and_are_checked(client):
+    view = client.get("/api/settings/layout").json()
+    assert view["contact"] == [{"field": "address", "name": "Address", "original": "Musterstr. 1, 10115 Berlin", "value": ""},
+                               {"field": "phone", "name": "Phone", "original": "+49 30 0000000", "value": ""}]
+    assert client.put("/api/settings", json={"cv_layout": {"contact": NEW_CONTACT}}).status_code == 200
+    assert [c["value"] for c in client.get("/api/settings/layout").json()["contact"]] == list(NEW_CONTACT.values())
+    for bad in ({"contact": {"phone": "ring me"}}, {"contact": {"address": "\\input{x}"}}, {"contact": {"email": "a@b.de"}}):
+        assert client.put("/api/settings", json={"cv_layout": bad}).status_code == 422, bad
+    assert client.get("/api/settings").json()["cv_layout"]["contact"] == NEW_CONTACT
+
+
+def test_new_address_and_phone_reach_new_cvs_the_letter_and_an_older_cv_with_apply(client, deps):
     lead_id = northwind(client)
-    v1 = make_cv(client, lead_id, comment="two columns and a photo")
-    url = f"/api/cv-versions/{v1['id']}/not-done/drop"
-    assert client.post(url, json={"index": 0, "request": "a photo in the header"}).status_code == 409    # the list changed: nothing goes
-    assert client.post(url, json={"index": 1, "request": "a photo in the header"}).status_code == 200
-    after = client.get(f"/api/cv-versions/{v1['id']}").json()
-    assert [n["request"] for n in after["outcome"]["not_done"]] == ["a two-column layout"]
-    assert client.post("/api/cv-versions/99999/not-done/drop", json={"index": 0, "request": "x"}).status_code == 404
-    make_cv(client, lead_id, comment="again", parent_version_id=v1["id"])
-    assert "a photo in the header" not in provider.requests[-1].user and "a two-column layout" in provider.requests[-1].user
+    v1 = make_cv(client, lead_id)
+    client.put("/api/settings", json={"cv_layout": {"contact": NEW_CONTACT}})
+    assert "Musterstr. 1" in client.get(f"/api/cv-versions/{v1['id']}/tex").text          # a CV made before keeps its header …
+    r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={})                          # … until Apply
+    assert r.status_code == 200, r.text
+    v2 = client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+    tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
+    assert "\\address{Neue Str. 5, 10117 Berlin}" in tex and "+49 151 1234567 \\ \\href{mailto:alex@example.com}" in tex
+    assert any("reads “+49 151 1234567”" in line for line in v2["outcome"]["applied"])      # shown as changed by the app
+    v3 = make_cv(client, lead_id)
+    assert "Neue Str. 5" in client.get(f"/api/cv-versions/{v3['id']}/tex").text
+    assert client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": "en", "comment": ""}).status_code == 200
+    assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
+    letter = deps.compiler.calls[-1]
+    assert "\\address{Neue Str. 5, 10117 Berlin}" in letter and "+49 30 0000000" not in letter

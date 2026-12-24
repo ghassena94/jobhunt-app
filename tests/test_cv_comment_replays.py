@@ -78,7 +78,7 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     assert fact["bullet_id"] in [p["bullet_id"] for p in v5["outcome"]["proposed"]]     # the fact of run 4 did not fall out
     assert any("impact of data cleaning on machine learning" in t for t in texts)
     assert v5["layout"] == {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"},
-                            "section_titles": {"AI Projects": "Projects"}}
+                            "section_titles": {"AI Projects": "Projects"}, "contact": {}}
 
     # the feedback chain: every earlier comment reaches the model, the first one as the Comment
     user = provider.requests[-1].user

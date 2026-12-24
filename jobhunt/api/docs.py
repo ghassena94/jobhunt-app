@@ -137,8 +137,9 @@ def _letter(deps, lead_id: int) -> dict:
 
 
 def _header(deps, lead: dict, profile) -> str:
-    """The letter's header is the CV's: the link texts of Settings, and what the job's newest CV changed."""
-    from ..cv.layout import Layout, apply_links
+    """The letter's header is the CV's: the link texts, address and phone number of Settings, and what the
+    job's newest CV changed."""
+    from ..cv.layout import Layout, apply_header
     layout = deps.default_layout()
     versions = deps.store.list_versions(lead["id"])
     if versions:
@@ -146,7 +147,7 @@ def _header(deps, lead: dict, profile) -> str:
             layout = layout.merged(Layout.parse(deps.store.get_version(versions[-1]["id"])["layout"]))
         except ValueError:
             pass
-    return apply_links(profile.preamble, layout.link_labels)
+    return apply_header(profile.preamble, layout)
 
 
 def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:

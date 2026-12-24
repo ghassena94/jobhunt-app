@@ -141,3 +141,48 @@ def test_a_link_in_a_comment_line_of_the_header_is_not_a_link_of_the_cv(profile)
     assert [l.target for l in links(preamble)] == ["linkedin", "github"]
     out = apply_links(preamble, {"linkedin": "LinkedIn"})
     assert LINKEDIN + "{LinkedIn}" in out and "% \\href{https://linkedin.com/in/old}{old}" in out
+
+
+# ---- postal address and phone number ----------------------------------------------------------------
+
+from jobhunt.cv.layout import apply_contact, contact  # noqa: E402
+
+HYBRID = ("\\name{Alex}\n\\address{Dankelmannstr. 47, 14059 Berlin}\n"
+          "\\address{+49 176 93162261 \\ \\href{mailto:a@b.de}{a@b.de}}\n"
+          "% \\address{Old Street 1}\n\\address{\\href{https://github.com/a}{github.com/a}}\n")
+
+
+def test_the_address_and_phone_of_the_header_are_found(profile):
+    assert contact(profile.preamble) == {"address": "Musterstr. 1, 10115 Berlin", "phone": "+49 30 0000000"}
+    assert contact(HYBRID) == {"address": "Dankelmannstr. 47, 14059 Berlin", "phone": "+49 176 93162261"}
+
+
+def test_address_and_phone_are_replaced_and_the_rest_stays(profile):
+    tex = render_cv(profile, profile.base_draft, Layout(contact={"address": "Neue Str. 5, 10117 Berlin", "phone": "+49 151 1234567"}))
+    assert "\\address{Neue Str. 5, 10117 Berlin}" in tex
+    assert "\\address{+49 151 1234567 \\ \\href{mailto:alex@example.com}{alex@example.com}}" in tex
+    assert "Musterstr." not in tex and "+49 30 0000000" not in tex
+    assert LINKEDIN + "{linkedin.com/in/alex-example}" in tex
+
+
+def test_one_field_alone_and_a_comment_is_not_touched():
+    out = apply_contact(HYBRID, {"phone": "0176 1234567"})
+    assert "\\address{0176 1234567 \\ \\href{mailto:a@b.de}{a@b.de}}" in out
+    assert "Dankelmannstr. 47" in out and "% \\address{Old Street 1}" in out
+
+
+def test_a_header_without_them_is_left_as_it_is():
+    bare = "\\name{Alex}\n\\address{\\href{mailto:a@b.de}{a@b.de}}\n"
+    assert contact(bare) == {} and apply_contact(bare, {"address": "X 1", "phone": "+49 30 1234567"}) == bare
+
+
+def test_address_and_phone_are_plain_text():
+    assert apply_contact(HYBRID, {"address": "Str. 1 & Co_2"}).count("\\address{Str. 1 \\& Co\\_2}") == 1
+    for bad in ({"address": "\\input{/etc/passwd}"}, {"phone": "call me"}, {"phone": "12345"}, {"street": "x"}):
+        with pytest.raises(ValueError):
+            Layout.parse({"contact": bad})
+    assert Layout.parse({"contact": {"address": "  ", "phone": ""}}) == Layout()
+
+
+def test_contact_of_settings_and_a_cv_merge():
+    assert Layout(contact={"phone": "+49 30 1234567"}).merged(Layout(link_labels={"github": "GitHub"})).contact == {"phone": "+49 30 1234567"}

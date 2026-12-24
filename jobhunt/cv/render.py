@@ -12,7 +12,7 @@ from ..profile import HEADER_ONLY, Profile
 from ..richtext import rich_to_tex, tex_escape
 from ..language import percent_style
 from .draft import CvDraft
-from .layout import FIXED_TITLES, Layout, apply_links
+from .layout import FIXED_TITLES, Layout, apply_header
 
 RULE = "%" + "-" * 70 + "\n"
 
@@ -206,9 +206,9 @@ def printed_sections(profile: Profile, draft: CvDraft, layout: Layout | None = N
 
 
 def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str:
-    """`layout`: the link texts of the header and the section titles the user changed."""
+    """`layout`: the link texts, address and phone number of the header and the section titles the user changed."""
     printed = _Printed(draft.language, layout)
-    preamble = apply_links(document_preamble(profile.preamble, draft.language), (layout or Layout()).link_labels)
+    preamble = apply_header(document_preamble(profile.preamble, draft.language), layout)
 
     def entries_block(entries) -> str:
         out = []
