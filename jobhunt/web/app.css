@@ -487,14 +487,9 @@ iframe.letterpdf{width:100%;height:78vh;min-height:520px;border:0;border-radius:
 .factbox{border:1px solid #6ec8ff55;background:#6ec8ff12;border-radius:10px;padding:12px 14px;font-size:13px;margin:10px 0}
 .factbox>b{color:var(--hyb)}
 .factbox li{background:#00000033;border-left:3px solid var(--hyb);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
-#cv-result .okbox{margin:10px 0}
-#cv-result .okbox ul{margin:6px 0 0}
+:is(#cv-result,.tool.tool) .okbox{margin:10px 0}
+:is(#cv-result,.tool.tool) .okbox ul{margin:6px 0 0}
 .fromc{color:var(--hyb);text-transform:none;letter-spacing:0;font-size:10.5px;white-space:nowrap}
-.layoutpanel summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.layoutpanel summary::-webkit-details-marker{display:none}
-.layoutpanel summary::before{content:"▸";color:var(--muted)}
-.layoutpanel[open] summary::before{content:"▾"}
-.layoutpanel.flash{border-color:var(--accent)}
 .layoutpanel .facts label .note{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 pre.diff{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfcfcf;background:#1a1a1a;border-radius:10px;padding:10px 12px;margin:8px 0;max-height:260px;overflow:auto}
 pre.diff .dadd{color:#b9f293;background:#9cee6914;display:inline-block;width:100%}
@@ -502,10 +497,9 @@ pre.diff .ddel{color:#ff9d9d}
 pre.diff .dat{color:var(--dim)}
 /* Projects for this job */
 .projects ul.ideas,.projects ul.pdrafts{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:10px}
-.projects .idea{border:1px dashed #b388ff66;background:#b388ff10;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.projects .idea{border:1px dashed #b388ff66;background:#b388ff10;margin:0}
+.projects .idea>.fbody{font-size:13px;display:flex;flex-direction:column;gap:7px;padding:0 12px 12px}
 .projects .idea.on{border-style:solid;border-color:#b388ff}
-.projects .ihead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.projects .chip.idea-tag{color:#d3bcff;border-color:#b388ff66}
 .projects .idea .btn{align-self:flex-start}
 .projects .pdraft{border:1px solid #333;background:#00000026;border-radius:10px;padding:12px}
 .projects .projgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
@@ -622,21 +616,66 @@ pre.diff .dat{color:var(--dim)}
 .chip.projchip .x:disabled{opacity:.4;cursor:default}
 /* “Use in this CV … in the place of” — the other projects of the CV as small choices */
 /* “Edit this CV” — the CV piece by piece, each with its small actions */
-.editpanel .edsection{border-top:1px solid #2a2a2a;margin-top:12px;padding-top:10px}
-.editpanel .edsechead,.editpanel .edhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.editpanel .edacts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
-.editpanel .edacts .btn.sm,.editpanel .edentry>.btn.sm{margin-top:0;padding:2px 7px}
-.editpanel .edentry{margin:10px 0 0;padding:8px 10px;background:#ffffff08;border-radius:10px}
-.editpanel .edlist{list-style:disc;margin:6px 0 6px;padding-left:18px}
-.editpanel .edrow{font-size:13px;margin:5px 0}
-.editpanel .edrow .edacts{float:right;margin-left:8px}
-.editpanel .edrow::after{content:"";display:block;clear:both}
-.editpanel .edrow.editing{list-style:none;margin-left:-18px}
-.editpanel .edtext{font-size:13px}
+.editpanel .edintro{display:flex;gap:12px;align-items:flex-start}.editpanel .edintro p{margin:0;flex:1}.editpanel .edintro .btn{margin:0;flex:none}
+.editpanel .edsection{margin-top:18px}
+.editpanel .edsechead{display:flex;align-items:center;gap:8px;min-height:26px;margin-bottom:6px}
+.editpanel .edsechead .tag{color:var(--text);font-weight:600}
+.editpanel .edsechead .edacts{margin-left:auto;display:flex;gap:4px}
+.editpanel .btn.sm{margin-top:0}
+.editpanel .edlist{list-style:none;margin:0;padding:0}
+.editpanel .edrow{display:flex;gap:6px;align-items:flex-start;border-radius:8px;transition:background .12s}
+.editpanel .edrow:is(:hover,:focus-within){background:#ffffff0a}
+.editpanel .edrow.editing{display:block;padding:6px}
+.editpanel .edmain{flex:1;min-width:0}
+.editpanel .edtext{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 8px;font-size:13px;line-height:1.45;cursor:text}
+.editpanel .edsection>.edtext:hover{background:#ffffff0a}
+.editpanel .edfrom{display:flex;align-items:center;gap:8px;padding:0 8px 7px}
+.editpanel .edrow .edacts{display:flex;flex:none;padding:4px 4px 0 0;opacity:.35;transition:opacity .12s}
+.editpanel .edrow:is(:hover,:focus-within) .edacts{opacity:1}
+@media (hover:none){.editpanel .edrow .edacts{opacity:1}}
+.edicon{border:0;background:none;color:#cfcfcf;width:26px;height:26px;border-radius:7px;font-size:13px;display:grid;place-items:center}
+.edicon:not([disabled]):hover{background:#3a3a3a;color:#fff}.edicon[disabled]{opacity:.25;cursor:default}
+.editpanel .edfoot{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid #ffffff12;margin-top:6px;padding-top:9px}
 .editpanel .edform{display:grid;gap:6px;margin:8px 0}
 .editpanel .edform .ta{margin-top:0}
-.acts.swapline{align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
-.acts.swapline .btn{font-size:12.5px;padding:3px 9px}
+.side2 .acts{flex-wrap:wrap;align-items:center}.side2 .acts .btn{white-space:nowrap}.swapline .btn.btn{white-space:normal}
+.btn.danger{border-color:transparent;color:#b98f8f}.btn.danger:not([disabled]):hover{border-color:#ff7b7b66;color:#ffb3b3;background:#ff7b7b14}
+.editpanel .edfoot .danger{margin-left:auto}
+/* a small thing that opens: an entry of the CV, an idea */
+.fold{background:#ffffff08;border:1px solid #ffffff0d;border-radius:11px;margin-top:6px;transition:border-color .15s,background .15s}
+.fold:hover,.fold[open]{border-color:#ffffff24}
+.fold>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;border-radius:11px;font-size:13.5px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .18s;flex:none;margin:0 3px}
+.fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.fwords{min-width:0;display:flex;flex-direction:column;gap:1px}
+.fwords .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmeta{margin-left:auto;flex:none;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px}
+.fbody{padding:0 8px 10px}
+/* the tools of the CV studio: one card, one row open at a time, the open one's head stays in sight */
+.tools{padding:14px 8px 8px}.tools>.tag{padding:0 8px 8px}
+.tools:has(>[data-section]){padding-top:8px}.tools>#run-box:not(:empty){padding:0 8px 8px}
+.tool+.tool{border-top:1px solid #2c2c2c}
+.tool>summary{display:flex;align-items:center;gap:12px;padding:11px 8px;cursor:pointer;list-style:none;border-radius:11px;transition:background .15s}
+.tool>summary::-webkit-details-marker{display:none}
+.tool>summary:hover{background:#2b2b2b}
+.tool[open]>summary{position:sticky;top:0;z-index:3;background:#292929;box-shadow:0 8px 14px -10px #000c}
+.ticon{width:32px;height:32px;border-radius:9px;background:#ffffff0d;color:var(--muted);display:grid;place-items:center;flex:none;transition:background .15s,color .15s}
+.ticon svg{width:17px;height:17px}
+.tool[open] .ticon{background:#9cee6922;color:var(--accent)}
+.twords{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+.twords>b{font-size:14px;font-weight:600}
+.twords .sincecount{margin:0;font-size:inherit}
+.tchev{color:var(--muted);flex:none}.tchev svg{display:block;width:18px;height:18px;transition:transform .2s}
+.tool[open] .tchev svg{transform:rotate(180deg)}
+.tool.flash>summary{outline:1px solid var(--accent)}
+.tbody{padding:12px 8px 14px}
+.tbody>.projline{margin:0 0 14px}.tbody .fold .rationale{margin:0 4px}
+@supports selector(::details-content){@media (prefers-reduced-motion:no-preference){
+  .tool[open]>.tbody,.fold[open]>.fbody{animation:unfold .18s ease-out}
+}}
+@keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
+@media (max-width:820px){.fold>summary{flex-wrap:wrap}.fwords{flex:1 1 60%}.fwords .note{white-space:normal}}
 .sincecount{color:var(--accent);font-size:13px;margin-left:6px}
 .layoutpanel .note.warn{display:block;margin-top:4px;color:#ffcf9a}
 /* first-run setup page (#/setup) */

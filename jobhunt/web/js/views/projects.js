@@ -9,6 +9,7 @@ import { act, api } from '../api.js';
 import { dialog } from '../dialog.js';
 import { diffHtml } from '../bank.js';
 import { refreshMeta, state } from '../state.js';
+import { showTool, tool } from './tools.js';
 
 let ctx = null;
 let hooks = { render() {}, async showVersion() {} };
@@ -25,21 +26,20 @@ export async function bindProjects(drawerCtx, callbacks) {
     const loaded = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
     if (ctx.leadId !== leadId) return;                 // another job was opened meanwhile: not its panel
     ctx.projects = loaded;
-    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {} };
+    ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {}, view: '', shown: null };
   }
 }
 
 export function openProjects(flash = true) {
-  ctx.projectsOpen = true;
+  ctx.tool = 'projects';
   hooks.render();
-  const panel = $('#cv-projects');
-  if (panel && flash) { panel.scrollIntoView({ block: 'start' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
+  if (flash) showTool('projects');
 }
 
 // "Done? Write what you built" — the idea is the starting point, "You said" is empty: the user writes it.
 export function startBuilt(ideaId) {
   if (!ctx?.proj || !ctx.projects?.ideas.some(i => i.id === ideaId)) return openProjects();
-  Object.assign(ctx.proj, { idea: ideaId, said: '' });
+  Object.assign(ctx.proj, { idea: ideaId, said: '', view: 'own' });
   openProjects();
   const box = $('#proj-said');
   if (box) { box.placeholder = 'What did you build? In your own words, as something done: "I built …"'; box.scrollIntoView({ block: 'center' }); box.focus(); }
@@ -49,7 +49,7 @@ export function startBuilt(ideaId) {
 export async function moveBullet(versionId, bulletId) {
   if (!ctx.proj || ctx.proj.busy) return;              // one request at a time (a double click is one)
   const leadId = ctx.leadId;
-  ctx.proj.busy = 'draft';
+  Object.assign(ctx.proj, { busy: 'draft', view: 'own' });
   openProjects();
   const r = await act(api('POST', `/leads/${leadId}/projects/drafts`, { version_id: versionId, bullet_id: bulletId }));
   if (ctx.leadId !== leadId) return;
@@ -89,15 +89,17 @@ function planLine(idea) {
 
 function ideaCard(idea) {
   const picked = ctx.proj.idea === idea.id;
-  return `<li class="idea ${picked ? 'on' : ''}">
-      <div class="ihead"><b>${esc(idea.title)}</b><span class="chip" title="A rough estimate">~${esc(idea.effort_hours)} h</span><span class="chip idea-tag">idea — not on your CV</span></div>
+  const shown = ctx.proj.shown ? ctx.proj.shown.has(idea.id) : idea === ctx.projects.ideas[0];
+  return `<li><details class="fold idea ${picked ? 'on' : ''}" data-idea="${idea.id}" ${shown ? 'open' : ''}>
+      <summary><b>${esc(idea.title)}</b><span class="fmeta">${picked ? '<span class="chip good">✓ starting point</span>' : ''}${idea.todo ? `<span class="chip plan-tag">${idea.todo.done_on ? 'built ✓' : '🛠 planned'}</span>` : ''}<span title="A rough estimate">~${esc(idea.effort_hours)} h</span></span></summary>
+      <div class="fbody">
       <div>${esc(idea.what_to_build)}</div>
       <div class="chips">${idea.tools.map(t => `<span class="chip kw">${esc(t)}</span>`).join('')}</div>
       ${idea.shows.length ? `<div class="note"><b>Shows:</b> ${idea.shows.map(esc).join(' · ')}</div>` : ''}
       <div class="note"><b>Why it fits:</b> ${esc(idea.why_it_fits)}</div>
       <button class="btn sm" data-proj="pick" data-id="${idea.id}" title="Nothing is sent. The idea stays an idea — it is never a fact about you. You then write what YOU built.">${picked ? '✓ Starting point' : 'Start from this idea'}</button>
       ${planLine(idea)}
-    </li>`;
+    </div></details></li>`;
 }
 
 function targetOptions(draft) {
@@ -169,29 +171,30 @@ function draftCard(draft) {
     </li>`;
 }
 
-export function projectsPanel() {
+// `inCv`: the projects the shown version prints, each with its ✕ (HTML of the CV tab)
+export function projectsPanel(inCv = '') {
   if (!ctx || !ctx.projects) return '';
   const { ideas, drafts } = ctx.projects, s = ctx.proj;
   const open = drafts.filter(d => !d.written).length, inBank = drafts.length - open;
   const picked = ideas.find(i => i.id === s.idea);
   const off = !connected() || !!s.busy;
   const count = [ideas.length ? `${ideas.length} idea${ideas.length === 1 ? '' : 's'}` : '', open ? `${open} draft${open === 1 ? '' : 's'}` : '', inBank ? `${inBank} in your bank` : ''].filter(Boolean).join(' · ');
-  return `<details class="panel layoutpanel projects" id="cv-projects" ${ctx.projectsOpen ? 'open' : ''}>
-      <summary><span class="tag">Projects for this job</span> <span class="note">${count || 'ideas for projects to build — and your own project as a new entry of your bank'}</span></summary>
-      <div class="tag">1 · Ideas — projects you could build</div>
-      <p class="note">What this posting asks for and your bullet bank does not show yet, as small projects to <b>do</b>. An idea is never put on a CV and never into your bank — only something you built is.</p>
-      ${ideas.length ? `<ul class="ideas" id="proj-ideas">${ideas.map(ideaCard).join('')}</ul>` : ''}
-      <div class="acts"><button class="btn ${ideas.length ? '' : 'pri'}" data-proj="ideas" ${off ? 'disabled' : ''}>${s.busy === 'ideas' ? 'Asking…' : ideas.length ? 'More ideas — 1 AI request' : 'Suggest projects — 1 AI request'}</button>
-        ${ctx.detail.posting ? '' : '<span class="note amber">No posting yet — the ideas would come from the job title only.</span>'}</div>
-      <div class="tag" style="margin-top:16px">2 · Your own project</div>
-      <p class="note">Write what you actually built. One AI request turns it into an entry (title, type line, 1–3 bullets); the app then marks every word that is not from your text, for you to read.</p>
+  const view = s.view || (drafts.length || s.said || s.idea ? 'own' : 'ideas');
+  const tab = (key, label, n) => `<button class="f ${view === key ? 'on' : ''}" data-proj="view" data-view="${key}" aria-pressed="${view === key}">${label}${n ? ` (${n})` : ''}</button>`;
+  const own = `<p class="note">Write what you actually built. One AI request turns it into an entry; the app marks every word that is not from your text, for you to read.</p>
       ${picked ? `<p class="note pickline">Starting from the idea <b>“${esc(picked.title)}”</b> — background for the AI only. <button class="btn small" data-proj="unpick">✕ without the idea</button></p>` : ''}
       <textarea id="proj-said" class="ta" maxlength="2000" placeholder='e.g. "built an end-to-end pipeline that tests the impact of data cleaning on ML models downstream, extending REIN, with Python and scikit-learn"'>${esc(s.said)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn pri" data-proj="draft" ${off ? 'disabled' : ''}>${s.busy === 'draft' ? 'Writing…' : 'Write it professionally — 1 AI request'}</button>
         ${picked ? `<button class="btn" data-proj="from-idea" ${off ? 'disabled' : ''} title="One AI request. The entry is then a draft from a suggestion: it can be saved only after you have written, in your own words, what you built.">Write the entry from the idea — 1 AI request</button>` : ''}</div>
-      ${connected() ? '' : '<p class="note amber">Connect AI in <a href="#/settings">Settings</a> for ideas and for the professional version.</p>'}
-      ${drafts.length ? `<ul class="pdrafts" id="proj-drafts">${[...drafts].reverse().map(draftCard).join('')}</ul>` : ''}
-    </details>`;
+      ${drafts.length ? `<ul class="pdrafts" id="proj-drafts">${[...drafts].reverse().map(draftCard).join('')}</ul>` : ''}`;
+  const build = `<p class="note">Small projects to <b>build</b>, for what this posting asks and your bullet bank does not show yet. An idea is never put on a CV and never into your bank — only something you built is.</p>
+      ${ideas.length ? `<ul class="ideas" id="proj-ideas">${ideas.map(ideaCard).join('')}</ul>` : ''}
+      <div class="acts"><button class="btn ${ideas.length ? '' : 'pri'}" data-proj="ideas" ${off ? 'disabled' : ''}>${s.busy === 'ideas' ? 'Asking…' : ideas.length ? 'More ideas — 1 AI request' : 'Suggest projects — 1 AI request'}</button>
+        ${ctx.detail.posting ? '' : '<span class="note amber">No posting yet — the ideas would come from the job title only.</span>'}</div>`;
+  return tool({ name: 'projects', title: 'Projects for this job', cls: 'projects', meta: count || 'add a project of yours, or get ideas to build',
+    body: `${inCv}<div class="subtabs">${tab('own', 'Your own project', drafts.length)}${tab('ideas', 'Ideas to build', ideas.length)}</div>
+      ${view === 'own' ? own : build}
+      ${connected() ? '' : '<p class="note amber">Connect AI in <a href="#/settings">Settings</a> for ideas and for the professional version.</p>'}` });
 }
 
 // ---- behaviour ----------------------------------------------------------------------------------------
@@ -247,14 +250,18 @@ $('#drawer').addEventListener('change', e => {
   if (e.target.dataset.projTarget) ctx.proj.target[e.target.dataset.projTarget] = e.target.value;
 });
 
-$('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-projects') ctx.projectsOpen = e.target.open; }, true);
+$('#drawer').addEventListener('toggle', e => {
+  if (!ctx?.proj || !e.target.matches('.idea[data-idea]') || !e.target.isConnected) return;
+  ctx.proj.shown = new Set([...document.querySelectorAll('.idea[data-idea][open]')].map(el => Number(el.dataset.idea)));
+}, true);
 
 $('#drawer').addEventListener('click', async e => {
   const t = e.target.closest('[data-proj]');
   if (!t || !ctx?.projects) return;
   const s = ctx.proj, id = Number(t.dataset.id), action = t.dataset.proj, leadId = ctx.leadId;
   const same = () => ctx.leadId === leadId;            // after an await: is this still the job the click was for?
-  ctx.projectsOpen = true;
+  ctx.tool = 'projects';
+  if (action === 'view') { s.view = t.dataset.view; hooks.render(); return document.querySelector(`[data-proj="view"][data-view="${s.view}"]`)?.focus({ preventScroll: true }); }
   if (action === 'ideas') {
     if (s.busy) return;
     s.busy = 'ideas';
@@ -266,7 +273,7 @@ $('#drawer').addEventListener('click', async e => {
     refreshMeta().catch(() => {});
     return hooks.render();
   }
-  if (action === 'pick') { s.idea = s.idea === id ? null : id; hooks.render(); return $('#proj-said')?.focus(); }
+  if (action === 'pick') { s.idea = s.idea === id ? null : id; if (s.idea) s.view = 'own'; hooks.render(); return $('#proj-said')?.focus(); }
   if (action === 'unpick') { s.idea = null; return hooks.render(); }
   if (action === 'plan' || action === 'unplan') {      // a date on the idea — nothing is sent to the AI
     const build_by = action === 'plan' ? (document.querySelector(`[data-plan-date="${id}"]`)?.value || '') : '';

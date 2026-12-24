@@ -9,6 +9,7 @@ import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
 import { bindEdit, editPanel } from './editcv.js';
+import { bindTools, openSection, section, showTool, tool, toolCard } from './tools.js';
 import { keywordChips } from './fittab.js';
 
 const STAGES = [['preparing', 'Preparing'], ['drafting', 'Drafting'], ['checking', 'Checking'],
@@ -221,15 +222,14 @@ function projectsInCv(v) {
     ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
 }
 
-function outcomeBox(v) {
+// What needs the user: not done, said twice, a new fact for the bank. '' when there is nothing — then no box at all.
+function needsYou(v) {
   const o = v.outcome || {};
-  const undone = o.not_done || [], proposed = o.proposed || [], applied = o.applied || [];
+  const undone = o.not_done || [], proposed = o.proposed || [];
   const notDone = undone.length ? `<div class="notdone" id="cv-not-done" role="status">
       <b>⚠ ${undone.length} thing${undone.length === 1 ? '' : 's'} you asked for ${undone.length === 1 ? 'was' : 'were'} not done</b>
       <ul>${undone.map((n, i) => `<li><div class="req">${esc(n.request)}</div>
         <div><b>Why:</b> ${esc(n.reason)}</div>${n.how_to_fix ? `<div><b>What you can do:</b> ${esc(n.how_to_fix)}</div>` : ''}${undoneAction(n, i, v)}</li>`).join('')}</ul></div>` : '';
-  const done = applied.length ? `<div class="okbox" id="cv-applied-layout"><b>✓ Changed by the app</b> <span class="note">(no AI — exact)</span>
-      <ul class="plain">${applied.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';
   const facts = proposed.length ? `<div class="factbox" id="cv-proposed"><b>New from your comment</b> <span class="note">— not in your bullet bank yet</span>
       <ul>${proposed.map((p, i) => `<li><div>${rich(p.text)}</div>
         <div class="note">${esc(p.entry || '')} · ${p.used ? 'used in this CV' : 'not in this CV (left out to fit)'}</div>
@@ -247,11 +247,23 @@ function outcomeBox(v) {
         <div><b>${d.kind === 'entry' ? 'In your bank, same entry' : `Project “${esc(d.project)}”`}</b>: ${rich(d.project_text)}</div>
         <button class="btn sm pri" data-drop-duplicate="${i}" ${busy() ? 'disabled' : ''} title="A new version of this CV without the bullet from your comment. The ${d.kind === 'entry' ? "bank's bullet" : 'project'} stays, word for word. No AI request.">${d.kind === 'entry' ? "Keep only the bank's bullet" : 'Keep only the project'} — no AI request</button></li>`).join('')}</ul>
       <p class="note">Found by comparing the words of the two bullets — no AI. If they are two different things, leave both.</p></div>` : '';
-  const l = o.language;
-  const [name, ...why] = l ? l.text.split(' — ') : [];
-  const language = l ? `<p class="note langline" id="cv-why-language">Language of this CV: <b>${esc(name)}</b>${why.length ? ` — ${esc(why.join(' — '))}` : ''}
-      <button class="btn small" data-switch-lang="${OTHER[v.language][0]}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this CV again, in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button></p>` : '';
-  return notDone + twice + done + facts + language;
+  return notDone + twice + facts;
+}
+
+// How this version came about — the top of “What changed”: made from what, what the app changed itself, the AI's reasons.
+function aboutVersion(v) {
+  const applied = v.outcome?.applied || [], l = v.outcome?.language;
+  const done = applied.length ? `<div class="okbox" id="cv-applied-layout"><b>✓ Changed by the app</b> <span class="note">(no AI — exact)</span>
+      <ul class="plain">${applied.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';
+  const from = v.comment ? `${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”`
+    : !v.parent_version_id ? ''
+    : applied.some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.'
+    : applied.some(a => a.includes('no AI request')) ? 'Your own edit — the rest is the version before, no AI request.'
+    : 'Layout changed by you — same content as the version before, no AI request.';
+  return `<p class="note">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</p>
+    ${from ? `<p class="note">${from}</p>` : ''}${done}
+    ${l ? `<p class="note" id="cv-why-language">Language: ${esc(l.text)}</p>` : ''}
+    ${v.draft.rationale ? `<details class="fold"><summary><span class="fwords"><b>Why the AI made it this way</b></span><span class="fmeta"></span></summary><div class="fbody"><p class="rationale">${esc(v.draft.rationale)}</p></div></details>` : ''}`;
 }
 
 function layoutPanel(v) {
@@ -263,16 +275,15 @@ function layoutPanel(v) {
   const stale = view.links.filter(l => l.printed !== undefined && l.printed !== l.label);
   const row = (kind, key, label, value, inherited, source, printed) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
       <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}">${printed !== undefined && printed !== value ? `<span class="note warn">This CV still prints “${esc(printed)}” — Apply prints “${esc(value)}”.</span>` : ''}</label>`;
-  return `<details class="panel layoutpanel" id="cv-layout" ${ctx.layoutOpen ? 'open' : ''}>
-      <summary><span class="tag">Header &amp; section titles</span> <span class="note">${stale.length ? `${stale.length} link text${stale.length > 1 ? 's' : ''} of Settings not in this CV yet — Apply` : changed ? `${changed} changed for this job` : 'change the text of a link or a section title — no AI'}</span></summary>
+  return tool({ name: 'layout', title: 'Header &amp; section titles', cls: 'layoutpanel',
+    meta: `${stale.length ? `${stale.length} link text${stale.length > 1 ? 's' : ''} of Settings not in this CV yet — Apply` : changed ? `${changed} changed for this job` : 'the text of a link or a section title'}`, body: `
       <p class="note">These are applied by the app itself, exactly as typed: the address a link opens never changes, and a renamed section keeps its entries. In a German CV a title is translated (“Projects” → “Projekte”). Empty a field to go back to what your CV files or Settings say.</p>
       <div class="tag">Links in the header</div>
       <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source, l.printed)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
       <div class="tag" style="margin-top:12px">Section titles</div>
       <div class="facts">${view.sections.map(s => row('section', s.title, s.title, s.printed, s.inherited, s.source)).join('')}</div>
       <div class="acts" style="margin-top:10px"><button class="btn pri" id="cv-layout-apply" ${busy() ? 'disabled' : ''}>Apply — new version, no AI request</button>
-        <a class="btn" href="#/settings" title="Settings → CV layout: the same fields, for every new CV">Set as default in Settings…</a></div>
-    </details>`;
+        <a class="btn" href="#/settings" title="Settings → CV layout: the same fields, for every new CV">Set as default in Settings…</a></div>` });
 }
 
 function reviewPane() {
@@ -282,29 +293,19 @@ function reviewPane() {
                 ['ats', !v.ats ? 'ATS' : v.ats.ok ? 'ATS ✓' : `ATS (${v.ats.findings.filter(f => f.severity === 'error').length})`]];
   const body = ctx.sub === 'keywords' ? keywordsView(v)
     : ctx.sub === 'ats' ? atsView(v.ats, ctx.leadId)
-    : changesView(v);
-  return `<div class="panel" id="cv-result">
-      <div class="tag">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</div>
-      ${v.comment ? `<p class="note">${v.parent_version_id ? 'Feedback' : 'Comment'}: “${esc(v.comment)}”</p>` : v.parent_version_id ? `<p class="note">${(v.outcome?.applied || []).some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.' : (v.outcome?.applied || []).some(a => a.includes('no AI request')) ? 'Your own edit — the rest is the version before, no AI request.' : 'Layout changed by you — same content as the version before, no AI request.'}</p>` : ''}
-      ${outcomeBox(v)}
-      ${projectsInCv(v)}
-      <p class="rationale">${esc(v.draft.rationale)}</p>
-    </div>
-    ${editPanel(v)}
-    ${projectsPanel()}
-    <div class="panel">
-      <div class="tag">Not quite right?</div>
+    : aboutVersion(v) + changesView(v);
+  const review = tool({ name: 'review', title: 'What changed', cls: 'review',
+    meta: `${v.since_previous ? `<b class="sincecount">${v.since_previous.count} change${v.since_previous.count === 1 ? '' : 's'} since v${esc(String(v.since_previous.n))}</b> · ` : ''}${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}`,
+    body: `<div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>${body}` });
+  const alerts = needsYou(v);
+  return `${alerts ? `<div class="panel" id="cv-result">${alerts}</div>` : ''}
+    ${section({ name: 'ask', title: 'Ask the AI for a change', meta: `a new version from v${v.n}, or this CV in ${OTHER[v.language][1]}`, body: `
       <textarea id="cv-feedback" class="ta" placeholder='Feedback — e.g. "shorter summary", "lead with the agent work"'>${esc(ctx.feedback)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn" id="cv-regenerate" ${busy() || !connected() ? 'disabled' : ''}>Regenerate from v${v.n}</button>
-        <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} like v${v.n}, unless you ask for the other language or press ${v.language === 'de' ? 'EN' : 'DE'}</span></div>
-      <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>
-    </div>
-    ${layoutPanel(v)}
-    <details class="panel layoutpanel" id="cv-review" ${ctx.reviewOpen ? 'open' : ''}>
-      <summary><span class="tag">What changed</span>${v.since_previous ? ` <b class="sincecount">${v.since_previous.count} change${v.since_previous.count === 1 ? '' : 's'} since v${esc(String(v.since_previous.n))}</b>` : ''} <span class="note">${tabs.slice(1).map(([, label]) => esc(label)).join(' · ')}</span></summary>
-      <div class="subtabs">${tabs.map(([k, label]) => `<button class="f ${ctx.sub === k ? 'on' : ''}" data-sub="${k}">${label}</button>`).join('')}</div>
-      <div class="review">${body}</div>
-    </details>`;
+        <button class="btn" data-switch-lang="${OTHER[v.language][0]}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this CV again, in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>
+        <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} unless you ask</span></div>
+      <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>` })}
+    ${toolCard('Work on this CV', review + editPanel(v) + projectsPanel(projectsInCv(v)) + layoutPanel(v))}`;
 }
 
 // the shown version is chosen for the application — say what comes next where the eye is, not at the end of the column
@@ -379,8 +380,7 @@ function controls() {
   const cta = `<div class="errbox soft"><b>Connect AI to make CVs</b>
       <p class="note">Add an Anthropic API key or use your Claude subscription.</p>
       <a class="btn pri" href="#/settings">Connect AI</a></div>`;
-  return `<div class="panel">
-    <div class="tag">Make CV</div>
+  return section({ name: 'make', title: 'Make CV', meta: ctx.detail.versions.length ? 'a new CV from your bullet bank' : 'the first CV for this job', body: `
     ${noPosting ? `<p class="note amber" id="cv-no-posting">${noPostingNote()}</p>` : ''}
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
@@ -391,16 +391,14 @@ function controls() {
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line', (ctx.cvLanguageViewLabel = ctx.detail.versions.length ? 'A new CV (“Generate new”) would be in' : 'Language'))}
     <p class="note" id="cv-ai-line">${aiLine()}</p>
-    ${connected() ? '' : cta}
-    <div id="run-box">${runBox()}</div>
-  </div>`;
+    ${connected() ? '' : cta}`, always: `<div id="run-box">${runBox()}</div>` });
 }
 
 function render() {
   const body = $('#dbody');
   if (!body || !ctx) return;
   const y = $('#drawer').scrollTop;
-  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${nextStrip()}${controls()}${ctx.version ? reviewPane() : projectsPanel()}</div></div>`;
+  body.innerHTML = `<div class="studio">${pdfPane()}<div class="side2">${nextStrip()}${controls()}${ctx.version ? reviewPane() : ctx.projects ? toolCard('Projects', projectsPanel()) : ''}</div></div>`;
   $('#drawer').scrollTop = y;
 }
 
@@ -453,6 +451,7 @@ export async function renderCvTab(body, drawerCtx) {
   ctx = drawerCtx;
   const versions = ctx.detail.versions;
   if (!ctx.versionId && versions.length) await selectVersion(versions[versions.length - 1].id).catch(() => {});
+  bindTools(ctx);
   bindEdit(ctx, { busy, render, show: async id => { await reloadDetail(); await selectVersion(id); } });
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
@@ -522,11 +521,9 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.projectMove !== undefined) return moveBullet(ctx.versionId, ctx.version.outcome.proposed[Number(t.dataset.projectMove)].bullet_id);
   if (t.dataset.layoutOpen !== undefined) {
-    ctx.layoutOpen = true;
+    ctx.tool = 'layout';
     render();
-    const panel = $('#cv-layout');
-    if (panel) { panel.scrollIntoView({ block: 'center' }); panel.classList.add('flash'); setTimeout(() => panel.classList.remove('flash'), 900); }
-    return;
+    return showTool('layout');
   }
   if (t.id === 'cv-layout-apply') {             // the app renders the same CV again — no AI request
     const body = { link_labels: {}, section_titles: {} };
@@ -536,7 +533,7 @@ $('#drawer').addEventListener('click', async e => {
     });
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/layout`, body));
     if (!r) return;
-    ctx.layoutOpen = true;
+    ctx.tool = 'layout';
     await reloadDetail();
     await selectVersion(r.version_id);
     toast(`CV v${ctx.version.n} is ready — layout changed, no AI request`);
@@ -557,13 +554,14 @@ $('#drawer').addEventListener('click', async e => {
   if (t.dataset.useKeyword) {                   // no request — the feedback box gets the line, the user regenerates
     ctx.feedback = withKeyword(ctx.feedback, t.dataset.useKeyword, t.dataset.useAs);
     render();
+    openSection('ask');
     const box = $('#cv-feedback');
     if (box) { box.scrollIntoView({ block: 'center' }); box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 900); }
     return toast(`“${t.dataset.useKeyword}” is in the feedback box — press Regenerate when you are ready`);
   }
   if (t.dataset.version) { await act(selectVersion(Number(t.dataset.version))); return render(); }
   if (t.dataset.sub) {
-    ctx.sub = t.dataset.sub; ctx.reviewOpen = true; render();
+    ctx.sub = t.dataset.sub; ctx.tool = 'review'; render();
     if (!t.closest('#cv-review')) document.querySelector('#cv-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
@@ -583,6 +581,3 @@ $('#drawer').addEventListener('click', async e => {
     return startRun({ comment: ctx.feedback, language: lang(), category: ctx.version.category, parent_version_id: ctx.versionId });
   }
 });
-
-// the review (What changed / Keywords / ATS) stays open or closed across re-renders
-$('#drawer').addEventListener('toggle', e => { if (ctx && e.target.id === 'cv-review') ctx.reviewOpen = e.target.open; }, true);

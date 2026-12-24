@@ -310,7 +310,7 @@ export function openDrawer(id, tab, backHash) {
   }
   stopPolling();
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
-                       comment: '', feedback: '', category: lead.category, projects: null, proj: null, projectsOpen: false,
+                       comment: '', feedback: '', category: lead.category, projects: null, proj: null, tool: '',
                        postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
