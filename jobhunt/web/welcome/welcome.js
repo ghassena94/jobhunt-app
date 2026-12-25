@@ -14,17 +14,17 @@ const turnTo = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a));      
 // ---- the CV that changes with the job ----
 const CVS = {
   data: { role: 'Working student, data analytics',
-    bullets: ['Built a *dashboard* that shows weekly sales to three teams', 'Cleaned customer *data* with *Python* and documented the rules', 'Wrote *SQL* checks that find missing orders'],
-    skills: '*SQL*, *Python*, Git, Excel',
-    changes: ['Moved the dashboard bullet to the top', 'Put SQL and Python first in the skills', 'Left out the help-desk bullet'] },
-  software: { role: 'Working student, software development',
-    bullets: ['Wrote a *Python* service that imports orders every night', 'Added *tests* and a *CI* pipeline to a team project', 'Fixed bugs in a *web app* used by three teams'],
-    skills: '*Python*, *Git*, *Docker*, SQL',
-    changes: ['Moved the import service to the top', 'Put Git and Docker in the skills', 'Left out the sales dashboard bullet'] },
-  sap: { role: 'Working student, SAP processes',
-    bullets: ['Mapped the *purchasing process* with two departments', 'Answered *help-desk* questions about the order system', 'Checked *master data* in *Excel* before each import'],
-    skills: '*SAP basics*, *Excel*, SQL, process mapping',
-    changes: ['Moved the purchasing process to the top', 'Put SAP basics first in the skills', 'Left out the CI pipeline bullet'] },
+    bullets: ['Built a *dashboard* of contract deadlines for three teams', 'Cleaned the contract *data* with *Python* and documented the rules', 'Wrote *SQL* checks that find missing entries'],
+    skills: '*SQL*, *Python*, Excel, Figma',
+    changes: ['Moved the dashboard bullet to the top', 'Put SQL and Python first in the skills', 'Left out the poster bullet'] },
+  design: { role: 'Working student, communication design',
+    bullets: ['Designed *posters* and slides for the legal advice clinic', 'Asked visitors what confused them and drew a simpler *form*', 'Kept one *template* for all handouts of the clinic'],
+    skills: '*Figma*, *InDesign*, *user interviews*, Excel',
+    changes: ['Moved the poster bullet to the top', 'Put Figma and InDesign first in the skills', 'Left out the SQL bullet'] },
+  law: { role: 'Working student, contract law',
+    bullets: ['Checked supplier *contracts* against a list of clauses', 'Answered *data protection* requests with a lawyer', 'Explained forms to clients of the legal *advice* clinic'],
+    skills: '*Contract law*, *legal research*, *GDPR basics*, Excel',
+    changes: ['Moved the contracts bullet to the top', 'Put contract law first in the skills', 'Left out the dashboard bullet'] },
 };
 let chosen = 'data';
 const marked = text => text.split('*').map((part, i) => i % 2 ? Object.assign(document.createElement('mark'), { textContent: part }) : part);
@@ -55,16 +55,16 @@ addEventListener('scroll', bar, { passive: true });
 bar();
 
 // ---- the sky ----
-const JOBS = [
-  ['technical', 'Software', 17], ['technical', 'AI', 11], ['technical', 'Cloud', 6], ['technical', 'Security', 3],
-  ['hybrid', 'Data', 21], ['hybrid', 'Automation', 8], ['hybrid', 'Product', 5], ['hybrid', 'Research', 3],
-  ['business', 'SAP', 14], ['business', 'Finance', 9], ['business', 'Growth', 6], ['business', 'People', 3],
-].flatMap(([category, title, n], k) => Array.from({ length: n }, (_, i) => ({ id: k * 40 + i + 1, category, theme: title.toLowerCase(), alert_age: (i * 5 + k) % 30 })));
-const THEMES = { software: 'Software Development', ai: 'AI & Machine Learning', cloud: 'Cloud & IT Operations', security: 'Security & Risk', data: 'Data & Analytics',
-  automation: 'Automation & Processes', product: 'Product & Projects', research: 'Research & Science', sap: 'SAP & ERP', finance: 'Finance & Controlling',
-  growth: 'Sales & Marketing', people: 'People & HR' };
-const TARGETS = [['technical', 'Technical'], ['hybrid', 'Hybrid'], ['business', 'Business']].map(([key, name], color) =>
-  ({ key, name, color, themes: Object.entries(THEMES).map(([k, n]) => ({ key: k, name: n })) }));
+// A made-up candidate with three targets: [key, name, its themes: [key, name, jobs]]. A theme's key also picks the paint of
+// its planet (scene.js).
+const TARGETS = [
+  ['data', 'Data', [['data', 'Dashboards', 21], ['ai', 'Machine learning', 11], ['software', 'Data engineering', 8], ['research', 'Statistics', 3]]],
+  ['design', 'Design', [['growth', 'Brand design', 17], ['product', 'UX research', 12], ['people', 'Illustration', 5], ['cloud', 'Motion design', 3]]],
+  ['law', 'Law', [['sap', 'Contracts', 14], ['finance', 'Tax law', 9], ['security', 'Data protection', 6], ['consulting', 'Labour law', 3]]],
+].map(([key, name, themes], color) => ({ key, name, color, themes: themes.map(([k, n, jobs]) => ({ key: k, name: n, jobs })) }));
+const JOBS = TARGETS.flatMap((target, a) => target.themes.flatMap((theme, b) => Array.from({ length: theme.jobs }, (_, i) =>
+  ({ id: (a * 4 + b) * 40 + i + 1, category: target.key, theme: theme.key, title: theme.name, alert_age: (i * 5 + a * 4 + b) % 30 }))));
+const PLANET_OF = { data: 'data', design: 'growth', law: 'sap' };                    // the planet beside each made-up CV
 
 const canvas = $('#sky'), sections = [...document.querySelectorAll('[data-stop]')];
 let gl = null, stale = true;
@@ -81,7 +81,7 @@ function start() {
   const labels = [...scene.map(s => s.sun), ...planets].map(body => {
     const el = document.createElement('span');
     el.textContent = body.name;
-    el.className = body.kind === 'sun' ? `sun ${body.system}` : '';
+    if (body.kind === 'sun') { el.className = 'sun'; el.style.color = `rgb(${body.color.map(c => Math.round(c * 255))})`; }
     $('#names').append(el);
     return { el, body, w: el.offsetWidth, ink: 0 };
   });
@@ -93,7 +93,7 @@ function start() {
     return { at: p.pos, yaw: Math.atan2(sun[0] - p.pos[0], sun[2] - p.pos[2]) + turn, pitch, dist: p.r * far, shift: [-x, y] };
   };
   // The right end of a section's text; a planet beside it, as large as the room there allows.
-  const FEATURED = { hero: () => planet('data'), cv: () => planet(chosen), track: () => planet('ai'), yours: () => planet('software'), launch: () => sunOf.business };
+  const FEATURED = { hero: () => planet('data'), cv: () => planet(PLANET_OF[chosen]), track: () => planet('ai'), yours: () => planet('software'), launch: () => sunOf.law };
   const edgeOf = stop => stop === 'launch' ? 0 : sections.find(s => s.dataset.stop === stop).querySelector('.copy').getBoundingClientRect().right;
   function beside(p, turn, pitch, stop) {
     const from = edgeOf(stop), room = w - from, px = Math.min(room * .34, h * .31);
@@ -107,10 +107,10 @@ function start() {
       const from = edgeOf('map'), room = w - from;                                 // the three systems in the room beside the text
       return { ...a, yaw: .1, dist: a.dist * Math.max(1, 1.25 * h / room), shift: [1 - (from + room * .52) * 2 / w, .05] };
     },
-    cv: slim => near(planet(chosen), 1.05, .22, 3.1, slim ? 0 : .1, slim ? .9 : 1.4),
+    cv: slim => near(planet(PLANET_OF[chosen]), 1.05, .22, 3.1, slim ? 0 : .1, slim ? .9 : 1.4),
     track: slim => near(planet('ai'), 1.2, .3, slim ? 9 : 7, .62, slim ? -.84 : -.5),
     yours: slim => slim ? near(planet('software'), 1.0, .3, 10, .2, -.7) : beside(planet('software'), 1.0, .3, 'yours'),
-    launch: slim => near(sunOf.business, -2.2, .12, slim ? 5 : 3.6, 0, slim ? 1.15 : 1.3),                   // a sunrise
+    launch: slim => near(sunOf.law, -2.2, .12, slim ? 5 : 3.6, 0, slim ? 1.15 : 1.3),                   // a sunrise
   };
 
   // A stop as a row of numbers, so that the flight can mix them: at (3), yaw, pitch, distance (log), shift (2).

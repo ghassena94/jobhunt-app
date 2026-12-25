@@ -44,6 +44,25 @@ def test_the_former_categories_can_be_saved_as_they_are():
     assert build([t.model_dump() for t in FORMER_CATEGORIES], FORMER_CATEGORIES) == FORMER_CATEGORIES
 
 
+def test_the_search_words_are_kept_unless_they_are_changed():
+    first = build([typed("Tax", "tax"), {**typed("UX", "ux"), "search": "UX Design"}], ())
+    assert [t.search for t in first] == ["Tax", "UX Design"]                                  # not said for a new one: its name
+    assert [t.search for t in build([typed("Taxes", "tax", key="tax"), {**typed("UX", "ux", key="ux"), "search": ""}], first)] == ["Tax", ""]
+
+
+def test_search_words_follow_the_name_only_while_they_are_the_name():
+    first = build([typed("Tax", "tax"), {**typed("UX", "ux"), "search": "Interface Design"}], ())
+    law, ux = build([{**typed("Law", "recht", key="tax"), "search": "Tax"}, {**typed("Design", "ux", key="ux"), "search": "Interface Design"}], first)
+    assert (law.search, ux.search) == ("Law", "Interface Design")
+    old = [first[0].model_copy(update={"search": ""})]                                       # saved before there were search words
+    assert build([{**typed("Law", "recht", key="tax"), "search": ""}], old)[0].search == ""
+
+
+def test_search_words_do_not_say_werkstudent_again():
+    said = ["Werkstudent Steuern", "Werkstudent/in Recht", "working-student UX", "Student Assistant", "Werkstudent", "Lab " + "x" * 58]
+    assert [build([{**typed("T", "tt"), "search": s}], ())[0].search for s in said] == ["Steuern", "Recht", "UX", "Student Assistant", "", "Lab"]
+
+
 def test_only_words_and_order_change_the_sorting():
     a, b = build([typed("Tax", "tax", "steuer"), typed("UX", "ux")], ())
     assert same_sorting((a, b), (a.model_copy(update={"name": "Taxes", "keywords": ("Steuer", "tax")}), b))
@@ -179,11 +198,11 @@ def test_a_dash_in_a_keyword_moves_no_job():
 def test_a_wild_answer_is_cleaned_up(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.profile import load_profile
-    answer = {"targets": [{"name": "  Law " + "x" * 60, "keywords": ["Recht", "recht", "working-student", "k" * 50, "x", *(f"word{i}" for i in range(40))],
+    answer = {"targets": [{"name": "  Law " + "x" * 60, "search": "Werkstudent Recht", "keywords": ["Recht", "recht", "working-student", "k" * 50, "x", *(f"word{i}" for i in range(40))],
                            "themes": [{"name": "Other roles", "keywords": ["a1"]}, {"name": "Empty", "keywords": ["student"]}, *({"name": f"T{i}", "keywords": [f"t{i}"]} for i in range(12))]},
                           {"name": "Nothing", "keywords": ["Werkstudent"], "themes": []}]}
     found, _ = suggest(load_profile(cv_repo, OTHER), FakeProvider([answer]))
     [law] = found
-    assert len(law["name"]) <= 40 and law["keywords"][:2] == ["Recht", "word0"] and len(law["keywords"]) == 20
+    assert law["search"] == "Recht" and len(law["name"]) <= 40 and law["keywords"][:2] == ["Recht", "word0"] and len(law["keywords"]) == 20
     assert [t["name"] for t in law["themes"]] == [f"T{i}" for i in range(8)]
     assert build(found, ())[0].key.startswith("law-")

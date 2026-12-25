@@ -38,4 +38,5 @@ def unskip_step(key: str, request: Request):
 
 @router.get("/alert-guide")
 def guide(request: Request):
-    return alert_guide(request.app.state.deps.candidate())
+    deps = request.app.state.deps
+    return alert_guide(deps.candidate(), deps.targets())

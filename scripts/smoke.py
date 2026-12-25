@@ -943,7 +943,8 @@ def import_a_cv() -> None:
         saved = server.call("PUT", "/api/targets", {"targets": [{"name": "Data", "keywords": ["data"]}]})
         check(saved["saved"] and [s["done"] for s in server.get("/api/setup")["steps"] if s["key"] == "targets"] == [True], f"the first target: {saved}")
         guide = server.get("/api/setup/alert-guide")
-        check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
+        check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["searches"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
+        check(guide["platforms"][0]["searches"][1]["keyword"] == "Werkstudent Data", f"the search of the first target: {guide['platforms'][0]}")
         step("a new install: the setup opens with six steps (only the fake AI done, the first), then the upload; no cities until the profile is saved, then the alert guide's links name them")
 
         folder = server.data_cv_repo

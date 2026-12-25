@@ -1,7 +1,7 @@
 # Setup guide for new users
 
 JobHunt runs on your own computer in Docker, the same way on Windows, macOS and Linux. Setup takes about 20 minutes.
-It is made for students looking for **working-student jobs** (Werkstudent).
+It is made for students looking for **working-student jobs** (Werkstudent), in any field.
 
 ## What you need
 

@@ -143,16 +143,17 @@ def test_the_alert_guide_links_name_the_profiles_cities(fresh):
     names = [p["name"] for p in guide["platforms"]]
     assert names[:2] == ["LinkedIn", "Indeed"] and set(names) == {"LinkedIn", "Indeed", "StepStone", "Glassdoor"}
     linkedin = next(p for p in guide["platforms"] if p["name"] == "LinkedIn")
-    query = [parse_qs(urlsplit(link["url"]).query) for link in linkedin["links"]]
+    query = [parse_qs(urlsplit(link["url"]).query) for link in linkedin["searches"][0]["links"]]
     assert [(q["keywords"], q["location"]) for q in query[:2]] == [(["Werkstudent"], ["Munich"]), (["Werkstudent"], ["Augsburg"])]
     assert query[2]["location"] == ["Germany"] and query[2]["f_WT"] == ["2"]                  # remote
     indeed = next(p for p in guide["platforms"] if p["name"] == "Indeed")
-    assert [parse_qs(urlsplit(l["url"]).query)["l"][0] for l in indeed["links"]] == ["Munich", "Augsburg", "Germany"]
-    assert all(urlsplit(l["url"]).hostname == "de.indeed.com" for l in indeed["links"])
+    assert [parse_qs(urlsplit(l["url"]).query)["l"][0] for l in indeed["searches"][0]["links"]] == ["Munich", "Augsburg", "Germany"]
+    assert all(urlsplit(l["url"]).hostname == "de.indeed.com" for l in indeed["searches"][0]["links"])
     stepstone = next(p for p in guide["platforms"] if p["name"] == "StepStone")
-    assert stepstone["optional"] is True and [l["url"] for l in stepstone["links"]] == [
+    assert stepstone["optional"] is True and [l["url"] for l in stepstone["searches"][0]["links"]] == [
         "https://www.stepstone.de/jobs/werkstudent/in-muenchen", "https://www.stepstone.de/jobs/werkstudent/in-augsburg"]
     assert all("alert" in p["how"].lower() or "jobagent" in p["how"].lower() for p in guide["platforms"])
+    assert [len(p["searches"]) for p in guide["platforms"]] == [1, 1, 1, 1] and guide["without_search"] == []        # no targets yet
     assert guide["label"] == "Job Alerts" and any("Skip the Inbox" in s for s in guide["gmail"])
     assert any("apppasswords" in s for s in guide["gmail"])
 
@@ -161,7 +162,7 @@ def test_a_city_with_an_umlaut_is_spelled_for_stepstone(fresh):
     _, client = fresh
     client.put("/api/settings", json={"alert_places": ["München", "Köln"]})
     stepstone = next(p for p in client.get("/api/setup/alert-guide").json()["platforms"] if p["name"] == "StepStone")
-    assert [l["url"].rsplit("/", 1)[1] for l in stepstone["links"]] == ["in-muenchen", "in-koeln"]
+    assert [l["url"].rsplit("/", 1)[1] for l in stepstone["searches"][0]["links"]] == ["in-muenchen", "in-koeln"]
 
 
 def test_test_mailbox_says_it_works_or_why_not(fresh):
@@ -217,3 +218,31 @@ def test_test_mailbox_says_why_when_gmail_answers_with_an_error_after_the_login(
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": PASSWORD})
     r = client.post("/api/alerts/test")
     assert r.status_code == 200 and r.json()["ok"] is False and "Gmail answered with an error" in r.json()["message"]
+
+
+def test_the_alert_guide_has_a_search_for_every_target_with_search_words(fresh):
+    _, client = fresh
+    client.put("/api/settings", json={"alert_places": ["Berlin", "Köln"], "alert_remote": True, "remote_country": "Germany"})
+    client.put("/api/targets", json={"targets": [{"name": "Tax & audit", "keywords": ["steuer"], "search": "Steuern"},
+                                                 {"name": "UX design", "keywords": ["ux"]}, {"name": "Lab", "keywords": ["labor"], "search": ""}]})
+    guide = client.get("/api/setup/alert-guide").json()
+    linkedin, indeed, stepstone, glassdoor = guide["platforms"]
+    assert [(s["name"], s["keyword"]) for s in linkedin["searches"]] == [
+        ("", "Werkstudent"), ("Tax & audit", "Werkstudent Steuern"), ("UX design", "Werkstudent UX design")]        # a new target without the words: its name
+    assert guide["without_search"] == ["Lab"]
+    query = [parse_qs(urlsplit(link["url"]).query) for link in linkedin["searches"][1]["links"]]
+    assert [(q["keywords"], q["location"]) for q in query] == [(["Werkstudent Steuern"], [p]) for p in ("Berlin", "Köln", "Germany")]
+    assert parse_qs(urlsplit(indeed["searches"][1]["links"][2]["url"]).query)["q"] == ["Werkstudent Steuern remote"]
+    assert [link["url"] for link in stepstone["searches"][2]["links"]] == [
+        "https://www.stepstone.de/jobs/werkstudent-ux-design/in-berlin", "https://www.stepstone.de/jobs/werkstudent-ux-design/in-koeln"]
+    assert "“Werkstudent Steuern”" in glassdoor["how"]
+
+
+def test_search_words_stepstone_can_not_spell_have_no_link_there():
+    from jobhunt.alertguide import alert_guide
+    from jobhunt.candidate import CandidateProfile
+    from jobhunt.targets import Target
+    targets = [Target(key=k, name=k, keywords=["word"], search=s) for k, s in (("a", "Ingénierie"), ("b", "Кадры"))]
+    linkedin, _, stepstone, _ = alert_guide(CandidateProfile(places=("Berlin",), remote_country="Germany"), targets)["platforms"]
+    assert [s["name"] for s in linkedin["searches"]] == ["", "a", "b"] and [s["name"] for s in stepstone["searches"]] == ["", "a"]
+    assert stepstone["searches"][1]["links"][0]["url"].endswith("/jobs/werkstudent-ingenierie/in-berlin")

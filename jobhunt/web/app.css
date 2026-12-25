@@ -892,3 +892,8 @@ main:has(.uni){padding:0}
 @media(max-width:640px){.trow{grid-template-columns:minmax(0,1fr) auto}.trow .inp:nth-child(2){grid-column:1/-1;grid-row:2}}
 [data-targets-editor] .acts{justify-content:flex-start;margin:10px 0}
 @media(max-width:640px){.setup-steps>li>.acts{grid-column:2;justify-content:flex-start}}
+.asearch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:4px 14px;align-items:center;padding:7px 0;border-top:1px solid #ffffff12;font-size:13px}
+.asearch>span:last-child{display:flex;flex-wrap:wrap;gap:6px}
+.asearch>span:first-child:empty{display:none}
+.asearch>span:first-child:empty+span{grid-column:1/-1}
+@media(max-width:640px){.asearch{grid-template-columns:minmax(0,1fr)}}
