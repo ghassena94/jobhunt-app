@@ -36,9 +36,9 @@ Setup steps**). The next sections are those steps.
 
 1. **Connect an AI** — first, because a PDF or Word CV is read with it. One of three:
    - **Claude subscription** (Pro or Max): press **Log in to Claude**, open the sign-in page, sign in and paste the
-     code it shows into JobHunt. Then press **Use my Claude subscription**.
+     code it shows into JobHunt, then press **Finish login**. JobHunt tests the connection by itself.
    - **ChatGPT subscription** (Plus or Pro): press **Log in to ChatGPT (Codex)**, open the sign-in page and enter
-     the one-time code JobHunt shows. Then press **Use my ChatGPT subscription**.
+     the one-time code JobHunt shows. JobHunt notices the login and tests the connection by itself.
    - **API key**: paste an Anthropic API key in **Settings → AI connection**.
 
    No terminal is needed (in one, `docker compose exec jobhunt claude auth login` or `… codex login --device-auth`

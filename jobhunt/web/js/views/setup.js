@@ -6,7 +6,7 @@ import { act, api } from '../api.js';
 import { refreshMeta } from '../state.js';
 import { profileForm } from '../profile.js';
 import { connectDialog, fetchJobsButton } from '../alerts.js';
-import { loginBox } from '../login.js';
+import { finishLogin, loginBox } from '../login.js';
 import { modelOptions } from '../models.js';
 
 let root = null;
@@ -40,10 +40,10 @@ function aiBody(s) {
     <div class="radios">
       <div class="rcard"><div><b>Claude subscription</b> (Pro or Max)
         ${loginBox('claude_cli')}${terminal(CLAUDE)}
-        <button class="btn pri" data-setup-ai="claude_cli">Use my Claude subscription</button></div></div>
+        <button class="btn" data-setup-ai="claude_cli">Already logged in? Use it</button></div></div>
       <div class="rcard"><div><b>ChatGPT subscription</b> (Plus or Pro, through the Codex command line)
         ${loginBox('codex_cli')}${terminal(CODEX)}
-        <button class="btn pri" data-setup-ai="codex_cli">Use my ChatGPT subscription</button></div></div>
+        <button class="btn" data-setup-ai="codex_cli">Already logged in? Use it</button></div></div>
       <div class="rcard"><div><b>API key</b> (pay per use)
         <p class="note">Paste an Anthropic API key in <a href="#/settings">Settings → AI connection</a>, then press Test connection here.</p></div></div>
     </div>
@@ -108,6 +108,15 @@ export function renderSetup(main, sub) {
   reload().catch(e => { main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
 }
 
+// Choose a subscription and test it: with its button, and by itself once its login went through.
+async function useAi(provider) {
+  if (!(await act(api('PUT', '/settings', { provider })))) return;
+  aiTest = 'running'; render();
+  aiTest = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
+  if (!aiTest.ok && LOGIN[provider]) aiTest.message += ' — log in first with the Log in button above.';
+  await after();
+}
+
 async function after() {
   await refreshMeta().catch(() => {});
   await reload();
@@ -131,11 +140,7 @@ document.addEventListener('click', async e => {
     try { await navigator.clipboard.writeText(t.dataset.copy); toast('Copied — paste it into a terminal in the JobHunt folder'); }
     catch { toast('Could not copy — select the command and copy it'); }
   } else if (t.dataset.setupAi) {
-    if (!(await act(api('PUT', '/settings', { provider: t.dataset.setupAi })))) return;
-    aiTest = 'running'; render();
-    aiTest = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
-    if (!aiTest.ok && LOGIN[t.dataset.setupAi]) aiTest.message += ' — log in first with the Log in button above.';
-    await after();
+    if (!finishLogin(t.dataset.setupAi)) await useAi(t.dataset.setupAi);
   } else if (t.hasAttribute('data-setup-test-ai')) {
     aiTest = 'running'; render();
     aiTest = await act(api('POST', '/settings/test', {})) || { ok: false, message: 'The test could not run.' };
@@ -150,5 +155,6 @@ document.addEventListener('click', async e => {
   }
 });
 
+document.addEventListener('jobhunt:login', e => { if (root && document.getElementById('setup-page') && open === 'ai') useAi(e.detail); });
 document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:leads', () => { if (root && document.getElementById('setup-page')) after(); });
