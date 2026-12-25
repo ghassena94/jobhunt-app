@@ -116,7 +116,8 @@ case "$ACTION" in
       git -C "$ROOT" worktree prune
       git -C "$ROOT" branch -q -D "$BRANCH" 2>/dev/null || true
     fi
-    if [ -z "$(docker ps -aq --filter label=jobhunt.preview)" ]; then  # the last preview: the proxy goes too
+    # the last preview: the proxy goes too, unless your own app uses it (compose.localhost.yml)
+    if [ -z "$(docker ps -aq --filter label=jobhunt.preview)$(docker ps -aq --filter label=jobhunt.own)" ]; then
       proxy down || left="$left the proxy;"
       docker network rm "$NETWORK" >/dev/null 2>&1 || true
     fi
