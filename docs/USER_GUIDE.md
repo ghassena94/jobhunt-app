@@ -61,7 +61,7 @@ Setup steps**). The next sections are those steps.
 What to know about the CV upload:
 
 - **Your own file is not changed.** The import writes new files beside it: `master_cv.tex` (the bullet bank),
-  three `application_cvs/<category>/base_cv.tex` (the starting CV per job category — the same content at first)
+  `application_cvs/base_cv.tex` (the starting CV every tailored CV is made from)
   and `resume.cls`. It never overwrites a bullet bank that is there.
 - **Nothing is added to your CV.** The file you uploaded is the truth. A CV in moderncv or Awesome-CV is read by the
   app itself (no AI request); a plain LaTeX file, a PDF or a Word file is sorted by the AI — one request — which
@@ -92,7 +92,7 @@ tomorrow"*. It goes on the next day or after you raise the limit.
 
 ## 3. Your CV in the app (1 minute)
 
-**Settings → Your CV** shows the bullet bank's health: per job category the entries and bullets it read, and a line
+**Settings → Your CV** shows the bullet bank's health: per starting CV the entries and bullets it read, and a line
 of `master_cv.tex` it cannot read, if there is one. The app writes into `data/cv_repo` only when you click:
 **Add to bank** writes one bullet into `master_cv.tex` (see *How comments work*), and the upload writes the bank of a
 new setup. Your applications and letters stay in the app's database.
@@ -137,6 +137,18 @@ the jobs that arrive later.
 Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 reposted**, **✉ applied here**
 (you already applied at that company — the app asks before you apply twice).
 
+## Your targets
+
+A **target** is a kind of work you are looking for, in your own words, for example "Data analyst" or "Tax & audit". You can
+have up to five. Each has keywords, and a new job goes to the first target with a keyword in its title (no AI). A job that
+matches none is under **Other jobs**. A short keyword such as "SAP" must be a word of its own; one of five or more letters
+is also found inside a word ("steuer" in "Steuerberatung").
+
+- **Move a job** with the list beside its place in the job's header, or with **Move it there** on the Fit tab when the AI
+  suggests another target. A job you moved stays there.
+- If you used JobHunt before there were targets, your three categories Technical, Hybrid and Business / IS are your targets
+  now, with the same jobs. New jobs that match none of them go to **Other jobs** (they used to go to Hybrid).
+
 ## Getting around: the sidebar, ⌘K and the Universe
 
 - **The sidebar** is a slim row of icons that opens when you point at it. The pin beside the logo keeps it open; this
@@ -144,8 +156,8 @@ Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 
   soon as you scroll up.
 - **⌘K** (Ctrl K on Windows and Linux), or **Go to…** in the sidebar: type a few letters of a job, a company or a page
   and press Enter.
-- **🪐 Universe** shows your jobs as a sky. Each sun is a category (Technical, Hybrid, Business / IS), each planet a theme
-  read from the job titles (no AI), each small moon a job. Drag to turn, scroll to zoom, click a sun or a planet to go
+- **🪐 Universe** shows your jobs as a sky. Each sun is one of your targets, each planet a theme
+  read from the job titles (no AI); jobs outside your targets circle a dim sun of their own, **Other jobs**, each small moon a job. Drag to turn, scroll to zoom, click a sun or a planet to go
   there, Esc to go back. **7 days / 14 days / 30 days / All** is this page's own window on the last alert; saved jobs and jobs you
   worked on always show, archived ones never.
 - **At a planet, distance is time**: the newest jobs are right in front of you, older ones further out, behind gates such
@@ -590,8 +602,7 @@ the application is **probably ghosted**. Anything you recorded on it since — a
 status — counts as a reply; moving the planned follow-up date does not. Today lists it under **👻 Probably ghosted**
 with **Confirm ghosted** and **Dismiss**, and the Pipeline card offers **Mark ghosted**. Only you set the status. A
 dismissed suggestion comes back only after you follow up again and another 30 days pass without a reply. Above the
-board: **Replies by CV category** — of the applications you sent with a technical / hybrid / business CV (the
-category of the CV you **chose** for the application), how
+board: **Replies by target** — of the applications you sent, by the target of the CV you **chose** for the application, how
 many were answered (interview, offer or rejection) and how many led to an interview. A hint about which CV
 works, not a statistic: with five applications one answer is 20 %.
 
@@ -626,7 +637,7 @@ when it has a card.
 ### Friday: the week in one card
 
 From Friday to Sunday Today shows **Your week**: sent beside your goal, the answers of this week, open
-follow-ups, interviews ahead, the answers per CV category (applications the app made no CV for have a row of
+follow-ups, interviews ahead, the answers per target (applications the app made no CV for have a row of
 their own — they say nothing about which CV works).
 
 ### A posting that says "du"

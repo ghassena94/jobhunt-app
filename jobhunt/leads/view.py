@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
+
+from ..targets import OTHER, Target, by_key, theme_of
 
 FRESHNESS = ("this week", "1–2 weeks", "2–4 weeks", "older", "unknown")
 
@@ -142,11 +144,15 @@ def next_step(lead: dict[str, Any]) -> str | None:
     return "Download and send, then Mark applied"
 
 
-def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+def present(lead: dict[str, Any], today: date, applied: dict[str, list[dict[str, Any]]] | None = None,
+            targets: Sequence[Target] | None = None) -> dict[str, Any]:
     """The lead as the API returns it. `applied` (`applied_companies`): when given, `also_applied` is
     the newest application to *another* job of the same company — the user should know before
-    applying twice."""
+    applying twice. `targets`: when given, the Job stands in one of them or in `OTHER`, and has its `theme`."""
     out = {**lead, **closing(lead, today)}
+    if targets is not None:
+        target = by_key(targets, lead["category"])
+        out["category"], out["theme"] = target.key if target else OTHER, theme_of(lead["title"], target)
     out["freshness"] = freshness(lead.get("newest_posted") or lead["posted_date"], today)   # a repost is fresh again
     out["scopes"] = scopes(lead)
     out["job_date"] = job_date(lead)
@@ -173,6 +179,6 @@ def counts(leads: Iterable[dict[str, Any]]) -> dict[str, int]:
             "archived": len(leads) - len(working)}
 
 
-def shown(store, lead: dict[str, Any], today: date) -> dict[str, Any]:
+def shown(store, lead: dict[str, Any], today: date, targets: Sequence[Target] = ()) -> dict[str, Any]:
     """`present` for one lead a route returns."""
-    return present(lead, today, applied_companies(store.list_applications()))
+    return present(lead, today, applied_companies(store.list_applications()), targets)

@@ -2,7 +2,7 @@
 // can add a fact to a CV, and every string is escaped.
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { CATEGORY, patchLead, state } from '../state.js';
+import { patchLead, state, targetName, targets } from '../state.js';
 
 const WS = { yes: ['✓ Working-student role', ''], no: ['✕ Not a working-student role', 'warn'], unclear: ['? Not clear if working students can apply', 'warn'] };
 const list = (items, cls = '') => items.length ? `<ul class="plain ${cls}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="note">None found.</p>';
@@ -38,9 +38,12 @@ export function renderFitTab(body, ctx) {
   }
   const [wsLabel, wsCls] = WS[a.working_student] || WS.unclear;
   const tone = a.score >= 70 ? 'good' : a.score >= 40 ? 'mid' : 'low';
-  const suggest = a.category_suggestion !== lead.category
-    ? `<p class="note">Suggested base CV: <b>${esc(CATEGORY[a.category_suggestion] || a.category_suggestion)}</b> (this job is filed under ${esc(CATEGORY[lead.category] || lead.category)}). <button class="btn" id="fit-category" data-category="${esc(a.category_suggestion)}">Use this category</button></p>`
-    : `<p class="note">Base CV: ${esc(CATEGORY[lead.category] || lead.category)} — matches the suggestion.</p>`;
+  const fits = targets().some(t => t.key === a.category_suggestion) ? a.category_suggestion : '';
+  const suggest = !targets().length ? ''
+    : !fits ? '<p class="note">The AI thinks this job fits none of your targets.</p>'
+    : fits !== lead.category
+      ? `<p class="note">The AI suggests the target <b>${esc(targetName(fits))}</b> (this job is under ${esc(targetName(lead.category))}). <button class="btn" id="fit-category" data-category="${esc(fits)}">Move it there</button></p>`
+      : `<p class="note">Target: ${esc(targetName(lead.category))}, as the AI suggests.</p>`;
   body.innerHTML = `<div class="fit">
     <div class="panel fithead">
       <div class="score ${tone}"><b>${esc(a.score)}</b><span>fit / 100</span></div>
@@ -82,7 +85,7 @@ export async function fitClick(e, ctx, rerender, reloadDetail) {
     if (!lead) return true;
     ctx.category = lead.category;
     await reloadDetail();
-    toast(`Base CV set to ${CATEGORY[lead.category] || lead.category}`);
+    toast(`Moved to ${targetName(lead.category)}`);
     rerender();
     return true;
   }

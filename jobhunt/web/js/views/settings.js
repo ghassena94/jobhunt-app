@@ -2,7 +2,7 @@
 import { modelOptions } from '../models.js';
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { CATEGORY, refreshMeta, state } from '../state.js';
+import { refreshMeta, state } from '../state.js';
 import { alertsCard } from '../alerts.js';
 import { profileForm } from '../profile.js';
 import { loginBox } from '../login.js';
@@ -84,13 +84,13 @@ function repoCard() {
   const repo = H.cv_repo, tec = H.tools.tectonic;
   return `<div class="panel" id="cv-repo-card">
     <div class="tag">Your CV</div>
-    <p class="note">Your CV and its bullet bank (<code>master_cv.tex</code> and the base CVs) are kept in the app’s <code>data/cv_repo</code> folder. JobHunt writes there only when you import your CV, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>. Edit your CV in the app.</p>
+    <p class="note">Your CV and its bullet bank (<code>master_cv.tex</code> and the starting CV) are kept in the app’s <code>data/cv_repo</code> folder. JobHunt writes there only when you import your CV, and one bullet into <code>master_cv.tex</code> each time you click <b>Add to bank</b>. Edit your CV in the app.</p>
     <p><span class="chip ${repo.ok ? 'good' : 'listed'}">${repo.ok ? 'bullet bank found' : 'no bullet bank yet'}</span>
       ${repo.ok ? '' : '<a class="btn small pri" href="#/connect/import">Upload your CV</a>'}</p>
     <div class="tag" style="margin-top:14px">Bullet bank health</div>
     <div class="health">${H.profiles.map(p => `<div class="hp">
-        <b>${esc(CATEGORY[p.category] || p.category)}</b> <span class="chip ${p.ok ? 'good' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
-        ${p.ok ? `<p class="note">${p.bullets} bullets in the bank (${p.alternatives} alternatives) · ${p.base_bullets} in this base CV</p>
+        <b>${esc(p.name)}</b> <span class="chip ${p.ok ? 'good' : 'listed'}">${p.ok ? 'parses cleanly' : 'error'}</span>
+        ${p.ok ? `<p class="note">${p.bullets} bullets in the bank (${p.alternatives} alternatives) · ${p.base_bullets} in this starting CV</p>
           <ul class="note">${p.entries.map(e => `<li>${esc(e.title)}${e.subtitle ? ` · ${esc(e.subtitle)}` : ''} — ${e.bullets}</li>`).join('')}</ul>
           ${variantsHtml(p)}`
           : `<pre class="amber">${esc(p.error)}</pre>`}

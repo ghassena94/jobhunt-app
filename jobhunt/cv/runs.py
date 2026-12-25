@@ -16,6 +16,7 @@ from ..ai import AIError
 from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
+from ..targets import Target, name_of
 from .ats import ats_check
 from .commentfacts import CommentBullet, said_sentences
 from .compile import CompileError, Compiler
@@ -85,7 +86,9 @@ class RunService:
                  provider_factory: Callable[[], Any], compiler: Compiler, clock: Callable[[], datetime],
                  executor: Any = None, fetch_posting: Callable[[str], Any] | None = None,
                  default_language: Callable[[], str] = lambda: "auto",
-                 default_layout: Callable[[], Layout] = Layout, max_hours: Callable[[], int] = lambda: MAX_HOURS):
+                 default_layout: Callable[[], Layout] = Layout, max_hours: Callable[[], int] = lambda: MAX_HOURS,
+                 targets: Callable[[], Sequence[Target]] = tuple):
+        self.targets = targets                                         # a CV keeps the name of the one it was made for
         self.default_language = default_language                       # Settings: what "Auto" means
         self.default_layout = default_layout                           # Settings: link texts and section titles
         self.max_hours = max_hours                                     # the Profile's: the posting check reads it
@@ -194,7 +197,7 @@ class RunService:
                 draft=draft or version["draft"], tex=tex, pdf_path=str(relative), guard=guard or version["guard"],
                 changes=changes or version["changes"], dropped=version["dropped"] if dropped is None else dropped,
                 model=version["model"], fallback_used=version["fallback_used"], now=self._now(),
-                ats=ats.model_dump() if ats else None, layout=layout, outcome=outcome)
+                ats=ats.model_dump() if ats else None, layout=layout, outcome=outcome, target_name=version["target_name"])
             made_from = self.store.get_run(version["run_id"]) if version.get("run_id") else None
             self.store.update_run(run_id, status="done", stage="done", finished_at=self._now(), provider="app",
                                   model=version["model"], posting=made_from["posting"] if made_from else None)
@@ -434,6 +437,7 @@ class RunService:
             lead = store.get_lead(run["lead_id"])
             posting = store.get_posting(lead["id"]) or self._try_fetch(lead)
             store.update_run(run_id, posting=int(posting is not None))      # without one: the title only — the row says so
+            # a Target deleted since: its CVs can still be revised, from the general starting CV
             category = run["category"] or lead["category"]
             profile = load_profile(self.cv_repo(), category)
             provider = self.provider_factory()
@@ -482,7 +486,7 @@ class RunService:
                 guard={"findings": [f.model_dump() for f in result.notes]}, changes=result.changes.model_dump(),
                 dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
                 now=self._now(), ats=result.ats.model_dump() if result.ats else None,
-                layout=result.layout.model_dump(),
+                layout=result.layout.model_dump(), target_name=name_of(self.targets(), category) or (parent or {}).get("target_name", ""),
                 outcome=_with_language({**outcome, "pages": result.pages, "applied": [
                     *outcome["applied"], *(_since(parent["draft"], result.draft.content(), title_of) if parent else []),
                     *_page_note(result.pages)]}, resolved, run))

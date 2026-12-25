@@ -3,10 +3,10 @@ import { fetchJobsButton } from '../alerts.js';
 import { act, api } from '../api.js';
 import { card } from '../card.js';
 import { countFor } from './jobs.js';
-import { CATEGORY, alertOnly, isApplied, loadAll, refreshApplications, refreshLead, refreshMeta, refreshToday, setToday, state } from '../state.js';
+import { alertOnly, isApplied, loadAll, refreshApplications, refreshLead, refreshMeta, refreshToday, setToday, state, targets, tone, groups } from '../state.js';
 
 export const searchBar = big => `<form class="search" id="sf">
-  <select id="scat" aria-label="Category"><option value="all">All categories</option><option value="technical">Technical</option><option value="hybrid">Hybrid</option><option value="business">Business / IS</option></select>
+  <select id="scat" aria-label="Target" ${targets().length ? '' : 'hidden'}><option value="all">All targets</option>${groups().map(([k, name]) => `<option value="${esc(k)}">${esc(name)}</option>`).join('')}</select>
   <input id="sq" placeholder="${big ? 'Search role, company, skill… e.g. agent, SAP, data quality' : 'Search jobs'}" value="${esc(state.F.q)}">
   <button class="go" aria-label="Search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button></form>`;
 
@@ -38,7 +38,7 @@ const longDate = iso => new Date(iso + 'T' + '12:00:00').toLocaleDateString('en-
 // `second` — "Done · +7" after a follow-up, "Not yet · +7" for a planned project. A "Probably ghosted" line acts with
 // both: its action has a `path` too (Confirm ghosted), the second is Dismiss.
 function todayRow(i, key) {
-  const who = `<span class="tdot ${esc(i.category)}"></span>
+  const who = `<span class="tdot ${tone(i.category)}"></span>
     <span class="twho"><b>${esc(i.company)}</b><span>${esc(i.title)}</span></span>
     <span class="tdetail">${esc(i.detail)}</span>`;
   const quiet = key === 'closed';
@@ -68,7 +68,7 @@ function factsCard(f) {
 // Friday's review — the week in one card: sent beside the goal, the answers, what is open.
 function reviewCard(r) {
   if (!r) return '';
-  const cat = r.by_category.filter(c => c.sent && c.category !== 'all').map(c => `<span class="chip ${esc(c.category)}">${esc(c.category === 'no_cv' ? 'no CV from the app' : CATEGORY[c.category] || c.category)} ${c.replied}/${c.sent}${c.interviews ? ` · ${c.interviews} interview${c.interviews === 1 ? '' : 's'}` : ''}</span>`).join(' ');
+  const cat = r.by_category.filter(c => c.sent && c.category !== 'all').map(c => `<span class="chip ${c.category === 'no_cv' ? '' : tone(c.category)}">${esc(c.category === 'no_cv' ? 'no CV from the app' : c.name)} ${c.replied}/${c.sent}${c.interviews ? ` · ${c.interviews} interview${c.interviews === 1 ? '' : 's'}` : ''}</span>`).join(' ');
   return `<div class="tsec treview" id="today-review"><h3>🗓 ${esc(r.title)} <span>${esc(r.text)}</span></h3>
     <div class="rgrid">
       <div><b>${r.sent}${r.goal ? ` / ${r.goal}` : ''}</b><span>sent this week</span></div>
@@ -77,7 +77,7 @@ function reviewCard(r) {
       <div><b>${r.interviews_ahead}</b><span>interview${r.interviews_ahead === 1 ? '' : 's'} ahead</span></div>
     </div>
     ${r.applications.length ? `<p class="note">Sent: ${r.applications.map(a => `<a href="#/lead/${a.lead_id}/activity">${esc(a.company)}</a> (${esc(a.status)})`).join(' · ')}</p>` : '<p class="note">Nothing was marked as sent this week.</p>'}
-    ${cat ? `<p class="note">Answers by CV category, all time: ${cat}</p>` : ''}
+    ${cat ? `<p class="note">Answers by target, all time: ${cat}</p>` : ''}
   </div>`;
 }
 

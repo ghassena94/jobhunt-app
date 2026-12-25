@@ -119,7 +119,7 @@ function reviewHtml() {
 function writtenHtml() {
   return `<p><span class="chip good">written</span> Your bullet bank is in <code>${esc(W.folder)}</code>. Your own CV file was not changed.</p>
     <ul class="note wfiles">${I.written.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-    <p class="note"><code>master_cv.tex</code> holds every bullet; the three <code>base_cv.tex</code> files are the starting CV of each job category (the same content for now). They are kept in <code>data/cv_repo</code>; JobHunt never sends them anywhere.</p>
+    <p class="note"><code>master_cv.tex</code> holds every bullet; <code>application_cvs/base_cv.tex</code> is the starting CV every tailored CV is made from. They are kept in <code>data/cv_repo</code>; JobHunt never sends them anywhere.</p>
     <div class="ctlrow"><a class="btn pri big" href="#/setup" id="w-done">Next: your profile</a></div>`;
 }
 

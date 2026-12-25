@@ -1,7 +1,7 @@
 """Library — the CV documents of the CV repo as PDFs.
 
-`list_cvs` names every document the user may want to look at: the general CV, the bullet bank and the
-three Base CVs. `cv_pdf` gives the PDF of one: a compile on demand that is cached in `data/cv/base/`
+`list_cvs` names every document the user may want to look at: the general CV, the bullet bank, the
+starting CV and the Targets' own ones. `cv_pdf` gives the PDF of one: a compile on demand that is cached in `data/cv/base/`
 until the `.tex` (or `resume.cls`) changes. Nothing is written into the CV repo. A tailored CV is a CV
 version of its job, with its PDF in the app's data folder (the CV tab).
 
@@ -13,22 +13,12 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Sequence
 
 from .cv.compile import CompileError, Compiler
 from .locks import named, write_whole
 from .clock import stamp
-
-BASE_DOCUMENTS = (
-    ("general", "general", "General CV", "main.tex", "Default one-page CV", None),
-    ("bank", "bank", "Bullet bank", "master_cv.tex", "Every bullet and variant — tailored CVs pick from here", None),
-    ("base-technical", "base", "Technical base", "application_cvs/technical/base_cv.tex",
-     "SWE, ML/AI, data, backend roles", "technical"),
-    ("base-hybrid", "base", "Hybrid base", "application_cvs/hybrid/base_cv.tex",
-     "AI automation, solutions, AI product, tech PM", "hybrid"),
-    ("base-business", "base", "Business base", "application_cvs/business/base_cv.tex",
-     "Consulting, ERP/SAP, process & transformation", "business"),
-)
-
+from .targets import OTHER, Target, name_of, starting_cvs
 
 class UnknownDocument(LookupError):
     pass
@@ -53,16 +43,23 @@ def _iso(mtime: float) -> str:
     return stamp(datetime.fromtimestamp(mtime, timezone.utc))
 
 
-def list_cvs(cv_repo: Path) -> list[CvDoc]:
+def list_cvs(cv_repo: Path, targets: Sequence[Target] = ()) -> list[CvDoc]:
     cv_repo = Path(cv_repo)
+    documents = [("general", "general", "General CV", "main.tex", "Default one-page CV", None),
+                 ("bank", "bank", "Bullet bank", "master_cv.tex", "Every bullet and variant — tailored CVs pick from here", None)]
+    for key, relative in starting_cvs(cv_repo, targets):
+        if key == OTHER:
+            documents.append(("base", "base", "Starting CV", relative, "Every tailored CV starts from it", None))
+        else:
+            documents.append((f"base-{key}", "base", f"{name_of(targets, key)} base", relative, "The starting CV of this target", key))
     return [CvDoc(name, kind, title, description, category, cv_repo / relative)
-            for name, kind, title, relative, description, category in BASE_DOCUMENTS if (cv_repo / relative).is_file()]
+            for name, kind, title, relative, description, category in documents if (cv_repo / relative).is_file()]
 
 
-def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> Path:
+def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler, targets: Sequence[Target] = ()) -> Path:
     """The PDF of a listed document. Raises UnknownDocument, CompileError."""
     cv_repo = Path(cv_repo)
-    doc = next((d for d in list_cvs(cv_repo) if d.name == name), None)
+    doc = next((d for d in list_cvs(cv_repo, targets) if d.name == name), None)
     if doc is None:
         raise UnknownDocument(name)
     changed = doc.tex.stat().st_mtime_ns
@@ -88,10 +85,10 @@ def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> P
     return cached
 
 
-def cv_ats(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler) -> dict:
+def cv_ats(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler, targets: Sequence[Target] = ()) -> dict:
     """The ATS readability report of a listed document: its PDF (`cv_pdf`) read back and compared
     with its tex. Raises UnknownDocument, CompileError."""
     from .cv.ats import ats_check
-    pdf = cv_pdf(name, cv_repo=cv_repo, data_dir=data_dir, compiler=compiler)
-    doc = next(d for d in list_cvs(Path(cv_repo)) if d.name == name)
+    pdf = cv_pdf(name, cv_repo=cv_repo, data_dir=data_dir, compiler=compiler, targets=targets)
+    doc = next(d for d in list_cvs(Path(cv_repo), targets) if d.name == name)
     return ats_check(pdf.read_bytes(), doc.tex.read_text(encoding="utf-8")).model_dump()

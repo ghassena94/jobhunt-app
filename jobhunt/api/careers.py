@@ -90,7 +90,7 @@ def choose_company_posting(lead_id: int, body: LinkBody, request: Request):
     except Exception:
         log.exception("posting fetch crashed for lead %s", lead_id)
         problem = "Could not read the posting. Open the job page and paste the text here."
-    return {"lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today()), "posting": posting, "problem": problem,
+    return {"lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today(), deps.targets()), "posting": posting, "problem": problem,
             "company_posting": _search(deps, deps.store.get_lead(lead_id), network=False),
             "auto_analysis": bool(posting) and request.app.state.auto.consider(lead_id)}
 
@@ -103,4 +103,4 @@ def remove_link(lead_id: int, request: Request):
     _lead(deps, lead_id)
     deps.store.delete_lead_link(lead_id)
     lead = deps.store.get_lead(lead_id)
-    return {"lead": shown(deps.store, lead, deps.today()), "company_posting": _search(deps, lead, network=False)}
+    return {"lead": shown(deps.store, lead, deps.today(), deps.targets()), "company_posting": _search(deps, lead, network=False)}

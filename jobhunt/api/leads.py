@@ -18,6 +18,7 @@ from ..language import choices, view
 from ..mailalerts.service import load_state
 from ..posting import fetch_outlook
 from ..setup import first_run
+from ..targets import known, own_cv
 from ..leads.view import applied_companies, counts, present, shown, within
 
 router = APIRouter(prefix="/api")
@@ -30,7 +31,7 @@ class LeadPatch(BaseModel):
     archive_reason: Literal["gone", "not_for_me", "other"] | None = None      # "stale" is the app's alone
     archive_note: str | None = Field(default=None, max_length=300)
     notes: str | None = None
-    category: Literal["technical", "hybrid", "business"] | None = None
+    category: str | None = Field(default=None, max_length=40)                 # move it: the key of a Target, or "other"
 
 
 def today(request: Request):
@@ -50,10 +51,10 @@ def list_leads(request: Request, since: Literal["24h", "3d", "7d", "14d", "30d",
     jobs only; a reason — the jobs archived for it."""
     deps = request.app.state.deps
     day = today(request)
-    applied = applied_companies(deps.store.list_applications())
+    applied, targets = applied_companies(deps.store.list_applications()), deps.targets()
     wanted = (lambda l: not l["hidden"]) if archived == "no" else (lambda l: l["hidden"]) if archived == "any" \
         else (lambda l: l["hidden"] and l["archive_reason"] == archived)
-    return {"leads": [present(lead, day, applied) for lead in deps.store.list_leads() if wanted(lead) and within(lead, since, day)]}
+    return {"leads": [present(lead, day, applied, targets) for lead in deps.store.list_leads() if wanted(lead) and within(lead, since, day)]}
 
 
 @router.get("/leads/{lead_id}")
@@ -62,7 +63,7 @@ def get_lead(lead_id: int, request: Request):
     detail = request.app.state.deps.store.get_lead_detail(lead_id)
     if detail is None:
         raise not_found("Lead")
-    detail["lead"] = shown(request.app.state.deps.store, detail["lead"], today(request))
+    detail["lead"] = shown(request.app.state.deps.store, detail["lead"], today(request), request.app.state.deps.targets())
     detail["analysis"] = with_bank_coverage(detail["analysis"], request.app.state.deps, detail["lead"]["category"])
     detail["docs"]["interview_prep"] = shown_prep(detail["docs"]["interview_prep"], request.app.state.deps,
                                                   detail["lead"]["category"])
@@ -106,17 +107,19 @@ def portal_opened(lead_id: int, request: Request):
 
 @router.patch("/leads/{lead_id}")
 def patch_lead(lead_id: int, patch: LeadPatch, request: Request):
-    store = request.app.state.deps.store
+    store, targets = request.app.state.deps.store, request.app.state.deps.targets()
     if store.get_lead(lead_id) is None:
         raise not_found("Lead")
     flags = patch.model_dump(exclude_none=True)
+    if patch.category is not None and not known(targets, patch.category):
+        raise ApiError(422, "invalid_request", "category: not one of your targets")
     if (flags.get("archive_reason") or flags.get("archive_note")) and "hidden" not in flags:
         raise ApiError(422, "invalid_request", "A reason is given with archiving: send hidden: true with it.")
     if "hidden" in flags:
         flags["on"] = request.app.state.deps.today().isoformat()      # since when it is archived, or kept
     store.set_lead_flags(lead_id, **flags)
     queued = bool(patch.saved) and request.app.state.auto.consider(lead_id)      # a bookmarked job is worth an analysis
-    return {"lead": shown(store, store.get_lead(lead_id), today(request)), "auto_analysis": queued}
+    return {"lead": shown(store, store.get_lead(lead_id), today(request), targets), "auto_analysis": queued}
 
 
 @router.get("/meta")
@@ -132,12 +135,19 @@ def meta(request: Request):
                     "error": request.app.state.repo_error},
         "workspace": _workspace(deps),                                   # the CV repo folder: chosen, and its state
         "provider": provider,
+        "targets": targets_view(deps),                                   # what the candidate is looking for
         "profile": deps.candidate().view(),                              # where, how many hours, which languages
         "application_facts": len(deps.config.load().application_facts) if deps.config is not None else 0,   # how many are stated
         "tools": tools,
         "ai_budget": deps.budget.usage() if deps.budget is not None else None,          # {used, limit, left, day}
         "auto_analyse": bool(deps.config.load().auto_analyse) if deps.config is not None else False,   # Said on the Posting tab
     }
+
+
+def targets_view(deps) -> list[dict]:
+    """The candidate's Targets as the pages show them. `own_cv`: it has a starting CV of its own."""
+    repo = deps.cv_repo()
+    return [{**t.model_dump(), "own_cv": (repo / own_cv(t.key)).is_file()} for t in deps.targets()]
 
 
 def _workspace(deps) -> dict | None:
@@ -203,6 +213,6 @@ def setup_view(deps, provider: dict | None = None, tools: dict | None = None) ->
     provider = provider if provider is not None else provider_status(deps)
     tools = tools if tools is not None else tool_checks(deps)
     return first_run(provider=provider, cv_repo=deps.cv_repo(), tectonic=tools["tectonic"], store=deps.store,
-                     ai_tested=config.ai_tested, profile_saved=config.profile_confirmed, candidate=deps.candidate(),
+                     ai_tested=config.ai_tested, profile_saved=config.profile_confirmed, candidate=deps.candidate(), targets=deps.targets(),
                      mailbox=bool(config.gmail_address and deps.gmail is not None and deps.gmail.get()),
                      fetched=load_state(deps.store, deps.paths.home).get("last") is not None)

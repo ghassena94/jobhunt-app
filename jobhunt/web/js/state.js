@@ -3,12 +3,20 @@
 import { api } from './api.js';
 
 export const AGE_ICON = { 'this week': '🟢', '1–2 weeks': '🟡', '2–4 weeks': '🟠', 'older': '🔴', 'unknown': '⚪' };
-export const CATEGORY = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business / IS' };
+
+// The candidate's Targets, the most important first (Settings; `category` of a job is the key of its Target).
+export const OTHER = 'other';                      // a job no Target matches
+export const targets = () => state.meta?.targets || [];
+export const targetName = key => (key === OTHER ? (targets().length ? 'Other jobs' : 'All jobs') : targets().find(t => t.key === key)?.name || '');
+// The CSS class of a Target's colour: tc0 … tc4, and tcx for the jobs outside them.
+export const tone = key => { const t = targets().find(x => x.key === key); return t ? `tc${t.color}` : targets().length ? 'tcx' : 'tc0'; };
+// [key, name] of every group a job can stand in.
+export const groups = () => [...targets().map(t => [t.key, t.name]), [OTHER, targetName(OTHER)]];
 
 export const state = {
   leads: [],
   applications: [],
-  replyRates: [],          // Per CV category — sent, replied, interviews, rate
+  replyRates: [],          // Per Target — sent, replied, interviews, rate
   rejections: null,        // Rejected applications per Rejection stage
   meta: null,
   today: null,          // GET /today — what to do today
@@ -33,6 +41,7 @@ export async function loadAll() {
   state.leads = [...leads.leads, ...archived.leads];
   state.today = today;
   state.meta = meta;
+  if (!groups().some(([k]) => k === state.F.cat)) state.F.cat = 'all';      // the filter of a Target that is gone
   state.applications = apps.applications;
   state.replyRates = apps.reply_rates || [];
   state.rejections = apps.rejections || null;

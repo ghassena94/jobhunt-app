@@ -1,11 +1,11 @@
-// The Universe: the working jobs as a sky to fly through. A sun per category, a planet per theme, a moon per job.
+// The Universe: the working jobs as a sky to fly through. A sun per Target, a planet per theme, a moon per job.
 // At a planet (or "Latest jobs") distance is time: the newest jobs are right in front, older ones further out, and you
-// fly to them. The address says where you are (#/universe/<category>/<theme>), so Back and a reload work.
+// fly to them. The address says where you are (#/universe/<target>/<theme>), so Back and a reload work.
 import { esc, initials } from '../util.js';
 import { chart, themeName } from '../universe/themes.js';
-import { FOCAL, SUN_COLOR, aim, buildScene, eyeOf, flyer, gateLine, move, orbitLine, plot, project } from '../universe/scene.js';
+import { FOCAL, aim, buildScene, eyeOf, flyer, gateLine, move, orbitLine, plot, project } from '../universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../universe/gl.js';
-import { CATEGORY, inWindow, isApplied, state } from '../state.js';
+import { inWindow, isApplied, state, targets, tone } from '../state.js';
 
 const WINDOWS = [['7d', '7 days'], ['14d', '14 days'], ['30d', '30 days'], ['all', 'All']];
 let since = '30d';                                   // this page's own window: the filters of All jobs stay as they are
@@ -20,7 +20,7 @@ const fresh = j => j.alert_age <= 7;
 
 // ---- the panel, the path and the labels (plain HTML: usable with a keyboard, and without WebGL) ----------------
 function jobRow(j) {
-  return `<a class="ujob ${esc(j.category)}" href="#/lead/${j.id}/posting" data-moon="${j.id}">
+  return `<a class="ujob ${tone(j.category)}" href="#/lead/${j.id}/posting" data-moon="${j.id}">
     <span class="ava">${esc(initials(j.company))}</span>
     <span class="uwho"><b>${esc(j.title)}</b><span>${esc(j.company)}${j.location ? ' · ' + esc(j.location) : ''}</span>
       <span class="umeta">${fresh(j) ? '<i class="unew">new</i>' : ''}${esc(age(j))}${j.fit_score != null ? ` · fit ${esc(j.fit_score)}/100` : ''}${j.saved ? ' · 🔖 saved' : ''}${isApplied(j) ? ` · ✓ ${esc(j.application_status)}` : ''}</span></span></a>`;
@@ -30,28 +30,28 @@ function panelHtml() {
   const s = ui.systems.find(x => x.key === ui.system), p = s?.planets.find(x => x.key === ui.theme);
   if (ui.theme === LATEST) {
     const jobs = (s ? [s] : ui.systems).flatMap(x => x.planets.flatMap(q => q.jobs)).sort(byAge);
-    return `<div class="uhead"><div><h2>Latest jobs</h2><p>${jobsText(jobs.length)} · ${s ? esc(CATEGORY[s.key]) : 'the whole Universe'}, newest first</p></div><span class="uhop"><button class="btn uhide" data-uni-list="0" title="Hide the list (L)" aria-label="Hide the list">✕</button></span></div>
+    return `<div class="uhead"><div><h2>Latest jobs</h2><p>${jobsText(jobs.length)} · ${s ? esc(s.name) : 'the whole Universe'}, newest first</p></div><span class="uhop"><button class="btn uhide" data-uni-list="0" title="Hide the list (L)" aria-label="Hide the list">✕</button></span></div>
       <div class="ulist">${jobs.map(jobRow).join('') || '<p class="note">Nothing here yet. Try a longer time window.</p>'}</div>`;
   }
   if (p) {
     const at = s.planets.indexOf(p), step = d => s.planets[(at + d + s.planets.length) % s.planets.length];
     const hop = (d, sign, name) => (s.planets.length > 1 ? `<a class="btn" href="${link(s.key, step(d).key)}" title="${name}: ${esc(step(d).name)}" aria-label="${name}: ${esc(step(d).name)}">${sign}</a>` : '');
-    return `<div class="uhead"><div><h2>${esc(p.name)}</h2><p>${jobsText(p.jobs.length)} · ${esc(CATEGORY[s.key])}</p></div><span class="uhop">${hop(-1, '‹', 'Previous planet')}${hop(1, '›', 'Next planet')}<button class="btn uhide" data-uni-list="0" title="Hide the list (L)" aria-label="Hide the list">✕</button></span></div>
+    return `<div class="uhead"><div><h2>${esc(p.name)}</h2><p>${jobsText(p.jobs.length)} · ${esc(s.name)}</p></div><span class="uhop">${hop(-1, '‹', 'Previous planet')}${hop(1, '›', 'Next planet')}<button class="btn uhide" data-uni-list="0" title="Hide the list (L)" aria-label="Hide the list">✕</button></span></div>
       <div class="ulist">${p.jobs.map(jobRow).join('')}</div>`;
   }
   if (s) {
-    const gone = ui.theme ? `<p class="note">No job about ${esc(themeName(ui.theme))} in this time window.</p>` : '';
-    return `<div class="uhead"><div><h2>${esc(CATEGORY[s.key])}</h2><p>${jobsText(s.count)} on ${s.planets.length} planet${s.planets.length === 1 ? '' : 's'}</p></div></div>${gone}
-      <div class="ulist">${s.planets.map(x => `<a class="uplanet ${esc(s.key)}" href="${link(s.key, x.key)}" data-planet="${esc(x.key)}"><b>${esc(x.name)}</b>
+    const gone = ui.theme ? `<p class="note">No job about ${esc(themeName(targets().find(t => t.key === s.key), ui.theme))} in this time window.</p>` : '';
+    return `<div class="uhead"><div><h2>${esc(s.name)}</h2><p>${jobsText(s.count)} on ${s.planets.length} planet${s.planets.length === 1 ? '' : 's'}</p></div></div>${gone}
+      <div class="ulist">${s.planets.map(x => `<a class="uplanet ${tone(s.key)}" href="${link(s.key, x.key)}" data-planet="${esc(x.key)}"><b>${esc(x.name)}</b>
         <span>${x.jobs.some(fresh) ? `<i class="unew">${x.jobs.filter(fresh).length} new</i>` : ''}${x.jobs.length}</span></a>`).join('') || '<p class="note">Nothing here yet. Try a longer time window.</p>'}</div>`;
   }
   return `<div class="uhead"><div><h2>Universe</h2><p>${jobsText(ui.count)}</p></div></div>
-    <div class="ulist">${ui.systems.map(x => `<a class="uplanet ${x.key}" href="${link(x.key)}"><b>${esc(CATEGORY[x.key])}</b><span>${x.count}</span></a>`).join('')}</div>`;
+    <div class="ulist">${ui.systems.map(x => `<a class="uplanet ${tone(x.key)}" href="${link(x.key)}"><b>${esc(x.name)}</b><span>${x.count}</span></a>`).join('')}</div>`;
 }
 
 function paint() {                                    // everything that is not the canvas
   const { root, system, theme } = ui, p = ui.systems.find(x => x.key === system)?.planets.find(x => x.key === theme);
-  const path = [`<a href="${link()}">Universe</a>`, system ? `<a href="${link(system)}">${esc(CATEGORY[system])}</a>` : '', p || theme === LATEST ? `<span>${esc(p?.name || 'Latest jobs')}</span>` : ''].filter(Boolean);
+  const path = [`<a href="${link()}">Universe</a>`, system ? `<a href="${link(system)}">${esc(ui.systems.find(x => x.key === system)?.name)}</a>` : '', p || theme === LATEST ? `<span>${esc(p?.name || 'Latest jobs')}</span>` : ''].filter(Boolean);
   root.querySelector('.upath').innerHTML = path.join('<i>›</i>');
   root.querySelector('.uwindow').innerHTML = WINDOWS.map(([v, label]) => `<button class="f ${since === v ? 'on' : ''}" data-uni-since="${v}" aria-pressed="${since === v}">${label}</button>`).join('');
   root.querySelector('.ucount').textContent = ui.count ? `${jobsText(ui.count)} · ${ui.systems.reduce((n, s) => n + s.planets.length, 0)} planets` : 'No jobs in this time window. Try a longer one.';
@@ -90,9 +90,9 @@ function setLabels() {
   box.innerHTML = '';
   ui.labels = ui.scene.flatMap(s => [s.sun, ...s.planets]).map(body => {
     const a = document.createElement('a'), sun = body.kind === 'sun';
-    a.className = `ulabel ${sun ? 'usun ' + body.system : ''}`;
+    a.className = `ulabel ${sun ? 'usun ' + tone(body.system) : ''}`;
     a.href = link(body.system, body.key);
-    a.innerHTML = sun ? `<b>${esc(CATEGORY[body.system])}</b><span>${jobsText(ui.scene.find(s => s.sun === body).count)}</span>` : `<b>${esc(body.name)}</b> <span>${body.jobs.length}</span>`;
+    a.innerHTML = sun ? `<b>${esc(body.name)}</b><span>${jobsText(ui.scene.find(s => s.sun === body).count)}</span>` : `<b>${esc(body.name)}</b> <span>${body.jobs.length}</span>`;
     a.onfocus = () => { ui.held = body; wake(); };
     a.onblur = () => { ui.held = null; wake(); };
     box.append(a);
@@ -104,7 +104,7 @@ function setLabels() {
 function load() {                                     // the jobs again: at the start, for another window, after a change
   const jobs = state.leads.filter(j => !j.hidden && !isApplied(j) && inWindow(j, since));   // jobs still to go for: not archived, not applied to
   ui.count = jobs.length;
-  ui.systems = chart(jobs);
+  ui.systems = chart(jobs, targets());
   if (!ui.gl) return;
   const flown = new Map(ui.bodies?.filter(b => b.kind === 'moon').map(m => [m.job.id, m]) || []);
   ui.scene = buildScene(ui.systems);
@@ -133,7 +133,7 @@ function setCourse() {
 }
 
 function goTo(system, theme) {
-  const known = CATEGORY[system] ? system : '', to = system === LATEST ? LATEST : known && theme || '';
+  const known = ui.systems.some(s => s.key === system) ? system : '', to = system === LATEST ? LATEST : known && theme || '';
   const moved = ui.system !== known || ui.theme !== to;
   Object.assign(ui, { system: known, theme: to });
   if (moved) { Object.assign(ui, { zoom: 1, along: 0, x: 0, y: 0, back: 0, hot: null, listed: null, near: null }); if (ui.gl) setCourse(); away(false); }
@@ -317,14 +317,14 @@ function draw() {
       const j = b.job, r = Math.max(b.r * (hot ? 1.25 : 1), (fresh(j) ? 1.25 : .8) * (1 + b.fly) / b.at.unit);
       const marks = b.fly > .5 ? (j.saved ? 2 : 0) + (isApplied(j) ? 4 : 0) + (hot ? 8 : 0) : 0;
       const far = within(1.2 - b.at.depth / 110, .35, 1) * within((b.at.depth - .6) / 1.6, 0, 1);                       // dim far away, gone as you pass
-      const ink = SUN_COLOR[sun.system];
+      const ink = sun.color;
       data.set([...b.pos, r, ...ink, 2, ...ink, j.id % 89, ...(b.fly > .5 ? lamp : sun.pos), (fresh(j) ? 1 : 0) + marks, mixTo(course ? .15 : ui.system && b.planet.system !== ui.system ? .35 : .55, hot ? 1 : far, b.fly)], i * FLOATS);
     } else if (b.kind === 'planet') {
       data.set([...b.pos, b.r * (hot && !course ? 1.1 : 1), ...b.paint[0], 1, ...b.paint[1], b.seed, ...sun.pos, b.ring ? 1 : 0, 1], i * FLOATS);
     } else data.set([...b.pos, b.r * (hot ? 1.05 : 1), ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], i * FLOATS);
   });
   // (a job on the course is lit from over your shoulder, so its colour shows)
-  const lines = [...scene.flatMap(s => s.planets.map(p => [...SUN_COLOR[s.key], p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
+  const lines = [...scene.flatMap(s => s.planets.map(p => [...s.sun.color, p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
                  ...(course?.gates || []).map(g => [.61, .93, .41, within(.75 - project(g.pos, eye, cam, w, h).depth / 90, .08, .6)])];
   ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length,
                way: speed.map(v => v * long), haste: still.matches ? 0 : course ? within((pace - 2) / 28, 0, .75) : ui.rush * .6 });

@@ -2,7 +2,7 @@ import { esc } from '../util.js';
 import { card, progressCard } from '../card.js';
 import { topBar } from './home.js';
 import { ALL_REASONS } from '../archive.js';
-import { SINCE, alertOnly, inWindow, isApplied, state } from '../state.js';
+import { SINCE, alertOnly, inWindow, groups, isApplied, state, targets } from '../state.js';
 
 const score = j => j.fit_score ?? -1;
 
@@ -68,7 +68,7 @@ export function renderJobs(main, { savedOnly = false, archivedOnly = false, prog
   <div class="filters">
     ${archivedOnly ? chipGroup('reason', [['all', 'Any reason'], ...Object.entries(ALL_REASONS)], true)
       : chipGroup('scope', [['all', 'All'], ['alerts', '📬 Alerts']], true)}
-    ${chipGroup('cat', [['all', 'All'], ['technical', 'Technical'], ['hybrid', 'Hybrid'], ['business', 'Business / IS']])}
+    ${targets().length ? chipGroup('cat', [['all', 'All'], ...groups()]) : ''}
     ${mode === 'jobs' ? `<div class="fgroup" title="When an alert last announced the job">${SINCE.map(([v, label]) => `<button class="f ${F.since === v ? 'on' : ''}" data-f="since" data-val="${v}">${label}</button>`).join('')}</div>` : ''}
   </div>
   <div class="filters">

@@ -10,17 +10,16 @@ from pathlib import Path
 from typing import Any
 
 from .config import ConfigStore, Paths
+from .targets import OTHER, starting_cv
 
-CATEGORIES = ("technical", "hybrid", "business")
 MAX_TEX_LISTED = 40
 SKIP_DIRS = {"application_cvs", ".git", "alerts", "langdock", "node_modules"}
 
 
 def has_bank(folder: Path) -> bool:
-    """Is there a bullet bank in the app's format: `master_cv.tex` and a base CV per category?"""
+    """Is there a bullet bank in the app's format: `master_cv.tex` and a starting CV?"""
     folder = Path(folder)
-    return (folder / "master_cv.tex").is_file() and all(
-        (folder / "application_cvs" / c / "base_cv.tex").is_file() for c in CATEGORIES)
+    return (folder / "master_cv.tex").is_file() and (folder / starting_cv(folder, OTHER)).is_file()
 
 
 def is_cv_repo(folder: Path) -> bool:

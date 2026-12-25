@@ -2,7 +2,7 @@
 import { commentChanged, languageNote } from '../language.js';
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { CATEGORY, awaitAnalysis, refreshLead, refreshMeta, state, watchRuns } from '../state.js';
+import { OTHER as NO_TARGET, awaitAnalysis, refreshLead, refreshMeta, state, targets, watchRuns } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
@@ -261,7 +261,7 @@ function aboutVersion(v) {
     : applied.some(a => a.startsWith('Added “')) ? 'A project from your bullet bank was put in by the app — the rest is the version before, no AI request.'
     : applied.some(a => a.includes('no AI request')) ? 'Your own edit — the rest is the version before, no AI request.'
     : 'Layout changed by you — same content as the version before, no AI request.';
-  return `<p class="note">v${v.n} · ${v.language === 'de' ? 'German' : 'English'} · ${esc(CATEGORY[v.category] || v.category)} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</p>
+  return `<p class="note">v${v.n} · ${v.language === 'de' ? 'German' : 'English'}${v.target_name ? ` · ${esc(v.target_name)}` : ''} · ${esc(v.model || '')}${v.fallback_used ? ' · answered by fallback model' : ''}</p>
     ${from ? `<p class="note">${from}</p>` : ''}${done}
     ${l ? `<p class="note" id="cv-why-language">Language: ${esc(l.text)}</p>` : ''}
     ${v.draft.rationale ? `<details class="fold"><summary><span class="fwords"><b>Why the AI made it this way</b></span><span class="fmeta"></span></summary><div class="fbody"><p class="rationale">${esc(v.draft.rationale)}</p></div></details>` : ''}`;
@@ -387,7 +387,7 @@ function controls() {
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Salesforce work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
-      <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+      <select class="sel" id="cv-category" aria-label="Starting CV" title="The starting CV the new one is made from" ${targets().some(t => t.own_cv) ? '' : 'hidden'}>${[...targets().map(t => [t.key, t.name]), [NO_TARGET, 'General']].map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || ctx.reading || !connected() ? 'disabled' : ''}>${ctx.reading ? 'Reading the posting…' : busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line', (ctx.cvLanguageViewLabel = ctx.detail.versions.length ? 'A new CV (“Generate new”) would be in' : 'Language'))}

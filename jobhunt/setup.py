@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from .candidate import CandidateProfile
-from .profile import CATEGORIES, ProfileError, load_profile
+from .profile import ProfileError, load_profile
 from .store import Store
+from .targets import Target, starting_cvs
 
 SETUP = "#/setup"
 SKIPPED_KEY = "setup_skipped"
@@ -51,15 +52,15 @@ def skip(store: Store, key: str, skipped: bool = True) -> None:
     store.set_state(SKIPPED_KEY, json.dumps(sorted(keys)))
 
 
-def _cv_step(cv_repo: Path, tectonic: dict[str, Any], skipped: set[str]) -> dict[str, Any]:
+def _cv_step(cv_repo: Path, tectonic: dict[str, Any], skipped: set[str], targets: Sequence[Target]) -> dict[str, Any]:
     upload = {"label": "Upload your CV", "href": "#/connect/import"}
     title = "Upload your CV"
     if not (cv_repo / "master_cv.tex").is_file() or not (cv_repo / "application_cvs").is_dir():
         return _step("cv", title, False, "PDF, Word (.docx), LaTeX (.tex) or text. JobHunt reads it (a PDF or Word file with the AI of step 1) and "
                      "proposes a bullet bank — "
                      "your CV as entries, bullets and skills; you review it before anything is saved.", upload, skipped)
-    bullets = 0
-    for category in CATEGORIES:
+    bullets, starts = 0, starting_cvs(cv_repo, targets)
+    for category, _ in starts:
         try:
             profile = load_profile(cv_repo, category)
         except ProfileError as exc:
@@ -69,7 +70,7 @@ def _cv_step(cv_repo: Path, tectonic: dict[str, Any], skipped: set[str]) -> dict
     if not tectonic.get("ok"):
         return _step("cv", title, False, str(tectonic.get("detail") or "tectonic not found"), {"label": "Open Settings", "href": "#/settings"},
                      skipped)
-    return _step("cv", title, True, f"Your bullet bank is saved · {bullets} bullets · {len(CATEGORIES)} base CVs", upload, skipped)
+    return _step("cv", title, True, f"Your bullet bank is saved · {bullets} bullets · {len(starts)} starting CV{'' if len(starts) == 1 else 's'}", upload, skipped)
 
 
 def _ai_step(provider: dict[str, Any], ai_tested: str | None, skipped: set[str]) -> dict[str, Any]:
@@ -85,7 +86,7 @@ def _ai_step(provider: dict[str, Any], ai_tested: str | None, skipped: set[str])
 
 def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, Any], store: Store,
               ai_tested: str | None = None, profile_saved: bool = False, candidate: CandidateProfile | None = None, mailbox: bool = False,
-              fetched: bool = False) -> dict[str, Any]:
+              fetched: bool = False, targets: Sequence[Target] = ()) -> dict[str, Any]:
     """`{needed, done, steps}` for Home and #/setup. `provider` is the status `GET /meta` shows (connected, name, model),
     `ai_tested` the provider whose Test connection last went through, `tectonic` its tool check, `profile_saved` whether the Profile was saved once, `mailbox` whether the job-alert
     mailbox is connected, `fetched` whether alerts were fetched once."""
@@ -93,7 +94,7 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
     candidate = candidate or CandidateProfile()
     steps = [
         _ai_step(provider, ai_tested, skipped),
-        _cv_step(Path(cv_repo), tectonic, skipped),
+        _cv_step(Path(cv_repo), tectonic, skipped, targets),
         _step("profile", "Your profile", profile_saved,
               f"Working-student jobs for {candidate.student()} {candidate.where()}, at most {candidate.max_hours} h a week, in {candidate.languages_text() or 'any language'}"
               + ("." if profile_saved else " — check it and save it once."),

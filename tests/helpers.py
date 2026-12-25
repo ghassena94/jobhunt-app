@@ -16,6 +16,7 @@ import httpx
 import pytest
 from pydantic import BaseModel, Field
 
+from jobhunt.targets import FORMER_CATEGORIES
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.pipeline import CvRequest, LeadInfo, generate_cv
@@ -583,6 +584,7 @@ def _mailbox() -> FakeImap:
              html="<p>Aktiviert</p>", ident="<in-2@indeed.com>"),
     ])
 def _fetch(store, box, *, home=None, places=PLACES, remote=True, today=date(2026, 12, 5), **kw):
+    kw.setdefault("targets", FORMER_CATEGORIES)
     return fetch_new_jobs(store=store, address="me@gmail.com", password="abcdabcdabcdabcd", today=today,
                           now=f"{today.isoformat()}T{8:02d}:00:00Z", places=places, remote=remote, home=home, connect=box, **kw)
 SS = "https://click.stepstone.de/f/a/"

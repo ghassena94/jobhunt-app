@@ -191,7 +191,7 @@ def test_an_older_database_keeps_every_application_and_which_cv_was_saved(tmp_pa
     assert "folder" not in app and "tracker_row" not in app
     assert [v["saved"] for v in store.list_versions(1)] == [True] and [v["saved"] for v in store.list_versions(2)] == [False]
     db = sqlite3.connect(path)
-    assert db.execute("SELECT key FROM app_state").fetchall() == [("today_seen_at",)]
+    assert db.execute("SELECT key FROM app_state ORDER BY key").fetchall() == [("adopt_former_categories",), ("today_seen_at",)]
     db.close()
     assert (tmp_path / f"old.db.bak-v{db_only}").exists()
 

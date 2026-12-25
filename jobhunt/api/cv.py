@@ -26,6 +26,7 @@ from ..errors import ApiError, not_found
 from .extras import version_coverage
 from .pastprojects import MAX_TICKED, Ticked, picked
 from ..leads.view import shown
+from ..targets import known
 from ..posting import PostingError, fetch_for_lead, hand_over, save_posting
 
 router = APIRouter(prefix="/api")
@@ -38,7 +39,7 @@ class RunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     comment: str = Field(default="", max_length=4000)
     language: Literal["auto", "en", "de"] = "auto"
-    category: Literal["technical", "hybrid", "business"] | None = None
+    category: str | None = Field(default=None, max_length=40)      # the Target whose starting CV it is made from
     parent_version_id: int | None = None
     projects: list[Ticked] = Field(default_factory=list, max_length=MAX_TICKED)     # Past projects to print as they are
 
@@ -51,6 +52,10 @@ class PostingBody(BaseModel):
 @router.post("/leads/{lead_id}/cv-runs", status_code=202)
 def start_run(lead_id: int, body: RunBody, request: Request):
     runs = request.app.state.runs
+    parent = request.app.state.deps.store.get_version(body.parent_version_id) if body.parent_version_id is not None else None
+    # a CV can be revised after its Target was deleted
+    if body.category is not None and not known(request.app.state.deps.targets(), body.category) and body.category != (parent or {}).get("category"):
+        raise ApiError(422, "invalid_request", "category: not one of your targets")
     picks = picked(request.app.state.deps, body.projects)
     try:
         run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id, picks)
@@ -429,4 +434,4 @@ def posting_inbox(body: InboxBody, request: Request):
     if lead_id is None:
         return {"matched": False, "url": url, "lead": None, "posting": None, "auto_analysis": False}
     return {"matched": True, "url": url, "posting": posting, "auto_analysis": request.app.state.auto.consider(lead_id, min_gap=HAND_OVER_GAP),
-            "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today())}
+            "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today(), deps.targets())}

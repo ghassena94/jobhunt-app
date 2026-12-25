@@ -1,7 +1,7 @@
 // One job card — the old dashboard's markup, fed by the API.
 import { archiveButton } from './archive.js';
 import { esc, initials, safeUrl } from './util.js';
-import { AGE_ICON, CATEGORY, isApplied, state } from './state.js';
+import { AGE_ICON, isApplied, state, targetName, targets, tone } from './state.js';
 
 const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 
@@ -79,7 +79,7 @@ export function card(j, opts) {
     `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a>`).join('');
   const applied = isApplied(j);
   return `<div class="card ${j.hidden ? 'is-hidden' : ''}" data-lead="${j.id}">
-    <div class="thumb ${esc(j.category)}">
+    <div class="thumb ${tone(j.category)}">
       <div class="ava">${esc(initials(j.company))}</div>
       <div class="co">${esc(j.company)}<small>${esc(j.location)}</small></div>
       <button class="save ${j.saved ? 'on' : ''}" data-save="${j.id}" title="${j.saved ? 'Saved' : 'Save'}" aria-label="Save" aria-pressed="${j.saved}">${BOOKMARK}</button>
@@ -99,7 +99,7 @@ export function card(j, opts) {
         ${j.application_status ? `<span class="chip app">${esc(j.application_status)}</span>` : ''}
         ${j.posting_warning ? `<a class="chip warn" href="#/lead/${j.id}/posting" title="The posting looks full-time, like an internship, or asks for more hours a week than your profile">⚠ check posting</a>` : ''}
       </div>
-      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}<span>· ${esc(CATEGORY[j.category] || j.category)}</span><span>· ${cameIn}</span></div>
+      <div class="meta"><span>${AGE_ICON[j.freshness] || ''} ${esc(j.freshness)}</span><span title="Job date: the earliest alert for it, or the date its posting gives">· ${j.date_approx ? '≈' : ''}${esc(j.job_date || '—')}</span>${j.last_alert && j.last_alert !== j.job_date ? `<span title="${j.came_in === 'hand' ? 'Added by hand on that day' : 'The last alert that announced it'}">· last alert ${esc(j.last_alert)}</span>` : ''}${targets().length ? `<span>· ${esc(targetName(j.category))}</span>` : ''}<span>· ${cameIn}</span></div>
       ${opts?.progress ? progressBlock(j) : ''}
       <div class="plats">${plats}</div>
       <div class="acts">

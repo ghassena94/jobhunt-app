@@ -13,6 +13,8 @@ from typing import Any, Literal, Mapping, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, ValidationInfo, field_validator
 
+from .targets import Target, Targets
+
 DEFAULT_PORT = 8765
 
 
@@ -117,6 +119,7 @@ class Config(BaseModel):
     max_hours: int = 20                     # hours per week the candidate can work during the semester
     languages: list[str] = ["German", "English"]   # the languages the candidate works in
     student_level: Literal["Bachelor", "Master"] = "Master"   # what the AI prompts call the candidate
+    targets: tuple[Target, ...] = ()        # what the candidate is looking for, the most important first (targets.py)
     profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 3)
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
@@ -133,6 +136,11 @@ class Config(BaseModel):
         if not isinstance(value, dict):
             raise ValueError("must be an object with link_labels and section_titles")
         return Layout.parse(value).model_dump()
+
+    @field_validator("targets")
+    @classmethod
+    def _targets(cls, value: tuple[Target, ...]) -> tuple[Target, ...]:
+        return Targets(items=value).items
 
     @field_validator("alert_places", mode="before")
     @classmethod

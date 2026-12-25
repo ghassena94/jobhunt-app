@@ -65,7 +65,7 @@ def put_application(lead_id: int, body: ApplicationBody, request: Request):
         raise ApiError(422, "rejection_stage_needed", "Where were you rejected: before any interview, or after one?") from None
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
-    return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today()),
+    return {"application": application, "lead": shown(deps.store, deps.store.get_lead(lead_id), deps.today(), deps.targets()),
             "events": deps.store.list_events(lead_id)}
 
 
@@ -121,5 +121,5 @@ def _ghosted(lead_id: int, request: Request, action):
 @router.get("/applications")
 def list_applications(request: Request):
     deps = request.app.state.deps
-    return {"applications": pipeline_view(deps.store, deps.today()), "reply_rates": reply_rates(deps.store),
+    return {"applications": pipeline_view(deps.store, deps.today()), "reply_rates": reply_rates(deps.store, deps.targets()),
             "rejections": rejection_counts(deps.store)}

@@ -1,9 +1,9 @@
-// CVs — the general CV, the bullet bank and the three base CVs as PDF previews, and the CV chosen for each application.
+// CVs — the general CV, the bullet bank and the starting CVs as PDF previews, and the CV chosen for each application.
 // Base documents are compiled by the app on first view and cached until their .tex changes.
 import { esc } from '../util.js';
 import { api } from '../api.js';
 
-const KIND = { general: 'General', bank: 'Bullet bank', base: 'Base CV' };
+const KIND = { general: 'General', bank: 'Bullet bank', base: 'Starting CV' };
 let docs = null, chosen = [], error = '', hygiene = null;
 
 // The CV chosen for each application: a list, each line linking its PDF and its job.

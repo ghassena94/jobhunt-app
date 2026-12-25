@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from jobhunt.app import Deps, create_app
 from jobhunt.config import Paths
+from jobhunt.targets import FORMER_CATEGORIES
 
 FIXTURE_REPO = Path(__file__).parent / "fixtures" / "cv_repo"
 TECTONIC = shutil.which("tectonic")
@@ -79,7 +80,10 @@ def make_deps(paths: Paths, clock, provider_override: str | None = "fake", **kw)
     kw.setdefault("fetch_posting", no_network)
     kw.setdefault("fetch_page", no_network)
     kw.setdefault("resolve_alert_link", lambda link: None)      # no test asks click.stepstone.de
-    return Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
+    deps = Deps.for_paths(paths, clock=clock, provider_override=provider_override, **kw)
+    if deps.store.list_leads() and not deps.targets():          # the seeded jobs are sorted into the three former categories
+        deps.config.update(targets=[t.model_dump() for t in FORMER_CATEGORIES])
+    return deps
 
 
 @pytest.fixture

@@ -69,6 +69,10 @@ class Deps:
         from .candidate import CandidateProfile
         return CandidateProfile.of(self.config.load() if self.config is not None else None)
 
+    def targets(self):
+        """What the candidate is looking for (`targets.Target`), the most important first."""
+        return self.config.load().targets if self.config is not None else ()
+
     def default_layout(self):
         """Settings: the link texts and section titles of every CV (`cv.layout.Layout`)."""
         from .cv.layout import Layout
@@ -108,7 +112,10 @@ class Deps:
         override = provider_override or paths.provider_override
         from .workspace import CvFolder
         config = ConfigStore(paths.home, env)
-        deps = cls(paths=paths, clock=clock, store=Store(paths.db_path), config=config, cv_folder=CvFolder(paths, config),
+        store = Store(paths.db_path)
+        from .targets import adopt_former_categories
+        adopt_former_categories(store, config)
+        deps = cls(paths=paths, clock=clock, store=store, config=config, cv_folder=CvFolder(paths, config),
                    provider_factory=lambda: provider_factory(config.load(), override, claude_bin=paths.claude_bin,
                                                                     codex_bin=paths.codex_bin),
                    compiler=compiler or TectonicCompiler(paths.tectonic_bin, paths.data_dir / "build"),
@@ -222,9 +229,9 @@ def create_app(deps: Deps) -> FastAPI:
                                 clock=deps.clock, executor=executor,
                                 fetch_posting=lambda url: deps.fetch_posting(url),
                                 default_language=deps.default_language, default_layout=deps.default_layout,
-                                max_hours=lambda: deps.candidate().max_hours)
+                                max_hours=lambda: deps.candidate().max_hours, targets=deps.targets)
     app.state.auto = AutoAnalyser(store=deps.store, cv_repo=deps.cv_repo, provider_factory=lambda: deps.provider_factory(),
-                                  clock=deps.clock, executor=executor, candidate=deps.candidate,
+                                  clock=deps.clock, executor=executor, candidate=deps.candidate, targets=deps.targets,
                                   enabled=lambda: (deps.config is None or deps.config.load().auto_analyse)
                                   and (deps.budget is None or deps.budget.left() != 0))
     from .cvimport.service import ImportService

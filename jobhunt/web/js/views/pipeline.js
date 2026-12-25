@@ -2,7 +2,7 @@
 // A card moves by drag and drop, or with the status on the Job drawer's Activity tab (keyboard).
 import { esc, toast } from '../util.js';
 import { putApplication } from '../applications.js';
-import { CATEGORY, refreshApplications, refreshLead, refreshMeta, state } from '../state.js';
+import { refreshApplications, refreshLead, refreshMeta, state, tone } from '../state.js';
 
 export const STATUSES = [['to-apply', 'To apply'], ['applied', 'Applied'], ['interview', 'Interview'],
                          ['offer', 'Offer'], ['rejected', 'Rejected'], ['ghosted', 'Ghosted']];
@@ -39,7 +39,7 @@ function cardLine(a) {
 // A card: the company, the position and one line. Everything else is in the Job drawer.
 export function appCard(a) {
   const [cls, text, title] = cardLine(a);
-  return `<div class="kcard ${esc(a.category)}" draggable="true" data-app="${a.lead_id}">
+  return `<div class="kcard ${tone(a.category)}" draggable="true" data-app="${a.lead_id}">
     <a class="ktitle" href="#/lead/${a.lead_id}/activity"><b>${esc(a.company)}</b><span>${esc(a.title)}</span></a>
     ${text ? `<div class="kline ${cls}"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</div>` : ''}</div>`;
 }
@@ -51,13 +51,13 @@ function rejectionLog() {
   return `<p class="note" id="rejections">Rejections: <span class="chip">${r.before_interview} before any interview</span> <span class="chip">${r.after_interview} after an interview</span>${r.not_recorded ? ` <span class="chip" title="Rejected before the stage was asked — set it on the job’s Activity tab">${r.not_recorded} stage not recorded</span>` : ''}</p>`;
 }
 
-// Of the applications you sent, how many were answered — per CV category. A hint, not a statistic.
+// Of the applications you sent, how many were answered — per Target. A hint, not a statistic.
 function replyRates() {
   let rows = (state.replyRates || []).filter(r => r.sent);
   if (!rows.some(r => r.replied)) return '';                                 // no reply yet: all 0 % says nothing
-  if (rows.length === 2) rows = rows.filter(r => r.category !== 'all');      // one category: "All" would say the same again
-  const cell = r => `<span class="chip ${r.category === 'all' ? '' : esc(r.category)}" title="${r.sent} sent · ${r.replied} answered (interview, offer or rejection) · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}"><b>${esc(r.category === 'all' ? 'All' : r.category === 'no_cv' ? 'No CV from the app' : CATEGORY[r.category] || r.category)}</b> ${r.replied}/${r.sent} answered${r.rate === null ? '' : ` · ${r.rate}%`}${r.interviews ? ` · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}` : ''}</span>`;
-  return `<p class="note" id="reply-rates">Replies by CV category: ${rows.map(cell).join(' ')}</p>`;
+  if (rows.length === 2) rows = rows.filter(r => r.category !== 'all');      // one Target: "All" would say the same again
+  const cell = r => `<span class="chip ${['all', 'no_cv'].includes(r.category) ? '' : tone(r.category)}" title="${r.sent} sent · ${r.replied} answered (interview, offer or rejection) · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}"><b>${esc(r.category === 'all' ? 'All' : r.category === 'no_cv' ? 'No CV from the app' : r.name)}</b> ${r.replied}/${r.sent} answered${r.rate === null ? '' : ` · ${r.rate}%`}${r.interviews ? ` · ${r.interviews} interview${r.interviews === 1 ? '' : 's'}` : ''}</span>`;
+  return `<p class="note" id="reply-rates">Replies by target: ${rows.map(cell).join(' ')}</p>`;
 }
 
 export function renderPipeline(main) {

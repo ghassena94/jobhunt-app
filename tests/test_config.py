@@ -35,7 +35,7 @@ def test_update_writes_a_private_file_in_a_private_dir(tmp_path):
     assert mode(home) == 0o700 and mode(home / "config.json") == 0o600
     assert json.loads((home / "config.json").read_text()) == {
         "provider": "anthropic", "anthropic_api_key": KEY, "model": "claude-fable-5-2",
-        "alert_places": [], "alert_remote": False,
+        "alert_places": [], "alert_remote": False, "targets": [],
         "remote_country": "Germany", "max_hours": 20, "languages": ["German", "English"], "student_level": "Master",
         "auto_analyse": True, "application_facts": {}, "ai_daily_budget": 40, "weekly_goal": 5,
         "default_language": "auto", "ai_tested": None,

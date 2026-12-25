@@ -12,7 +12,8 @@ from ..ai.login import NAMES as LOGIN_PROVIDERS
 from ..config import models_for
 from ..cv.layout import CONTACT_FIELDS, Layout, LayoutRequest, contact as header_contact, resolve, view as layout_view
 from ..errors import ApiError
-from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
+from ..profile import ProfileError, load_profile, variant_groups
+from ..targets import OTHER, name_of, starting_cvs
 from ..workspace import has_bank
 
 router = APIRouter(prefix="/api")
@@ -66,7 +67,7 @@ async def put_settings(request: Request):
 
 def _profiles(deps) -> list:
     out = []
-    for category in CATEGORIES:
+    for category, _ in starting_cvs(deps.cv_repo(), deps.targets()):
         try:
             out.append(load_profile(deps.cv_repo(), category))
         except (ProfileError, OSError):
@@ -97,7 +98,7 @@ def _checked_layout(value: Any, deps) -> dict:
 @router.get("/settings/layout")
 def get_layout(request: Request):
     """What the default layout can change: the header links, the postal address and phone number, and the
-    section titles of the three Base CVs, each with what is printed now."""
+    section titles of the starting CVs, each with what is printed now."""
     deps = request.app.state.deps
     default, links, sections, found = deps.default_layout(), [], [], {}
     for profile in _profiles(deps):
@@ -224,5 +225,6 @@ def health(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
     return {"cv_repo": {"path": str(repo), "ok": has_bank(repo)},
-            "profiles": [_profile_health(repo, c) for c in CATEGORIES],
+            "profiles": [{**_profile_health(repo, key), "name": "Starting CV" if key == OTHER else name_of(deps.targets(), key)}
+                         for key, _ in starting_cvs(repo, deps.targets())],
             "tools": tool_checks(deps, versions=True)}
