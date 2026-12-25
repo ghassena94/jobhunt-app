@@ -69,16 +69,16 @@ def run() -> None:
         setup = meta["setup"]                                       # The fake AI is connected and the bank is there
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [
             ("ai", True), ("cv", True), ("profile", False), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
-        check("23 bullets" in setup["steps"][1]["detail"] and "Berlin, Potsdam or Teltow" in setup["steps"][2]["detail"],
+        check("23 bullets" in setup["steps"][1]["detail"] and "a Master student anywhere" in setup["steps"][2]["detail"],
               f"first-run details: {setup['steps']}")
 
         lead = next((l for l in leads if l["company"] == COMPANY), None)
         check(lead is not None, f"lead '{COMPANY}' is missing")
         server.call("PUT", f"/api/leads/{lead['id']}/posting",
-                    {"text": "We build AI agents with Python & Odoo. 100% remote_ok {braces} #hash ~tilde ^caret \\input{/etc/passwd}"})
+                    {"text": "We build AI agents with Python & Salesforce. 100% remote_ok {braces} #hash ~tilde ^caret \\input{/etc/passwd}"})
         step("posting pasted")
 
-        version = server.make_cv(lead["id"], comment="emphasize my Odoo work [fake:long]", category="hybrid")
+        version = server.make_cv(lead["id"], comment="emphasize my Salesforce work [fake:long]", category="hybrid")
         check(version["n"] == 1 and version["category"] == "hybrid", "the first version is not v1 / hybrid")
         check("guard" not in version and isinstance(version["notes"], list), "the version still carries the old guard report")
         check(version["dropped"] == [], "a bullet was cut to fit the page (nothing is)")
@@ -160,7 +160,7 @@ def run() -> None:
         text = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{german['id']}/pdf")[2])).pages[0].extract_text()
         check(german["language"] == "de" and "BERUFSERFAHRUNG" in text and "AUSBILDUNG" in text and "heute" in text,
               "the German CV lacks German section titles or dates")
-        check("Working Student Engineering Support" in text, "the German CV translated an entry title")
+        check("Working Student Web Support" in text, "the German CV translated an entry title")
         check("Englisch (C1)" in text and "Spanisch (Muttersprache)" in text, "the German CV's languages line is not German")
         check(german["ats"]["ok"] and german["ats"]["findings"] == [] and "BERUFSERFAHRUNG" in german["ats"]["text"],
               f"the German CV is not ATS-readable: {german['ats']['findings']}")
@@ -500,9 +500,9 @@ GERMAN_POSTING = ("Werkstudent (m/w/d) Softwareentwicklung\n\nIhre Aufgaben: Sie
 THESIS = "Emphasize my bachelor's thesis work on data quality assessment tools."
 ASK_LINKS = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "
              "hovers over them he still can click the link. feel free to search and put the best suitable project for the position.")
-REIN_FACT = ("i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and "
-             "manegement tool to test the data cleaning on machine learning algorithms downstream")
-ASK_RENAME = "in this case, you could remove ai projects and leave them only as projects and you can add that " + REIN_FACT
+ORBIT_FACT = ("i have exteneded the orbit bechmark of the image sorting tool and built and end to end pipeline of data quality and "
+             "manegement tool to test the image sorting on machine learning algorithms downstream")
+ASK_RENAME = "in this case, you could remove ai projects and leave them only as projects and you can add that " + ORBIT_FACT
 
 
 def comment_requests() -> None:
@@ -536,11 +536,11 @@ def comment_requests() -> None:
         check(bank_file.read_bytes() == bank_before, "a CV run wrote master_cv.tex")
         step("comment → rename + fact: section “Projects” with both entries, the thesis fact in the CV, the bank untouched")
 
-        wording = "Extended the **REIN** benchmark and built an end-to-end data quality pipeline to test data cleaning on downstream ML algorithms."
+        wording = "Extended the **ORBIT** benchmark and built an end-to-end data quality pipeline to test image sorting on downstream ML algorithms."
         preview = server.call("POST", "/api/bank/bullets/preview", {"entry_id": fact["entry_id"], "text": wording})
-        check("+\\item Extended the \\textbf{REIN} benchmark" in preview["diff"] and bank_file.read_bytes() == bank_before, "the preview wrote, or shows no diff")
+        check("+\\item Extended the \\textbf{ORBIT} benchmark" in preview["diff"] and bank_file.read_bytes() == bank_before, "the preview wrote, or shows no diff")
         added = server.call("POST", "/api/bank/bullets", {"entry_id": fact["entry_id"], "text": wording})
-        check(bank_file.read_text().count("\\item Extended the \\textbf{REIN} benchmark") == 1, "the bullet is not in master_cv.tex")
+        check(bank_file.read_text().count("\\item Extended the \\textbf{ORBIT} benchmark") == 1, "the bullet is not in master_cv.tex")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 24, f"the bank after the addition: {health['profiles'][0]}")
         changed = server.run_git(server.cv_repo, "status", "--porcelain").split("\n")
@@ -566,9 +566,9 @@ def comment_requests() -> None:
         step("layout without AI: a version with “Skills”, LaTeX refused; the default of Settings in a German CV (“Projekte”), which says why it is German")
 
 
-V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
+V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the image sorting on "
       "machine learning models. and search for some data quality projects that could fit here and add them.")
-PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+PIPELINE = ("built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT, "
             "Python, scikit-learn")
 DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and validate data with Great Expectations and dbt, "
               "schedule checks with Airflow and write SQL. You are enrolled at a university and work up to 20 hours per week.")
@@ -605,12 +605,12 @@ def job_projects() -> None:
         draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "idea_id": ideas[0]["id"]})["draft"]
         check(draft["added"] == [] and draft["source"] == "said", f"the user's own text: {draft['added']}")
         edited = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {
-            "said": PIPELINE, "title": "End-to-End Data Cleaning Pipeline", "subtitle": "Data Cleaning / ML", "link": "",
-            "bullets": ["Built an **end-to-end pipeline** that tests the impact of data cleaning on ML models downstream.",
-                        "Extended REIN with Python and scikit-learn."]})["draft"]
+            "said": PIPELINE, "title": "End-to-End Image Sorting Pipeline", "subtitle": "Image Sorting / ML", "link": "",
+            "bullets": ["Built an **end-to-end pipeline** that tests the impact of image sorting on ML models downstream.",
+                        "Extended ORBIT with Python and scikit-learn."]})["draft"]
         check(edited["added"] == [], f"the edited entry: {edited['added']}")
         preview = server.call("POST", f"/api/projects/drafts/{draft['id']}/preview", target)
-        check("+\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in preview["diff"] and bank_file.read_bytes() == before,
+        check("+\\begin{rSubsection}{End-to-End Image Sorting Pipeline}{Image Sorting / ML}{}{}" in preview["diff"] and bank_file.read_bytes() == before,
               "the preview wrote, or shows no entry")
         written = server.call("POST", f"/api/projects/drafts/{draft['id']}/write", target)["draft"]["written"]
         health = server.get("/api/settings/health")
@@ -623,14 +623,14 @@ def job_projects() -> None:
         tex = server.request("GET", f"/api/cv-versions/{v2['id']}/tex")[2].decode()
         pdf = pypdf.PdfReader(io.BytesIO(server.request("GET", f"/api/cv-versions/{v2['id']}/pdf")[2]))
         check(server.get("/api/meta")["ai_budget"]["used"] == used, "'Use in this CV' cost an AI request")
-        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Cleaning / ML}{}{}" in tex and "\\begin{rSection}{Projects}" in tex, "the entry is not in the CV")
-        check(len(pdf.pages) == v2.get("pages", 1) and "End-to-End Data Cleaning Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"],
+        check("\\begin{rSubsection}{End-to-End Image Sorting Pipeline}{Image Sorting / ML}{}{}" in tex and "\\begin{rSection}{Projects}" in tex, "the entry is not in the CV")
+        check(len(pdf.pages) == v2.get("pages", 1) and "End-to-End Image Sorting Pipeline" in pdf.pages[0].extract_text() and v2["ats"]["ok"],
               f"the CV with the project: pages={len(pdf.pages)}, ats={v2['ats']['findings'][:2]}")
         check(written["entry_id"] in [e["entry_id"] for e in v2["draft"]["entries"]] and not [n for n in v2["outcome"]["not_done"] if n.get("projects")],
               "the version does not carry the entry (or still says the search is open)")
         # The comment's bullet under the degree and the project say the same — said, and one click keeps the project
         twice = v2["duplicates"]
-        check(len(twice) == 1 and twice[0]["project"] == "End-to-End Data Cleaning Pipeline", f"the duplicate is not found: {twice}")
+        check(len(twice) == 1 and twice[0]["project"] == "End-to-End Image Sorting Pipeline", f"the duplicate is not found: {twice}")
         # The CV line by line — one request, a story per bullet, the comment's bullet marked
         prep = server.call("POST", f"/api/cv-versions/{v2['id']}/interview-prep", {})["prep"]
         lines = [b["source_id"] for e in v2["draft"]["entries"] for b in e["bullets"]]
@@ -641,8 +641,8 @@ def job_projects() -> None:
         check(kept["duplicates"] == [] and twice[0]["bullet_id"] not in [b["source_id"] for e in kept["draft"]["entries"] for b in e["bullets"]]
               and len(pdf.pages) == kept.get("pages", 1) and server.get("/api/meta")["ai_budget"]["used"] == used + 1,
               "'Keep only the project' did not make a clean version without the AI")
-        check("\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in bank_file.read_text()
-              and "End-to-End Data Cleaning Pipeline" not in server.run_git(server.remote, "show", "main:master_cv.tex")
+        check("\\begin{rSubsection}{End-to-End Image Sorting Pipeline}" in bank_file.read_text()
+              and "End-to-End Image Sorting Pipeline" not in server.run_git(server.remote, "show", "main:master_cv.tex")
               and server.run_git(server.cv_repo, "rev-list", "--count", "HEAD").strip() == "1", "the project is not in master_cv.tex, or the app pushed it")
         step("use in this CV: a new version without an AI request — 1 page, ATS-readable, the project under “Projects”; the duplicate said and dropped on a click; the CV line by line (1 request); the bank written locally, nothing pushed")
 
@@ -938,9 +938,11 @@ def import_a_cv() -> None:
         check([s["key"] for s in meta["setup"]["steps"]] == ["ai", "cv", "profile", "alerts", "fetch"]
               and [s["key"] for s in meta["setup"]["steps"] if s["done"]] == ["ai"], f"the first-run steps of a new install: {meta['setup']}")
         check(meta["setup"]["steps"][1]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}, "the setup card does not lead to the upload")
+        check(meta["profile"]["places"] == [], f"a new install already has cities: {meta['profile']}")
+        server.call("PUT", "/api/settings", {"alert_places": ["Berlin"], "alert_remote": True})
         guide = server.get("/api/setup/alert-guide")
         check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
-        step("a new install: the setup opens with five steps (only the fake AI done, the first), then the upload; the alert guide's links name the profile's cities")
+        step("a new install: the setup opens with five steps (only the fake AI done, the first), then the upload; no cities until the profile is saved, then the alert guide's links name them")
 
         folder = server.data_cv_repo
         uploaded = (FIXTURE_IMPORT / "moderncv.tex").read_bytes()
@@ -980,7 +982,7 @@ def added_claim_kept() -> None:
     """A bullet the Bank does not support stays in the CV: nothing is reverted, What changed shows it, the PDF is made."""
     with Server() as server:
         lead = server.get("/api/leads")["leads"][0]
-        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": "We build AI agents with Python and Odoo."})
+        server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": "We build AI agents with Python and Salesforce."})
         version = server.make_cv(lead["id"], comment="I built a pipeline that is triggered nightly. [fake:invent]", category="hybrid")
         check(not [f for f in version["notes"] if f["action"] == "reverted"], f"something was reverted: {version['notes']}")
         shown = [b for e in version["changes"]["entries"] for b in e["bullets"] if "Globex" in b.get("after", "")]

@@ -47,11 +47,11 @@ def test_rendered_base_draft_starts_with_the_base_preamble_verbatim(profile, cv_
 def test_rendered_base_draft_has_every_base_bullet_exactly_once(profile):
     tex = render_cv(profile, profile.base_draft)
     assert tex.count("\\item ") == 15
-    assert tex.count("\\item Built AI agents with \\textbf{Claude Code} to automate repetitive support "
-                     "workflows, reducing manual effort by \\textbf{50\\%}.\n") == 1
-    assert tex.count("\\item Supported the migration from \\textbf{Odoo 16 to Odoo 18}, standardizing ERP "
-                     "processes across departments.\n") == 1
-    assert "improving efficiency by 60" not in tex          # a Bank alternative that is not in the base
+    assert tex.count("\\item Built AI agents with \\textbf{Claude Code} to automate recurring invoice "
+                     "checks, reducing review effort by \\textbf{50\\%}.\n") == 1
+    assert tex.count("\\item Supported the migration from \\textbf{Salesforce 16 to Salesforce 18}, keeping all "
+                     "regional reports unchanged.\n") == 1
+    assert "shortening order handling by 60" not in tex          # a Bank alternative that is not in the base
 
 
 def test_sections_come_in_the_fixed_order(profile):
@@ -64,7 +64,7 @@ def test_sections_come_in_the_fixed_order(profile):
 
 def test_entry_headers_and_skill_lines_are_rendered_from_the_profile(profile):
     tex = render_cv(profile, profile.base_draft)
-    assert ("\\begin{rSubsection}{Working Student Engineering Support}{Nov 2024 -- Present}{Acme Motors}"
+    assert ("\\begin{rSubsection}{Working Student Web Support}{Nov 2024 -- Present}{Acme Motors}"
             "{Berlin / Hybrid}\n") in tex
     assert "\\begin{rSubsection}{Helpdesk Triage Agent}{Applied AI / Operations Automation}{}{}\n" in tex
     assert "\\textbf{Backend / Web:} Node.js, React, REST APIs, WebSockets \\\\\n" in tex
@@ -121,7 +121,7 @@ def test_german_draft_swaps_the_babel_language(profile):
     assert "\\usepackage[ngerman]{babel}" in tex and "[english]{babel}" not in tex
 
 
-GERMAN_AGENTS = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Support-Abläufe automatisieren und den "
+GERMAN_AGENTS = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Rechnungsläufe automatisieren und den "
                  "manuellen Aufwand um **50%** senken, für größere Übersicht im täglichen Betrieb.")
 
 
@@ -145,14 +145,14 @@ def test_german_draft_has_german_section_titles_skill_labels_and_dates(profile):
 
 def test_german_draft_keeps_entry_titles_employers_and_project_types(profile):
     tex = render_cv(profile, german(profile))
-    assert "{Working Student Engineering Support}{Nov 2024 -- heute}{Acme Motors}{Berlin / Hybrid}" in tex
+    assert "{Working Student Web Support}{Nov 2024 -- heute}{Acme Motors}{Berlin / Hybrid}" in tex
     assert "{Helpdesk Triage Agent}{Applied AI / Operations Automation}{}{}" in tex
-    assert ("\\item KI-Agenten mit \\textbf{Claude Code} entwickelt, die wiederkehrende Support-Abläufe automatisieren "
+    assert ("\\item KI-Agenten mit \\textbf{Claude Code} entwickelt, die wiederkehrende Rechnungsläufe automatisieren "
             "und den manuellen Aufwand um \\textbf{50 \\%} senken, für grö\\ss{}ere Übersicht im täglichen Betrieb.\n") in tex
 
 
 def test_german_cv_names_languages_and_levels_in_german_but_no_other_skill(profile):
-    # real run: the German CV said "Sprachen: Arabic (Native), German (C1), English (C1), French (C1)"
+    # a German CV once said "Sprachen: Spanish (Native), German (C1), English (C1)"
     draft = german(profile)
     languages = next(g for g in draft.skills if g.group_id == "languages")
     languages.items = ["Arabic (Native)", "German (C1)", "English (fluent)", "French (basic knowledge)", "Klingon (B2)"]

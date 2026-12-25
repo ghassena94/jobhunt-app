@@ -152,8 +152,8 @@ def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path
     draft["rationale"] = "Kept the base CV."
     client = cli_client(paths, clock, monkeypatch, tmp_path, answer=draft)
     lead_id = lead_of(client, "Northwind AG")["id"]
-    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo."})
-    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Odoo"}).json()["run_id"]
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Salesforce."})
+    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Salesforce"}).json()["run_id"]
     run = client.get(f"/api/cv-runs/{run_id}").json()
     assert (run["status"], run["provider"], run["error"]) == ("done", "claude_cli", None)
     version = client.get(f"/api/cv-versions/{run['version_id']}").json()
@@ -161,7 +161,7 @@ def test_make_cv_runs_through_the_claude_cli(paths, clock, monkeypatch, tmp_path
     assert version["model"] == "claude-opus-5-5" and version["fallback_used"] is False
     assert version["draft"]["rationale"] == "Kept the base CV."
     seen = json.loads((tmp_path / "claude-record.json").read_text())
-    assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"] and "<bank>" in seen["argv"][seen["argv"].index("--system-prompt") + 1]
+    assert "<posting>\nWe need Salesforce.\n</posting>" in seen["stdin"] and "<bank>" in seen["argv"][seen["argv"].index("--system-prompt") + 1]
 
 
 # ---- "Use my ChatGPT subscription" (the fake `codex` executable) ---------------------------------
@@ -226,11 +226,11 @@ def test_make_cv_runs_through_the_codex_cli(paths, clock, monkeypatch, tmp_path,
     draft["rationale"] = "Kept the base CV."
     client = codex_client(paths, clock, monkeypatch, tmp_path, answer=draft)
     lead_id = lead_of(client, "Northwind AG")["id"]
-    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo."})
-    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Odoo"}).json()["run_id"]
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Salesforce."})
+    run_id = client.post(f"/api/leads/{lead_id}/cv-runs", json={"comment": "emphasize Salesforce"}).json()["run_id"]
     run = client.get(f"/api/cv-runs/{run_id}").json()
     assert (run["status"], run["provider"], run["error"]) == ("done", "codex_cli", None)
     assert client.get(f"/api/cv-versions/{run['version_id']}").json()["model"] == "gpt-6.2-sol"
     seen = json.loads((tmp_path / "codex-record.json").read_text())
-    assert "<posting>\nWe need Odoo.\n</posting>" in seen["stdin"]
+    assert "<posting>\nWe need Salesforce.\n</posting>" in seen["stdin"]
     assert any(arg.startswith("developer_instructions=") and "<bank>" in arg for arg in seen["argv"])

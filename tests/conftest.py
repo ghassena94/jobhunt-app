@@ -102,7 +102,7 @@ def client(deps: Deps) -> TestClient:
 
 # ---- helpers for tests that change a CV draft ------------------------------------------------------------
 
-AGENTS = "Built AI agents with **Claude Code** to automate repetitive support workflows, reducing manual effort by **50%**."
+AGENTS = "Built AI agents with **Claude Code** to automate recurring invoice checks, reducing review effort by **50%**."
 
 
 def entry_of(draft, entry_id):

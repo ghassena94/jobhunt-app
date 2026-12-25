@@ -12,7 +12,7 @@ from tests.helpers import SUPPORTED, UNSUPPORTED, V7, _schemas, budget_used, cou
 
 LEAD = LeadInfo(company="Globex", title="Working Student Data", label="Data", location="Berlin")
 LINES = [CvLine(bullet_id="a#1", entry="Acme Motors", text="Built AI agents with **Claude Code** to automate support workflows."),
-         CvLine(bullet_id="b#2", entry="B.Sc.", text="Built an end-to-end pipeline to test data cleaning.", from_comment=True),
+         CvLine(bullet_id="b#2", entry="B.Sc.", text="Built an end-to-end pipeline to test image sorting.", from_comment=True),
          CvLine(bullet_id="c#3", entry="Initech", text="Gathered requirements from sales, HR and finance.")]
 
 

@@ -41,7 +41,7 @@ def test_an_english_keyword_is_found_in_a_german_cv_as_a_translation(english, ge
 
 def test_a_compound_of_two_table_words_is_translated_by_its_parts():
     assert how("Datenqualität", "Improved data quality of nightly exports.") == ("translation", "data quality")
-    assert how("Prozessautomatisierung", "Process automation with Odoo.") == ("translation", "process automation")
+    assert how("Prozessautomatisierung", "Process automation with Salesforce.") == ("translation", "process automation")
     assert "data quality" in translations("Datenqualität")
 
 
@@ -87,7 +87,7 @@ def profile(cv_repo):
 
 
 def test_coverage_counts_a_translation_as_covered_and_says_which_phrase(profile):
-    cv = "Built AI agents with Claude Code to automate repetitive support workflows. Workflow automation in production."
+    cv = "Built AI agents with Claude Code to automate recurring invoice checks. Workflow automation in production."
     coverage = keyword_coverage(["Automatisierung", "KI-Agenten", "Datenanalyse", "Lagerverwaltung", "Python"], cv, profile)
     assert coverage["items"] == [
         {"keyword": "Automatisierung", "status": "in_cv", "translation": "automation"},

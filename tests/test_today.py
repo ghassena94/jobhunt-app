@@ -2,8 +2,9 @@
 the injected clock is moved by hand (the fixture clock starts at 2026-11-28 12:00 UTC)."""
 import pytest
 
+from jobhunt.candidate import CandidateProfile
 from jobhunt.today import Twins, in_the_profile_places
-from tests.helpers import MUELLER, add_job, at, cv_and_letter, fresh, lead_of, line, make_cv, put, section, start_items, today
+from tests.helpers import BERLIN, MUELLER, add_job, at, cv_and_letter, fresh, lead_of, line, make_cv, put, section, start_items, today
 
 
 def test_sections_come_in_the_order_of_urgency_and_a_fresh_install_has_nothing_new(client):
@@ -156,6 +157,7 @@ def offered(client) -> list[int]:
 
 def test_start_here_offers_only_what_a_working_student_can_take_in_the_profile_places_or_remote(client):
     fresh(client)
+    client.put("/api/settings", json=BERLIN)
     job = lambda company, title="Werkstudent Data", **more: add_job(client, company, title=title, **more)
     job("Berlin Ltd", location="Berlin")
     job("Remote Ltd", location="Köln / Germany (Homeoffice)")
@@ -178,8 +180,9 @@ def test_start_here_leaves_out_what_the_title_rules_out(client):
 
 
 def test_a_location_that_says_no_remote_is_not_remote():
-    assert not in_the_profile_places({"location": "No remote work, Munich", "scopes": []})
-    assert in_the_profile_places({"location": "Remote (Germany)", "scopes": []}) and not in_the_profile_places({"location": "kein Homeoffice, Köln"})
+    berlin = CandidateProfile(places=("Berlin",), remote=True)
+    fits = lambda location: in_the_profile_places({"location": location, "scopes": []}, berlin)
+    assert not fits("No remote work, Munich") and fits("Remote (Germany)") and not fits("kein Homeoffice, Köln")
 
 
 def test_start_here_offers_no_company_the_user_is_at_and_each_company_once(client):

@@ -213,10 +213,9 @@ uv run pytest -q -m "not tectonic"
 ```
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
-`tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
-languages; the two companies renamed). No test reads a real CV or `data/`. The Claude CLI is a stand-in binary
+No test reads a real CV or `data/`. The Claude CLI is a stand-in binary
 (`tests/fake_bin/claude`); Gmail is a fake IMAP server.
-This repository contains no personal data beyond those facts.
+Everything in them is made up: this repository holds no real CV and no candidate's data.
 
 ## Verify
 

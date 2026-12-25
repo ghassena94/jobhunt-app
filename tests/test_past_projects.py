@@ -137,7 +137,7 @@ def test_a_ticked_project_the_ai_wrote_the_same_way_is_no_failure(client, deps):
 
 def test_planned_stays_on_the_cv_until_it_is_built(client, deps, cv_repo):
     lead_id = northwind(client)
-    draft = draft_of(client, lead_id, said="a RAG chatbot for a used-car platform")
+    draft = draft_of(client, lead_id, said="a RAG chatbot for a cooking website")
     client.put(f"/api/projects/drafts/{draft['id']}", json={"said": "x", **CAR, "subtitle": "Data Science / RAG"})       # the mark is only in a bullet
     other = add_job(client, "Contoso")["id"]
     car = named(client, other, CAR["title"])

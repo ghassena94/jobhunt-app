@@ -11,7 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-DEFAULT_PLACES = ("Berlin", "Potsdam", "Teltow")
+DEFAULT_PLACES = ()                     # a new candidate names their own; until then every job is kept
 DEFAULT_COUNTRY = "Germany"
 DEFAULT_MAX_HOURS = 20                  # what a working student may work during the semester in Germany
 DEFAULT_LANGUAGES = ("German", "English")
@@ -94,7 +94,7 @@ def _joined(items: Iterable[str], last: str) -> str:
 @dataclass(frozen=True)
 class CandidateProfile:
     places: tuple[str, ...] = DEFAULT_PLACES
-    remote: bool = True                       # remote jobs in `remote_country` count too
+    remote: bool = False                      # remote jobs in `remote_country` count too
     remote_country: str = DEFAULT_COUNTRY
     max_hours: int = DEFAULT_MAX_HOURS
     languages: tuple[str, ...] = DEFAULT_LANGUAGES

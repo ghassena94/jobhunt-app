@@ -111,8 +111,8 @@ class Config(BaseModel):
     gmail_address: str | None = None            # the mailbox the job alerts go to
     gmail_app_password: str | None = None       # its Google app password (this file is 0600)
     # The Profile (candidate.CandidateProfile): where, how many hours, which languages — working-student jobs only
-    alert_places: list[str] = ["Berlin", "Potsdam", "Teltow"]   # the places: an alert job in one of them is kept
-    alert_remote: bool = True               # a job that is remote in `remote_country` is kept too
+    alert_places: list[str] = []            # the places: an alert job in one of them is kept; none and no remote: every job
+    alert_remote: bool = False              # a job that is remote in `remote_country` is kept too
     remote_country: str = "Germany"
     max_hours: int = 20                     # hours per week the candidate can work during the semester
     languages: list[str] = ["German", "English"]   # the languages the candidate works in

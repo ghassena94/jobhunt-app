@@ -12,7 +12,7 @@ from jobhunt.mailalerts.imap import MailError, fetch_alert_mails, imap_day
 from jobhunt.mailalerts.parse import parse_glassdoor, parse_indeed, parse_linkedin, parse_mail, source_of
 from jobhunt.mailalerts.service import load_state
 from jobhunt.store import Store
-from tests.helpers import GLASSDOOR_HTML, INDEED_HTML, LINKEDIN_TEXT, PLACES, SS, SS_SENDER, STEPSTONE_HTML, STEPSTONE_TEXT, FakeImap, FakeStepstone, _fetch, _mailbox, _raw, _resolver, _ss_mail
+from tests.helpers import BERLIN, GLASSDOOR_HTML, INDEED_HTML, LINKEDIN_TEXT, PLACES, SS, SS_SENDER, STEPSTONE_HTML, STEPSTONE_TEXT, FakeImap, FakeStepstone, _fetch, _mailbox, _raw, _resolver, _ss_mail
 
 
 def test_linkedin_cards_are_read_and_the_login_tokens_never_kept():
@@ -165,6 +165,7 @@ def test_an_alert_the_parser_can_not_read_is_reported(tmp_path):
 
 def test_connect_fetch_and_the_jobs_appear(deps, client):
     deps.mail_connect = _mailbox()
+    client.put("/api/settings", json=BERLIN)
     assert client.get("/api/alerts").json()["connected"] is False
     assert client.post("/api/alerts/fetch").status_code == 409
 
@@ -360,6 +361,7 @@ def test_stepstone_alerts_arrive_through_the_api_and_tests_never_reach_the_site(
     assert deps.resolve_alert_link(f"{SS}FAKEcard1") is None          # the test wiring: no network
     site = FakeStepstone()
     deps.mail_connect, deps.resolve_alert_link = FakeImap([_ss_mail("<ss-1@stepstone.de>")]), _resolver(site)
+    client.put("/api/settings", json=BERLIN)
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
     done = client.post("/api/alerts/fetch").json()
     assert done["new"] == 2 and done["by_source"] == {"StepStone": 2} and "click.stepstone" not in json.dumps(done)

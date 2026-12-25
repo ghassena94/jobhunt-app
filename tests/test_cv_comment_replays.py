@@ -1,5 +1,4 @@
-"""The owner's real CV sessions replayed, with the comments exactly as they were typed (Siemens, "Data Quality
-Management").
+"""CV sessions replayed, with comments the way people type them, typos included.
 
 The first session, CV runs 3, 4 and 5: the AI could do almost none of what the comments asked and, on the third
 try, deleted both projects. Now the link texts change (the address stays), the section is renamed with its entries
@@ -20,11 +19,11 @@ RUN_3 = ("Change the link of LinkedIn to linkedin only and apply the same for Gi
          "with the application and you can leave some that you see are necessary. feel free to search and put the best "
          "suitable project for the position.")
 RUN_4 = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
-         "the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and manegement tool "
-         "to test the data cleaning on machine learning algorithms downstream")
+         "the orbit bechmark of the image sorting tool and built and end to end pipeline of data quality and manegement tool "
+         "to test the image sorting on machine learning algorithms downstream")
 RUN_5 = ("i have told you explicitly to delete the AI from AI proejcts and add the what i have done in my thesis. \n"
          "which i have already told you in the previous request. \nwe should focus on data quality management. \n"
-         "i have built an end to end pipeline that test the impact of data cleaning on machine learning.")
+         "i have built an end to end pipeline that test the impact of image sorting on machine learning.")
 
 LINKEDIN = "\\href{https://www.linkedin.com/in/alex-example}{LinkedIn}"
 GITHUB = "\\href{https://github.com/alex-example}{GitHub}"
@@ -61,7 +60,7 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     assert v4["outcome"]["not_done"] == []                                     # everything asked was doable
     [fact] = v4["outcome"]["proposed"]                                         # the pipeline fact, offered for the bank …
     assert fact["entry_id"] == BSC and fact["in_bank"] is False and fact["used"] is True
-    for word in ("rein", "end to end pipeline", "machine learning algorithms downstream"):
+    for word in ("orbit", "end to end pipeline", "machine learning algorithms downstream"):
         assert word in fact["text"].lower()
     assert "end to end pipeline" in tex                                        # … and allowed in this CV
     assert not [f for f in v4["notes"] if f["action"] == "reverted"]
@@ -76,7 +75,7 @@ def test_runs_3_4_and_5_of_the_siemens_job(client, deps):
     assert v5["outcome"]["not_done"] == []
     texts = [p["text"].lower() for p in v5["outcome"]["proposed"]]
     assert fact["bullet_id"] in [p["bullet_id"] for p in v5["outcome"]["proposed"]]     # the fact of run 4 did not fall out
-    assert any("impact of data cleaning on machine learning" in t for t in texts)
+    assert any("impact of image sorting on machine learning" in t for t in texts)
     assert v5["layout"] == {"link_labels": {"linkedin": "LinkedIn", "github": "GitHub"},
                             "section_titles": {"AI Projects": "Projects"}, "contact": {}}
 
@@ -99,7 +98,7 @@ def test_adding_the_fact_to_the_bank_makes_it_a_normal_bullet_for_the_next_cv(cl
     assert "end to end pipeline" not in provider.requests[-1].system
 
     # the user reads the proposal, corrects the spelling, and clicks "Add to bank"
-    wording = "Extended the REIN benchmark and built an end-to-end data quality pipeline to test data cleaning on downstream ML algorithms."
+    wording = "Extended the ORBIT benchmark and built an end-to-end data quality pipeline to test image sorting on downstream ML algorithms."
     r = client.post("/api/bank/bullets", json={"entry_id": fact["entry_id"], "text": wording})
     assert r.status_code == 200, r.text
     added = load_profile(cv_repo, "technical").bullets[r.json()["bullet_id"]]

@@ -40,11 +40,11 @@ def test_what_is_written_for_a_sign_is_read_back_as_text():
 def test_the_pdf_says_what_the_bullet_says(cv_repo, tmp_path):
     profile = load_profile(cv_repo, "technical")
     draft = profile.base_draft.model_copy(deep=True)
-    entry_of(draft, ACME).bullets[0].text = ("Built AI agents → reducing manual effort by **50 %**, 3× faster · for ≥ 5 teams, "
+    entry_of(draft, ACME).bullets[0].text = ("Built AI agents → reducing review effort by **50 %**, 3× faster · for ≥ 5 teams, "
                                              "state‑of‑the‑art work​flows.")
     result = TectonicCompiler(TECTONIC or "tectonic", tmp_path / "build").compile(render_cv(profile, draft), cv_repo)
     assert result.ok, result.log
     text = " ".join(pypdf.PdfReader(io.BytesIO(result.pdf)).pages[0].extract_text().split())
     # an English CV writes "50%" — the space before the sign is the German way
-    assert "Built AI agents -> reducing manual effort by 50%, 3x faster · for >= 5 teams, state-of-the-art workflows." in text
+    assert "Built AI agents -> reducing review effort by 50%, 3x faster · for >= 5 teams, state-of-the-art workflows." in text
     assert "Missing character" not in result.log

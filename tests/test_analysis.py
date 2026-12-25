@@ -26,17 +26,17 @@ def coverage_of(profile, keywords) -> dict:
 
 
 def test_keywords_are_classified_against_the_cv_and_the_bank(profile):
-    assert coverage_of(profile, ["Python", "Claude Code", "Odoo", "Docker", "Functional Programming",
+    assert coverage_of(profile, ["Python", "Claude Code", "Salesforce", "Docker", "Compiler Design",
                                  "Kubernetes", "Rust", "CI/CD", "Airflow"]) == {
-        "Python": "in_cv", "Claude Code": "in_cv", "Odoo": "in_cv", "Docker": "in_cv",
-        "Functional Programming": "in_bank_not_in_cv",          # only in an alternative bullet
+        "Python": "in_cv", "Claude Code": "in_cv", "Salesforce": "in_cv", "Docker": "in_cv",
+        "Compiler Design": "in_bank_not_in_cv",          # only in an alternative bullet
         "Kubernetes": "not_in_bank", "Rust": "not_in_bank", "CI/CD": "not_in_bank", "Airflow": "not_in_bank",
     }
 
 
 def test_case_plural_and_word_order_do_not_matter(profile):
-    assert coverage_of(profile, ["rest api", "AI AGENT", "websocket", "apps script google", "node.js"]) == {
-        "rest api": "in_cv", "AI AGENT": "in_cv", "websocket": "in_cv", "apps script google": "in_cv",
+    assert coverage_of(profile, ["rest api", "AI AGENT", "websocket", "automate power", "node.js"]) == {
+        "rest api": "in_cv", "AI AGENT": "in_cv", "websocket": "in_cv", "automate power": "in_cv",
         "node.js": "in_cv"}
 
 
@@ -74,7 +74,7 @@ def test_analysis_is_cleaned_up_before_it_is_used(profile):
     analysis, result = analyse_fit(LEAD, POSTING, profile, provider)
     assert isinstance(analysis, FitAnalysis) and result.model == "fake-1"
     assert analysis.score == 100                                                   # clamped to 0–100
-    assert analysis.keywords == ["Python", "airflow", "Kubernetes", "REST API", "Functional Programming"]
+    assert analysis.keywords == ["Python", "airflow", "Kubernetes", "REST API", "Compiler Design"]
     assert analysis.red_flags == ["x" * 200, "on-call"] and len(analysis.must_have) == 20
     assert analyse_fit(LEAD, POSTING, profile, FakeProvider({"fit_analysis": {**ANALYSIS, "score": -5}}))[0].score == 0
 
@@ -135,7 +135,7 @@ def test_analysis_is_stored_and_returned_with_the_lead(app, paths, clock):
     assert analysis["keyword_coverage"]["items"] == [
         {"keyword": "Python", "status": "in_bank"}, {"keyword": "airflow", "status": "not_in_bank"},
         {"keyword": "Kubernetes", "status": "not_in_bank"}, {"keyword": "REST API", "status": "in_bank"},
-        {"keyword": "Functional Programming", "status": "in_bank"}]
+        {"keyword": "Compiler Design", "status": "in_bank"}]
     assert lead_of(client, "Northwind AG")["fit_score"] == 100 and lead_of(client, "Fabrikam")["fit_score"] is None
     again = make_client(make_deps(paths, clock))                  # survives a restart
     assert again.get(f"/api/leads/{lead['id']}").json()["analysis"]["summary"] == ANALYSIS["summary"]
@@ -159,7 +159,7 @@ def test_cv_version_reports_keyword_coverage_once_an_analysis_exists(app):
     assert version["coverage"] == {
         "items": [{"keyword": "Python", "status": "in_cv"}, {"keyword": "airflow", "status": "not_in_bank"},
                   {"keyword": "Kubernetes", "status": "not_in_bank"}, {"keyword": "REST API", "status": "in_cv"},
-                  {"keyword": "Functional Programming", "status": "in_bank_not_in_cv"}],
+                  {"keyword": "Compiler Design", "status": "in_bank_not_in_cv"}],
         "in_cv": 2, "in_bank_not_in_cv": 1, "not_in_bank": 2}
     first = client.get(f"/api/leads/{lead['id']}").json()["versions"][0]["id"]
     assert client.get(f"/api/cv-versions/{first}").json()["coverage"]["in_cv"] == 2     # older versions too
@@ -176,7 +176,7 @@ def test_analysis_keywords_reach_the_prompt_and_an_unbanked_one_in_the_draft_sta
     provider.responses = {"cv_draft": stuffed.model_dump()}
     version = make_cv(client, lead["id"], category="technical")
     request = next(r for r in provider.requests if r.task == "cv_draft")
-    assert "<keywords>\nPython, airflow, Kubernetes, REST API, Functional Programming\n</keywords>" in request.user
+    assert "<keywords>\nPython, airflow, Kubernetes, REST API, Compiler Design\n</keywords>" in request.user
     tex = client.get(f"/api/cv-versions/{version['id']}/tex").text
     assert "airflow" in tex and [f for f in version["notes"] if f["action"] == "reverted"] == []
     assert entry_of(type(stuffed).model_validate(version["draft"]), ACME).bullets[1].text != own_wording

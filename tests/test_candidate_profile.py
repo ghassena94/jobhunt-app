@@ -1,6 +1,6 @@
 """Over HTTP: the Profile in Settings — places (cities, and remote in one country), the most hours per week, the
-languages — for working-student jobs only. The AI prompts, the alert filter and Today read it; the defaults are the
-owner's values, so nothing changes for them."""
+languages — for working-student jobs only. The AI prompts, the alert filter and Today read it; a new
+candidate starts without cities."""
 import pytest
 
 from jobhunt.ai.fake import FakeProvider
@@ -16,10 +16,10 @@ def system_of(provider: FakeProvider, task: str) -> str:
     return next(r.system for r in provider.requests if r.task == task)
 
 
-def test_the_profile_defaults_are_the_owners_values(client):
+def test_a_new_candidate_has_no_cities_and_looks_anywhere(client):
     profile = client.get("/api/settings").json()["profile"]
-    assert profile == {"places": ["Berlin", "Potsdam", "Teltow"], "remote": True, "remote_country": "Germany", "max_hours": 20,
-                       "languages": ["German", "English"], "where": "in Berlin, Potsdam or Teltow, or remote in Germany",
+    assert profile == {"places": [], "remote": False, "remote_country": "Germany", "max_hours": 20,
+                       "languages": ["German", "English"], "where": "anywhere",
                        "student_level": "Master"}
 
 
@@ -56,7 +56,7 @@ def test_with_the_defaults_the_prompts_say_what_they_said(client, deps):
     client.put(f"/api/leads/{lead_id}/posting", json={"text": POSTING})
     client.post(f"/api/leads/{lead_id}/analysis")
     analysis = system_of(provider, "fit_analysis")
-    assert "(at most 20 hours per week during the semester) in Berlin, Potsdam or Teltow, or remote in Germany." in analysis
+    assert "(at most 20 hours per week during the semester) anywhere." in analysis
     assert "asks for more than 20 h/week" in analysis
 
 

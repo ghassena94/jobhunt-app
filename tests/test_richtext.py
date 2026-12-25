@@ -25,7 +25,7 @@ def test_tex_to_rich_handles_the_supported_dialect():
     assert tex_to_rich(r"Oct 2025 -- Present") == "Oct 2025 – Present"
     assert tex_to_rich(r"\href{https://example.com/a_b}{example.com}") == "example.com"
     assert tex_to_rich(r"a~b \_ \# \$ \{x\}") == "a b _ # $ {x}"
-    assert tex_to_rich(r"\textbf{Odoo 16 to Odoo 18}, standardizing") == "**Odoo 16 to Odoo 18**, standardizing"
+    assert tex_to_rich(r"\textbf{Salesforce 16 to Salesforce 18}, standardizing") == "**Salesforce 16 to Salesforce 18**, standardizing"
     assert tex_to_rich(r"  two   spaces  ") == "two spaces"
 
 

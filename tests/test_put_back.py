@@ -6,7 +6,7 @@ import pytest
 from jobhunt.ai.fake import FakeProvider
 from jobhunt.letters import NothingToPutBack, put_back, sentences
 from tests.conftest import make_client, make_deps
-from tests.helpers import AGENTS, MOTIVE, MUELLER, ODOO, OPENING, lead_of
+from tests.helpers import AGENTS, MOTIVE, MUELLER, SALESFORCE, OPENING, lead_of
 
 INVENTED = "In total I saved the company 120000 euros."
 RUST = "I also wrote a Rust service for 300 customers."
@@ -38,9 +38,9 @@ def written(*paragraphs) -> dict:
 # ---- put_back ---------------------------------------------------------------------------------------
 
 def test_the_sentence_returns_between_its_neighbours():
-    doc = written(OPENING, f"{AGENTS} {INVENTED} {ODOO}", MOTIVE)
+    doc = written(OPENING, f"{AGENTS} {INVENTED} {SALESFORCE}", MOTIVE)
     back = put_back(doc, 0)
-    assert f"{AGENTS} {INVENTED} {ODOO}" in back["text"]
+    assert f"{AGENTS} {INVENTED} {SALESFORCE}" in back["text"]
     assert back["text"].count(INVENTED) == 1 and back["text"].count("\n\n") == doc["text"].count("\n\n")
     (finding,) = back["findings"]
     assert (finding["action"], finding["severity"], finding["sentence"]) == ("flagged", "warning", "")
@@ -50,14 +50,14 @@ def test_the_sentence_returns_between_its_neighbours():
 
 
 def test_first_and_last_sentence_of_a_paragraph_return_to_their_ends():
-    doc = written(OPENING, f"{INVENTED} {AGENTS} {ODOO} {RUST}", MOTIVE)
+    doc = written(OPENING, f"{INVENTED} {AGENTS} {SALESFORCE} {RUST}", MOTIVE)
     assert {f["sentence"] for f in doc["findings"]} == {INVENTED, RUST}
     first = next(i for i, f in enumerate(doc["findings"]) if f["sentence"] == INVENTED)
     back = put_back(doc, first)
-    assert f"\n\n{INVENTED} {AGENTS} {ODOO}\n\n" in back["text"]
+    assert f"\n\n{INVENTED} {AGENTS} {SALESFORCE}\n\n" in back["text"]
     last = next(i for i, f in enumerate(back["findings"]) if f["sentence"] == RUST)
     back = put_back(back, last)
-    assert f"\n\n{INVENTED} {AGENTS} {ODOO} {RUST}\n\n" in back["text"]
+    assert f"\n\n{INVENTED} {AGENTS} {SALESFORCE} {RUST}\n\n" in back["text"]
 
 
 def test_a_sentence_with_two_findings_comes_back_once_and_both_are_marked():
@@ -83,14 +83,14 @@ def test_two_sentences_of_a_removed_paragraph_meet_again():
 
 
 def test_in_a_rewritten_letter_the_sentence_becomes_a_paragraph_before_the_closing():
-    doc = written(OPENING, f"{AGENTS} {INVENTED} {ODOO}", MOTIVE)
+    doc = written(OPENING, f"{AGENTS} {INVENTED} {SALESFORCE}", MOTIVE)
     doc["text"] = "Dear team,\n\nI wrote something else entirely.\n\nBest,\nAlex Example"
     back = put_back(doc, 0)
     assert back["text"] == f"Dear team,\n\nI wrote something else entirely.\n\n{INVENTED}\n\nBest,\nAlex Example"
 
 
 def test_nothing_to_put_back_twice_or_for_another_kind_of_finding():
-    doc = written(OPENING, f"{AGENTS} {INVENTED} {ODOO}", MOTIVE)
+    doc = written(OPENING, f"{AGENTS} {INVENTED} {SALESFORCE}", MOTIVE)
     back = put_back(doc, 0)
     for bad in (0, 5, -1):
         with pytest.raises(NothingToPutBack):

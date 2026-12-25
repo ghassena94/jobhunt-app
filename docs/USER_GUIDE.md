@@ -249,7 +249,7 @@ it has no posting, on the **CV** tab once it has one.
    Then press **Next: make the CV →**.
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
    gaps and the posting's keywords. For saved jobs this happens by itself once the posting is there.
-3. **CV tab:** type a comment if you want ("emphasize Odoo") and press **Generate**.
+3. **CV tab:** type a comment if you want ("emphasize Salesforce") and press **Generate**.
    If the job still has no posting, Generate first reads it from the job's own link — no AI
    request. When that is not possible (a LinkedIn link, a site that does not allow it) the app asks before it
    spends anything: *Paste the posting* or *Use the title only* — a CV made from a job title alone is rarely
@@ -305,7 +305,7 @@ can happen to what you ask, and the result tells you which, **on top, before any
 |---|---|---|
 | **Emphasis and wording** — "lead with the thesis", "shorter summary", "drop the plugin project", "German CV" | The AI. It chooses, orders and rewords bullets **of your bullet bank**, writes the summary, orders the skills. | The CV, and *What changed*. |
 | **The page itself** — the text of a link in the header ("show only LinkedIn and GitHub, keep the link"), the title of a section ("call AI Projects just Projects") | **The app**, exactly as asked. The AI only passes the request on; it never writes your header. The address a link opens is never changed, and a renamed section **keeps its entries**. | Green: **✓ Changed by the app (no AI — exact)**. |
-| **Something new about you** — "I extended the REIN benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV says it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
+| **Something new about you** — "I extended the ORBIT benchmark and built an end-to-end pipeline …" | It is **your statement**, so this CV says it. | Blue: **New from your comment** — with **Add to bank…**. In *What changed*: *from your comment*. |
 | Anything that could not be done — a layout the app can not make, a language it could not read, "search the web" | Nobody. | Yellow: **⚠ N things you asked for were not done** — each with *Why*, *What you can do*, and a button. |
 
 ### How facts from your comments work
@@ -400,7 +400,7 @@ words, what you built.
 
 **Your own project.** Write in the box what you actually built — a sentence is enough:
 
-> built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN,
+> built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT,
 > Python, scikit-learn
 
 (If one of the ideas is what you built, press **Start from this idea** first: the AI then knows what
@@ -510,7 +510,7 @@ the CV you send (**chosen ✓**) and adds the job to your applications as *to-ap
 CV repo and nothing leaves your computer. A green strip above the Make CV box then says what is left —
 **Next: cover letter →**, **Apply checklist**.
 **Download PDF** on the CV tab gives you the PDF under the name a recruiter files it by —
-`Aicha_Ghassen_CV_Siemens.pdf` (your name as it is in the CV's header, then the company). Drag it into the
+`Example_Alex_CV_Siemens.pdf` (your name as it is in the CV's header, then the company). Drag it into the
 portal's upload box.
 
 ### The cover letter as a PDF
@@ -528,8 +528,8 @@ Then, under the text:
    long is first set a little smaller (10.5 pt, 10 pt) and then says "2 pages — shorten the letter".
    **"a line runs out of the margin"** means a link or an id in your letter is too long to break: shorten
    it or put it on a line of its own (the PDF is made anyway).
-3. **Download both** — the CV and the letter, named `Aicha_Ghassen_CV_<Company>.pdf` and
-   `Aicha_Ghassen_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
+3. **Download both** — the CV and the letter, named `Example_Alex_CV_<Company>.pdf` and
+   `Example_Alex_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
    ask once whether the page may download two files.
 The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
 upload it.

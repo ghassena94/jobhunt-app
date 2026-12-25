@@ -67,7 +67,7 @@ def test_the_store_migrates_a_database_of_the_version_before(tmp_path):
 def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
     provider = scripted_provider(deps)
     lead_id = northwind(client)
-    v1 = make_cv(client, lead_id, comment="emphasize Odoo")
+    v1 = make_cv(client, lead_id, comment="emphasize Salesforce")
     asked = len(provider.requests)
     r = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"link_labels": {"linkedin": "LinkedIn"},
                                                                   "section_titles": {"AI Projects": "Projects"}})
@@ -86,12 +86,12 @@ def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
 def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comment(client, deps):
     provider = scripted_provider(deps)
     lead_id = northwind(client)
-    v1 = make_cv(client, lead_id, comment="emphasize Odoo")
+    v1 = make_cv(client, lead_id, comment="emphasize Salesforce")
     v2_id = client.post(f"/api/cv-versions/{v1['id']}/layout", json={"section_titles": {"AI Projects": "Projects"}}).json()["version_id"]
     v3 = make_cv(client, lead_id, comment="shorter summary", parent_version_id=v2_id)
     assert v3["layout"]["section_titles"] == {"AI Projects": "Projects"}
     user = provider.requests[-1].user
-    assert "<comment>\nemphasize Odoo\n</comment>" in user and "<feedback>\n1. shorter summary\n</feedback>" in user
+    assert "<comment>\nemphasize Salesforce\n</comment>" in user and "<feedback>\n1. shorter summary\n</feedback>" in user
     v4 = make_cv(client, lead_id, comment="again")                           # "Generate new": the job's layout stays
     assert "\\begin{rSection}{Projects}" in client.get(f"/api/cv-versions/{v4['id']}/tex").text
 
@@ -145,7 +145,7 @@ def test_a_revision_is_told_what_the_version_before_left_undone(client, deps):
 
 def test_the_entries_a_bullet_can_be_added_to(client):
     entries = client.get("/api/bank/entries").json()["entries"]
-    assert {"id": ACME, "title": "Working Student Engineering Support", "subtitle": "Acme Motors", "section": "work"} in entries
+    assert {"id": ACME, "title": "Working Student Web Support", "subtitle": "Acme Motors", "section": "work"} in entries
     assert len(entries) == 7
 
 
@@ -154,7 +154,7 @@ def test_the_preview_shows_the_diff_and_writes_nothing(client, cv_repo):
     r = client.post("/api/bank/bullets/preview", json={"entry_id": ACME, "text": FACT + " It is **90%** done & tested."})
     assert r.status_code == 200, r.text
     preview = r.json()
-    assert preview["file"] == "master_cv.tex" and preview["entry"] == "Working Student Engineering Support · Acme Motors"
+    assert preview["file"] == "master_cv.tex" and preview["entry"] == "Working Student Web Support · Acme Motors"
     assert "+\\item Built a data quality pipeline that validates nightly exports. It is \\textbf{90\\%} done \\& tested." in preview["diff"]
     assert preview["bullet_id"] == bullet_id(ACME, FACT + " It is **90%** done & tested.")
     assert (cv_repo / "master_cv.tex").read_text() == before
@@ -169,7 +169,7 @@ def test_add_to_bank_writes_one_item_into_the_entry_and_nothing_else(client, cv_
     assert added == ["\\item " + FACT] and len(after) == len(before) + 1
     at = after.index("\\item " + FACT)
     assert after[at + 1] == "% --- alternatives ---"                       # a bullet of the entry, before its alternatives
-    assert after[at - 1].startswith("\\item Worked close to production systems")
+    assert after[at - 1].startswith("\\item Answered questions from dealers")
     profile = load_profile(cv_repo, "technical")
     bullet = profile.bullets[r.json()["bullet_id"]]
     assert (bullet.entry_id, bullet.text, bullet.alternative, bullet.origin) == (ACME, FACT, False, "bank")
@@ -180,7 +180,7 @@ def test_an_entry_without_alternatives_gets_the_bullet_at_its_end(client, cv_rep
     assert client.post("/api/bank/bullets", json={"entry_id": "projects-helpdesk-triage-agent", "text": FACT}).status_code == 200
     lines = (cv_repo / "master_cv.tex").read_text().splitlines()
     at = lines.index("\\item " + FACT)
-    assert lines[at + 1] == "\\end{rSubsection}" and "automating about" in lines[at - 1]
+    assert lines[at + 1] == "\\end{rSubsection}" and "handling about" in lines[at - 1]
 
 
 def test_what_cannot_be_added_is_refused_and_the_file_is_untouched(client, cv_repo):
@@ -204,11 +204,11 @@ def test_latex_typed_into_the_bullet_is_text_not_a_command(client, cv_repo):
 
 
 def test_a_proposed_bullet_is_in_the_bank_only_after_the_click(client, deps, cv_repo):
-    text = "Built an end to end pipeline to test data cleaning."
+    text = "Built an end to end pipeline to test image sorting."
     scripted_provider(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
     lead_id = northwind(client)
     bank = (cv_repo / "master_cv.tex").read_bytes()
-    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
+    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test image sorting")
     [proposed] = v1["outcome"]["proposed"]
     assert (proposed["text"], proposed["in_bank"], proposed["entry"]) == (text, False, "Example University · B.Sc. Computer Science")
     assert (cv_repo / "master_cv.tex").read_bytes() == bank                 # a run never writes the bank
@@ -263,11 +263,11 @@ def test_a_linked_bank_file_stays_a_link(client, cv_repo, tmp_path):
 
 
 def test_a_proposal_added_in_other_words_counts_as_added_and_is_not_carried_twice(client, deps):
-    text = "Built an end to end pipeline to test data cleaning."
+    text = "Built an end to end pipeline to test image sorting."
     scripted_provider(deps, proposed_bank_bullets=[{"id": "new-1", "entry_id": BSC, "text": text}])
     lead_id = northwind(client)
-    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test data cleaning")
-    edited = "Built an **end-to-end pipeline** to test data cleaning."
+    v1 = make_cv(client, lead_id, comment="add that i built an end to end pipeline to test image sorting")
+    edited = "Built an **end-to-end pipeline** to test image sorting."
     r = client.post("/api/bank/bullets", json={"entry_id": BSC, "text": edited, "version_id": v1["id"],
                                                "proposed_id": v1["outcome"]["proposed"][0]["bullet_id"]})
     assert r.status_code == 200, r.text

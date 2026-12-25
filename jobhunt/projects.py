@@ -116,7 +116,7 @@ gives one bullet. **Double asterisks** make bold; use it as sparingly as the ban
 Where the facts come from:
 1. <said> is the candidate's own statement about the project. Every tool, name, number, result and claim of the \
 entry comes from <said>. Reformulate professionally — order, grammar, CV style — and correct spelling and the \
-capitalisation of names (rein → REIN, scikit learn → scikit-learn).
+capitalisation of names (orbit → ORBIT, scikit learn → scikit-learn).
 2. Do not add what they did not write: no further tool, no number, no result or effect, no team size or role, no \
 praise ("robust", "scalable", "state-of-the-art"). The facts of the bank belong to its own entries — do not move \
 a tool or a number from there into this project.

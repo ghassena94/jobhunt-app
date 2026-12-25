@@ -169,11 +169,11 @@ def test_an_edit_costs_no_request_and_is_checked_again(client, deps):
     draft = draft_of(client, lead_id, said=SAID)
     asked = len(provider.requests)
     r = client.put(f"/api/projects/drafts/{draft['id']}", json={
-        "said": SAID, "title": "Data Cleaning Pipeline", "subtitle": "Data Quality / ML", "link": "",
-        "bullets": ["Built an end-to-end pipeline that tests data cleaning impact on ML models.", "Extended REIN with Spark."]})
+        "said": SAID, "title": "Image Sorting Pipeline", "subtitle": "Data Quality / ML", "link": "",
+        "bullets": ["Built an end-to-end pipeline that tests image sorting impact on ML models.", "Extended ORBIT with Spark."]})
     edited = r.json()["draft"]
     assert len(provider.requests) == asked
-    assert {f["field"]: f["words"] for f in edited["added"]} == {"subtitle": ["Quality"], "bullets.1": ["Spark"]}
+    assert {f["field"]: f["words"] for f in edited["added"]} == {"subtitle": ["Data", "Quality"], "bullets.1": ["Spark"]}
     bad = client.put(f"/api/projects/drafts/{draft['id']}", json={"said": SAID, "title": "", "subtitle": "", "link": "", "bullets": []})
     assert bad.status_code == 422
 
