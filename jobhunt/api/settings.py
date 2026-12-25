@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from ..ai import AIError, ask
 from ..ai.login import NAMES as LOGIN_PROVIDERS
 from ..config import models_for
-from ..cv.layout import Layout, LayoutRequest, resolve, view as layout_view
+from ..cv.layout import CONTACT_FIELDS, Layout, LayoutRequest, contact as header_contact, resolve, view as layout_view
 from ..errors import ApiError
 from ..profile import CATEGORIES, ProfileError, load_profile, variant_groups
 from ..workspace import has_bank
@@ -88,20 +88,35 @@ def _checked_layout(value: Any, deps) -> dict:
         reasons = [rejected[0].reason for rejected in (resolve([request], p)[1] for p in profiles) if rejected]
         if len(reasons) == len(profiles):                   # no Base CV can use it
             raise ApiError(422, "invalid_request", f"cv_layout: {reasons[0]}")
+    for field in layout.contact if profiles else []:
+        if all(field not in header_contact(p.preamble) for p in profiles):
+            raise ApiError(422, "invalid_request", f"cv_layout: your CV header has no {field} line to change.")
     return layout.model_dump()
 
 
 @router.get("/settings/layout")
 def get_layout(request: Request):
-    """What the default layout can change: the header links and the section titles of the three Base CVs, each
-    with what is printed now."""
+    """What the default layout can change: the header links, the postal address and phone number, and the
+    section titles of the three Base CVs, each with what is printed now."""
     deps = request.app.state.deps
-    default, links, sections = deps.default_layout(), [], []
+    default, links, sections, found = deps.default_layout(), [], [], {}
     for profile in _profiles(deps):
         shown = layout_view(profile, default, Layout())
         links += [l for l in shown["links"] if all(l["target"] != x["target"] for x in links)]
         sections += [s for s in shown["sections"] if all(s["title"] != x["title"] for x in sections)]
-    return {"links": links, "sections": sections}
+        found = {**header_contact(profile.preamble), **found}
+    contact = [{"field": f, "name": name, "original": _plain(found[f]), "value": default.contact.get(f, "")}
+               for f, name in CONTACT_FIELDS.items() if f in found]
+    return {"links": links, "sections": sections, "contact": contact}
+
+
+def _plain(tex: str) -> str:
+    """A header text of the CV file as it reads: "Musterstr.~1" → "Musterstr. 1"."""
+    from ..richtext import tex_to_rich
+    try:
+        return tex_to_rich(tex).replace("**", "")
+    except ValueError:
+        return tex
 
 
 @router.post("/settings/test")

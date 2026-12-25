@@ -124,7 +124,7 @@ class Config(BaseModel):
     weekly_goal: int = DEFAULT_WEEKLY_GOAL    # applications to send per week, shown in Today; 0 = no goal
     default_language: Literal["auto", "en", "de"] = "auto"   # what "Auto" means: the posting's language, or always this one
     ai_tested: Provider | None = None   # the provider whose "Test connection" last succeeded
-    cv_layout: dict = {"link_labels": {}, "section_titles": {}}   # link texts and section titles of every CV: cv.layout.Layout as a dict
+    cv_layout: dict = {"link_labels": {}, "section_titles": {}, "contact": {}}   # link texts, section titles, address and phone of every CV: cv.layout.Layout as a dict
 
     @field_validator("cv_layout", mode="before")
     @classmethod

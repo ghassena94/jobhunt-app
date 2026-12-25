@@ -1,7 +1,8 @@
-"""Layout — the two things of a CV that are neither a fact nor the AI's to write, and that the app
+"""Layout — the things of a CV that are neither a fact nor the AI's to write, and that the app
 changes itself: the **text of a header link** ("linkedin.com/in/…" → "LinkedIn"; the address the
-link opens is never touched) and the **title of a section** ("AI Projects" → "Projects"; its entries
-stay).
+link opens is never touched), the **title of a section** ("AI Projects" → "Projects"; its entries
+stay), and the **postal address and phone number** of the header (`contact`, set in Settings only —
+the AI can not change them).
 
 A `Layout` comes from three places, the later one winning: the default of Settings, what one CV set
 (the CV studio, or a request the AI recognised in the comment — a `LayoutRequest`, never LaTeX), and
@@ -29,6 +30,12 @@ _GENERIC = frozenset("profile profil website web site portfolio page seite my me
 _SITE_NAMES = {"linkedin": "LinkedIn", "github": "GitHub", "gitlab": "GitLab", "xing": "XING", "orcid": "ORCID",
                "kaggle": "Kaggle", "stackoverflow": "Stack Overflow", "medium": "Medium", "behance": "Behance",
                "huggingface": "Hugging Face"}
+MAX_CONTACT = 100
+CONTACT_FIELDS = {"address": "Address", "phone": "Phone"}
+# A phone number in a header line: digits with spaces, + ( ) - / . — at least six digits (a postcode has five)
+_PHONE = re.compile(r"(?<![\w{/.])\+?\(?\d[\d ()\-/.]{4,}\d(?![\w}])")
+_PHONE_VALUE = re.compile(r"^\+?[\d ()\-/.]{6,30}$")
+_ADDRESS = re.compile(r"\\address\{((?:[^{}]|\{[^{}]*\})*)\}")
 FIXED_TITLES = {"summary": "Professional Summary", "education": "Education", "work": "Work Experience"}
 
 
@@ -58,14 +65,47 @@ def title_problem(title: str) -> str | None:
     return None
 
 
+def contact_problem(field: str, value: str) -> str | None:
+    """Why `value` can not be the header's `field` ("address", "phone"); None when it can."""
+    if field not in CONTACT_FIELDS:
+        return "unknown field"
+    if len(value) > MAX_CONTACT:
+        return f"the {field} has at most {MAX_CONTACT} characters"
+    if re.search(r"[\\{}$%^~\x00-\x1f]", value):
+        return f"the {field} is plain text, without \\ {{ }} $ % ^ ~"
+    if field == "phone" and (not _PHONE_VALUE.match(value) or sum(c.isdigit() for c in value) < 6):
+        return "a phone number is digits, spaces and + ( ) - / . — at least six digits"
+    return None
+
+
 class Layout(BaseModel):
     """`link_labels`: link target ("linkedin", "github") → the text shown. `section_titles`: the title a
-    section has in the CV files, in English ("AI Projects", "Work Experience") → the title printed."""
+    section has in the CV files, in English ("AI Projects", "Work Experience") → the title printed.
+    `contact`: "address" / "phone" → the text printed instead of the header's postal address / phone number."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     link_labels: dict[str, str] = {}
     section_titles: dict[str, str] = {}
+    contact: dict[str, str] = {}
+
+    @field_validator("contact", mode="before")
+    @classmethod
+    def _plain_contact(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("contact: must be an object")
+        out = {}
+        for field, text in value.items():
+            if not isinstance(field, str) or not isinstance(text, str):
+                raise ValueError("contact: texts only")
+            text = _clean(text)
+            if not text:
+                continue                                  # an emptied field: as in the CV file
+            problem = contact_problem(field, text)
+            if problem:
+                raise ValueError(f"contact: {problem}")
+            out[field] = text
+        return out
 
     @field_validator("link_labels", mode="before")
     @classmethod
@@ -119,10 +159,11 @@ class Layout(BaseModel):
         if over is None:
             return self
         return Layout(link_labels={**self.link_labels, **over.link_labels},
-                      section_titles={**self.section_titles, **over.section_titles})
+                      section_titles={**self.section_titles, **over.section_titles},
+                      contact={**self.contact, **over.contact})
 
     def __bool__(self) -> bool:
-        return bool(self.link_labels or self.section_titles)
+        return bool(self.link_labels or self.section_titles or self.contact)
 
 
 class LayoutRequest(BaseModel):
@@ -200,6 +241,54 @@ def apply_links(preamble: str, labels: dict[str, str]) -> str:
         cut = _comment_at(line)
         out.append(_HREF.sub(swap, line[:cut]) + line[cut:])
     return "".join(out)
+
+
+def _spans(preamble: str):
+    """(field, start, end) of the postal address and the phone number in the printed header lines: the
+    phone number is the first phone-like text outside a link; the address is the whole first \\address line
+    with no link and no phone number in it."""
+    found: dict[str, tuple[int, int]] = {}
+    pos = 0
+    for line in (preamble or "").splitlines(keepends=True):
+        printed = line[:_comment_at(line)]
+        for m in _ADDRESS.finditer(printed):
+            body, at = m.group(1), pos + m.start(1)
+            blanked = _HREF.sub(lambda h: " " * len(h.group(0)), body)
+            phone = _PHONE.search(blanked)
+            if phone and "phone" not in found:
+                found["phone"] = (at + phone.start(), at + phone.end())
+            elif not phone and "\\href" not in body and body.strip() and "address" not in found:
+                lead = len(body) - len(body.lstrip())
+                found["address"] = (at + lead, at + len(body.rstrip()))
+        pos += len(line)
+    return found
+
+
+def contact(preamble: str) -> dict[str, str]:
+    """The postal address and phone number the header prints, as they stand in the CV file (TeX source)."""
+    return {field: preamble[a:b] for field, (a, b) in _spans(preamble).items()}
+
+
+def apply_contact(preamble: str, values: dict[str, str]) -> str:
+    """`preamble` with the header's postal address and phone number replaced by `values`; the e-mail and the
+    links stay as they are. A field the header does not have is not added."""
+    spans = sorted(((a, b, values[f]) for f, (a, b) in _spans(preamble).items() if values.get(f)), reverse=True)
+    for a, b, text in spans:
+        preamble = preamble[:a] + tex_escape(text) + preamble[b:]
+    return preamble
+
+
+def apply_header(preamble: str, layout: "Layout | None") -> str:
+    """The header as `layout` prints it: link texts, postal address and phone number."""
+    layout = layout or Layout()
+    return apply_links(apply_contact(preamble, layout.contact), layout.link_labels)
+
+
+def describe_contact(layout: "Layout", profile, before_tex: str) -> list[str]:
+    """What the header's address and phone number now print that the CV `before_tex` did not — for the user."""
+    have = contact(profile.preamble)
+    return [f"The {CONTACT_FIELDS[f].lower()} in the header reads “{layout.contact[f]}”."
+            for f in CONTACT_FIELDS if f in have and f in layout.contact and tex_escape(layout.contact[f]) not in (before_tex or "")]
 
 
 def section_titles(profile) -> list[str]:

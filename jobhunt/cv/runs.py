@@ -23,7 +23,7 @@ from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
 from .edit import apply_edit
 from .plaintext import plain
-from .layout import Layout, LayoutRequest, describe, resolve
+from .layout import Layout, LayoutRequest, describe, describe_contact, resolve
 from .render import render_cv
 from ..prompts import LeadInfo
 from .pipeline import CvRequest, Previous, generate_cv
@@ -162,7 +162,8 @@ class RunService:
         compiled = self.compiler.compile(tex, profile.cv_repo)
         if not compiled.ok:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])
-        outcome = {**version["outcome"], "applied": describe(own, profile) + _page_note(compiled.pages), "pages": compiled.pages,
+        applied = describe(own, profile) + describe_contact(self.default_layout(), profile, version["tex"])
+        outcome = {**version["outcome"], "applied": applied + _page_note(compiled.pages), "pages": compiled.pages,
                    # what the app itself refused about the layout is settled by the user's own choice; the rest stays
                    "not_done": [n_ for n_ in version["outcome"]["not_done"]
                                 if not (n_.get("kind") == "layout" and n_.get("source") == "app")]}
