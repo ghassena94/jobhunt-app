@@ -167,23 +167,23 @@ def _words(text: str) -> tuple[str, ...]:
 
 _THEMES = tuple(Theme(key=key, name=name, keywords=_words(words)) for key, name, words in (
     ("sap", "SAP & ERP", "sap, s/4, s/4hana, erp, odoo, salesforce, dynamics"),
-    ("security", "Security & Risk", "secur, sicherheit, cyber, audit, compliance, governance, risk, risiko, datenschutz, privacy"),
+    ("security", "Security & Risk", "secur, sicherheit, cyber, audit, compliance, governance, risk, riskmanagement, risk management, risiko, datenschutz, privacy"),
     ("ai", "AI & Machine Learning", "ai, ki, ml, llm, llms, genai, mlops, nlp, machine learning, deep learning, intelligenz, artificial, "
-                                    "computer vision, agent, agents, agentic, agenten"),
+                                    "computer vision, agents, agentic, agenten, agent engineer, agent develop, agent system, agent platform"),
     ("automation", "Automation & Processes", "automati, n8n, workflow, prozess, prozeß, process"),
-    ("data", "Data & Analytics", "data, database, dataroom, data science, daten, analyt, analys, bi, business intelligence, reporting, statisti"),
-    ("cloud", "Cloud & IT Operations", "cloud, devops, infrastru, platform, plattform, systemadmin, systemtechnik, systemintegration, "
+    ("data", "Data & Analytics", "data, database, databricks, dataroom, datawarehouse, datacenter, daten, analyt, analys, bi, business intelligence, reporting, statisti"),
+    ("cloud", "Cloud & IT Operations", "cloud, devops, infrastru, platform, plattform, systemadmin, systemtechnik, systemplan, systembetreu, systems, design system, systemintegration, "
                                        "systementwick, system engineer, systems engineer, administrat, support, servicedesk, service desk, "
                                        "netzwerk, network, sre"),
     ("software", "Software Development", "software, developer, development, entwickl, engineer, backend, frontend, fullstack, full stack, web, "
-                                         "app, apps, mobile, python, java, testing, qa, quality assurance"),
+                                         "app, apps, mobile, python, java, javascript, testing, qa, quality assurance"),
     ("finance", "Finance & Controlling", "financ, finanz, controlling, account, buchhalt, rechnung, pricing, m&a, tax, steuer, treasury, invest"),
     ("growth", "Sales & Marketing", "sales, vertrieb, marketing, growth, gtm, go to market, customer, kunden, commerce, content, media"),
     ("product", "Product & Projects", "product, produkt, projekt, project, pmo, innovation, ux, design"),
     ("people", "People & HR", "hr, human resources, recruit, talent, payroll, personalwesen, personalabteilung, staffing"),
     ("consulting", "Consulting & Transformation", "consult, berat, advisory, transformation, digitalis, digitaliz, strateg"),
     ("research", "Research & Science", "research, forsch, wissenschaft, science, hilfskraft, hiwi, student assistant, robot, quantum, "
-                                       "simulation, labor"),
+                                       "simulation, im labor, laborant, laborhilf, forschungslabor, testlabor"),
     ("it", "Cloud & IT Operations", "it, iot, tech"),
     ("operations", "Operations & Office", "operation, supply, logisti, einkauf, purchas, inventory, zoll, versand, office, assist, admin, "
                                           "aushilfe, founder, quality, qualität, management"),

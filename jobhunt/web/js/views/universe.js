@@ -432,7 +432,7 @@ document.addEventListener('click', e => {
     return ui.root.querySelector(ui.away ? '.ulistbtn' : '.uhide')?.focus({ preventScroll: true });
   }
   since = b.dataset.uniSince;
-  load(); paint(); wake();
+  load(); goTo(ui.system, ui.theme);                 // the sun you are at may be gone in this window
   ui.root.querySelector(`[data-uni-since="${since}"]`).focus();
 });
 const onFlight = e => ui?.gl && ui.course && ui.root.isConnected && !e.metaKey && !e.ctrlKey && !e.altKey

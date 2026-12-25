@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Mapping, Sequence
 
 from .leads.jobs import STATUSES, one_at_a_time
-from .targets import Target, name_of
+from .targets import OTHER, Target, name_of
 from .leads.view import applied_companies, company_key
 from .posting.conflicts import fact_conflicts
 from .posting.documents import required_documents
@@ -452,7 +452,7 @@ def reply_rates(store: Store, targets: Sequence[Target] = ()) -> list[dict[str, 
     `interviews`: interview or offer; `rate`: replied in per cent of sent, None when nothing was sent. Counted
     from the statuses as they are now — a hint about which CV works, not a statistic."""
     counts: dict[str, dict[str, int]] = {}
-    names = {t.key: t.name for t in targets}
+    names = {OTHER: name_of(targets, OTHER), **{t.key: t.name for t in targets}}
     for app in store.list_applications():
         if app["status"] not in SENT_STATUSES:
             continue
@@ -463,7 +463,7 @@ def reply_rates(store: Store, targets: Sequence[Target] = ()) -> list[dict[str, 
         sent = (saved or versions)[-1] if versions else None
         category = sent["category"] if sent else NO_CV
         if sent:
-            names.setdefault(category, sent["target_name"] or name_of(targets, category) or category)      # a deleted Target
+            names.setdefault(category, sent["target_name"] or category)      # a deleted Target
         for key in (category, "all"):
             row = counts.setdefault(key, {"sent": 0, "replied": 0, "interviews": 0})
             row["sent"] += 1
