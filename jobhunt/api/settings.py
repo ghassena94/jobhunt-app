@@ -50,7 +50,7 @@ async def put_settings(request: Request):
     if "cv_layout" in changes:
         changes["cv_layout"] = _checked_layout(changes["cv_layout"], deps)
     if PROFILE_FIELDS & set(changes):
-        changes["profile_confirmed"] = True                             # setup step 3 is done
+        changes["profile_confirmed"] = True                             # setup step 4 is done
     before = deps.config.load()
     try:
         after = deps.config.update(**changes)

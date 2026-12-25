@@ -23,7 +23,7 @@ docker compose up -d          # the first time builds the image: a few minutes
 Open <http://127.0.0.1:8765> (what JobHunt does, as a flight through space: <http://127.0.0.1:8765/welcome/>). **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
 [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
-A first start opens **Set up JobHunt** — five steps, each can be skipped and done later (Settings → Setup steps):
+A first start opens **Set up JobHunt** — six steps, each can be skipped and done later (Settings → Setup steps):
 
 1. **Connect an AI** (first: a PDF or Word CV is read with it), in a terminal in this folder:
    - Claude subscription: `docker compose exec jobhunt claude`, then `/login`;
@@ -33,11 +33,13 @@ A first start opens **Set up JobHunt** — five steps, each can be skipped and d
    The logins are kept in `data/` and survive `docker compose down` / `up`. The step is done once **Test connection**
    went through — choosing a subscription alone does not log you in.
 2. **Upload your CV** (PDF, .docx, .tex or text). The app proposes a bullet bank; you review it and save it.
-3. **Your profile**: the cities you look in (and remote in your country), the most hours a week, your languages, and
+3. **Your targets**: the kinds of work you look for, such as "Data analyst" or "Tax & audit". The AI suggests two or
+   three from your CV, or you type them. They sort your jobs.
+4. **Your profile**: the cities you look in (and remote in your country), the most hours a week, your languages, and
    whether you are a Bachelor or a Master student. JobHunt is for working-student jobs for now.
-4. **Set up job alerts**: links to the LinkedIn and Indeed searches for *Werkstudent* in your cities (StepStone and
+5. **Set up job alerts**: links to the LinkedIn and Indeed searches for *Werkstudent* in your cities (StepStone and
    Glassdoor optional) to turn into alerts, the Gmail label *Job Alerts*, a Google app password, **Test mailbox**.
-5. **Fetch new jobs** for the first time.
+6. **Fetch new jobs** for the first time.
 
 > **Everything the app keeps is in `data/`** — the database, your CV, settings, your API key and mailbox password
 > (owner-only files) and the AI logins. It is gitignored. **Never share or commit `data/`.**

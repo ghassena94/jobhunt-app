@@ -68,7 +68,7 @@ export function renderJobs(main, { savedOnly = false, archivedOnly = false, prog
   <div class="filters">
     ${archivedOnly ? chipGroup('reason', [['all', 'Any reason'], ...Object.entries(ALL_REASONS)], true)
       : chipGroup('scope', [['all', 'All'], ['alerts', '📬 Alerts']], true)}
-    ${targets().length ? chipGroup('cat', [['all', 'All'], ...groups()]) : ''}
+    ${targets().length ? chipGroup('cat', [['all', 'All'], ...groups()]) : '<a class="btn small" href="#/setup/targets">Sort your jobs into targets →</a>'}
     ${mode === 'jobs' ? `<div class="fgroup" title="When an alert last announced the job">${SINCE.map(([v, label]) => `<button class="f ${F.since === v ? 'on' : ''}" data-f="since" data-val="${v}">${label}</button>`).join('')}</div>` : ''}
   </div>
   <div class="filters">

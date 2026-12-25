@@ -431,6 +431,15 @@ class Store:
                 "analysis": self.latest_analysis(lead_id),
                 "docs": {kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}}
 
+    def sort_leads(self, places: dict[int, str], *, keep: Sequence[str]) -> None:
+        """Give each lead the category in `places`. One the candidate moved by hand keeps its place while that is one of
+        `keep`; else it is sorted like any other from now on."""
+        with self._tx() as db:
+            marks = ",".join("?" * len(keep))
+            db.execute(f"UPDATE leads SET category_override=NULL WHERE category_override NOT IN ({marks})", tuple(keep))
+            db.executemany("UPDATE leads SET category=? WHERE id=? AND category<>? AND category_override IS NULL",
+                           [(key, lead_id, key) for lead_id, key in places.items()])
+
     def set_lead_flags(self, lead_id: int, *, saved: bool | None = None, hidden: bool | None = None,
                        notes: str | None = None, category: str | None = None, archive_reason: str | None = None,
                        archive_note: str | None = None, on: str | None = None) -> dict[str, Any] | None:

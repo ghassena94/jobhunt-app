@@ -3,9 +3,10 @@
     1. ai       Connect an AI           a subscription's command line logged in, or an API key — and a Test connection
                                         that went through (the CLIs are in the image, so `--version` proves no login)
     2. cv       Upload your CV          the bullet bank is written (data/cv_repo); a PDF or Word CV is read by the AI
-    3. profile  Your profile            places, hours, languages saved once (Settings → Your profile)
-    4. alerts   Set up job alerts       the platforms' alerts go to a Gmail label the app reads (a guide: ADR 0001)
-    5. fetch    Fetch new jobs          the first "📬 Fetch new jobs"
+    3. targets  Your targets            the kinds of work they look for: the AI suggests some, or typed by hand
+    4. profile  Your profile            places, hours, languages saved once (Settings → Your profile)
+    5. alerts   Set up job alerts       the platforms' alerts go to a Gmail label the app reads (a guide: ADR 0001)
+    6. fetch    Fetch new jobs          the first "📬 Fetch new jobs"
 
 `first_run` derives each step from what is there; only "skipped" is stored (`app_state`). Every step can be skipped
 and done later (#/setup, linked from Settings); the card on Home is gone when every step is done or skipped.
@@ -23,7 +24,7 @@ from .targets import Target, starting_cvs
 
 SETUP = "#/setup"
 SKIPPED_KEY = "setup_skipped"
-STEPS = ("ai", "cv", "profile", "alerts", "fetch")
+STEPS = ("ai", "cv", "targets", "profile", "alerts", "fetch")
 PROVIDER_NAME = {"claude_cli": "your Claude subscription", "anthropic": "Anthropic API key",
                  "codex_cli": "your ChatGPT subscription"}        # as Settings calls them
 
@@ -95,6 +96,9 @@ def first_run(*, provider: dict[str, Any], cv_repo: Path, tectonic: dict[str, An
     steps = [
         _ai_step(provider, ai_tested, skipped),
         _cv_step(Path(cv_repo), tectonic, skipped, targets),
+        _step("targets", "Your targets", bool(targets), " · ".join(t.name for t in targets) if targets
+              else "The kinds of work you look for, such as “Data analyst” or “Tax & audit”. They sort your jobs.",
+              {"label": "Choose your targets", "href": f"{SETUP}/targets"}, skipped),
         _step("profile", "Your profile", profile_saved,
               f"Working-student jobs for {candidate.student()} {candidate.where()}, at most {candidate.max_hours} h a week, in {candidate.languages_text() or 'any language'}"
               + ("." if profile_saved else " — check it and save it once."),

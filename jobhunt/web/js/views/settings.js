@@ -5,6 +5,7 @@ import { act, api } from '../api.js';
 import { refreshMeta, state } from '../state.js';
 import { alertsCard } from '../alerts.js';
 import { profileForm } from '../profile.js';
+import { targetsEditor } from '../targets.js';
 import { loginBox } from '../login.js';
 
 let S = null;          // GET /settings
@@ -111,6 +112,11 @@ function profileCard() {
   return `<div class="panel" id="profile-card"><div class="tag">Your profile</div>${profileForm(S.profile)}</div>`;
 }
 
+// The Targets: what the jobs are sorted into
+function targetsCard() {
+  return `<div class="panel" id="targets-card"><div class="tag">Your targets</div>${targetsEditor({ settings: true })}</div>`;
+}
+
 // What "Auto" means for the language of a CV, a letter, the prep sheet and the follow-up
 function languageCard() {
   const options = [['auto', 'Same as the posting (default)'], ['en', 'Always English'], ['de', 'Always German']];
@@ -184,9 +190,10 @@ function browserCard() {
 function render() {
   if (!root || !S || !H) return;
   root.innerHTML = `<div class="top"><button class="burger" id="burger" aria-label="Menu">☰</button></div>
-    <h2>Settings</h2><p class="note"><a href="#/setup">Setup steps</a> — upload your CV, your profile, connect an AI, job alerts — can be done again from here.</p><div class="settings">${profileCard()}${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
+    <h2>Settings</h2><p class="note"><a href="#/setup">Setup steps</a> — upload your CV, your profile, connect an AI, job alerts — can be done again from here.</p><div class="settings">${targetsCard()}${profileCard()}${aiCard()}${budgetCard()}${languageCard()}${layoutCard()}${factsCard()}${repoCard()}${browserCard()}<div class="panel" id="alerts-card"><div class="tag">Job alerts</div><p class="note">Loading…</p></div>${syncCard()}</div>`;
   alertsCard().then(html => { const host = root.querySelector('#alerts-card'); if (host) host.outerHTML = html; });
-  if (location.hash.endsWith('/facts') && !scrolled) { scrolled = true; document.getElementById('facts-card')?.scrollIntoView({ block: 'start' }); }
+  const part = { facts: 'facts-card', targets: 'targets-card' }[location.hash.split('/')[2]];
+  if (part && !scrolled) { scrolled = true; document.getElementById(part)?.scrollIntoView({ block: 'start' }); }
 }
 let scrolled = false;
 window.addEventListener('hashchange', () => { scrolled = false; });

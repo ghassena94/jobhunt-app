@@ -1,4 +1,4 @@
-"""The job-alert guide of the first-run setup (step 4). JobHunt cannot create an Alert (ADR 0001): the candidate
+"""The job-alert guide of the first-run setup (step 5). JobHunt cannot create an Alert (ADR 0001): the candidate
 creates them on each Platform. This gives them a link to the Platform's job search prefilled from the Profile —
 "Werkstudent" and each city, and remote in the Profile's country — where the Platform takes the search in its address,
 and says how to turn that search into an alert. Pure: no I/O.

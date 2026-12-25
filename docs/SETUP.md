@@ -26,7 +26,7 @@ docker compose up -d
 ```
 
 The first start builds the image and takes a few minutes. Then open <http://127.0.0.1:8765> in your browser.
-The app opens **Set up JobHunt** with five steps. Each one can be skipped and done later from Settings.
+The app opens **Set up JobHunt** with six steps. Each one can be skipped and done later from Settings.
 
 ## 2. Connect an AI
 
@@ -47,12 +47,18 @@ Your login is stored in the `data/` folder and survives restarts.
 Upload your CV file. The app proposes a **bullet bank**: your CV split into entries, bullets and skills.
 Read it, correct what is wrong, and save it. Every tailored CV is built from this bank.
 
-## 4. Fill in your profile
+## 4. Choose your targets
+
+A target is a kind of work you look for, for example "Data analyst" or "Tax & audit". Press **Suggest from my CV** and
+change what the AI proposes, or add one by hand with a name and a few words from such job titles. Then **Save targets**.
+You can skip this: all jobs are then in one list.
+
+## 5. Fill in your profile
 
 Your cities (and whether remote jobs in your country count), the most hours a week you can work, your languages,
 and Bachelor or Master. Jobs outside your places are filtered out.
 
-## 5. Set up job alerts
+## 6. Set up job alerts
 
 JobHunt finds jobs only through the alert e-mails that job sites send you. The app gives you the links:
 
@@ -66,7 +72,7 @@ JobHunt finds jobs only through the alert e-mails that job sites send you. The a
 
 The app only reads the label **Job Alerts**, never your inbox, and never changes or deletes an e-mail.
 
-## 6. Fetch jobs and make your first CV
+## 7. Fetch jobs and make your first CV
 
 Press **Fetch new jobs**. Alerts arrive from the next day on, so the first fetch may find few jobs.
 

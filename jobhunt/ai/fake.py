@@ -100,6 +100,10 @@ class FakeProvider:
     def _default(self, req: AIRequest) -> Any:
         if req.task == "cv_carry_out":
             return _json_between(req.user, "draft") or _sample(req.schema)
+        if req.task == "suggest_targets":
+            return {"targets": [{"name": name, "keywords": words, "themes": [{"name": w.title(), "keywords": [w]} for w in words[:3]]}
+                                for name, words in (("Data analyst", ["data", "daten", "analyst", "Werkstudent"]), ("Event planning", ["event", "messe", "kongress"]),
+                                                    ("Tax & audit", ["steuer", "tax", "audit"]))]}
         if req.task == "fit_analysis":
             return self._fit_analysis(req)
         if req.task == "cover_letter":
