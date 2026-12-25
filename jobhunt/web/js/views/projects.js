@@ -1,4 +1,5 @@
-// "Projects for this job", a panel of the CV studio. Two things, kept apart:
+// "Projects for this job", a panel of the CV studio. On top the Past projects (pastprojects.js): what is written up
+// already, for this CV without an AI request. Then two things, kept apart:
 //   1 · Ideas: projects you could BUILD for the gaps of this posting. Advice — never on a CV, never in the bank.
 //   2 · Your own project: you write what you built, one AI request writes it as an entry, the app marks every
 //       word that is not from your text for you to read, you edit, and only "Add to bank" (after the diff) writes
@@ -9,6 +10,7 @@ import { act, api } from '../api.js';
 import { dialog } from '../dialog.js';
 import { diffHtml } from '../bank.js';
 import { refreshMeta, state } from '../state.js';
+import { bindPast, pastPanel } from './pastprojects.js';
 import { showTool, tool } from './tools.js';
 
 let ctx = null;
@@ -21,6 +23,7 @@ const SECTION = { education: 'Education', work: 'Work', projects: 'Projects' };
 export async function bindProjects(drawerCtx, callbacks) {
   ctx = drawerCtx;
   hooks = callbacks;
+  const past = bindPast(drawerCtx, callbacks);           // both lists are read at the same time
   if (!ctx.projects) {
     const leadId = ctx.leadId;
     const loaded = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
@@ -28,6 +31,7 @@ export async function bindProjects(drawerCtx, callbacks) {
     ctx.projects = loaded;
     ctx.proj = ctx.proj || { said: '', idea: null, busy: '', target: {}, edits: {}, view: '', shown: null };
   }
+  await past;
 }
 
 export function openProjects(flash = true) {
@@ -191,8 +195,8 @@ export function projectsPanel(inCv = '') {
       ${ideas.length ? `<ul class="ideas" id="proj-ideas">${ideas.map(ideaCard).join('')}</ul>` : ''}
       <div class="acts"><button class="btn ${ideas.length ? '' : 'pri'}" data-proj="ideas" ${off ? 'disabled' : ''}>${s.busy === 'ideas' ? 'Asking…' : ideas.length ? 'More ideas — 1 AI request' : 'Suggest projects — 1 AI request'}</button>
         ${ctx.detail.posting ? '' : '<span class="note amber">No posting yet — the ideas would come from the job title only.</span>'}</div>`;
-  return tool({ name: 'projects', title: 'Projects for this job', cls: 'projects', meta: count || 'add a project of yours, or get ideas to build',
-    body: `${inCv}<div class="subtabs">${tab('own', 'Your own project', drafts.length)}${tab('ideas', 'Ideas to build', ideas.length)}</div>
+  return tool({ name: 'projects', title: 'Projects for this job', cls: 'projects', meta: count || 'reuse a past project, add one, or get ideas to build',
+    body: `${inCv}${pastPanel()}<div class="subtabs">${tab('own', 'Your own project', drafts.length)}${tab('ideas', 'Ideas to build', ideas.length)}</div>
       ${view === 'own' ? own : build}
       ${connected() ? '' : '<p class="note amber">Connect AI in <a href="#/settings">Settings</a> for ideas and for the professional version.</p>'}` });
 }

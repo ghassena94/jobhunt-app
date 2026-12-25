@@ -19,6 +19,7 @@ from ..store import Store
 from .ats import ats_check
 from .commentfacts import CommentBullet, said_sentences
 from .compile import CompileError, Compiler
+from .chosen import NothingToAdd, Pick, other_language, put_in
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
 from .edit import apply_edit
@@ -98,9 +99,10 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None) -> int:
-        """Queue a run and return its id at once. Raises UnknownLead, UnknownVersion, RunConflict."""
-        run_id = self._create(lead_id, comment, language, category, parent_version_id)
+              parent_version_id: int | None = None, picks: Sequence[Pick] = ()) -> int:
+        """Queue a run and return its id at once. `picks`: the Past projects the CV prints as they are. Raises
+        UnknownLead, UnknownVersion, RunConflict."""
+        run_id = self._create(lead_id, comment, language, category, parent_version_id, picks)
         try:
             self.executor.submit(self._execute, run_id)
         except Exception:                        # never left queued: a queued run blocks the job's next click
@@ -108,7 +110,8 @@ class RunService:
             self._fail(run_id, "internal", "The CV could not be started — see the server log, then try again.")
         return run_id
 
-    def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None) -> int:
+    def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None,
+                picks: Sequence[Pick] = ()) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         parent = None
@@ -119,7 +122,8 @@ class RunService:
         # what the user says: the sentences of this text and of the texts of the chain it revises
         stated = said_sentences([comment, *self._chain(parent)])
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
-                                       parent_version_id=parent_version_id, now=self._now(), stated=stated)
+                                       parent_version_id=parent_version_id, now=self._now(), stated=stated,
+                                       picks=[p.model_dump() for p in picks])
         if run_id is None:
             raise RunConflict(lead_id)
         return run_id
@@ -239,6 +243,30 @@ class RunService:
         if version is None:
             raise UnknownVersion(version_id)
         draft, note = apply_edit(CvDraft.model_validate(version["draft"]), self._profile_of(version), op)
+        return self._redrafted(version, draft, [note], failure="The edit could not be made — see the server log.")
+
+    def add_past(self, version_id: int, picks: Sequence[Pick], replaces: Sequence[str] = ()) -> int:
+        """Ticked Past projects into a CV: a new version of it that prints them word for word (`cv.chosen.put_in`),
+        next to its projects or in the place of `replaces`. No AI request, the Bank is not written, nothing is cut to
+        fit. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict, ProfileError, CompileError."""
+        from ..projects import project_note
+        version = self.store.get_version(version_id)
+        if version is None:
+            raise UnknownVersion(version_id)
+        try:
+            draft, titles, swapped = put_in(CvDraft.model_validate(version["draft"]), self._profile_of(version), picks, replaces)
+        except NothingToAdd as exc:
+            raise EntryRefused(str(exc)) from None
+        named = lambda names: " and ".join(f"“{t}”" for t in names)
+        note = (f"Replaced {named(swapped)} with {named(titles)}" if swapped else f"Put in {named(titles)}") \
+            + ", worded as in your past projects — in this CV only; no AI request."
+        return self._redrafted(version, draft, [note], findings=[f.model_dump() for f in other_language(draft, picks)], settled=project_note,
+                               failure="The project could not be put into the CV — see the server log.")
+
+    def _redrafted(self, version: dict[str, Any], draft: CvDraft, notes: list[str], *, failure: str, findings: Sequence[dict] = (),
+                   settled: Callable[[dict], bool] = lambda note: False) -> int:
+        """`version` with another content, made by the app: rendered, compiled and stored as a new version. `notes`: what
+        was done; `findings`: what to read before sending it; `settled`: which "not done" notes this ends."""
         profile = self._profile_of({**version, "draft": draft.content()})
         layout = _stored_layout(version)
         tex = render_cv(profile, draft, self.default_layout().merged(layout))
@@ -247,17 +275,18 @@ class RunService:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])
         present = {b.source_id for e in draft.entries for b in e.bullets} | {"summary"}
         before = version["changes"]
-        findings = [f for f in version["guard"]["findings"]
-                    if f.get("action") != "flagged" or f.get("where") in present or f.get("rule") == "structure"]
+        kept = [f for f in version["guard"]["findings"]
+                if f.get("action") != "flagged" or f.get("where") in present or f.get("rule") == "structure"]
         reverted = {b["source_id"]: b["before"] for e in before["entries"] for b in e["bullets"]
                     if b["status"] == "reverted" and b["source_id"] in present}
         changes = diff_against_base(profile, draft, version["dropped"], reverted,
                                     from_comment={b["source_id"] for e in before["entries"] for b in e["bullets"] if b.get("from_comment")})
-        outcome = {**version["outcome"], "applied": [note, *_page_note(compiled.pages)], "pages": compiled.pages,
+        outcome = {**version["outcome"], "applied": [*notes, *_page_note(compiled.pages)], "pages": compiled.pages,
+                   "not_done": [n_ for n_ in version["outcome"]["not_done"] if not settled(n_)],
                    "proposed": [{**p, "used": p["bullet_id"] in present} for p in version["outcome"]["proposed"]]}
         return self._derive(version, tex=tex, pdf=compiled.pdf or b"", layout=layout.model_dump(), outcome=outcome,
-                            draft=draft.content(), guard={"findings": findings}, changes=changes.model_dump(),
-                            failure="The edit could not be made — see the server log.")
+                            draft=draft.content(), guard={"findings": [*kept, *findings]}, changes=changes.model_dump(),
+                            failure=failure)
 
     def add_bullets(self, version_id: int, bullet_ids: list[str], replaces: list[str] | tuple = (), *,
                     same_as: dict[str, str] | None = None, forget: dict[str, str] | None = None, note: str = "",
@@ -430,7 +459,7 @@ class RunService:
             added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
             request = CvRequest(
                 added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
-                language=language, previous=previous,
+                language=language, previous=previous, picks=[Pick.model_validate(p) for p in run["picks"]],
                 keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                 default_layout=self.default_layout(),
                 own_layout=_stored_layout(layout_from), comment_bullets=carried,

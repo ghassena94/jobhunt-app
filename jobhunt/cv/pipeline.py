@@ -18,6 +18,7 @@ from ..ai import AIError, AIProvider, ask
 from ..profile import Profile
 from ..prompts import stated_block, LeadInfo, dump, job_block, open_prompt, posting_block, untrusted, with_bank
 from .ats import AtsReport, ats_check
+from .chosen import Pick, heading, other_language, put_in
 from .changes import ChangeReport, diff_against_base
 from .commentfacts import CommentBullet, Proposal, adopt
 from .compile import CompileError, Compiler
@@ -55,6 +56,7 @@ class CvRequest:
     own_layout: Layout = Layout()         # what this job's CV changed before (the version revised, or the newest)
     comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank
     previous_not_done: Sequence[str] = ()           # what the version being revised left undone
+    picks: Sequence[Pick] = ()            # Past projects the candidate ticked: printed as they are, not written by the AI
     added: dict = field(default_factory=dict)       # comment fact (its id) → the Bank bullet it was added as, maybe reworded
 
 
@@ -267,6 +269,17 @@ def comment_bullets_block(bullets: Sequence[CommentBullet]) -> str:
                                          for b in bullets]) + "\n</comment_bullets>"
 
 
+def chosen_block(req: CvRequest) -> str:
+    """The Past projects the app puts into this CV itself (`cv.chosen.put_in`), for the AI to write the rest around."""
+    shown = [{**{k: untrusted(v) for k, v in heading(p, req.language).items() if v}, "planned": p.planned,
+              "bullets": [untrusted(b) for b in p.bullets]} for p in req.picks]
+    return ("<chosen_projects>\n" + dump(shown) + "\n</chosen_projects>\n"
+            "The candidate chose the projects of <chosen_projects> for this CV. The app prints them itself, word for word, as "
+            "the first projects: do not return entries for them and do not reword them. Count their lines when you aim at one "
+            "page, and add another project only when the page has room for it. The summary and the skills may use what they show "
+            "— but a project with \"planned\": true is not built yet: never present it as done.")
+
+
 def user_prompt(req: CvRequest, profile: Profile) -> str:
     parts = [job_block(req.lead),
              posting_block(req.posting_text, "(no posting text — tailor from the job title and label only)")]
@@ -276,6 +289,8 @@ def user_prompt(req: CvRequest, profile: Profile) -> str:
     parts.append(layout_block(req, profile))
     if req.comment_bullets:
         parts.append(comment_bullets_block(req.comment_bullets))
+    if req.picks:
+        parts.append(chosen_block(req))
     if req.previous is not None:
         parts.append(f"<previous_draft>\n{dump(req.previous.draft.content())}\n</previous_draft>")
         if req.previous.findings:
@@ -496,6 +511,8 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     # the Profile of this CV has them
     answer = _with_language(_with_handles(raw, ids), req.language)
     answer = localise(answer, bank_profile.with_cv(before) if before else bank_profile, before)
+    if req.picks:                                              # the ticked projects, whatever the AI made of them
+        answer, titles, _ = put_in(answer, bank_profile.with_cv(answer), req.picks, first=True)
     profile = bank_profile.with_cv(answer)
     draft, notes = normalise_free(answer, profile)
 
@@ -513,11 +530,13 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     in_cv = {b.source_id for e in draft.entries for b in e.bullets}
     changes = diff_against_base(profile, draft, (), {})
     outcome = Outcome(
-        not_done=not_done, applied=describe(asked_layout, profile), added=in_bank,
+        not_done=not_done, added=in_bank,
+        applied=describe(asked_layout, profile) + ([f"Printed as you ticked them, word for word: {', '.join(f'“{t}”' for t in titles)}."]
+                                                   if req.picks else []),
         proposed=[Proposal(bullet_id=b.id, entry_id=b.entry_id, text=b.text, used=b.id in in_cv)
                   for b in profile.bullets.values() if b.origin == "comment"])
     pdf = compiled.pdf or b""
-    return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, notes=list(notes) + margin,
+    return CvResult(draft=draft, tex=tex, pdf=pdf, pages=compiled.pages, notes=list(notes) + other_language(draft, req.picks) + margin,
                     changes=changes, model=ai_result.model, fallback_used=fallback_used,
                     ats=ats_check(pdf, tex, req.keywords), layout=own_layout, outcome=outcome)
 

@@ -24,6 +24,7 @@ from ..projects import duplicates, project_note
 from ..analysis import HAND_OVER_GAP
 from ..errors import ApiError, not_found
 from .extras import version_coverage
+from .pastprojects import MAX_TICKED, Ticked, picked
 from ..leads.view import shown
 from ..posting import PostingError, fetch_for_lead, hand_over, save_posting
 
@@ -39,6 +40,7 @@ class RunBody(BaseModel):
     language: Literal["auto", "en", "de"] = "auto"
     category: Literal["technical", "hybrid", "business"] | None = None
     parent_version_id: int | None = None
+    projects: list[Ticked] = Field(default_factory=list, max_length=MAX_TICKED)     # Past projects to print as they are
 
 
 class PostingBody(BaseModel):
@@ -49,8 +51,9 @@ class PostingBody(BaseModel):
 @router.post("/leads/{lead_id}/cv-runs", status_code=202)
 def start_run(lead_id: int, body: RunBody, request: Request):
     runs = request.app.state.runs
+    picks = picked(request.app.state.deps, body.projects)
     try:
-        run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id)
+        run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id, picks)
     except UnknownLead:
         raise not_found("Lead") from None
     except UnknownVersion:

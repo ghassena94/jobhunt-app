@@ -83,5 +83,13 @@ The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded,
 _Avoid_: workspace, Overleaf project
 
 **Project idea**:
-A project the candidate could build to raise their **Interview chance**; it is advice and never goes onto the CV until the candidate has built it.
+A project the candidate could build to raise their **Interview chance**; it is advice and never goes onto a CV as it stands. Once the candidate writes it up it is a **Past project**, **Planned** until it is built.
 _Avoid_: suggested project, recommendation
+
+**Past project**:
+A project the candidate already has written up, in the bullet bank, on an earlier CV or as a draft, that can be put on the CV of another **Job**. However many names and wordings it has had, it is one Past project.
+_Avoid_: memory, similar project, reusable project, suggested project
+
+**Planned**:
+A **Past project** the candidate has written up but not built yet; it may go on a CV, and the CV says "(Planned)" beside it until the candidate marks it built.
+_Avoid_: idea, future project, unfinished

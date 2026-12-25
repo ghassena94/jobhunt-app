@@ -208,6 +208,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE cv_runs ADD COLUMN posting INTEGER;
     CREATE INDEX IF NOT EXISTS cv_runs_lead ON cv_runs(lead_id);
     """,
+    # The Past projects the candidate ticked for a run (a JSON list of `cv.chosen.Pick`): printed as they are.
+    """
+    ALTER TABLE cv_runs ADD COLUMN picks TEXT;
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
@@ -589,7 +593,8 @@ class Store:
     RUN_FIELDS = ("status", "stage", "error_code", "error_message", "finished_at", "provider", "model", "posting")
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
-                   parent_version_id: int | None, now: str, stated: Sequence[str] = ()) -> int | None:
+                   parent_version_id: int | None, now: str, stated: Sequence[str] = (),
+                   picks: Sequence[dict] = ()) -> int | None:
         """A queued run for the lead, or None when the lead already has a queued/running one."""
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -598,9 +603,10 @@ class Store:
                 return None
             cur = db.execute(
                 "INSERT INTO cv_runs(lead_id, parent_version_id, comment, language, category, status, stage, "
-                "created_at, stated) VALUES (?,?,?,?,?,'queued','queued',?,?)",
+                "created_at, stated, picks) VALUES (?,?,?,?,?,'queued','queued',?,?,?)",
                 (lead_id, parent_version_id, comment, language, category, now,
-                 json.dumps(list(stated), ensure_ascii=False)))
+                 json.dumps(list(stated), ensure_ascii=False),
+                 json.dumps(list(picks), ensure_ascii=False) if picks else None))
             return cur.lastrowid
 
     def update_run(self, run_id: int, **changes: Any) -> None:
@@ -619,6 +625,7 @@ class Store:
             return None
         run = dict(row)
         run["stated"] = json.loads(run["stated"]) if run["stated"] else []
+        run["picks"] = json.loads(run["picks"]) if run["picks"] else []
         return run
 
     def active_run(self, lead_id: int) -> dict[str, Any] | None:
@@ -771,6 +778,27 @@ class Store:
         with self._tx() as db:
             rows = db.execute("SELECT * FROM project_drafts WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
         return [self._project(r) for r in rows]
+
+    # what the Past projects of every job are read from (`pastprojects`)
+    def _of_every_job(self, table: str) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            rows = db.execute(f"SELECT t.*, l.company, l.title AS job_title FROM {table} t JOIN leads l ON l.id = t.lead_id "
+                              "ORDER BY t.id").fetchall()
+        return [self._project(r) for r in rows]
+
+    def all_project_drafts(self) -> list[dict[str, Any]]:
+        """The drafts of every job, oldest first, with the `company` and `job_title` of their job."""
+        return self._of_every_job("project_drafts")
+
+    def all_project_ideas(self) -> list[dict[str, Any]]:
+        return self._of_every_job("project_ideas")
+
+    def all_version_drafts(self) -> list[dict[str, Any]]:
+        """The content of every CV version there is, oldest first, with the job it was made for."""
+        with self._tx() as db:
+            rows = db.execute("SELECT v.id, v.lead_id, v.language, v.created_at, v.draft, l.company, l.title AS job_title "
+                              "FROM cv_versions v JOIN leads l ON l.id = v.lead_id ORDER BY v.id").fetchall()
+        return [{**dict(r), "draft": json.loads(r["draft"])} for r in rows]
 
     def update_project_draft(self, draft_id: int, now: str, **changes: Any) -> None:
         """Merge fields into a stored draft."""

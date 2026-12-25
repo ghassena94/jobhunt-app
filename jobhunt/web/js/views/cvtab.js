@@ -8,6 +8,7 @@ import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
+import { bindPast, pastNote, ticked } from './pastprojects.js';
 import { bindEdit, editPanel } from './editcv.js';
 import { bindTools, openSection, section, showTool, tool, toolCard } from './tools.js';
 import { keywordChips } from './fittab.js';
@@ -390,6 +391,7 @@ function controls() {
       <button class="btn pri big" id="cv-generate" ${busy() || ctx.reading || !connected() ? 'disabled' : ''}>${ctx.reading ? 'Reading the posting…' : busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line', (ctx.cvLanguageViewLabel = ctx.detail.versions.length ? 'A new CV (“Generate new”) would be in' : 'Language'))}
+    ${pastNote()}
     <p class="note" id="cv-ai-line">${aiLine()}</p>
     ${connected() ? '' : cta}`, always: `<div id="run-box">${runBox()}</div>` });
 }
@@ -423,6 +425,8 @@ async function poll() {
     } catch { toast('The CV is ready, but it could not be loaded — reload the page'); }
     ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home; the AI counter
+    ctx.past = null;                                             // the ticks are in the CV; the new CV is a source itself
+    await bindPast(ctx);
     return render();
   }
   if (run.status === 'failed') { stopPolling(); return render(); }
@@ -582,8 +586,8 @@ $('#drawer').addEventListener('click', async e => {
     if (r) watch(r.run_id); else t.disabled = false;
     return;
   }
-  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category });
-  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category });
+  if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, ...ticked() });
+  if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category, ...ticked() });
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
     // Auto: the server keeps the language of the version unless the feedback asks for another
