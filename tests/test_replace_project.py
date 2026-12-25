@@ -6,9 +6,9 @@ replaced one — made by the app, no AI request, the bank untouched."""
 from jobhunt.projects import rejected_projects
 from tests.helpers import ASKED, BSC, CAR, CAR_ID, GERMAN_ID, GERMAN_PROJECT, HABIT, TRIAGE, bank_bytes, counted, make_cv, northwind, project_from_chat, use, used_version, version_of
 
-REJECTS = ("maybe make another data science project related to caronsale and include something related to cars that suggest "
-           "the best cars for this user or a chatbot the guide users and replies to their questions. \nwhat do you think. \n"
-           "does the german public documents brings value, i dont think so. \nmaybe you could seek a better idea for a RAG system")
+REJECTS = ("maybe make another data science project related to wheeltrade and include something related to recipes that suggest "
+           "the best recipes for this user or a chatbot the guide users and replies to their questions. \nwhat do you think. \n"
+           "does the library catalogues brings value, i dont think so. \nmaybe you could seek a better idea for a RAG system")
 
 
 
@@ -35,9 +35,9 @@ def test_the_chat_rejects_the_earlier_project_and_the_new_one_takes_its_place(cl
 
     assert projects_in(v3) == [TRIAGE, HABIT, CAR_ID]
     assert len(provider.requests) == asked and bank_bytes(cv_repo) == bank
-    assert v3["outcome"]["applied"][0].startswith("Replaced “RAG Assistant for German Public Documents” with “Car Recommendation "
+    assert v3["outcome"]["applied"][0].startswith("Replaced “RAG Assistant for Library Catalogues” with “Recipe Recommendation "
                                                   "and RAG Chatbot”") and "no AI request" in v3["outcome"]["applied"][0]
-    assert "German Public Documents" not in client.get(f"/api/cv-versions/{v3['id']}/tex").text
+    assert "Library Catalogues" not in client.get(f"/api/cv-versions/{v3['id']}/tex").text
     assert projects_in(version_of(client, v2["id"])) == [TRIAGE, HABIT, GERMAN_ID]         # v2 is untouched
 
 
@@ -51,7 +51,7 @@ def test_the_user_chooses_what_is_replaced_or_that_both_stay(client, deps):
     assert any(line.startswith("Replaced “Habit-Learning Assistant Plugin” with") for line in v2["outcome"]["applied"])
     v3 = used_version(client, project_from_chat(client, lead_id, REJECTS, CAR), v2, replaces=[])    # "next to it": nothing goes
     assert projects_in(v3) == [TRIAGE, GERMAN_ID, CAR_ID]
-    assert v3["outcome"]["applied"][0].startswith("Added “Car Recommendation and RAG Chatbot”")
+    assert v3["outcome"]["applied"][0].startswith("Added “Recipe Recommendation and RAG Chatbot”")
 
 
 def test_only_a_project_of_that_cv_can_be_replaced(client, deps):
@@ -74,7 +74,7 @@ def test_what_a_chat_turns_down():
     known = [(GERMAN_ID, GERMAN_PROJECT["title"]), (TRIAGE, "Helpdesk Triage Agent"), (HABIT, "Habit-Learning Assistant Plugin")]
     assert rejected_projects(REJECTS, known, own=CAR["title"]) == [GERMAN_ID]
     assert rejected_projects(ASKED, known) == []
-    assert rejected_projects("I built a RAG assistant for German public documents with Docker", known) == []       # no "instead"
+    assert rejected_projects("I built a RAG assistant for library catalogues with Docker", known) == []       # no "instead"
     assert rejected_projects("replace the helpdesk triage agent, it does not fit", known) == [TRIAGE]
     assert rejected_projects("I built a helpdesk triage dashboard. It does not use AI and has no other parts", known) == []
     assert rejected_projects("statt dem Habit-Learning Assistant lieber etwas mit Autos", known) == [HABIT]

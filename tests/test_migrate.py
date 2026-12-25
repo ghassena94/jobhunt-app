@@ -85,7 +85,7 @@ def test_the_old_settings_secrets_and_cv_repo_end_up_in_data_and_the_old_places_
     assert client.get("/api/settings/health").json()["cv_repo"]["ok"] is True     # the bank, from data/cv_repo
     assert client.get("/api/alerts").json()["connected"] is True                  # the mailbox, with its password
     assert lead_of(client, "Northwind AG")
-    assert config.profile_confirmed is True                                       # the owner's Profile is the defaults
+    assert config.profile_confirmed is True                                       # it names cities: saved once already
     assert client.get("/api/meta").json()["setup"]["needed"] is False             # no first-run card for the owner
 
 

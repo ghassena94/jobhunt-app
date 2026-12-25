@@ -8,11 +8,11 @@ from jobhunt import bank
 from jobhunt.profile import bullet_id, load_profile, parse_cv_tex
 from tests.helpers import BSC, HABIT, TRIAGE
 
-TITLE = "End-to-End Data Cleaning Pipeline"
+TITLE = "End-to-End Image Sorting Pipeline"
 TYPE = "Data Quality / Machine Learning"
-BULLETS = ["Built an end-to-end pipeline that tests the impact of data cleaning on ML models downstream.",
-           "Extended the REIN benchmark with Python and scikit-learn."]
-NEW = "projects-end-to-end-data-cleaning-pipeline"
+BULLETS = ["Built an end-to-end pipeline that tests the impact of image sorting on ML models downstream.",
+           "Extended the ORBIT benchmark with Python and scikit-learn."]
+NEW = "projects-end-to-end-image-sorting-pipeline"
 
 
 def read(cv_repo) -> str:
@@ -27,7 +27,7 @@ def test_the_preview_of_a_new_entry_is_a_diff_and_writes_nothing(cv_repo):
     assert planned.bullet_ids == [bullet_id(NEW, text) for text in BULLETS]
     added = [line[1:] for line in planned.diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
     assert [line for line in added if line.strip()] == [
-        "\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}{Data Quality / Machine Learning}{}{}",
+        "\\begin{rSubsection}{End-to-End Image Sorting Pipeline}{Data Quality / Machine Learning}{}{}",
         "\\item " + BULLETS[0], "\\item " + BULLETS[1], "\\end{rSubsection}"]
     assert not [line for line in planned.diff.splitlines() if line.startswith("-") and not line.startswith("---")]
 
@@ -49,10 +49,10 @@ def test_the_click_writes_the_entry_after_the_last_one_of_its_section_and_nothin
 
 def test_a_link_is_the_second_line_of_the_entry_as_plain_text(cv_repo):
     bank.add_entry(cv_repo, section="AI Projects", title=TITLE, subtitle=TYPE, bullets=BULLETS[:1],
-                   link="github.com/alex-example/rein_pipeline")
-    assert "{github.com/alex-example/rein\\_pipeline}{}" in read(cv_repo)
+                   link="github.com/alex-example/orbit_pipeline")
+    assert "{github.com/alex-example/orbit\\_pipeline}{}" in read(cv_repo)
     entry = parse_cv_tex(read(cv_repo)).entries[-1]
-    assert entry.line2_left == "github.com/alex-example/rein_pipeline"
+    assert entry.line2_left == "github.com/alex-example/orbit_pipeline"
 
 
 def test_latex_typed_into_a_title_or_a_bullet_is_text(cv_repo):
@@ -108,7 +108,7 @@ def test_windows_line_ends_and_a_linked_file_are_kept(cv_repo, tmp_path):
     bank.add_entry(cv_repo, section="AI Projects", title=TITLE, subtitle=TYPE, bullets=BULLETS)
     assert (cv_repo / "master_cv.tex").is_symlink()
     data = real.read_bytes()
-    assert b"\\begin{rSubsection}{End-to-End Data Cleaning Pipeline}" in data
+    assert b"\\begin{rSubsection}{End-to-End Image Sorting Pipeline}" in data
     assert data.count(b"\n") == data.count(b"\r\n")                  # every line end is still the file's own
 
 

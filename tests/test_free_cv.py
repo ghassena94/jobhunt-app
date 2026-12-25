@@ -13,7 +13,7 @@ SPLIT = ("in the section project delete everything and only add these two, separ
          + "\n".join(CAR["bullets"]))
 CHATBOT = {"entry_id": "new-entry-1", "section": "projects", "section_title": "AI Projects", "title": "RAG Chatbot for Used-Car Buyers",
            "right": "Applied AI / RAG (Planned)", "line2_left": "", "line2_right": ""}
-RECOMMENDER = {**CHATBOT, "entry_id": "new-entry-2", "title": "Car Recommendation System", "right": "Data Science (Planned)"}
+RECOMMENDER = {**CHATBOT, "entry_id": "new-entry-2", "title": "Recipe Recommendation System", "right": "Data Science (Planned)"}
 
 
 def answering(deps, change) -> FakeProvider:
@@ -64,7 +64,7 @@ def test_delete_the_projects_and_make_two_new_ones_of_the_two_bullets(paths, clo
     v2 = make_cv(client, lead_id, comment=SPLIT, parent_version_id=v1["id"])
 
     assert [(p["title"], p["bullets"]) for p in projects_of(v2)] == [
-        ("RAG Chatbot for Used-Car Buyers", [CAR["bullets"][0]]), ("Car Recommendation System", [CAR["bullets"][1]])]
+        ("RAG Chatbot for Used-Car Buyers", [CAR["bullets"][0]]), ("Recipe Recommendation System", [CAR["bullets"][1]])]
     assert all(p["id"].startswith("cv-") for p in projects_of(v2))               # entries of this CV, not of the bank
     assert bank_bytes(cv_repo) == bank
     assert v2["outcome"]["not_done"] == [] and v2["dropped"] == [] and v2["pages"] == 2      # nothing was cut to fit
@@ -95,7 +95,7 @@ def test_what_a_cv_has_of_its_own_stays_through_the_next_revision(client, deps, 
     v2 = make_cv(client, lead_id, comment=SPLIT, parent_version_id=v1["id"])
     v3 = make_cv(client, lead_id, comment="rename the chatbot project to Used-Car RAG Chatbot", parent_version_id=v2["id"])
     assert [p["id"] for p in projects_of(v3)] == [p["id"] for p in projects_of(v2)]            # the ids are stable
-    assert [p["title"] for p in projects_of(v3)] == ["Used-Car RAG Chatbot", "Car Recommendation System"]
+    assert [p["title"] for p in projects_of(v3)] == ["Used-Car RAG Chatbot", "Recipe Recommendation System"]
     assert [p["bullets"] for p in projects_of(v3)] == [p["bullets"] for p in projects_of(v2)]
     assert projects_of(client.get(f"/api/cv-versions/{v2['id']}").json()) == projects_of(v2)   # v2 is what it was
 

@@ -252,7 +252,7 @@ def _copy_settings(target: Paths, old_home: Path, keychain: Callable[[], str | N
                                    f"were not put over it{' (only the missing API key / mailbox were added)' if missing else ''}. "
                                    "Set them in Settings, or delete that file and run the migration again")
     else:
-        store._write(old.model_copy(update={"profile_confirmed": True}))     # the owner's Profile is the defaults
+        store._write(old.model_copy(update={"profile_confirmed": bool(old.alert_places)}))     # one without cities is asked for in the setup
         _mark_done(target, "settings")
         note = f" — without {', '.join(dropped)} (no longer valid: set again in Settings)" if dropped else ""
         report.add("settings", f"copied from {old_home / 'config.json'}{note}")

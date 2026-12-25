@@ -28,9 +28,9 @@ def test_entry_header_facts_are_exact(cv_repo):
     e = entries_of(parse_cv_tex(bank_text(cv_repo)))
     acme = e[ACME]
     assert (acme.title, acme.right, acme.line2_left, acme.line2_right) == (
-        "Working Student Engineering Support", "Nov 2024 – Present", "Acme Motors", "Berlin / Hybrid")
+        "Working Student Web Support", "Nov 2024 – Present", "Acme Motors", "Berlin / Hybrid")
     assert (e[INITECH].title, e[INITECH].right, e[INITECH].line2_left, e[INITECH].line2_right) == (
-        "Working Student: Technical Project Manager", "Jun 2023 – Sep 2024", "Initech GmbH", "Berlin")
+        "Working Student: CRM Project Assistant", "Jun 2023 – Sep 2024", "Initech GmbH", "Berlin")
     assert (e[BSC].title, e[BSC].right, e[BSC].line2_left) == (
         "Example University", "Oct 2021 – Sep 2025", "B.Sc. Computer Science")
     assert (e[TRIAGE].title, e[TRIAGE].right, e[TRIAGE].line2_left, e[TRIAGE].line2_right) == (
@@ -44,11 +44,11 @@ def test_bullets_are_split_into_primary_and_alternative(cv_repo):
               for i, x in e.items()}
     assert counts == {MSC: (1, 0), BSC: (2, 2), ACME: (4, 2), INITECH: (4, 3), PM: (2, 1),
                       TRIAGE: (1, 0), HABIT: (1, 0)}
-    assert e[ACME].bullets[0].text == ("Built AI agents with **Claude Code** to automate repetitive support "
-                                       "workflows, reducing manual effort by **50%**.")
+    assert e[ACME].bullets[0].text == ("Built AI agents with **Claude Code** to automate recurring invoice "
+                                       "checks, reducing review effort by **50%**.")
     assert e[ACME].bullets[0].alternative is False
-    assert e[INITECH].bullets[4].text == ("Developed and maintained **Odoo ERP modules**, automating workflows "
-                                          "and improving efficiency by 60%.")
+    assert e[INITECH].bullets[4].text == ("Developed and maintained **Salesforce ERP modules**, automating workflows "
+                                          "and shortening order handling by 60%.")
     assert e[INITECH].bullets[4].alternative is True
     assert all(b.entry_id == ACME for b in e[ACME].bullets)
 
@@ -60,7 +60,7 @@ def test_six_skill_groups_with_ordered_items(cv_repo):
         ("programming", "Programming"), ("ai-ml", "AI / ML"), ("backend-web", "Backend / Web"),
         ("data-cloud", "Data / Cloud"), ("tools", "Tools"), ("languages", "Languages")]
     assert groups[0].items == ["Python", "JavaScript/TypeScript", "SQL", "Java"]
-    assert groups[4].items == ["Claude Code", "Odoo", "Git", "GitHub/GitLab", "Google Apps Script"]
+    assert groups[4].items == ["Claude Code", "Salesforce", "Git", "GitHub/GitLab", "Power Automate"]
     assert groups[5].items == ["English (C1)", "German (C1)", "Spanish (Native)"]
 
 
@@ -84,14 +84,14 @@ def test_preamble_is_the_raw_text_up_to_begin_document(cv_repo):
 def test_ids_do_not_depend_on_the_order_of_entries_or_bullets(cv_repo):
     text = bank_text(cv_repo)
     original = entries_of(parse_cv_tex(text))
-    a = text.index(r"\begin{rSubsection}{Working Student Engineering Support}")
-    b = text.index(r"\begin{rSubsection}{Working Student: Technical Project Manager}")
+    a = text.index(r"\begin{rSubsection}{Working Student Web Support}")
+    b = text.index(r"\begin{rSubsection}{Working Student: CRM Project Assistant}")
     c = text.index(r"\begin{rSubsection}{Project Manager}")
     swapped = text[:a] + text[b:c] + text[a:b] + text[c:]          # Initech before Acme
     first = "\\item Built AI agents with"
     second = "\\item Developed \\textbf{features and plugins}"
     i, j = swapped.index(first), swapped.index(second)
-    k = swapped.index("\\item Fixed product and system bugs")
+    k = swapped.index("\\item Fixed display and login bugs")
     swapped = swapped[:i] + swapped[j:k] + swapped[i:j] + swapped[k:]   # two Acme bullets swapped
     moved = entries_of(parse_cv_tex(swapped))
     assert list(moved)[2:4] == [INITECH, ACME]
@@ -103,8 +103,8 @@ def test_ids_do_not_depend_on_the_order_of_entries_or_bullets(cv_repo):
 def test_bullet_id_changes_when_its_text_changes(cv_repo):
     text = bank_text(cv_repo)
     before = entries_of(parse_cv_tex(text))[ACME].bullets[0].id
-    after = entries_of(parse_cv_tex(text.replace("reducing manual effort by \\textbf{50\\%}",
-                                                 "reducing manual effort by \\textbf{55\\%}")))[ACME].bullets[0].id
+    after = entries_of(parse_cv_tex(text.replace("reducing review effort by \\textbf{50\\%}",
+                                                 "reducing review effort by \\textbf{55\\%}")))[ACME].bullets[0].id
     assert before.startswith(ACME + "#") and len(before) == len(ACME) + 7
     assert after.startswith(ACME + "#") and after != before
 
@@ -163,7 +163,7 @@ def test_hybrid_base_uses_one_bank_alternative(cv_repo):
     initech = next(e for e in profile.base_draft.entries if e.entry_id == INITECH)
     alternative = [profile.bullets[b.source_id].alternative for b in initech.bullets]
     assert alternative == [False, True, False, False]
-    assert initech.bullets[1].text == "Migrated and standardized ERP systems, enabling seamless integration across departments."
+    assert initech.bullets[1].text == "Cleaned up and documented customer records, enabling shared reports across regions."
     assert len(profile.bullets) == 23
 
 
@@ -202,8 +202,8 @@ def test_preamble_comes_from_the_base_cv(cv_repo):
 
 def test_vocabulary_holds_lowercased_tokens_of_all_facts(cv_repo):
     vocab = load_profile(cv_repo, "technical").vocabulary
-    for token in ["odoo", "node.js", "javascript/typescript", "typescript", "acme", "initech", "c1", "b.sc",
-                  "50", "2024", "postgresql", "claude", "data-driven", "driven"]:
+    for token in ["salesforce", "node.js", "javascript/typescript", "typescript", "acme", "initech", "c1", "b.sc",
+                  "50", "2024", "postgresql", "claude", "human-computer", "computer"]:
         assert token in vocab, token
     for token in ["kubernetes", "terraform", "rust", "globex", "300"]:
         assert token not in vocab, token

@@ -16,7 +16,7 @@ from tests.helpers import SUPPORTED, UNSUPPORTED, _schemas
 
 LEAD = LeadInfo(company="Siemens", title="Working Student Data Quality Management")
 POSTING = "We look for a working student for data quality management: profiling, Great Expectations, dbt, Airflow, SQL."
-SAID = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+SAID = ("built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT, "
         "Python, scikit-learn")
 IDEA = Idea(title="Data quality checks for a public dataset", what_to_build="Profile a public dataset with Great Expectations "
             "and publish the validation report.", tools=["Great Expectations", "dbt"], shows=["data quality management"],
@@ -111,14 +111,14 @@ def test_the_users_text_becomes_an_entry_in_their_own_words(profile):
 
 
 def test_what_the_ai_added_is_found_word_by_word(profile):
-    answer = {"title": "Award-Winning Data Cleaning Pipeline", "subtitle": "Data Quality / MLOps",
-              "bullets": ["Built an end-to-end pipeline on Kubernetes that tests data cleaning impact on 40 ML models downstream.",
-                          "Extended REIN with Python and scikit-learn as senior researcher, improving accuracy by 12%."],
+    answer = {"title": "Award-Winning Image Sorting Pipeline", "subtitle": "Data Quality / MLOps",
+              "bullets": ["Built an end-to-end pipeline on Kubernetes that tests image sorting impact on 40 ML models downstream.",
+                          "Extended ORBIT with Python and scikit-learn as senior researcher, improving accuracy by 12%."],
               "link": "github.com/someone/else"}
     project, _ = reformulate(SAID, profile, FakeProvider({"project_entry": answer}))
     found = {f["field"]: f["words"] for f in check_project(project, SAID, profile)}
     assert found["title"] == ["Award", "Winning"]
-    assert found["subtitle"] == ["Quality", "MLOps"]
+    assert found["subtitle"] == ["Data", "Quality", "MLOps"]
     assert found["bullets.0"] == ["Kubernetes", "40"]
     assert found["bullets.1"] == ["senior", "researcher", "improving", "accuracy", "12%"]
     assert found["link"] == ["github.com/someone/else"]
@@ -130,9 +130,9 @@ def test_a_tool_of_the_bank_is_not_the_users_statement_about_this_project(profil
 
 
 def test_spelling_and_case_may_be_corrected_and_short_tool_names_count(profile):
-    said = ["i exteneded the rein benchmark with an ml pipeline in c++, see github.com/alex-example/rein"]
-    assert added_words("Extended the REIN benchmark with an ML pipeline in C++.", said, profile) == []
-    assert added_words("Extended the REIN benchmark with an AI pipeline in C#.", said, profile) == ["AI", "C#"]
+    said = ["i exteneded the orbit benchmark with an ml pipeline in c++, see github.com/alex-example/orbit"]
+    assert added_words("Extended the ORBIT benchmark with an ML pipeline in C++.", said, profile) == []
+    assert added_words("Extended the ORBIT benchmark with an AI pipeline in C#.", said, profile) == ["AI", "C#"]
     assert added_words("Built three pipelines.", ["built pipelines"], profile) == ["three"]
 
 
@@ -142,17 +142,17 @@ def test_a_denial_is_a_sentence_of_its_own(profile):
 
 
 def test_the_user_confirms_a_word_by_writing_it(profile):
-    project = Project(title="Data Cleaning Pipeline", bullets=["Built a data cleaning pipeline on Kubernetes."])
-    assert [f["words"] for f in check_project(project, "built a data cleaning pipeline", profile)] == [["Kubernetes"]]
-    assert check_project(project, "built a data cleaning pipeline, deployed on kubernetes", profile) == []
+    project = Project(title="Image Sorting Pipeline", bullets=["Built a image sorting pipeline on Kubernetes."])
+    assert [f["words"] for f in check_project(project, "built a image sorting pipeline", profile)] == [["Kubernetes"]]
+    assert check_project(project, "built a image sorting pipeline, deployed on kubernetes", profile) == []
 
 
 def test_an_answer_is_cleaned_to_what_an_entry_can_hold(profile):
-    answer = {"title": " Data  cleaning\npipeline ", "subtitle": "**ML**", "link": "",
-              "bullets": ["- Built a pipeline.", "", "Built a pipeline.", "b" * 400, "Tested models.", "Extended REIN.", "One more."]}
+    answer = {"title": " Image  sorting\npipeline ", "subtitle": "**ML**", "link": "",
+              "bullets": ["- Built a pipeline.", "", "Built a pipeline.", "b" * 400, "Tested models.", "Extended ORBIT.", "One more."]}
     project, _ = reformulate(SAID, profile, FakeProvider({"project_entry": answer}))
-    assert (project.title, project.subtitle) == ("Data cleaning pipeline", "ML")
-    assert project.bullets == ["Built a pipeline.", "Tested models.", "Extended REIN."]
+    assert (project.title, project.subtitle) == ("Image sorting pipeline", "ML")
+    assert project.bullets == ["Built a pipeline.", "Tested models.", "Extended ORBIT."]
 
 
 # ---- a suggestion is not the user's statement -------------------------------------------------------------
@@ -184,7 +184,7 @@ def test_without_a_text_and_without_an_idea_there_is_nothing_to_write(profile):
     ("Search for data quality projects that fit and add them", True),          # the real `not_done` request of run v7
     ("feel free to search and put the best suitable project for the position", True),
     ("Projekte zur Datenqualität suchen und hinzufügen", True),
-    ("add a project about data cleaning", True),
+    ("add a project about image sorting", True),
     ("shorter summary", False), ("worked as project manager", False), ("", False)])
 def test_a_request_about_finding_or_adding_projects_is_recognised(text, about):
     assert about_projects(text) is about
@@ -192,22 +192,22 @@ def test_a_request_about_finding_or_adding_projects_is_recognised(text, about):
 
 # ---- found in a real run (three requests through the Claude CLI) -----------------------------------------
 
-REAL_SAID = ("i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline of data quality and "
-             "manegement tool to test the data cleaning on machine learning algorithms downstream")
+REAL_SAID = ("i have exteneded the orbit bechmark of the image sorting tool and built and end to end pipeline of data quality and "
+             "manegement tool to test the image sorting on machine learning algorithms downstream")
 
 
 def test_an_abbreviation_written_out_is_the_same_word(profile):
-    """The model wrote "Data Cleaning / Machine Learning" for the user's "ML" — and "Machine" was marked as added."""
-    assert added_words("Data Cleaning / Machine Learning", [SAID], profile) == []
+    """The model wrote "Image Sorting / Machine Learning" for the user's "ML" — and "Machine" was marked as added."""
+    assert added_words("Image Sorting / Machine Learning", [SAID], profile) == []
     assert added_words("Tested ML models.", ["tested machine learning models"], profile) == []
     assert added_words("Built an AI agent.", ["built an artificial intelligence agent"], profile) == []
-    assert added_words("Data Cleaning / Deep Learning", [SAID], profile) == ["Deep"]              # another thing is another thing
+    assert added_words("Image Sorting / Deep Learning", [SAID], profile) == ["Deep"]              # another thing is another thing
     assert added_words("Tested NLP models.", ["tested machine learning models"], profile) == ["NLP"]
 
 
 def test_the_noun_of_a_verb_the_user_wrote_is_the_same_statement(profile):
-    """The model's title "REIN Data Cleaning Benchmark Extension" for "i have exteneded the rein bechmark"."""
-    assert added_words("REIN Data Cleaning Benchmark Extension", [REAL_SAID], profile) == []
+    """The model's title "ORBIT Image Sorting Benchmark Extension" for "i have exteneded the orbit bechmark"."""
+    assert added_words("ORBIT Image Sorting Benchmark Extension", [REAL_SAID], profile) == []
     assert added_words("Implementation and evaluation of a pipeline", ["implemented and evaluated a pipeline"], profile) == []
     assert added_words("Extended the benchmark.", ["an extension of the benchmark"], profile) == []
     # … but a role is not an action: "managed" does not make a "Manager", "led" no "Leader"

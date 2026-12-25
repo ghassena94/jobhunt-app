@@ -109,12 +109,12 @@ def test_add_a_bullet(client, cv):
 
 def test_add_an_entry_to_a_section_or_to_a_new_one(client, cv):
     v1, untouched, _ = cv
-    v2 = edit(client, v1, op="add_entry", section="projects", section_title="AI Projects", title="Car Recommendation System",
+    v2 = edit(client, v1, op="add_entry", section="projects", section_title="AI Projects", title="Recipe Recommendation System",
               right="Data Science (Planned)", bullets=["Designed a **recommendation model** for used cars."])
     new = v2["project_entries"][-1]
-    assert new["title"] == "Car Recommendation System" and new["entry_id"].startswith("cv-")
+    assert new["title"] == "Recipe Recommendation System" and new["entry_id"].startswith("cv-")
     assert texts(v2, new["entry_id"]) == ["Designed a **recommendation model** for used cars."]
-    assert "\\begin{rSubsection}{Car Recommendation System}{Data Science (Planned)}{}{}" in tex(client, v2)
+    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science (Planned)}{}{}" in tex(client, v2)
     v3 = edit(client, v2, op="add_entry", section="projects", section_title="Open Source", title="pandas", bullets=["Fixed a bug in read_csv."])
     assert "\\begin{rSection}{Open Source}" in tex(client, v3)
     v4 = edit(client, v3, op="add_entry", section="work", title="Tutor", right="2022", line2_left="Example University", line2_right="Berlin")
@@ -175,14 +175,14 @@ def test_the_next_ai_run_starts_from_the_edited_version(client, cv):
 
 def test_a_project_of_the_cv_can_be_saved_to_the_bank(client, cv, cv_repo):
     v1, untouched, _ = cv
-    v2 = edit(client, v1, op="add_entry", section="projects", section_title="AI Projects", title="Car Recommendation System",
+    v2 = edit(client, v1, op="add_entry", section="projects", section_title="AI Projects", title="Recipe Recommendation System",
               right="Data Science", bullets=["Designed a **recommendation model** for used cars."])
     new = v2["project_entries"][-1]["entry_id"]
     assert untouched()
     r = client.post(f"/api/cv-versions/{v2['id']}/entries/bank", json={"entry_id": new})
     assert r.status_code == 200, r.text
     bank = (cv_repo / "master_cv.tex").read_text()
-    assert "\\begin{rSubsection}{Car Recommendation System}{Data Science}{}{}" in bank and "\\item Designed a \\textbf{recommendation model} for used cars." in bank
+    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science}{}{}" in bank and "\\item Designed a \\textbf{recommendation model} for used cars." in bank
     again = client.post(f"/api/cv-versions/{v2['id']}/entries/bank", json={"entry_id": new})
     assert again.status_code == 409 and again.json()["error"]["code"] == "already_in_bank"
     assert client.post(f"/api/cv-versions/{v2['id']}/entries/bank", json={"entry_id": TRIAGE}).status_code == 409    # it is the bank's

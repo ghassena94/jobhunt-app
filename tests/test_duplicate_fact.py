@@ -15,9 +15,9 @@ def texts(version, entry_id) -> list[str]:
 
 
 def test_two_bullets_that_say_the_same():
-    fact = "Added an end to end pipeline to test the data cleaning on machine learning models."
-    assert same_fact(fact, "Built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN.")
-    assert not same_fact(fact, "Built an agent that opens, edits, and investigates tickets and escalates cases to engineering.")
+    fact = "Added an end to end pipeline to test the image sorting on machine learning models."
+    assert same_fact(fact, "Built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT.")
+    assert not same_fact(fact, "Built an agent that reads, sorts, and labels tickets and forwards cases to the right team.")
     assert not same_fact(fact, "Trained machine learning models.")                      # the same field is not the same fact
     assert not same_fact("", "") and not same_fact(fact, "")
 
@@ -93,7 +93,7 @@ def test_another_content_word_is_another_fact(one, other):
 
 @pytest.mark.parametrize("one, other", [
     ("Built a churn dashboard for sales with Power BI.", "Built a churn dashboard for the sales team with Power BI."),
-    ("Built an end-to-end pipeline to test data cleaning on ML models.", "Built an end-to-end pipeline that tests data cleaning on machine learning models."),
+    ("Built an end-to-end pipeline to test image sorting on ML models.", "Built an end-to-end pipeline that tests image sorting on machine learning models."),
     ("Automated the weekly report for the pricing team.", "Automated weekly reports for the pricing team."),
 ])
 def test_the_same_fact_in_other_words_is_still_found(one, other):
@@ -199,7 +199,7 @@ def test_a_bullet_that_can_not_be_taken_out_is_not_said_to_be(client, deps, cv_r
     """The comment's bullet as the only bullet of a degree that has no other in the bank: the drop put it back,
     stored an identical version with the note "taken out" and recorded the fact as in the bank — on every click."""
     counted(deps)
-    only = "\\item Focus on \\textbf{data-driven business systems, applied AI, and digital product development}.\n"
+    only = "\\item Focus on \\textbf{robotics software, applied AI, and human-computer interaction}.\n"
     for tex in cv_repo.rglob("*.tex"):                        # the M.Sc. entry has no bullet of its own
         if only in tex.read_text():
             tex.write_text(tex.read_text().replace(only, ""))

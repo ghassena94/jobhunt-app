@@ -7,7 +7,7 @@ from tests.helpers import ASKED, GERMAN_PROJECT, make_cv, northwind, project_fro
 NONE_ADDED = {"request": "Projects for this job", "kind": "other",
               "reason": "The posting asks for RAG systems, LLM evaluation and monitoring, and MLOps, and neither your bank nor your "
                         "comment has a project on these, so none could be added to the CV truthfully.",
-              "how_to_fix": "Build one and add it to your bank: (1) a RAG assistant in Python over public German documents with an "
+              "how_to_fix": "Build one and add it to your bank: (1) a RAG assistant in Python over open library catalogues with an "
                             "evaluation set and simple monitoring; or (2) a small MLOps pipeline."}
 SUGGEST = {"request": "Suggest projects I have done that fit this role", "kind": "other",
            "reason": "Your bank has only the two projects, both of which are in the CV, and I cannot invent projects.",
@@ -39,7 +39,7 @@ def test_the_note_that_no_project_could_be_added_ends_when_one_is_added(client, 
     v2 = used_version(client, project_from_chat(client, lead_id, ASKED, GERMAN_PROJECT), v1)
 
     assert [n["request"] for n in v2["outcome"]["not_done"]] == ["bigger font"]             # what is still true stays
-    assert any(line.startswith("Added “RAG Assistant for German Public Documents”") for line in v2["outcome"]["applied"])
+    assert any(line.startswith("Added “RAG Assistant for Library Catalogues”") for line in v2["outcome"]["applied"])
 
 
 def test_taking_a_project_out_does_not_end_the_note(client, deps):

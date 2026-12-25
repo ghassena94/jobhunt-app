@@ -187,7 +187,7 @@ export function projectsPanel(inCv = '') {
   const tab = (key, label, n) => `<button class="f ${view === key ? 'on' : ''}" data-proj="view" data-view="${key}" aria-pressed="${view === key}">${label}${n ? ` (${n})` : ''}</button>`;
   const own = `<p class="note">Write what you actually built. One AI request turns it into an entry; the app marks every word that is not from your text, for you to read.</p>
       ${picked ? `<p class="note pickline">Starting from the idea <b>“${esc(picked.title)}”</b> — background for the AI only. <button class="btn small" data-proj="unpick">✕ without the idea</button></p>` : ''}
-      <textarea id="proj-said" class="ta" maxlength="2000" placeholder='e.g. "built an end-to-end pipeline that tests the impact of data cleaning on ML models downstream, extending REIN, with Python and scikit-learn"'>${esc(s.said)}</textarea>
+      <textarea id="proj-said" class="ta" maxlength="2000" placeholder='e.g. "built an end-to-end pipeline that tests the impact of image sorting on ML models downstream, extending ORBIT, with Python and scikit-learn"'>${esc(s.said)}</textarea>
       <div class="acts" style="margin-top:8px"><button class="btn pri" data-proj="draft" ${off ? 'disabled' : ''}>${s.busy === 'draft' ? 'Writing…' : 'Write it professionally — 1 AI request'}</button>
         ${picked ? `<button class="btn" data-proj="from-idea" ${off ? 'disabled' : ''} title="One AI request. The entry is then a draft from a suggestion: it can be saved only after you have written, in your own words, what you built.">Write the entry from the idea — 1 AI request</button>` : ''}</div>
       ${drafts.length ? `<ul class="pdrafts" id="proj-drafts">${[...drafts].reverse().map(draftCard).join('')}</ul>` : ''}`;

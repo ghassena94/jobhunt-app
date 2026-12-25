@@ -82,8 +82,8 @@ def test_the_same_upload_twice_is_kept_once_and_another_file_of_that_name_beside
 
 def test_saving_the_profile_finishes_step_two(fresh):
     _, client = fresh
-    assert "Berlin, Potsdam or Teltow" in steps(client)["profile"]["detail"]
-    client.put("/api/settings", json={"alert_places": ["Munich"], "max_hours": 16})
+    assert "a Master student anywhere" in steps(client)["profile"]["detail"]
+    client.put("/api/settings", json={"alert_places": ["Munich"], "alert_remote": True, "max_hours": 16})
     profile = steps(client)["profile"]
     assert profile["done"] is True and profile["detail"].startswith(
         "Working-student jobs for a Master student in Munich, or remote in Germany, at most 16 h")

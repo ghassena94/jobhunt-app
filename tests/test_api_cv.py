@@ -12,7 +12,7 @@ from tests.helpers import lead_of, make_cv, start, with_provider
 
 def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
     lead = lead_of(client, "Northwind AG")
-    run_id = start(client, lead["id"], comment="emphasize Odoo")
+    run_id = start(client, lead["id"], comment="emphasize Salesforce")
     run = client.get(f"/api/cv-runs/{run_id}").json()
     assert (run["status"], run["stage"], run["error"]) == ("done", "done", None)
     version = client.get(f"/api/cv-versions/{run['version_id']}").json()
@@ -20,7 +20,7 @@ def test_make_cv_ends_in_a_version_with_a_one_page_pdf_and_reports(client):
     assert version["model"] == "fake-1" and version["fallback_used"] is False
     assert version["notes"] == [] and "guard" not in version and "said" not in version
     assert version["changes"]["summary"]["status"] == "kept"
-    assert version["dropped"] == [] and version["comment"] == "emphasize Odoo"
+    assert version["dropped"] == [] and version["comment"] == "emphasize Salesforce"
     assert version["draft"]["rationale"] == "fake" and version["saved"] is False
     pdf = client.get(f"/api/cv-versions/{version['id']}/pdf")
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
@@ -42,13 +42,13 @@ def test_lead_detail_and_card_show_the_versions(client):
 def test_regenerate_with_feedback_adds_v2_and_leaves_v1_alone(client, deps):
     provider = with_provider(deps)
     lead_id = lead_of(client, "Northwind AG")["id"]
-    v1 = make_cv(client, lead_id, comment="emphasize Odoo")
+    v1 = make_cv(client, lead_id, comment="emphasize Salesforce")
     v1_pdf = client.get(f"/api/cv-versions/{v1['id']}/pdf").content
     v2 = make_cv(client, lead_id, comment="shorter summary", parent_version_id=v1["id"])
     assert (v2["n"], v2["parent_version_id"]) == (2, v1["id"])
     user = provider.requests[-1].user
     assert "<feedback>\n1. shorter summary\n</feedback>" in user and "<previous_draft>" in user
-    assert "<comment>\nemphasize Odoo\n</comment>" in user          # the first Comment still applies
+    assert "<comment>\nemphasize Salesforce\n</comment>" in user          # the first Comment still applies
     v3 = make_cv(client, lead_id, comment="lead with agents", parent_version_id=v2["id"])
     assert "<feedback>\n1. shorter summary\n2. lead with agents\n</feedback>" in provider.requests[-1].user
     assert v3["n"] == 3
@@ -60,12 +60,12 @@ def test_regenerate_with_feedback_adds_v2_and_leaves_v1_alone(client, deps):
 def test_pasted_posting_is_stored_and_reaches_the_prompt(client, deps):
     provider = with_provider(deps)
     lead_id = lead_of(client, "Northwind AG")["id"]
-    r = client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo and Python skills."})
+    r = client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Salesforce and Python skills."})
     assert r.status_code == 200 and r.json()["posting"]["source"] == "pasted"
     posting = client.get(f"/api/leads/{lead_id}").json()["posting"]
-    assert (posting["text"], posting["fetched_at"]) == ("We need Odoo and Python skills.", "2026-11-28T12:00:00+00:00")
+    assert (posting["text"], posting["fetched_at"]) == ("We need Salesforce and Python skills.", "2026-11-28T12:00:00+00:00")
     make_cv(client, lead_id)
-    assert "<posting>\nWe need Odoo and Python skills.\n</posting>" in provider.requests[0].user
+    assert "<posting>\nWe need Salesforce and Python skills.\n</posting>" in provider.requests[0].user
     assert "company: Northwind AG" in provider.requests[0].user
     assert client.put(f"/api/leads/{lead_id}/posting", json={"text": "  "}).json()["posting"] is None
     assert client.get(f"/api/leads/{lead_id}").json()["posting"] is None

@@ -13,8 +13,8 @@ from tests.conftest import entry_of
 from tests.helpers import ACME, BSC
 
 LEAD = LeadInfo(company="Northwind AG", title="Working Student Data Quality", label="Data", location="Berlin")
-SAID = "add that i extended the REIN benchmark and built an end to end pipeline to test data cleaning on machine learning algorithms downstream"
-PIPELINE = "Extended the REIN benchmark and built an end-to-end pipeline to test data cleaning on downstream machine learning algorithms."
+SAID = "add that i extended the ORBIT benchmark and built an end to end pipeline to test image sorting on machine learning algorithms downstream"
+PIPELINE = "Extended the ORBIT benchmark and built an end-to-end pipeline to test image sorting on downstream machine learning algorithms."
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def proposing(profile, text=PIPELINE, entry_id=BSC, use=True):
 def test_a_fact_of_the_comment_is_in_this_cv_and_offered_for_the_bank(profile):
     result, _ = run(profile, proposing(profile), comment=SAID)
     assert bullets(result.draft, BSC)[0] == PIPELINE
-    assert "\\item Extended the REIN benchmark and built an end-to-end pipeline" in result.tex
+    assert "\\item Extended the ORBIT benchmark and built an end-to-end pipeline" in result.tex
     real_id = bullet_id(BSC, PIPELINE)
     assert entry_of(result.draft, BSC).bullets[0].source_id == real_id      # the id it will have in the bank
     assert [(p.bullet_id, p.entry_id, p.text, p.used) for p in result.outcome.proposed] == [(real_id, BSC, PIPELINE, True)]
@@ -114,8 +114,8 @@ def test_a_proposed_bullet_that_is_not_used_is_still_offered(profile):
 
 
 def test_spelling_of_the_comment_may_be_fixed(profile):
-    said = "i have exteneded the rein bechmark of the data cleaning tool and built and end to end pipeline"
-    text = "Extended the REIN benchmark of the data cleaning tool and built an end-to-end pipeline."
+    said = "i have exteneded the orbit bechmark of the image sorting tool and built and end to end pipeline"
+    text = "Extended the ORBIT benchmark of the image sorting tool and built an end-to-end pipeline."
     result, _ = run(profile, proposing(profile, text), comment=said)
     assert [p.text for p in result.outcome.proposed] == [text]
 
@@ -186,10 +186,10 @@ def test_a_revision_sees_what_was_left_undone(profile):
 def test_a_fact_of_the_comment_is_not_dropped_as_another_wording_of_a_bank_bullet(profile):
     """The real thesis bullet and the stated fact share "benchmark of data … tools" — the app took the new bullet
     for a variant of the old one and removed it, while the rationale said it was added."""
-    said = "add that i extended the benchmark of data validation tools and built an end to end pipeline to test data cleaning"
-    text = "Extended the benchmark of data validation tools and built an end-to-end pipeline to test data cleaning."
+    said = "add that i extended the benchmark of speech recognition tools and built an end to end pipeline to test image sorting"
+    text = "Extended the benchmark of speech recognition tools and built an end-to-end pipeline to test image sorting."
     thesis = entry_of(profile.base_draft, BSC).bullets[0]
-    assert "benchmark of data validation tools" in thesis.text
+    assert "benchmark of speech recognition tools" in thesis.text
     result, _ = run(profile, proposing(profile, text), comment=said)
     assert bullets(result.draft, BSC)[:2] == [text, thesis.text]
     assert [(p.text, p.used) for p in result.outcome.proposed] == [(text, True)]

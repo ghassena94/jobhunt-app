@@ -77,7 +77,7 @@ def test_the_apps_own_format_is_read_exactly():
     assert "alex@example.com" in " ".join(o.contact) and o.summary.startswith("**Computer Science Master student**")
     assert [s.kind for s in o.sections][:2] == ["education", "work"]
     acme = next(e for s in o.sections for e in s.entries if e.subtitle == "Acme Motors")
-    assert acme.title == "Working Student Engineering Support" and acme.dates == "Nov 2024 – Present" and acme.bullets
+    assert acme.title == "Working Student Web Support" and acme.dates == "Nov 2024 – Present" and acme.bullets
     assert o.skills_title == "Technical Skills" and o.skills[0].label == "Programming"
 
 

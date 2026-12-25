@@ -1,3 +1,5 @@
+<img src="jobhunt/web/logo.svg" alt="" width="72">
+
 # JobHunt
 
 Local web app for a working-student job hunt: Jobs come from the job-alert e-mails of LinkedIn, Indeed,
@@ -18,7 +20,7 @@ cd jobhunt-app
 docker compose up -d          # the first time builds the image: a few minutes
 ```
 
-Open <http://127.0.0.1:8765>. **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
+Open <http://127.0.0.1:8765> (what JobHunt does, as a flight through space: <http://127.0.0.1:8765/welcome/>). **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
 [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 A first start opens **Set up JobHunt** — five steps, each can be skipped and done later (Settings → Setup steps):
@@ -187,6 +189,18 @@ JOBHUNT_PROVIDER=fake JOBHUNT_CV_REPO=tests/fixtures/cv_repo JOBHUNT_DATA_DIR=/t
 
 `JOBHUNT_DATA_DIR`, `JOBHUNT_CV_REPO` and `JOBHUNT_HOME` move the data folder, the CV repo and the settings.
 
+### Your own app at http://jobhunt.localhost
+
+```sh
+cp scripts/dev/compose.localhost.yml docker-compose.override.yml
+docker network create jobhunt-preview                  # "already exists" is fine
+docker compose -f scripts/dev/compose.dev.yml up -d    # a small proxy on 127.0.0.1:80
+docker compose up -d
+```
+
+The name works on this computer only, and `http://127.0.0.1:8765` keeps working. Delete `docker-compose.override.yml`
+and run `docker compose up -d` to undo it. The proxy is the one of the next section.
+
 ### Try a pull request beside your own app
 
 ```sh
@@ -213,10 +227,9 @@ uv run pytest -q -m "not tectonic"
 ```
 
 Tests use the synthetic persona in `tests/fixtures/cv_repo` ("Alex Example") copied to a temp dir.
-`tests/fixtures/real_bank` is the same persona with the *facts* of the owner's bank (dates, tools, numbers,
-languages; the two companies renamed). No test reads a real CV or `data/`. The Claude CLI is a stand-in binary
+No test reads a real CV or `data/`. The Claude CLI is a stand-in binary
 (`tests/fake_bin/claude`); Gmail is a fake IMAP server.
-This repository contains no personal data beyond those facts.
+Everything in them is made up: this repository holds no real CV and no candidate's data.
 
 ## Verify
 

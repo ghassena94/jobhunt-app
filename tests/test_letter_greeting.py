@@ -11,8 +11,8 @@ from jobhunt.profile import load_profile
 LEAD = LeadInfo(company="Globex GmbH", title="Working Student DevOps (Kubernetes, Terraform)", label="DevOps",
                 location="Berlin")
 OPENING = "I am applying for the Working Student DevOps (Kubernetes, Terraform) position at Globex GmbH."
-AGENTS = ("At Acme Motors I built AI agents with Claude Code that automate repetitive support workflows and "
-          "reduced manual effort by 50%.")
+AGENTS = ("At Acme Motors I built AI agents with Claude Code that automate recurring invoice checks and "
+          "reduced review effort by 50%.")
 MOTIVE = "I would like to bring this experience to your team."
 
 

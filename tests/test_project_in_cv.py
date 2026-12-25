@@ -6,7 +6,7 @@ from tests.conftest import make_client, make_deps
 from tests.helpers import BSC, HABIT, NEW, SAID, TRIAGE, budget_used, counted, draft_of, lead_of, make_cv, northwind, with_provider
 
 TARGET = {"target": "entry", "section": "AI Projects"}
-MOVE = "add that i have built an end to end pipeline to test the data cleaning on machine learning models"
+MOVE = "add that i have built an end to end pipeline to test the image sorting on machine learning models"
 
 
 def written(client, lead_id, **body) -> dict:

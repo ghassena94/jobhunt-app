@@ -26,11 +26,11 @@ REFUSALS = [
      "how_to_fix": "Tell me where you used C++ or C# (a course, a project, even at a basic level) and I will add them "
                    "to the skills and a bullet.", "kind": "bank"},
     {"request": "Include Microsoft Copilot from the posting",
-     "reason": "Your AI tool experience is documented only for Claude Code and OpenClaw, so I did not name Copilot.",
+     "reason": "Your AI tool experience is documented only for Claude Code and OpenDesk, so I did not name Copilot.",
      "how_to_fix": "If you have used Microsoft Copilot, tell me what for and I will add it to the skills and the summary.",
      "kind": "bank"},
     {"request": "Include SAP and Teamcenter from the posting",
-     "reason": "Your ERP experience is with Odoo only, and nothing you gave me mentions SAP or Teamcenter.",
+     "reason": "Your ERP experience is with Salesforce only, and nothing you gave me mentions SAP or Teamcenter.",
      "how_to_fix": "If you have any SAP or Teamcenter experience, describe it in a comment and I will add it.",
      "kind": "bank"},
 ]
