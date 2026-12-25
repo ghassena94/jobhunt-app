@@ -102,7 +102,7 @@ function setLabels() {
 
 // ---- the sky --------------------------------------------------------------------------------------------------
 function load() {                                     // the jobs again: at the start, for another window, after a change
-  const jobs = state.leads.filter(j => !j.hidden && inWindow(j, since));
+  const jobs = state.leads.filter(j => !j.hidden && !isApplied(j) && inWindow(j, since));   // jobs still to go for: not archived, not applied to
   ui.count = jobs.length;
   ui.systems = chart(jobs);
   if (!ui.gl) return;
@@ -457,7 +457,7 @@ export function renderUniverse(main, system = '', theme = '') {
     <aside class="upanel" aria-label="Jobs here"></aside>
     <button class="ulistbtn" data-uni-list="1" title="Show the list (L)"><i>‹</i><b></b></button>
     <div class="ufly" hidden><span>Now</span><span class="uslide"><span class="umarks"></span><input type="range" min="0" max="1000" value="0" aria-label="How far back in time"></span><b></b></div>
-    <div class="ulegend"><span><i class="l-new"></i>new this week</span><span><i class="l-saved"></i>saved</span><span><i class="l-sent"></i>applied</span><span class="uhelp"></span></div>
+    <div class="ulegend"><span><i class="l-new"></i>new this week</span><span><i class="l-saved"></i>saved</span><span class="uhelp"></span></div>
     <div class="utip" hidden></div></div>`;
   const root = main.querySelector('.uni'), canvas = root.querySelector('canvas');
   let gl = null;
