@@ -147,7 +147,9 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
     if found:
         raise WriteError(" ".join(found))
     files = bank_files(proposal)
-    existing = [rel for rel in files if (folder / rel).exists()]
+    # a Target's own starting CV belongs to the old bank: left there, its CVs would go on starting from the old one
+    own = sorted(p.relative_to(folder).as_posix() for p in folder.glob("application_cvs/*/base_cv.tex"))
+    existing = [rel for rel in files if (folder / rel).exists()] + own
     if existing and not overwrite:
         raise WriteError(f"{existing[0]} is already there — the import never overwrites a bullet bank. Move it away first if you want a new one.")
     with tempfile.TemporaryDirectory(prefix="jobhunt-import-") as tmp:      # prove it loads before anything is kept

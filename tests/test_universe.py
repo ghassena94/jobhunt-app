@@ -33,6 +33,10 @@ def job(id_, title="Werkstudent Data Analytics", category="hybrid", age=0):
     ("Werkstudent IT-Support", "cloud"), ("Werkstudent Recruiting", "people"),
     ("Werkstudent Einkauf", "operations"), ("Werkstudent (m/w/d)", "other"),
     ("Working Student Email Marketing", "growth"),             # "ai" only as a word of its own
+    ("Werkstudent Marketing Agentur", "growth"), ("Werkstudent Social Media Agentur", "growth"), ("Working Student Agentic Systems", "ai"),
+    ("Werkstudent Collaboration Tools", "other"), ("Werkstudent Laborassistenz", "operations"), ("Werkstudent Forschungslabor", "research"),
+    ("Working Student Databricks", "data"), ("Werkstudent Datawarehouse", "data"), ("Werkstudent Systemplanung", "cloud"),
+    ("Working Student JavaScript", "software"), ("Werkstudent Riskmanagement", "security"),       # as the patterns before Targets read them
 ])
 def test_the_theme_is_read_from_the_title(title, theme):
     assert job(1, title)["theme"] == theme
