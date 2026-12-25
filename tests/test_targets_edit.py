@@ -99,9 +99,19 @@ def test_a_job_moved_by_hand_stays_until_its_target_is_deleted(client, few):
     tax = [{**typed("Tax", "steuer"), "key": "tax"}]
     asked = client.put("/api/targets", json={"targets": tax}).json()
     assert asked["by_group"] == [{"from": "UX", "to": "Tax", "count": 1}]
-    client.put("/api/targets", json={"targets": tax, "confirmed": 1})
+    assert client.put("/api/targets", json={"targets": tax, "confirmed": 1}).json()["saved"] is True
     assert place(client, few[0]) == ("tax", False)                # sorted like any other now
     assert place(client, few[1]) == (OTHER, True)                 # put outside all by hand: stays
+
+
+def test_a_target_deleted_and_typed_again_is_the_same_one(client, few):
+    both = [typed("Tax", "steuer"), typed("UX", "ux")]
+    n = client.put("/api/targets", json={"targets": both}).json()["moves"]
+    client.put("/api/targets", json={"targets": both, "confirmed": n})
+    client.patch(f"/api/leads/{few[1]['id']}", json={"category": "tax"})
+    again = client.put("/api/targets", json={"targets": [typed("UX", "ux"), typed("tax", "steuer")]}).json()         # no keys, another order
+    assert again["saved"] and again["moves"] == 0 and [t["key"] for t in again["targets"]] == ["ux", "tax"]
+    assert place(client, few[1]) == ("tax", True)
 
 
 def test_deleting_every_target_deletes_nothing_else(client, few):
@@ -150,6 +160,22 @@ def test_without_a_cv_the_suggestion_says_what_to_do(client, cv_repo):
     assert r.status_code == 409 and "Upload your CV first" in r.json()["error"]["message"]
 
 
+def test_keywords_that_would_take_every_job_or_none_are_cleaned():
+    from jobhunt.targetedit import _words
+    assert _words(["(m/w/d)", "Werkstudent (m/w/d)", "steuer*", "Steuer", "C++", "Student Assistant Lab", "‑"]) == ["steuer", "C++", "Student Assistant Lab"]
+
+
+def test_the_names_on_the_page_are_short_and_compared_without_extra_spaces(client, deps):
+    with_provider(deps)
+    names = [t["name"] for t in client.post("/api/targets/suggest", json={"have": ["Tax  &  Audit"]}).json()["targets"]]
+    assert names == ["Data analyst", "Event planning"]
+    assert client.post("/api/targets/suggest", json={"have": ["x" * 41]}).status_code == 422
+
+
+def test_a_dash_in_a_keyword_moves_no_job():
+    assert same_sorting(build([typed("Web", "full stack")], ()), build([typed("Web", "full-stack")], ()))
+
+
 def test_a_wild_answer_is_cleaned_up(cv_repo):
     from jobhunt.ai.fake import FakeProvider
     from jobhunt.profile import load_profile
@@ -160,4 +186,4 @@ def test_a_wild_answer_is_cleaned_up(cv_repo):
     [law] = found
     assert len(law["name"]) <= 40 and law["keywords"][:2] == ["Recht", "word0"] and len(law["keywords"]) == 20
     assert [t["name"] for t in law["themes"]] == [f"T{i}" for i in range(8)]
-    assert build(found, ())[0].key.startswith("law-") and "werkstudent" in EVERYWHERE
+    assert build(found, ())[0].key.startswith("law-")

@@ -2,6 +2,8 @@
 number first and is done when it is asked again with `confirmed`."""
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,7 +23,7 @@ class ThemeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: str | None = Field(default=None, max_length=40)            # none: a new one
     name: str = Field(max_length=200)
-    keywords: list[str] = Field(default_factory=list, max_length=200)
+    keywords: list[str] = Field(default_factory=list, max_length=2000)      # `build` says what is too much
 
 
 class TargetBody(ThemeBody):
@@ -39,7 +41,7 @@ class ListBody(SortBody):
 
 class SuggestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    have: list[str] = Field(default_factory=list, max_length=MAX_TARGETS)       # the names on the page, saved or not
+    have: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=MAX_TARGETS)       # the names on the page, saved or not
 
 
 def _answer(deps, change: dict, done: bool) -> dict:

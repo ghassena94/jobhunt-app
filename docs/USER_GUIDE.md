@@ -152,7 +152,8 @@ is also found inside a word ("steuer" in "Steuerberatung").
 - **Sort again** (in the same place) puts all jobs where the saved targets say, archived ones too.
 - **Themes** are the planets around a target. A job is on the first theme with a word in its title, else on "Other roles".
 - **A starting CV of its own**: every CV starts from `application_cvs/base_cv.tex`. If one target needs another start, put
-  a file at `data/cv_repo/application_cvs/<target>/base_cv.tex`, where `<target>` is its name in small letters with dashes when you made it.
+  a file at `data/cv_repo/application_cvs/<target>/base_cv.tex`, where `<target>` is the
+  target's `key` in `data/settings/config.json` (its first name in small letters with dashes).
 - **Move a job** with the list beside its place in the job's header, or with **Move it there** on the Fit tab when the AI
   suggests another target. A job you moved stays there.
 - If you used JobHunt before there were targets, your three categories Technical, Hybrid and Business / IS are your targets
