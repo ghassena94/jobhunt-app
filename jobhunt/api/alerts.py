@@ -63,7 +63,7 @@ def disconnect(request: Request):
 
 @router.post("/alerts/test")
 def test_mailbox(request: Request):
-    """Test mailbox (setup step 4): does the saved address and app password open the label "Job Alerts"? Never
+    """Test mailbox (setup step 5): does the saved address and app password open the label "Job Alerts"? Never
     raises for a mailbox problem: {"ok", "message"} in plain words."""
     deps = request.app.state.deps
     address, password = deps.config.load().gmail_address, deps.gmail.get()

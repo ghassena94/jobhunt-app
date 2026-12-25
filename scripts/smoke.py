@@ -69,7 +69,7 @@ def run() -> None:
         setup = meta["setup"]                                       # The fake AI is connected and the bank is there
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [
             ("ai", True), ("cv", True), ("targets", True), ("profile", False), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
-        check("23 bullets" in setup["steps"][1]["detail"] and "a Master student anywhere" in setup["steps"][2]["detail"],
+        check("23 bullets" in setup["steps"][1]["detail"] and "a Master student anywhere" in setup["steps"][3]["detail"],
               f"first-run details: {setup['steps']}")
 
         lead = next((l for l in leads if l["company"] == COMPANY), None)

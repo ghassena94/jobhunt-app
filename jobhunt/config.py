@@ -120,7 +120,7 @@ class Config(BaseModel):
     languages: list[str] = ["German", "English"]   # the languages the candidate works in
     student_level: Literal["Bachelor", "Master"] = "Master"   # what the AI prompts call the candidate
     targets: tuple[Target, ...] = ()        # what the candidate is looking for, the most important first (targets.py)
-    profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 3)
+    profile_confirmed: bool = False         # the Profile was saved once (first-run setup, step 4)
     auto_analyse: bool = True               # fit analysis of saved jobs without a click
     application_facts: dict[str, str] = {}  # FACT_NAMES → text; only stated facts are kept
     ai_daily_budget: int = DEFAULT_AI_BUDGET  # AI requests per calendar day; 0 = no limit

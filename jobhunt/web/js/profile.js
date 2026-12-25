@@ -1,5 +1,5 @@
 // The Profile: where the candidate looks for a working-student job, how many hours a week, which languages.
-// One form for Settings and the first-run setup (step 3). The AI prompts, the alert filter and Today read it.
+// One form for Settings and the first-run setup (step 4). The AI prompts, the alert filter and Today read it.
 import { esc, toast } from './util.js';
 import { act, api } from './api.js';
 
