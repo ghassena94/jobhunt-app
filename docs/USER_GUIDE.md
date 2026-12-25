@@ -367,7 +367,21 @@ What the AI still cannot do in a CV run: look anything up on the internet.
 
 In the CV studio of every job, below the feedback box: the card **Work on this CV**, row **Projects for this job**. The yellow box
 opens it for you when you asked for projects ("search for some data quality projects that fit and add them").
-It does two different things, and keeps them apart:
+On top it lists your past projects; below, it does two different things, and keeps them apart:
+
+**Past projects — reuse, no AI request.** Every project you have written up already: in your bullet bank, on a CV of
+any job (also *this CV only* ones), or in a draft. The best match with this posting comes first, with the words they
+share; the search box finds the rest. A project is one row, whatever names and wordings it had.
+- **Tick** what you want. The button on the right opens a row: choose the wording (the newest one in the CV's language
+  is preselected) and untick single bullets.
+- **With a CV:** choose *Next to the projects of this CV* or *In place of "…"*, then **Add to this CV**. You get a new
+  version, word for word. Nothing is cut to fit, and your bullet bank is not changed.
+- **Before the first CV:** tick, then **Generate**. The CV prints the ticked projects as they are and the AI writes the rest.
+- **Planned** marks a project you have not built yet. The CV says "(Planned)" beside it. **Mark as built…** (in the open
+  row) lets you correct the text and saves it in your bullet bank; CVs made before stay as they are.
+- **To build** lists ideas of other jobs that nobody has written up. They can not be added to a CV.
+
+A wording in the other language is printed as it is; the page warns you.
 
 **Ideas to build.** Press **Suggest projects — 1 AI request**. You get two or three
 small projects that would close the gaps between this posting and your bullet bank: a title, what to build,

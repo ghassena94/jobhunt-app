@@ -383,3 +383,40 @@ def add_bullets(cv_repo: Path, entry_id: str, texts) -> EntryAddition:
         addition = preview_bullets(cv_repo, entry_id, texts)
         _write(cv_repo, addition.new_text)
         return addition
+
+
+# ---- a planned project that is built now ----------------------------------------------------------
+
+def rewrite_entry(cv_repo: Path, entry_id: str, *, subtitle: str, bullets) -> EntryAddition:
+    """The user built a project the Bank calls planned: its type line and its bullets are replaced by what they wrote.
+    The title, the link and every other line of the file stay. Raises UnknownEntry (no such project), InvalidBullet,
+    ProfileError — also when the entry has more than plain bullets (alternatives, markers), which is theirs to edit."""
+    with _WRITING:
+        path, old, bank = _read(cv_repo)
+        entry = next((e for e in bank.entries if e.id == entry_id and e.section == "projects"), None)
+        if entry is None:
+            raise UnknownEntry(entry_id)
+        subtitle, texts = _header(subtitle, "type line"), _clean_bullets(bullets)
+        if not 1 <= len(texts) <= max(MAX_ENTRY_BULLETS, len(entry.bullets)):
+            raise InvalidBullet(f"A project has 1 to {MAX_ENTRY_BULLETS} bullets.")
+        lines, by_hand = old.splitlines(keepends=True), InvalidBullet("This entry could not be changed safely — edit it in master_cv.tex by hand.")
+        end = _insert_at(lines, entry_id)
+        if end is None:
+            raise by_hand
+        begin = next((i for i in range(end - 1, -1, -1) if lines[i].strip().startswith("\\begin{rSubsection}")), None)
+        close = next((i for i in range(end, len(lines)) if lines[i].strip().startswith("\\end{rSubsection}")), None)
+        if begin is None or close is None or any(line.strip().startswith("%") for line in lines[begin:close]):
+            raise by_hand
+        newline = _newline(lines)
+        lines[begin:close] = [line + newline for line in (
+            "\\begin{rSubsection}" + "".join(f"{{{rich_to_tex(v)}}}" for v in (entry.title, subtitle, entry.line2_left, entry.line2_right)),
+            *(item_tex(text) for text in texts))]
+        new = "".join(lines)
+        again = parse_cv_tex(new, str(path))
+        made = next((e for e in again.entries if e.id == entry_id), None)
+        if (made is None or made.right != subtitle or [b.text for b in made.bullets] != texts
+                or not _same_but(bank, again, entry_id=entry_id) or [e.id for e in again.entries] != [e.id for e in bank.entries]):
+            raise by_hand
+        _write(cv_repo, new)
+        return EntryAddition(entry_id=entry_id, entry=_label(made), section=made.section_title, created=False,
+                             bullet_ids=[b.id for b in made.bullets], bullets=texts, diff=_diff(old, new, "with the built project"), new_text=new)
