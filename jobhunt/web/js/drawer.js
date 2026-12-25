@@ -314,7 +314,12 @@ export function openDrawer(id, tab, backHash) {
                        postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
                        language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
-                       reading: false });
+                       reading: false,
+                       // what one job worked out must not show on the next: the language a typed comment asked for (and
+                       // the ⚠ "your CV is in …" it drives), the CV prep, the open edit form, the request "Retry" repeats
+                       cvLanguageView: null, letterLanguageView: null, prepLanguageView: null, followLanguageView: null,
+                       cvPrep: undefined, cvPrepFor: null, cvPrepPick: null, cvPrepping: false, cvPrepError: '',
+                       edit: null, lastBody: null });
   ctx.openPanel = openPanel;
   drawer.innerHTML = header(lead, active, backHash);
   reloadDetail().then(() => { if (ctx.leadId === lead.id) { settle(); renderTab(); } })
