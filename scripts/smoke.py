@@ -68,7 +68,7 @@ def run() -> None:
         step(f"first session: Today starts with {len(start['items'])} leads, the LinkedIn-only job is not fetchable, no pull, AI not claimed as tested")
         setup = meta["setup"]                                       # The fake AI is connected and the bank is there
         check(setup["needed"] and [(s["key"], s["done"]) for s in setup["steps"]] == [
-            ("ai", True), ("cv", True), ("profile", False), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
+            ("ai", True), ("cv", True), ("targets", True), ("profile", False), ("alerts", False), ("fetch", False)], f"first-run steps: {setup}")
         check("23 bullets" in setup["steps"][1]["detail"] and "a Master student anywhere" in setup["steps"][2]["detail"],
               f"first-run details: {setup['steps']}")
 
