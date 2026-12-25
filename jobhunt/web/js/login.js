@@ -4,6 +4,7 @@ import { esc, safeUrl, toast } from './util.js';
 import { act, api } from './api.js';
 
 const runs = {};                    // provider → the last GET/POST /settings/login/<provider> view
+const typed = {};                   // provider → the code pasted so far: the page around the box may be drawn again
 const NAME = { claude_cli: 'Claude', codex_cli: 'ChatGPT (Codex)' };
 const OPEN = new Set(['starting', 'waiting', 'checking']);
 let polling = null;
@@ -21,8 +22,8 @@ function inner(provider) {
   if (r.needs_code) return `<ol class="note">
       <li>${link} and sign in with your Claude account.</li>
       <li>Copy the code the page shows and paste it here:</li></ol>
-    <div class="ctlrow"><input class="inp" id="login-code-${provider}" autocomplete="off" spellcheck="false" placeholder="Paste the code" style="flex:1;min-width:180px">
-      <button class="btn pri" data-login-send="${provider}">Log in</button>${cancel}</div>`;
+    <div class="ctlrow"><input class="inp" id="login-code-${provider}" autocomplete="off" spellcheck="false" placeholder="Paste the code" data-login-code="${provider}" value="${esc(typed[provider] || '')}" style="flex:1;min-width:180px">
+      <button class="btn pri" data-login-send="${provider}">Finish login</button>${cancel}</div>`;
   return `<ol class="note">
       <li>${link} and sign in with your ChatGPT account.</li>
       <li>Enter this one-time code there: <code class="cmd">${esc(r.device_code || '')}</code> <button class="btn small" data-login-copy="${esc(r.device_code || '')}">Copy</button></li></ol>
@@ -43,7 +44,7 @@ function poll() {
     if (!open.length || !document.querySelector('[data-login-box]')) { clearInterval(polling); polling = null; return; }
     for (const p of open) {
       const r = await api('GET', `/settings/login/${p}`).catch(() => null);
-      if (r && r.state !== runs[p].state) { runs[p] = r; paint(p); if (r.state === 'done') document.dispatchEvent(new Event('jobhunt:login')); }
+      if (r && r.state !== runs[p].state) { show(p, r); }
     }
   }, 3000);
 }
@@ -51,10 +52,29 @@ function poll() {
 function show(provider, r) {
   if (!r) return;
   runs[provider] = r;
+  if (r.state !== 'waiting') delete typed[provider];
   paint(provider);
   if (OPEN.has(r.state)) poll();
-  if (r.state === 'done') document.dispatchEvent(new Event('jobhunt:login'));
+  if (r.state === 'done') document.dispatchEvent(new CustomEvent('jobhunt:login', { detail: provider }));
 }
+
+async function send(p) {
+  const code = (typed[p] || '').trim();
+  if (!code) { document.getElementById(`login-code-${p}`)?.focus(); return toast('Paste the code from the sign-in page first'); }
+  show(p, { ...runs[p], state: 'checking' });
+  show(p, await act(api('POST', `/settings/login/${p}/code`, { code })) || await api('GET', `/settings/login/${p}`).catch(() => null));
+}
+
+// "Use my subscription" while a login waits for its code: finish that login instead. True when there was one.
+export function finishLogin(provider) {
+  const r = runs[provider];
+  if (!r || !r.needs_code || r.state !== 'waiting') return false;
+  send(provider);
+  return true;
+}
+
+document.addEventListener('input', e => { const p = e.target.dataset?.loginCode; if (p) typed[p] = e.target.value; });
+document.addEventListener('keydown', e => { const p = e.target.dataset?.loginCode; if (p && e.key === 'Enter') { e.preventDefault(); send(p); } });
 
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-login-start],[data-login-send],[data-login-cancel],[data-login-copy]');
@@ -65,10 +85,7 @@ document.addEventListener('click', async e => {
     show(p, { state: 'starting' });
     show(p, await act(api('POST', `/settings/login/${p}`, {})) || { state: 'failed', message: 'The login could not start.' });
   } else if (t.dataset.loginSend) {
-    const p = t.dataset.loginSend, code = document.getElementById(`login-code-${p}`)?.value.trim();
-    if (!code) return toast('Paste the code from the sign-in page first');
-    show(p, { ...runs[p], state: 'checking' });
-    show(p, await act(api('POST', `/settings/login/${p}/code`, { code })) || await api('GET', `/settings/login/${p}`).catch(() => null));
+    await send(t.dataset.loginSend);
   } else if (t.dataset.loginCancel) {
     const p = t.dataset.loginCancel;
     show(p, await act(api('DELETE', `/settings/login/${p}`)) && { state: 'cancelled', message: 'Login cancelled.' });
