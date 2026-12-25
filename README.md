@@ -8,6 +8,12 @@ every Application is tracked in the app's own database. The words used here (Job
 Archived, Application, CV repo, …) are defined in [`GLOSSARY.md`](GLOSSARY.md); decisions are in
 [`docs/adr/`](docs/adr/).
 
+<a href="docs/media/jobhunt-demo.mp4"><img src="docs/media/jobhunt-demo.webp" width="100%"
+  alt="JobHunt demo: setting up the app, targets suggested from the CV, a job added by hand, its tailored CV and cover letter, and the Universe page"></a>
+
+*A first start at 3× speed, with a made-up candidate and made-up jobs: setup, targets, a tailored CV and cover letter,
+the Universe. [Watch it at normal speed](docs/media/jobhunt-demo.mp4) (MP4, 3 min).*
+
 ## Getting started
 
 JobHunt runs in Docker — the same way on Windows, Linux and macOS. You need
