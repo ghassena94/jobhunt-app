@@ -3,7 +3,7 @@ import { archiveButton } from './archive.js';
 import { esc, initials, safeUrl } from './util.js';
 import { AGE_ICON, isApplied, state, targetName, targets, tone } from './state.js';
 
-const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+const BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
 
 // Chips for what the stored posting states (hours, pay, start); nothing when it does not say it.
 export function factChips(f) {

@@ -1,5 +1,6 @@
 """The HTTP shell: health, security middleware, error envelope."""
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
@@ -15,14 +16,22 @@ def test_health_reports_ok(client):
     assert r.json()["version"] == "0.1.0"
 
 
-def test_index_serves_the_dark_shell(client):
+def test_index_serves_the_shell(client):
     r = client.get("/")
     assert r.status_code == 200
     assert 'class="side"' in r.text
     assert "jobhunt" in r.text
     css = client.get("/app.css")
     assert css.status_code == 200
-    assert "--bg:#191919" in css.text
+    assert "--bg:light-dark(#f6f6f2,#191919)" in css.text
+
+
+def test_the_day_or_night_mode_is_set_before_anything_is_drawn(client):
+    page = client.get("/").text
+    script = re.search(r'<script src="(/v/\w+/js/theme\.js)"></script>', page)      # not a module or deferred: it would run too late
+    assert script and script.start() < page.index("<body>")
+    assert client.get(script[1]).status_code == 200
+    assert 'id="theme" role="switch"' in page
 
 
 def test_post_without_csrf_header_is_rejected(client):

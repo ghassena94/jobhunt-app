@@ -169,6 +169,9 @@ is also found inside a word ("steuer" in "Steuerberatung").
 - **The sidebar** is a slim row of icons that opens when you point at it. The pin beside the logo keeps it open; this
   browser remembers that. On a phone it is the ☰ menu. The bar on top hides while you scroll down and comes back as
   soon as you scroll up.
+- **Day and night**: the sun or moon at the bottom of the sidebar switches the mode, and so does ⌘K → *Day mode* /
+  *Night mode*. This browser remembers your choice; until you make one, JobHunt follows your system. The Universe is
+  space, so it stays dark.
 - **⌘K** (Ctrl K on Windows and Linux), or **Go to…** in the sidebar: type a few letters of a job, a company or a page
   and press Enter.
 - **🪐 Universe** shows your jobs as a sky. Each sun is one of your targets, each planet a theme

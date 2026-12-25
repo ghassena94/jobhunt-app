@@ -257,7 +257,8 @@ def create_app(deps: Deps) -> FastAPI:
     build = hashlib.sha256("".join(f"{f.relative_to(WEB_DIR)}:{f.stat().st_mtime_ns}" for f in sorted(WEB_DIR.rglob("*"))
                                    if f.is_file()).encode()).hexdigest()[:12]
     page = ((WEB_DIR / "index.html").read_text(encoding="utf-8")
-            .replace('href="/app.css"', f'href="/v/{build}/app.css"').replace('src="/js/app.js"', f'src="/v/{build}/js/app.js"'))
+            .replace('href="/app.css"', f'href="/v/{build}/app.css"')
+            .replace('src="/js/theme.js"', f'src="/v/{build}/js/theme.js"').replace('src="/js/app.js"', f'src="/v/{build}/js/app.js"'))
 
     @app.get("/", include_in_schema=False)
     @app.get("/index.html", include_in_schema=False)
