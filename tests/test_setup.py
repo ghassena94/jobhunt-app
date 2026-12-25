@@ -13,7 +13,7 @@ from tests.helpers import LINKEDIN_TEXT, FakeImap, _raw, cli_client, docx_of, se
 
 KEY = "sk-ant-api03-TESTKEY0123456789abcdefa1b2"
 PASSWORD = "abcdabcdabcdabcd"
-KEYS = ["ai", "cv", "profile", "alerts", "fetch"]
+KEYS = ["ai", "cv", "targets", "profile", "alerts", "fetch"]
 
 
 def new_install(tmp_path, clock, provider=None, **kw):
@@ -38,12 +38,12 @@ def student_cv() -> bytes:
                     ("## Skills", False), ("Tools: Python, SQL, Excel", False)])
 
 
-def test_a_fresh_data_folder_opens_the_flow_with_five_steps_in_order(fresh):
+def test_a_fresh_data_folder_opens_the_flow_with_six_steps_in_order(fresh):
     deps, client = fresh
     view = setup(client)
     assert view["needed"] is True and view["done"] == 0
     assert [(s["key"], s["title"], s["done"], s["skipped"]) for s in view["steps"]] == [
-        ("ai", "Connect an AI", False, False), ("cv", "Upload your CV", False, False), ("profile", "Your profile", False, False),
+        ("ai", "Connect an AI", False, False), ("cv", "Upload your CV", False, False), ("targets", "Your targets", False, False), ("profile", "Your profile", False, False),
         ("alerts", "Set up job alerts", False, False), ("fetch", "Fetch new jobs", False, False)]
     first = view["steps"][0]
     assert first["action"] == {"label": "Connect an AI", "href": "#/setup/ai"}

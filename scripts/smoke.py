@@ -929,20 +929,22 @@ def iteration_19() -> None:
 
 
 def import_a_cv() -> None:
-    """A new install: an empty data/ folder. The first-run setup opens with five steps; the candidate uploads their own CV
+    """A new install: an empty data/ folder. The first-run setup opens with six steps; the candidate uploads their own CV
     (a main.tex in moderncv), it is imported as a bullet bank into data/cv_repo and a CV is made with the real tectonic.
     Nothing is committed or pushed anywhere."""
     with Server(fresh=True) as server:
         meta = server.get("/api/meta")
         check(meta["workspace"]["state"] in ("not_found", "needs_import"), f"a new install: {meta['workspace']}")
-        check([s["key"] for s in meta["setup"]["steps"]] == ["ai", "cv", "profile", "alerts", "fetch"]
+        check([s["key"] for s in meta["setup"]["steps"]] == ["ai", "cv", "targets", "profile", "alerts", "fetch"]
               and [s["key"] for s in meta["setup"]["steps"] if s["done"]] == ["ai"], f"the first-run steps of a new install: {meta['setup']}")
         check(meta["setup"]["steps"][1]["action"] == {"label": "Upload your CV", "href": "#/connect/import"}, "the setup card does not lead to the upload")
         check(meta["profile"]["places"] == [], f"a new install already has cities: {meta['profile']}")
         server.call("PUT", "/api/settings", {"alert_places": ["Berlin"], "alert_remote": True})
+        saved = server.call("PUT", "/api/targets", {"targets": [{"name": "Data", "keywords": ["data"]}]})
+        check(saved["saved"] and [s["done"] for s in server.get("/api/setup")["steps"] if s["key"] == "targets"] == [True], f"the first target: {saved}")
         guide = server.get("/api/setup/alert-guide")
         check(any("location=Berlin" in l["url"] for l in guide["platforms"][0]["links"]), f"the alert guide: {guide['platforms'][0]}")
-        step("a new install: the setup opens with five steps (only the fake AI done, the first), then the upload; no cities until the profile is saved, then the alert guide's links name them")
+        step("a new install: the setup opens with six steps (only the fake AI done, the first), then the upload; no cities until the profile is saved, then the alert guide's links name them")
 
         folder = server.data_cv_repo
         uploaded = (FIXTURE_IMPORT / "moderncv.tex").read_bytes()

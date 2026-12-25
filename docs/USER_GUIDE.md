@@ -29,7 +29,7 @@ On Linux, if the log says *JobHunt cannot write to ./data*: your user is not num
 On Windows the commands of this guide work in PowerShell as they are written (`docker compose …`). Only
 `./docker.sh` and `./run.sh` need Git Bash or WSL; you do not need them.
 
-A first start opens **Set up JobHunt** with five steps — every one can be skipped and done later (**Settings →
+A first start opens **Set up JobHunt** with six steps — every one can be skipped and done later (**Settings →
 Setup steps**). The next sections are those steps.
 
 ## 2. Set up JobHunt (15 minutes)
@@ -47,16 +47,18 @@ Setup steps**). The next sections are those steps.
 2. **Upload your CV** — a PDF, a Word file (.docx), a LaTeX file (.tex) or text. JobHunt reads it and proposes a
    *bullet bank*: your CV as entries, bullets and skills to read and correct. **Write the bullet bank** saves it
    (with your file beside it) in `data/cv_repo`.
-3. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
+3. **Your targets** — the kinds of work you look for (see *Your targets* below). **✨ Suggest from my CV** proposes two or
+   three (one AI request); change them as you like and press **Save targets**. Or add one by hand.
+4. **Your profile** — the cities you look in (and whether remote jobs in your country count), the most hours a week
    you can work during the semester (20 at most), the languages you work in, and whether you are a Bachelor or a
    Master student. A city counts under its usual other spellings too (Munich = München = Muenchen). **Save profile.** The fit analysis
    and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
-4. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
+5. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
    alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent* (StepStone and
    Glassdoor optional): open it, turn the search into an alert. Then the Gmail label **Job Alerts** with its filter,
    a Google app password, **Connect mailbox…** and **Test mailbox** — it says *It works* or why not (wrong
    password, label missing).
-5. **Fetch new jobs** — reads your alert e-mails for the first time. New alerts can take a day to arrive.
+6. **Fetch new jobs** — reads your alert e-mails for the first time. New alerts can take a day to arrive.
 
 What to know about the CV upload:
 
@@ -144,10 +146,18 @@ have up to five. Each has keywords, and a new job goes to the first target with 
 matches none is under **Other jobs**. A short keyword such as "SAP" must be a word of its own; one of five or more letters
 is also found inside a word ("steuer" in "Steuerberatung").
 
+- **Change them** in **Settings → Your targets**: name, words, order (the first one that matches gets the job), themes.
+  When a change moves jobs, JobHunt first says how many and from where to where, and saves after your yes. A new name or
+  a changed theme moves nothing. Deleting a target deletes no job, no CV and no application.
+- **Sort again** (in the same place) puts all jobs where the saved targets say, archived ones too.
+- **Themes** are the planets around a target. A job is on the first theme with a word in its title, else on "Other roles".
+- **A starting CV of its own**: every CV starts from `application_cvs/base_cv.tex`. If one target needs another start, put
+  a file at `data/cv_repo/application_cvs/<target>/base_cv.tex`, where `<target>` is its name in small letters with dashes when you made it.
 - **Move a job** with the list beside its place in the job's header, or with **Move it there** on the Fit tab when the AI
   suggests another target. A job you moved stays there.
 - If you used JobHunt before there were targets, your three categories Technical, Hybrid and Business / IS are your targets
-  now, with the same jobs. New jobs that match none of them go to **Other jobs** (they used to go to Hybrid).
+  now, with the same jobs. New jobs that match none of them go to **Other jobs** (they used to go to Hybrid). Your older
+  jobs stay until you press **Sort again** or change the words of a target.
 
 ## Getting around: the sidebar, ⌘K and the Universe
 
@@ -186,7 +196,7 @@ Set up once:
    conversations" when you save the filter.
 2. **Google app password** (needs 2-step verification): Google account → Security → App passwords → create
    "JobHunt", paste the 16 letters into the dialog the button opens. It is kept in `data/settings/config.json`,
-   readable only by you. **Test mailbox** (setup step 4) checks the password and the label.
+   readable only by you. **Test mailbox** (setup step 5) checks the password and the label.
 
 **StepStone is the one site the app has to ask.** A StepStone e-mail does not name the job: each card links
 through a personal tracking link. For every new card that fits (place and title), the app requests that link

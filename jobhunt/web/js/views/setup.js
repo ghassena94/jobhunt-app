@@ -1,10 +1,11 @@
-// First-run setup (#/setup, #/setup/<step>): connect an AI → upload your CV → your profile → job alerts → fetch new jobs.
+// First-run setup (#/setup, #/setup/<step>): connect an AI → upload your CV → your targets → your profile → job alerts → fetch new jobs.
 // The AI comes first: a PDF or Word CV is read with it.
 // The steps and what is done come from the server (GET /setup); every step can be skipped and taken up again here.
 import { esc, safeUrl, toast } from '../util.js';
 import { act, api } from '../api.js';
 import { refreshMeta } from '../state.js';
 import { profileForm } from '../profile.js';
+import { targetsEditor } from '../targets.js';
 import { connectDialog, fetchJobsButton } from '../alerts.js';
 import { finishLogin, loginBox } from '../login.js';
 import { modelOptions } from '../models.js';
@@ -74,6 +75,7 @@ function fetchBody(s) {
 
 function body(s) {
   if (s.key === 'cv') return cvBody(s);
+  if (s.key === 'targets') return targetsEditor();
   if (s.key === 'profile') return S ? profileForm(S.profile) : '';
   if (s.key === 'ai') return aiBody(s);
   if (s.key === 'alerts') return alertsBody(s);
@@ -156,5 +158,6 @@ document.addEventListener('click', async e => {
 });
 
 document.addEventListener('jobhunt:login', e => { if (root && document.getElementById('setup-page') && open === 'ai') useAi(e.detail); });
+document.addEventListener('jobhunt:targets', () => { if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:leads', () => { if (root && document.getElementById('setup-page')) after(); });
