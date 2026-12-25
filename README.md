@@ -187,6 +187,18 @@ JOBHUNT_PROVIDER=fake JOBHUNT_CV_REPO=tests/fixtures/cv_repo JOBHUNT_DATA_DIR=/t
 
 `JOBHUNT_DATA_DIR`, `JOBHUNT_CV_REPO` and `JOBHUNT_HOME` move the data folder, the CV repo and the settings.
 
+### Your own app at http://jobhunt.localhost
+
+```sh
+cp scripts/dev/compose.localhost.yml docker-compose.override.yml
+docker network create jobhunt-preview                  # "already exists" is fine
+docker compose -f scripts/dev/compose.dev.yml up -d    # a small proxy on 127.0.0.1:80
+docker compose up -d
+```
+
+The name works on this computer only, and `http://127.0.0.1:8765` keeps working. Delete `docker-compose.override.yml`
+and run `docker compose up -d` to undo it. The proxy is the one of the next section.
+
 ### Try a pull request beside your own app
 
 ```sh

@@ -1,0 +1,23 @@
+# Your own app at http://jobhunt.localhost, beside http://127.0.0.1:8765 — once, in the app folder:
+#   cp scripts/dev/compose.localhost.yml docker-compose.override.yml
+#   docker network create jobhunt-preview                          # "already exists" is fine
+#   docker compose -f scripts/dev/compose.dev.yml up -d            # the proxy on 127.0.0.1:80
+#   docker compose up -d
+# Docker Compose reads docker-compose.override.yml by itself, so every later `docker compose up -d` keeps the name.
+# To undo: delete docker-compose.override.yml and run `docker compose up -d`. Only this computer can open the name.
+services:
+  jobhunt:
+    environment:
+      JOBHUNT_PUBLIC_HOST: ${JOBHUNT_PUBLIC_HOST:-jobhunt.localhost}      # with the port when the proxy is not on 80
+    labels:
+      - "jobhunt.own=true"                               # try-pr.sh leaves the proxy running for it
+      - "traefik.enable=true"
+      - "traefik.http.routers.jobhunt-own.rule=Host(`jobhunt.localhost`)"
+      - "traefik.http.routers.jobhunt-own.entrypoints=web"
+      - "traefik.http.services.jobhunt-own.loadbalancer.server.port=${JOBHUNT_PORT:-8765}"
+    networks: [default, preview]
+
+networks:
+  preview:
+    name: jobhunt-preview
+    external: true

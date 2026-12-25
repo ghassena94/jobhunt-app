@@ -9,4 +9,6 @@ data/*
 *.aux
 *.log
 .env
+# your own additions to docker-compose.yml (scripts/dev/compose.localhost.yml)
+docker-compose.override.yml
 *.egg-info/
