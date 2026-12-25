@@ -63,6 +63,6 @@ def test_an_older_database_loses_the_label_and_the_picks_and_keeps_everything_el
     assert "fit" not in lead and lead["saved"] and lead["notes"] == "mine" and lead["application_status"] == "applied"
     assert lead["fit_score"] == 72
     db = sqlite3.connect(path)
-    assert db.execute("SELECT key FROM app_state").fetchall() == [("today_seen_at",)]
+    assert db.execute("SELECT key FROM app_state ORDER BY key").fetchall() == [("adopt_former_categories",), ("today_seen_at",)]
     db.close()
     assert (tmp_path / f"old.db.bak-v{NO_FIT}").exists()

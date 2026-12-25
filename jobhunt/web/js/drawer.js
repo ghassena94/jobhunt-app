@@ -6,7 +6,7 @@ import { REJECTION_STAGE, askRejectionStage, putApplication } from './applicatio
 import { act, api } from './api.js';
 import { dialog } from './dialog.js';
 import { factChips } from './card.js';
-import { CATEGORY, awaitAnalysis, leadById, refreshApplications, refreshLead, refreshMeta, state } from './state.js';
+import { awaitAnalysis, groups, leadById, patchLead, refreshApplications, refreshLead, refreshMeta, state, targetName, targets } from './state.js';
 import { renderCvTab, stopPolling } from './views/cvtab.js';
 import { fitClick, renderFitTab } from './views/fittab.js';
 import { letterClick, letterInput, renderLetterTab } from './views/lettertab.js';
@@ -26,12 +26,19 @@ function backLabel(hash) {
   return PAGES[view] || 'Back';
 }
 
+// The Target of the job, and the way to put it into another one by hand: it stays there, whatever the keywords say.
+function targetPick(lead) {
+  if (!targets().length) return '';
+  const why = lead.by_hand ? 'You put this job here: it is never sorted again' : 'Sorted by its title. Choose another target to move the job';
+  return `<span data-target-line>· <select class="dtarget" data-target-of="${lead.id}" aria-label="Target" title="${why}">${groups().map(([k, name]) => `<option value="${esc(k)}" ${k === lead.category ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${lead.by_hand ? ' <span class="byhand">moved by hand</span>' : ''}</span>`;
+}
+
 function header(lead, active, backHash) {
   const url = safeUrl(lead.url);
   return `<a class="back" href="${esc(backHash)}" title="Back (Esc)">← ${esc(backLabel(backHash))}</a>
     <div class="dh">
       <div><h3>${esc(lead.title)}</h3>
-        <div class="meta" style="margin-top:6px"><span>${esc(lead.company)}</span><span>· ${esc(lead.location)}</span><span>· ${esc(CATEGORY[lead.category] || lead.category)}</span>${url ? `<span>· <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open posting ↗</a></span>` : ''}</div></div>
+        <div class="meta" style="margin-top:6px"><span>${esc(lead.company)}</span><span>· ${esc(lead.location)}</span>${targetPick(lead)}${url ? `<span>· <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open posting ↗</a></span>` : ''}</div></div>
       <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-start">${archiveButton(lead)}
 </div>
     </div>
@@ -39,11 +46,23 @@ function header(lead, active, backHash) {
     <div class="dbody" id="dbody"><div class="empty">Loading…</div></div>`;
 }
 
+async function moveTo(leadId, category) {
+  const lead = await act(patchLead(leadId, { category }));
+  if (ctx.leadId !== leadId) return;
+  if (lead) ctx.category = lead.category;
+  await reloadDetail().catch(() => {});
+  if (ctx.leadId !== leadId) return;
+  renderTab();
+  if (lead) { toast(`Moved to ${targetName(lead.category)}`); document.dispatchEvent(new Event('jobhunt:leads')); }
+}
+
 export async function reloadDetail() {
   const leadId = ctx.leadId;
   const detail = await api('GET', `/leads/${leadId}`);
   if (ctx.leadId !== leadId) return detail;            // another job was opened meanwhile: not its detail
   ctx.detail = detail;
+  const line = $('#drawer [data-target-line]');               // moved here or on the Fit tab
+  if (line) line.outerHTML = targetPick(detail.lead);
   await Promise.all([refreshLead(leadId), refreshApplications()]);
   return ctx.detail;
 }
@@ -229,7 +248,7 @@ function renderActivity(body) {
     ${a?.status === 'interview' && iv && days >= 0 ? `<div class="okbox" id="act-interview-note">🎤 Interview ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} — ${esc(iv.at.replace('T', ' at '))}${iv.place ? ` · ${esc(iv.place)}` : ''}${iv.interviewer ? ` · with ${esc(iv.interviewer)}` : ''}.</div>` : ''}
     ${board?.thank_you_due ? '<div class="okbox warn">🎤 Your interview is over — a short thank-you within 24 hours is worth it. Draft it above, then press “Sent”.</div>' : ''}
     ${a?.status === 'interview' && !iv ? '<div class="okbox warn">🎤 In the interview stage, but no date yet — add it below for the countdown and the thank-you.</div>' : ''}
-    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'} <span class="chip" title="CV category">${esc(CATEGORY[d.lead.category] || d.lead.category)}</span>${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
+    <div class="ctlrow">${applied ? `<span class="chip app">${esc(a.status)}</span>` : '<span class="chip">not applied yet</span>'} ${targets().length ? `<span class="chip" title="Target">${esc(targetName(d.lead.category))}</span>` : ''}${a?.status === 'rejected' ? (a.rejection_stage ? ` <span class="chip">${esc(REJECTION_STAGE[a.rejection_stage])}</span>` : ' <button class="btn" id="act-stage">Record where you were rejected</button>') : ''}</div>
     <div class="form">
       <label>Status<select class="sel" id="act-status">${a ? '' : '<option value="">—</option>'}${STATUSES.map(s => `<option ${a && a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Applied on<input class="inp" type="date" id="act-applied-on" value="${esc(a?.applied_on || '')}"></label>
@@ -455,6 +474,7 @@ $('#drawer').addEventListener('input', e => {
 
 // a document the posting asks for is ready — the tick is kept with the job
 $('#drawer').addEventListener('change', async e => {
+  if (e.target.dataset?.targetOf) return moveTo(Number(e.target.dataset.targetOf), e.target.value);
   const key = e.target.dataset?.doc;
   if (!key || !ctx.detail) return;
   const leadId = ctx.leadId;

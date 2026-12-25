@@ -50,7 +50,7 @@ def analyse(lead_id: int, request: Request):
         raise not_found("Lead")
     try:
         stored = run_fit_analysis(lead_id, store=deps.store, cv_repo=deps.cv_repo(), provider=deps.provider_factory(),
-                                  now=deps.stamp(), candidate=deps.candidate())
+                                  now=deps.stamp(), candidate=deps.candidate(), targets=deps.targets())
     except NoPosting:
         raise ApiError(409, "no_posting", "Paste or fetch the job posting first — the analysis reads it.") from None
     except ProfileError as exc:

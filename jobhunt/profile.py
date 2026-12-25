@@ -15,9 +15,9 @@ from pathlib import Path
 
 from .cv.draft import BulletDraft, CvDraft, EntryDraft, SkillGroupDraft
 from .richtext import _braced, tex_to_rich
+from .targets import starting_cv
 from .words import same_point, slug, vocabulary
 
-CATEGORIES = ("technical", "hybrid", "business")
 SECTION_KINDS = {"Education": "education", "Work Experience": "work"}
 SUMMARY_TITLES = {"Professional Summary", "Summary", "Profile"}
 SKILLS_TITLES = {"Technical Skills", "Skills"}
@@ -456,11 +456,11 @@ def read_bank(cv_repo: Path) -> ParsedCv:
 
 
 def load_profile(cv_repo: Path, category: str) -> Profile:
-    if category not in CATEGORIES:
-        raise ProfileError(str(cv_repo), 0, f"unknown category '{category}'")
+    """The Bank with the starting CV of a Target (`category`, its key): its own if it has one, else the general one."""
     cv_repo = Path(cv_repo)
+    start = cv_repo / starting_cv(cv_repo, category)
     bank = _read(cv_repo / "master_cv.tex")
-    base = _read(cv_repo / "application_cvs" / category / "base_cv.tex")
+    base = _read(start)
 
     entries = bank.entries
     by_id = {e.id: e for e in entries}
@@ -487,7 +487,7 @@ def load_profile(cv_repo: Path, category: str) -> Profile:
     bank_summary = bank.section("summary")
     base_summary = base.section("summary")
     if base_summary is None or not base_summary.text:
-        raise ProfileError(str(cv_repo / "application_cvs" / category / "base_cv.tex"), 0, "no Professional Summary")
+        raise ProfileError(str(start), 0, "no Professional Summary")
     summaries = ([Summary("bank", bank_summary.text)] if bank_summary and bank_summary.text else []) \
         + bank.alternative_summaries + [Summary("base", base_summary.text)]
 

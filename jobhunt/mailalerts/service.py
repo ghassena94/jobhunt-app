@@ -10,12 +10,13 @@ import json
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Sequence
 
 from ..candidate import DEFAULT_COUNTRY
 from ..leads.jobs import one_at_a_time
 from ..leads.keys import lead_keys
 from ..store import STALE_AFTER_DAYS, Store
+from ..targets import Target, sort_title
 from . import rules
 from .imap import MailError, fetch_alert_mails
 from .parse import LABEL, AlertJob, parse_mail
@@ -118,8 +119,9 @@ def _stepstone_known(store: Store) -> set[str]:
             if any("stepstone." in str(url) for url in (l["url"], *(p["url"] for p in l["platforms"])))}
 
 
-def _add(store: Store, job: AlertJob, day: date, now: str, country: str = DEFAULT_COUNTRY) -> tuple[int, bool]:
-    lead = {"company": job.company, "title": job.title, "url": job.url, "category": rules.classify(job.title),
+def _add(store: Store, job: AlertJob, day: date, now: str, country: str = DEFAULT_COUNTRY,
+         targets: Sequence[Target] = ()) -> tuple[int, bool]:
+    lead = {"company": job.company, "title": job.title, "url": job.url, "category": sort_title(job.title, targets),
             "label": "", "location": job.location,
             "remote": "fully" if rules.is_remote(job.location, country) else "", "posted_date": day.isoformat(),
             "date_approx": False, "platforms": [{"name": LABEL[job.source], "url": job.url}], "came_in": "alert"}
@@ -129,10 +131,11 @@ def _add(store: Store, job: AlertJob, day: date, now: str, country: str = DEFAUL
 @one_at_a_time
 def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, today: date, now: str,
                    places: Iterable[str], remote: bool, home: Path | None = None, connect: Callable | None = None,
-                   resolve: Callable[[str], str | None] | None = None, country: str = DEFAULT_COUNTRY) -> dict[str, Any]:
+                   resolve: Callable[[str], str | None] | None = None, country: str = DEFAULT_COUNTRY,
+                   targets: Sequence[Target] = ()) -> dict[str, Any]:
     """Raises NotConnected (no address / password) or MailError. → {"mails", "new", "by_source", "unreadable",
     "found", "stepstone", "since", "at", "archived", "archive_batch"}. A job is kept when `rules.wanted` says so for
-    the candidate's `places` and `remote`. `resolve`: a StepStone card's click link → its job id
+    the candidate's `places` and `remote`, and sorted into their `targets`. `resolve`: a StepStone card's click link → its job id
     (`stepstone.resolve_click`); without it no StepStone link is requested and those cards count as unresolved.
     At the end every job untouched for more than STALE_AFTER_DAYS after its Last alert is archived as Stale;
     `archive_batch` names them for `Store.undo_archive`."""
@@ -163,7 +166,7 @@ def fetch_new_jobs(*, store: Store, address: str | None, password: str | None, t
     for job, day in sorted(jobs, key=lambda j: j[1]):          # oldest first: a job's first alert gives its date
         if not job.key or not job.url or not keep(job):
             continue
-        _, created = _add(store, job, day, now, country)
+        _, created = _add(store, job, day, now, country, targets)
         by_source[LABEL[job.source].split()[0]] += created
 
     # a mail with a card that waits is read again at the next fetch — and the next fetch looks as far back as this one

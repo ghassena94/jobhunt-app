@@ -1,7 +1,8 @@
 // Where everything in the Universe is: suns, planets on their orbits, the jobs as moons, and the camera. No DOM, no GL.
-const SUN_AT = { technical: [-42, 2, 10], hybrid: [2, 5, -34], business: [42, -3, 6] };
-const TILT = { technical: [.10, .16], hybrid: [-.08, .10], business: [.14, -.10] };
-export const SUN_COLOR = { technical: [.61, .93, .41], hybrid: [.43, .78, 1], business: [1, .72, .42] };
+// A place, a tilt and a colour for each of the five Targets (`color` 0–4), and the last for the jobs outside them.
+const SUN_AT = [[-42, 2, 10], [2, 5, -34], [42, -3, 6], [0, -4, 52], [62, 4, -52], [-60, 3, -52]];
+const TILT = [[.10, .16], [-.08, .10], [.14, -.10], [-.12, -.08], [.08, .12], [-.10, .14]];
+const SUN_COLOR = [[.61, .93, .41], [.43, .78, 1], [1, .72, .42], [.78, .64, 1], [1, .61, .72], [.24, .25, .28]];
 const PAINT = {                      // two colours per theme: the planet's land and sea, or its cloud bands
   ai: [[.62, .38, .95], [.16, .10, .42]], data: [[.25, .72, .90], [.05, .20, .42]], software: [[.42, .80, .45], [.06, .24, .30]],
   automation: [[.95, .62, .28], [.42, .16, .10]], cloud: [[.86, .91, .97], [.30, .45, .66]], sap: [[.96, .80, .38], [.52, .30, .10]],
@@ -20,16 +21,23 @@ const onOrbit = (c, r, a, [tx, tz]) => {
   return [c[0] + r * x, c[1] + r * (x * tx + z * tz), c[2] + r * z];
 };
 
+// The paint of a theme: its own when it is one of the known ones, else one nobody else around this sun has.
+function painter(planets) {
+  const free = Object.keys(PAINT).filter(k => k !== 'other' && !planets.some(p => p.key === k));
+  return key => PAINT[key] || PAINT[free.splice(text(key) % free.length, 1)[0]] || PAINT.other;
+}
+
 export function buildScene(systems) {
-  return systems.map((s, si) => {
-    const sun = { kind: 'sun', system: s.key, pos: SUN_AT[s.key], r: 2.6 + Math.min(1.6, Math.sqrt(s.count) * .09), color: SUN_COLOR[s.key] };
+  return systems.map(s => {
+    const si = s.color, paint = painter(s.planets);
+    const sun = { kind: 'sun', system: s.key, name: s.name, pos: SUN_AT[si], r: 2.6 + Math.min(1.6, Math.sqrt(s.count) * .09), color: SUN_COLOR[si] };
     let orbit = sun.r + 2.2;
     // the biggest planets go on the outer orbits, where there is room
     const planets = [...s.planets].sort((a, b) => a.jobs.length - b.jobs.length).map((p, i) => {
       const r = .55 + Math.min(1.7, Math.sqrt(p.jobs.length) * .17), seed = text(s.key + p.key);
       orbit += r + 1.05;
       const planet = { kind: 'planet', system: s.key, key: p.key, name: p.name, jobs: p.jobs, r, orbit, seed: seed % 97,
-                       phase: i * 2.4 + si, speed: .22 / Math.sqrt(orbit), tilt: TILT[s.key], paint: PAINT[p.key] || PAINT.other,
+                       phase: i * 2.4 + si, speed: .22 / Math.sqrt(orbit), tilt: TILT[si], paint: paint(p.key),
                        ring: p.jobs.length > 3 && p === s.planets[0], pos: [0, 0, 0] };
       orbit += r;
       let band = 0, slot = 0;
@@ -43,7 +51,7 @@ export function buildScene(systems) {
       });
       return planet;
     });
-    return { key: s.key, count: s.count, sun, planets, reach: Math.max(orbit, 9) };
+    return { key: s.key, name: s.name, slot: si, count: s.count, sun, planets, reach: Math.max(orbit, 9) };
   });
 }
 
@@ -80,7 +88,7 @@ export function distances(moons) {
   return { stops, gates, end: d };
 }
 
-// `at`: a planet, a sun, or null for a flight above all three systems. Sets every job's place (`m.lane`).
+// `at`: a planet, a sun, or null for a flight above all systems. Sets every job's place (`m.lane`).
 export function plot(scene, moons, at) {
   const sun = at && scene.find(s => s.key === at.system).sun;
   const yaw = !at ? .3 : at === sun ? .5 : daylight(sun, at), pitch = at ? -.2 : -.05;
@@ -112,7 +120,12 @@ export const orbitLine = (sun, p, n) => Array.from({ length: n }, (_, i) => onOr
 // What the camera looks at over the whole Universe or one system, and from how far.
 export function aim(scene, system, aspect) {
   const s = scene.find(x => x.key === system), wide = Math.max(1, 1.5 / aspect);       // a narrow window needs more distance
-  return s ? { at: s.sun.pos, dist: s.reach * 2.7 * wide, pitch: .55 } : { at: [3, -3, -2], dist: 132 * wide, pitch: .58 };
+  if (s) return { at: s.sun.pos, dist: s.reach * 2.7 * wide, pitch: .55 };
+  if (scene.length === 1) return aim(scene, scene[0].key, aspect);
+  if (scene.every(x => x.slot < 3) && scene.length === 3) return { at: [3, -3, -2], dist: 132 * wide, pitch: .58 };
+  const span = i => { const v = scene.map(x => x.sun.pos[i]); return [Math.min(...v), Math.max(...v)]; };      // the middle of the suns there are
+  const [x, z] = [span(0), span(2)], half = Math.max((x[1] - x[0]) / 2, (z[1] - z[0]) / 2) + 24;
+  return { at: [(x[0] + x[1]) / 2, -3, (z[0] + z[1]) / 2 + 2], dist: half * 1.8 * wide, pitch: .62 };
 }
 
 // The angle to look at a planet from: its lit side, with a slice of night.

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from .applications import GHOSTED_AFTER_DAYS, pipeline_view
 from .candidate import CandidateProfile
@@ -20,6 +20,7 @@ from .prompts import FACT_LABELS
 from .leads.view import STEP_TAB, applied_companies, company_key, job_key, present
 from .posting.check import working_student_check
 from .store import Store
+from .targets import Target
 
 SEEN_KEY = "today_seen_at"
 MAX_NEW = 12
@@ -210,9 +211,9 @@ REVIEW_FROM_WEEKDAY = 4         # Friday (Monday is 0): from then until Sunday T
 _REPLY = {"interview": "interviews", "offer": "interviews", "rejected": "rejections"}
 
 
-def weekly_review(store: Store, today: date, goal: int, sections: dict[str, list[dict]]) -> dict[str, Any] | None:
+def weekly_review(store: Store, today: date, goal: int, sections: dict[str, list[dict]], targets: Sequence[Target] = ()) -> dict[str, Any] | None:
     """On Friday (and over the weekend) the week in one card — what was sent beside the goal, the answers that came
-    this week (a status that became interview, offer or rejected), the reply rates per CV category, and how many
+    this week (a status that became interview, offer or rejected), the reply rates per Target, and how many
     follow-ups are open and interviews ahead. None from Monday to Thursday. Derived; nothing is stored."""
     if today.weekday() < REVIEW_FROM_WEEKDAY:
         return None
@@ -233,7 +234,7 @@ def weekly_review(store: Store, today: date, goal: int, sections: dict[str, list
             "applications": [{"lead_id": a["lead_id"], "company": a["company"], "title": a["title"], "status": a["status"],
                               "applied_on": a["applied_on"]} for a in sent],
             "replies": {key: len(leads) for key, leads in answered.items()},
-            "by_category": reply_rates(store),
+            "by_category": reply_rates(store, targets),
             "open_follow_ups": len(sections["follow_ups"]), "interviews_ahead": len(sections["interviews"])}
 
 
@@ -265,7 +266,7 @@ def facts_card(facts: Mapping[str, str] | None) -> dict[str, Any] | None:
 
 def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = None,
                weekly_goal: int = 0, facts: Mapping[str, str] | None = None,
-               candidate: CandidateProfile | None = None) -> dict[str, Any]:
+               candidate: CandidateProfile | None = None, targets: Sequence[Target] = ()) -> dict[str, Any]:
     """`weekly_goal`: the applications per week the user aims at (Settings; 0: none); `candidate`: the Profile (where,
     how many hours) the first day's leads are chosen by."""
     candidate = candidate or CandidateProfile()
@@ -390,7 +391,7 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     return {"date": today.isoformat(), "since": since, "sections": out,
             "count": sum(len(s["items"]) for s in out if s["key"] not in SUGGESTIONS),  # a suggestion is not something that waits
             "notes": notes, "week": week_sent(store, today, weekly_goal), "setup_facts": facts_card(facts),
-            "review": weekly_review(store, today, weekly_goal, sections), "ghosted_after_days": GHOSTED_AFTER_DAYS,
+            "review": weekly_review(store, today, weekly_goal, sections, targets), "ghosted_after_days": GHOSTED_AFTER_DAYS,
             "in_progress": in_progress_list(leads, {i["lead_id"] for i in sections["ready"]})}
 
 

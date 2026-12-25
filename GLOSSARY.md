@@ -21,7 +21,7 @@ A job site whose **Alerts** JobHunt reads (LinkedIn, Indeed, Glassdoor, StepSton
 _Avoid_: source, board, portal
 
 **Theme**:
-What the work of a **Job** is about (Data & Analytics, Software Development, SAP & ERP, …), read from its title; each Job has exactly one, inside its category (technical, hybrid, business).
+What the work of a **Job** is about (Data & Analytics, Software Development, SAP & ERP, …), read from its title with the keywords of the **Target** it belongs to; each Target has its own Themes, and a Job that matches none is under "Other roles".
 _Avoid_: topic, field, planet (that is only how the Universe page draws it)
 
 **Job date**:
@@ -33,6 +33,14 @@ The most recent date an **Alert** announced the **Job**; a repost moves it forwa
 _Avoid_: last seen, repost date
 
 ## The candidate
+
+**Target**:
+A kind of work the candidate is looking for, in their own words ("Data analyst", "Tax & audit"), with the keywords that sort the **Jobs** by title and its own **Themes**. The candidate has none to five, the most important first: the first Target with a keyword in the title gets the Job, and a Job no Target matches is one of the "Other jobs". A Job the candidate moved by hand stays where they put it. Without any Target every Job is under "All jobs".
+_Avoid_: category, field, track, sun (that is only how the Universe page draws it)
+
+**Starting CV**:
+The CV every tailored CV is made from. There is one for all Targets; a Target may have its own.
+_Avoid_: base CV (except in the file name `base_cv.tex`), template
 
 **Profile**:
 What the candidate looks for, set in Settings: the places (cities, and remote in one country), the most hours per week they can work during the semester, the languages they work in, and whether they are a Bachelor or a Master student. For now always a working-student job. The AI prompts, the **Alert** filter and Today read it.
@@ -79,7 +87,7 @@ _Avoid_: rejection reason
 ## CV and projects
 
 **CV repo**:
-The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded, the bullet bank and the base CVs made from it. JobHunt reads it and writes to it only when the candidate imports a CV or adds to the bank; the CV is edited in the app. It runs no git: nothing is pulled, committed or pushed.
+The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded, the bullet bank and the **Starting CV** made from it. JobHunt reads it and writes to it only when the candidate imports a CV or adds to the bank; the CV is edited in the app. It runs no git: nothing is pulled, committed or pushed.
 _Avoid_: workspace, Overleaf project
 
 **Project idea**:

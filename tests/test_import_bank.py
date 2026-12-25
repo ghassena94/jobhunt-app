@@ -7,7 +7,7 @@ from jobhunt.cvimport import ImportProposal, read_source
 from jobhunt.cvimport.check import blocking, findings, left_out, tokens
 from jobhunt.cvimport.propose import NeedsAI, propose
 from jobhunt.cvimport.write import WriteError, bank_files, problems, write_bank
-from jobhunt.profile import CATEGORIES, load_profile
+from jobhunt.profile import load_profile
 from tests.helpers import FIXTURES, REPO, source_of
 
 
@@ -118,17 +118,16 @@ def test_what_was_left_out_is_listed():
 # ---- write ------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("rel", ["moderncv.tex", "awesome/resume.tex", "article.tex"])
-def test_written_bank_loads_as_a_profile_for_every_category(rel, tmp_path):
+def test_written_bank_loads_as_a_profile_for_every_target(rel, tmp_path):
     source = source_of(rel)
     proposal, _ = propose(source, FakeProvider())
     proposal.summary = proposal.summary or "Backend engineer; the CV itself has no summary, so this line is the user's."
     (tmp_path / "main.tex").write_text("the user's own file")
     written = write_bank(tmp_path, proposal)
-    assert written == ["master_cv.tex", "application_cvs/technical/base_cv.tex", "application_cvs/hybrid/base_cv.tex",
-                       "application_cvs/business/base_cv.tex", "resume.cls"]
+    assert written == ["master_cv.tex", "application_cvs/base_cv.tex", "resume.cls"]
     assert not (tmp_path / "application_cvs" / "tracker.md").exists()
     assert (tmp_path / "main.tex").read_text() == "the user's own file"
-    for category in CATEGORIES:
+    for category in ("other", "tax-audit"):                    # no Target has a starting CV of its own yet
         profile = load_profile(tmp_path, category)
         assert [e.title for e in profile.entries] == [e.title for s in sorted(proposal.sections, key=lambda s: ["education", "work", "projects"].index(s.kind)) for e in s.entries] \
             or {e.title for e in profile.entries} == {e.title for s in proposal.sections for e in s.entries}
@@ -161,6 +160,13 @@ def test_an_existing_bank_is_never_overwritten(cv_repo):
     assert "never overwrites" in str(err.value) and (cv_repo / "master_cv.tex").read_text() == before
 
 
+def test_a_new_bank_is_not_written_beside_the_old_starting_cvs_of_the_targets(cv_repo):
+    (cv_repo / "master_cv.tex").unlink()                        # moved away, as the message above asks for
+    proposal, _ = propose(source_of("moderncv.tex"), None)
+    with pytest.raises(WriteError, match="application_cvs/business/base_cv.tex is already there"):
+        write_bank(cv_repo, proposal)
+
+
 def test_a_workspace_with_its_own_class_keeps_it(tmp_path):
     (tmp_path / "resume.cls").write_text("% mine")
     written = write_bank(tmp_path, propose(source_of("moderncv.tex"), None)[0])
@@ -189,10 +195,10 @@ def test_tex_signs_in_the_cv_are_text_not_code(tmp_path):
     assert "Saved $2M & 50% with C# \\input{/etc/passwd} {braces} ~ ^ _under" in bullets and "[draft] starts with a bracket" in bullets
 
 
-def test_three_base_cvs_and_the_bank_hold_the_same_content():
+def test_the_starting_cv_and_the_bank_hold_the_same_content():
     files = bank_files(propose(source_of("awesome/resume.tex"), None)[0])
     bodies = {text.split("\\begin{document}")[1] for text in files.values()}
-    assert len(files) == 4 and len(bodies) == 1
+    assert len(files) == 2 and len(bodies) == 1
 
 
 # ---- an entry without bullets (a degree with nothing under it) ----------------------------------------

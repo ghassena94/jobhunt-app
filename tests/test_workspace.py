@@ -36,7 +36,11 @@ def test_status_lists_the_tex_files_of_the_folder(paths, cv_repo):
     assert tex_files(cv_repo) == files
 
 
-def test_a_bank_needs_the_master_file_and_a_base_cv_per_category(cv_repo):
+def test_a_bank_needs_the_master_file_and_a_starting_cv(cv_repo):
     assert has_bank(cv_repo)
-    (cv_repo / "application_cvs" / "business" / "base_cv.tex").unlink()
+    for category in ("technical", "hybrid", "business"):
+        assert has_bank(cv_repo)                                # one of the former three is enough
+        (cv_repo / "application_cvs" / category / "base_cv.tex").unlink()
     assert not has_bank(cv_repo)
+    (cv_repo / "application_cvs" / "base_cv.tex").write_text("x")
+    assert has_bank(cv_repo)

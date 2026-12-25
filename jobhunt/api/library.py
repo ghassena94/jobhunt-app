@@ -16,14 +16,14 @@ def get_cvs(request: Request):
     deps = request.app.state.deps
     repo = deps.cv_repo()
     chosen = [{**c, "pdf_url": f"/api/cv-versions/{c['version_id']}/pdf"} for c in deps.store.chosen_cvs()]
-    return {"cvs": [doc.public(repo) for doc in list_cvs(repo)], "chosen": chosen}
+    return {"cvs": [doc.public(repo) for doc in list_cvs(repo, deps.targets())], "chosen": chosen}
 
 
 @router.get("/cvs/{name}/pdf")
 def get_cv_pdf(name: str, request: Request):
     deps = request.app.state.deps
     try:
-        path = cv_pdf(name, cv_repo=deps.cv_repo(), data_dir=deps.paths.data_dir, compiler=deps.compiler)
+        path = cv_pdf(name, cv_repo=deps.cv_repo(), data_dir=deps.paths.data_dir, compiler=deps.compiler, targets=deps.targets())
     except UnknownDocument:
         raise not_found("CV") from None
     except CompileError as exc:
@@ -43,7 +43,7 @@ def get_cv_ats(name: str, request: Request):
     deps = request.app.state.deps
     try:
         return {"name": name, "ats": cv_ats(name, cv_repo=deps.cv_repo(), data_dir=deps.paths.data_dir,
-                                             compiler=deps.compiler)}
+                                             compiler=deps.compiler, targets=deps.targets())}
     except UnknownDocument:
         raise not_found("CV") from None
     except CompileError as exc:

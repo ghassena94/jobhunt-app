@@ -5,12 +5,13 @@ import functools
 import re
 import threading
 from datetime import date
+from typing import Sequence
 
 from ..store import Store
+from ..targets import Target, known, sort_title
 from .keys import clean_url, lead_keys
 
 STATUSES = ("to-apply", "applied", "interview", "offer", "rejected", "ghosted")
-CATEGORIES = ("technical", "hybrid", "business")
 
 # One at a time: fetching alerts, adding a job and changing an application change the same jobs.
 # The start-up pull runs in the background while the user already clicks, so these must not interleave.
@@ -33,20 +34,24 @@ def one_line(text: object) -> str:
 
 
 @one_at_a_time
-def add_job_by_hand(store: Store, *, company: str, title: str, category: str, url: str = "", location: str = "",
+def add_job_by_hand(store: Store, *, company: str, title: str, category: str | None = None, targets: Sequence[Target] = (), url: str = "", location: str = "",
                     label: str = "", today: date, now: str) -> tuple[int, bool]:
     """A job the candidate adds themselves. One already known (same link, or same company and title) is not added
-    twice. → (lead id, created). ValueError for an empty company/title, an unknown category or a link that is not
-    http(s)."""
+    twice. `category`: the Target the candidate chose, else the title decides. → (lead id, created). ValueError for an
+    empty company/title, an unknown Target or a link that is not http(s)."""
     company, title = one_line(company), one_line(title)
     if not company or not title:
         raise ValueError("company and title are required")
-    if category not in CATEGORIES:
-        raise ValueError(f"unknown category '{category}'")
+    if category is not None and not known(targets, category):
+        raise ValueError(f"unknown target '{category}'")
     url = clean_url(url)
-    return store.add_lead({"company": company, "title": title, "url": url, "category": category,
+    lead_id, created = store.add_lead(
+                          {"company": company, "title": title, "url": url, "category": sort_title(title, targets),
                            "label": one_line(label), "location": one_line(location),
                            "remote": "", "posted_date": today.isoformat(), "date_approx": True,
                            "platforms": [{"name": "Link", "url": url}] if url else [], "came_in": "hand",
                            "last_alert": today.isoformat()},          # the date window counts from the day it was added
                           lead_keys(company, title, [url]), now)
+    if created and category is not None:
+        store.set_lead_flags(lead_id, category=category)
+    return lead_id, created

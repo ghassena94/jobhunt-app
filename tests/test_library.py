@@ -8,7 +8,7 @@ import pytest
 from jobhunt.cv.compile import TectonicCompiler
 from tests.conftest import TECTONIC, make_client, make_deps
 
-BASE_NAMES = ["general", "bank", "base-technical", "base-hybrid", "base-business"]
+BASE_NAMES = ["general", "bank", "base-technical", "base-business", "base-hybrid"]
 
 
 def cvs(client) -> list[dict]:
@@ -24,15 +24,15 @@ def touch_later(path) -> None:
 
 # ---- GET /api/cvs -------------------------------------------------------------------------------
 
-def test_the_five_base_documents_are_listed_in_a_fixed_order(client):
+def test_the_documents_are_listed_with_the_starting_cv_of_every_target(client):
     listed = cvs(client)
     assert [c["name"] for c in listed] == BASE_NAMES
     assert [(c["kind"], c["title"], c["path"]) for c in listed] == [
         ("general", "General CV", "main.tex"), ("bank", "Bullet bank", "master_cv.tex"),
         ("base", "Technical base", "application_cvs/technical/base_cv.tex"),
-        ("base", "Hybrid base", "application_cvs/hybrid/base_cv.tex"),
-        ("base", "Business base", "application_cvs/business/base_cv.tex")]
-    assert [c["category"] for c in listed] == [None, None, "technical", "hybrid", "business"]
+        ("base", "Business / IS base", "application_cvs/business/base_cv.tex"),
+        ("base", "Hybrid base", "application_cvs/hybrid/base_cv.tex")]
+    assert [c["category"] for c in listed] == [None, None, "technical", "business", "hybrid"]
     assert all(c["pdf_url"] == f"/api/cvs/{c['name']}/pdf" for c in listed)
 
 

@@ -6,8 +6,7 @@ import pytest
 from tests.conftest import make_client, make_deps
 from tests.helpers import FIXTURES, docx_of, make_cv
 
-BANK = ["application_cvs/business/base_cv.tex", "application_cvs/hybrid/base_cv.tex", "application_cvs/technical/base_cv.tex",
-        "master_cv.tex", "resume.cls"]
+BANK = ["application_cvs/base_cv.tex", "master_cv.tex", "resume.cls"]
 
 
 @pytest.fixture
@@ -47,7 +46,7 @@ def test_read_propose_write(connected):
     assert deps.cv_repo() == folder
     assert (folder / "main.tex").read_text() == (FIXTURES / "moderncv.tex").read_text()       # the user's file is untouched
     health = client.get("/api/settings/health").json()
-    assert health["cv_repo"]["ok"] and [p["ok"] for p in health["profiles"]] == [True, True, True]
+    assert health["cv_repo"]["ok"] and [p["ok"] for p in health["profiles"]] == [True]
     assert health["profiles"][0]["bullets"] == 6
     assert not (folder / "application_cvs" / "tracker.md").exists()                       # no tracker any more
     assert client.post("/api/workspace/import/publish").status_code in (404, 405)          # and nothing to push with

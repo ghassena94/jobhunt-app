@@ -1,7 +1,7 @@
 // The command palette (⌘K / Ctrl K): type a few letters, go to any page or job. It only opens things.
 import { $, esc, initials } from './util.js';
 import { addJobDialog } from './addjob.js';
-import { state } from './state.js';
+import { state, tone } from './state.js';
 
 const PAGES = [['🏠', 'Home', '#/home'], ['🪐', 'Universe', '#/universe'], ['💼', 'All jobs', '#/jobs/all'], ['📬', 'From alerts', '#/jobs/alerts'], ['🔖', 'Saved', '#/saved'], ['⏳', 'In progress', '#/progress'],
                ['📋', 'Pipeline', '#/pipeline'], ['📄', 'CVs', '#/cvs'], ['🗄', 'Archived', '#/archived'], ['⚙️', 'Settings', '#/settings'], ['＋', 'Add a job', null]];
@@ -38,7 +38,7 @@ export function openPalette() {
     const q = input.value.trim().toLowerCase();
     const pages = PAGES.filter(([, name]) => name.toLowerCase().includes(q)).map(([icon, name, hash]) => ({ hash, html: `<span class="pal-i">${icon}</span><b>${esc(name)}</b>` }));
     const found = search(q, state.leads), jobs = found.slice(0, MOST).map(j => ({ hash: `#/lead/${j.id}/posting`,
-      html: `<span class="pal-i ${esc(j.category)}"><span class="ava">${esc(initials(j.company))}</span></span><b>${esc(j.title)}</b><span>${esc(j.company)}${j.hidden ? ' · archived' : j.application_status ? ' · ' + esc(j.application_status) : ''}</span>` }));
+      html: `<span class="pal-i ${tone(j.category)}"><span class="ava">${esc(initials(j.company))}</span></span><b>${esc(j.title)}</b><span>${esc(j.company)}${j.hidden ? ' · archived' : j.application_status ? ' · ' + esc(j.application_status) : ''}</span>` }));
     rows = [...pages, ...jobs];
     on = 0;
     list.innerHTML = rows.map((r, i) => `<div class="pal-row" id="pal-${i}" role="option" data-i="${i}">${r.html}</div>`).join('')

@@ -452,7 +452,7 @@ def run() -> None:
              "an edited letter is kept as written")
 
         cvs = server.get("/api/cvs")["cvs"]
-        check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-hybrid", "base-business"],
+        check([c["name"] for c in cvs][:5] == ["general", "bank", "base-technical", "base-business", "base-hybrid"],
               f"the base documents are not listed: {[c['name'] for c in cvs]}")
         check(len(cvs) == 5 and not [c for c in cvs if c["kind"] == "tailored"], f"the CVs page lists more than the base documents: {[c['name'] for c in cvs]}")
         status, headers, bank = server.request("GET", "/api/cvs/bank/pdf")
@@ -957,17 +957,17 @@ def import_a_cv() -> None:
         refused = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": invented}, expect=409)
         check("Rust" in refused["error"]["message"] and not (folder / "master_cv.tex").exists(), f"an added fact was written: {refused}")
         wrote = server.call("POST", "/api/workspace/import/write", {"source_id": source["source_id"], "proposal": proposed["proposal"]})
-        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 6 and "main.tex" in wrote["written"], f"written: {wrote}")
+        check(wrote["workspace"]["state"] == "ready" and len(wrote["written"]) == 4 and "main.tex" in wrote["written"], f"written: {wrote}")
         check((folder / "main.tex").read_bytes() == uploaded, "the uploaded CV is not kept beside its bank")
         check(not (folder / "application_cvs" / "tracker.md").exists() and not (folder / ".git").exists(), "the import wrote a tracker or ran git")
         health = server.get("/api/settings/health")
         check(all(p["ok"] for p in health["profiles"]) and health["profiles"][0]["bullets"] == 6, f"bank health after the import: {health['profiles']}")
         check(server.get("/api/meta")["setup"]["steps"][1]["done"], "the setup's upload step is not done after the import")
-        step("import: the uploaded moderncv read without AI, nothing added, an invented bullet refused, bank written into data/cv_repo (6 bullets, 3 base CVs) with the upload beside it")
+        step("import: the uploaded moderncv read without AI, nothing added, an invented bullet refused, bank written into data/cv_repo (6 bullets, one starting CV) with the upload beside it")
 
         before = snapshot(folder)
-        lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer", "category": "technical"}, expect=201)["lead"]
-        version = server.make_cv(lead["id"], category="technical")
+        lead = server.call("POST", "/api/leads", {"company": "Fabrikam", "title": "Data Engineer"}, expect=201)["lead"]
+        version = server.make_cv(lead["id"])
         pdf = server.request("GET", f"/api/cv-versions/{version['id']}/pdf")[2]
         check(len(pypdf.PdfReader(io.BytesIO(pdf)).pages) == version.get("pages", 1), "the PDF of an imported CV has another page count")
         tex = server.request("GET", f"/api/cv-versions/{version['id']}/tex")[2].decode()

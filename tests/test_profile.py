@@ -122,16 +122,18 @@ def test_unknown_macro_fails_loudly_with_file_and_line(cv_repo):
     assert "emph" in err.value.reason
 
 
-def test_missing_base_cv_is_a_profile_error(cv_repo):
-    (cv_repo / "application_cvs" / "hybrid" / "base_cv.tex").unlink()
+def test_missing_starting_cv_is_a_profile_error(cv_repo):
+    for category in ("technical", "hybrid", "business"):
+        (cv_repo / "application_cvs" / category / "base_cv.tex").unlink()
     with pytest.raises(ProfileError) as err:
         load_profile(cv_repo, "hybrid")
-    assert err.value.file.endswith("hybrid/base_cv.tex")
+    assert err.value.file.endswith("application_cvs/base_cv.tex")
 
 
-def test_unknown_category_is_rejected(cv_repo):
-    with pytest.raises(ProfileError):
-        load_profile(cv_repo, "../../etc")
+def test_a_key_that_is_no_key_never_becomes_a_path(cv_repo):
+    outside = cv_repo.parent / "base_cv.tex"
+    outside.write_text("not a CV")
+    assert load_profile(cv_repo, "../..").base_draft == load_profile(cv_repo, "hybrid").base_draft
 
 
 @pytest.mark.parametrize("category", ["technical", "hybrid", "business"])

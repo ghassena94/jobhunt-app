@@ -109,7 +109,7 @@ def test_the_first_alert_of_a_job_added_by_hand_is_no_repost(store):
     from datetime import date
 
     from jobhunt.leads.jobs import add_job_by_hand
-    lead_id, _ = add_job_by_hand(store, company="Contoso Energy", title="Werkstudent Softwareentwicklung", category="technical",
+    lead_id, _ = add_job_by_hand(store, company="Contoso Energy", title="Werkstudent Softwareentwicklung",
                                  url="https://example.com/jobs/1", today=date(2026, 11, 1), now="2026-11-01T08:00:00+00:00")
     assert announce(store, "2026-11-20") == lead_id
     assert store.get_lead(lead_id)["reposts"] == 0 and store.get_lead(lead_id)["last_alert"] == "2026-11-20"

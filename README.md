@@ -75,7 +75,7 @@ Good to know:
 - **ATS-readable ✓** above a CV's PDF means: the app extracted the PDF's text the way a company's
   applicant-tracking system does and found every line, in order, with umlauts, ß and quotes intact, and
   your e-mail address as plain text. A red **⚠ ATS** says what a machine would misread — fix that before
-  sending. The **CVs** view shows the same per document; your own Base CVs carry a note "ligature signs"
+  sending. The **CVs** view shows the same per document; your own starting CVs carry a note "ligature signs"
   (their PDF text says "workﬂow"): harmless for most systems, and the CVs the app makes do not have it.
 - **⚠ 1 line too wide** beside *1 page ✓* means a line of the PDF sticks out of the right margin (usually
   one very long word). The app first tries looser word spacing by itself; what is left is named in
@@ -245,7 +245,7 @@ It exits non-zero with a one-line reason.
 
 ## Your CV
 
-The **CV repo** is the folder `data/cv_repo`: the CV you uploaded, and the bullet bank and base CVs made from it.
+The **CV repo** is the folder `data/cv_repo`: the CV you uploaded, and the bullet bank and starting CV made from it.
 JobHunt writes into it only when you import your CV or click **Add to bank**, and runs no git.
 
 **Import any CV.** The upload reads a `.tex` (resume.cls in the app's format — exactly; moderncv and Awesome-CV — by

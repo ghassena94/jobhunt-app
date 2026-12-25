@@ -2,7 +2,7 @@
 // stop — what the camera looks at and from where — and the camera flies one curve through all of them. The text and the
 // camera follow the same eased scroll position, so they move as one.
 import { chart } from '../js/universe/themes.js';
-import { FOCAL, SUN_COLOR, aim, buildScene, eyeOf, move, orbitLine, project } from '../js/universe/scene.js';
+import { FOCAL, aim, buildScene, eyeOf, move, orbitLine, project } from '../js/universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../js/universe/gl.js';
 
 const $ = s => document.querySelector(s);
@@ -58,9 +58,13 @@ bar();
 const JOBS = [
   ['technical', 'Software', 17], ['technical', 'AI', 11], ['technical', 'Cloud', 6], ['technical', 'Security', 3],
   ['hybrid', 'Data', 21], ['hybrid', 'Automation', 8], ['hybrid', 'Product', 5], ['hybrid', 'Research', 3],
-  ['business', 'SAP', 14], ['business', 'Finance', 9], ['business', 'Marketing', 6], ['business', 'HR', 3],
-].flatMap(([category, title, n], k) => Array.from({ length: n }, (_, i) => ({ id: k * 40 + i + 1, category, title, alert_age: (i * 5 + k) % 30 })));
-const SUN_NAMES = { technical: 'Technical', hybrid: 'Hybrid', business: 'Business' };
+  ['business', 'SAP', 14], ['business', 'Finance', 9], ['business', 'Growth', 6], ['business', 'People', 3],
+].flatMap(([category, title, n], k) => Array.from({ length: n }, (_, i) => ({ id: k * 40 + i + 1, category, theme: title.toLowerCase(), alert_age: (i * 5 + k) % 30 })));
+const THEMES = { software: 'Software Development', ai: 'AI & Machine Learning', cloud: 'Cloud & IT Operations', security: 'Security & Risk', data: 'Data & Analytics',
+  automation: 'Automation & Processes', product: 'Product & Projects', research: 'Research & Science', sap: 'SAP & ERP', finance: 'Finance & Controlling',
+  growth: 'Sales & Marketing', people: 'People & HR' };
+const TARGETS = [['technical', 'Technical'], ['hybrid', 'Hybrid'], ['business', 'Business']].map(([key, name], color) =>
+  ({ key, name, color, themes: Object.entries(THEMES).map(([k, n]) => ({ key: k, name: n })) }));
 
 const canvas = $('#sky'), sections = [...document.querySelectorAll('[data-stop]')];
 let gl = null, stale = true;
@@ -68,15 +72,15 @@ try { gl = painter(canvas); } catch (e) { console.warn('No 3D sky:', e); }
 if (gl) start(); else document.documentElement.classList.add('nogl');
 
 function start() {
-  const scene = buildScene(chart(JOBS)), planets = scene.flatMap(s => s.planets);
+  const scene = buildScene(chart(JOBS, TARGETS)), planets = scene.flatMap(s => s.planets);
   const bodies = scene.flatMap(s => [s.sun, ...s.planets, ...s.planets.flatMap(p => p.moons)]);
   const data = new Float32Array(bodies.length * FLOATS), sunOf = Object.fromEntries(scene.map(s => [s.key, s.sun]));
   const planet = key => planets.find(p => p.key === key);
   gl.circles(planets.flatMap(p => orbitLine(sunOf[p.system], p, ORBIT_POINTS)));
-  const lines = planets.map(p => [...SUN_COLOR[p.system], .2]);
+  const lines = planets.map(p => [...sunOf[p.system].color, .2]);
   const labels = [...scene.map(s => s.sun), ...planets].map(body => {
     const el = document.createElement('span');
-    el.textContent = body.kind === 'sun' ? SUN_NAMES[body.system] : body.name;
+    el.textContent = body.name;
     el.className = body.kind === 'sun' ? `sun ${body.system}` : '';
     $('#names').append(el);
     return { el, body, w: el.offsetWidth, ink: 0 };
@@ -169,7 +173,7 @@ function start() {
       const own = Math.max(...stars.map(([body, part]) => body === b ? part : 0));
       const clear = Math.max(own, clamp((b.at.x - px * (b.kind === 'sun' ? 1.6 : 1.1) - edge) / 60 + (edge ? 0 : 99), 0, 1) * clamp(2 - px / (h * .16), 0, 1));
       if (b.kind === 'moon') {
-        const sun = sunOf[b.planet.system], ink = SUN_COLOR[sun.system], fresh = b.job.alert_age <= 7;
+        const sun = sunOf[b.planet.system], ink = sun.color, fresh = b.job.alert_age <= 7;
         data.set([...b.pos, Math.max(b.r, (fresh ? 1.25 : .8) / b.at.unit), ...ink, 2, ...ink, b.job.id % 89, ...sun.pos, fresh ? 1 : 0, clamp(1.2 - b.at.depth / 160, .4, 1) * clear], at);
       } else if (b.kind === 'planet') data.set([...b.pos, b.r, ...b.paint[0], 1, ...b.paint[1], b.seed, ...sunOf[b.system].pos, b.ring ? 1 : 0, clear], at);
       else data.set([...b.pos, b.r, ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, clear], at);

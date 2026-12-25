@@ -1,12 +1,12 @@
 """`write_bank` — an accepted proposal becomes the files the app works with, beside the user's own CV:
 
     master_cv.tex                              the bullet bank (every entry, bullet and skill)
-    application_cvs/<category>/base_cv.tex     the starting CV of each category (the same content three times —
-                                               the user trims them later; a tailored CV picks from the bank anyway)
+    application_cvs/base_cv.tex                the starting CV (the user trims it later; a tailored CV picks from the
+                                               bank anyway). A Target can get its own beside it (targets.own_cv)
     resume.cls                                 only when the folder has none (so any LaTeX editor can compile the files too)
 
 The user's own `.tex` is never touched, an existing `master_cv.tex` is never overwritten, and nothing is kept
-unless the written files load as a Profile for every category."""
+unless the written files load as a Profile."""
 from __future__ import annotations
 
 import re
@@ -14,7 +14,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from ..profile import CATEGORIES, HEADER_ONLY, ProfileError, load_profile
+from ..profile import HEADER_ONLY, ProfileError, load_profile
+from ..targets import OTHER, STARTING_CV
 from ..words import slug
 from ..richtext import rich_to_tex, tex_escape
 from .model import ImportProposal
@@ -132,11 +133,8 @@ def problems(proposal: ImportProposal) -> list[str]:
 
 def bank_files(proposal: ImportProposal) -> dict[str, str]:
     """relative path → content of everything `write_bank` writes anew."""
-    files = {"master_cv.tex": document(proposal, "MASTER CV — BULLET BANK. Holds every bullet; tailored CVs pick from here.")}
-    for category in CATEGORIES:
-        files[f"application_cvs/{category}/base_cv.tex"] = document(
-            proposal, f"{category.upper()} base CV — the starting point of every {category} application. Bullet bank: master_cv.tex")
-    return files
+    return {"master_cv.tex": document(proposal, "MASTER CV — BULLET BANK. Holds every bullet; tailored CVs pick from here."),
+            STARTING_CV: document(proposal, "STARTING CV — the starting point of every application. Bullet bank: master_cv.tex")}
 
 
 def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = False) -> list[str]:
@@ -149,7 +147,9 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
     if found:
         raise WriteError(" ".join(found))
     files = bank_files(proposal)
-    existing = [rel for rel in files if (folder / rel).exists()]
+    # a Target's own starting CV belongs to the old bank: left there, its CVs would go on starting from the old one
+    own = sorted(p.relative_to(folder).as_posix() for p in folder.glob("application_cvs/*/base_cv.tex"))
+    existing = [rel for rel in files if (folder / rel).exists()] + own
     if existing and not overwrite:
         raise WriteError(f"{existing[0]} is already there — the import never overwrites a bullet bank. Move it away first if you want a new one.")
     with tempfile.TemporaryDirectory(prefix="jobhunt-import-") as tmp:      # prove it loads before anything is kept
@@ -158,8 +158,7 @@ def write_bank(folder: Path, proposal: ImportProposal, *, overwrite: bool = Fals
             (trial / rel).parent.mkdir(parents=True, exist_ok=True)
             (trial / rel).write_text(text, encoding="utf-8")
         try:
-            for category in CATEGORIES:
-                load_profile(trial, category)
+            load_profile(trial, OTHER)
         except ProfileError as exc:
             raise WriteError(f"The bullet bank would not be readable (line {exc.line} of {Path(exc.file).name}: {exc.reason}) — "
                              "change the item it names and try again.") from None

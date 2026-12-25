@@ -56,11 +56,17 @@ h2 .more:hover{color:var(--text)}
 .card{background:var(--panel);border-radius:var(--r);border:1px solid #2b2b2b;overflow:hidden;display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
 .card:hover{transform:translateY(-2px);border-color:#444}
 .thumb{height:78px;position:relative;display:flex;align-items:flex-end;padding:12px 14px;gap:10px}
-.thumb.technical{background:linear-gradient(135deg,#25361a,#1c2416)}
-.thumb.hybrid{background:linear-gradient(135deg,#1a2d3a,#161f26)}
-.thumb.business{background:linear-gradient(135deg,#3a2a18,#261d14)}
+/* the colour of a Target (its place in the Universe has the same), and tcx: the jobs outside them */
+.tc0{--tone:var(--tech);--glow:156,237,105}.tc1{--tone:var(--hyb);--glow:110,200,255}.tc2{--tone:var(--bus);--glow:255,184,107}
+.tc3{--tone:#c6a4ff;--glow:198,164,255}.tc4{--tone:#ff9bb8;--glow:255,155,184}.tcx{--tone:#a7adb5;--glow:167,173,181}
+.thumb.tc0{background:linear-gradient(135deg,#25361a,#1c2416)}
+.thumb.tc1{background:linear-gradient(135deg,#1a2d3a,#161f26)}
+.thumb.tc2{background:linear-gradient(135deg,#3a2a18,#261d14)}
+.thumb.tc3{background:linear-gradient(135deg,#2c2140,#1e1929)}
+.thumb.tc4{background:linear-gradient(135deg,#3b202a,#26181d)}
+.thumb.tcx{background:linear-gradient(135deg,#2a2c2f,#1d1f21)}
 .ava{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#111;flex:none}
-.technical .ava{background:var(--tech)}.hybrid .ava{background:var(--hyb)}.business .ava{background:var(--bus)}
+.tc0 .ava,.tc1 .ava,.tc2 .ava,.tc3 .ava,.tc4 .ava,.tcx .ava{background:var(--tone)}
 .thumb .co{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb .co small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
 .save{position:absolute;top:10px;right:10px;border:0;background:#0006;border-radius:9px;width:32px;height:32px;display:grid;place-items:center}
@@ -285,8 +291,7 @@ ul.yes li::marker{color:var(--accent)}ul.no li::marker,ul.flags li::marker{color
 .kcol.over{border-color:var(--accent);background:#9cee690a}
 .kcol h3{margin:2px 4px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);display:flex;justify-content:space-between}
 .kcards{display:flex;flex-direction:column;gap:8px}
-.kcard{background:var(--panel);border:1px solid #2f2f2f;border-left:3px solid var(--tech);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;cursor:grab;min-width:0}
-.kcard.hybrid{border-left-color:var(--hyb)}.kcard.business{border-left-color:var(--bus)}
+.kcard{background:var(--panel);border:1px solid #2f2f2f;border-left:3px solid var(--tone,var(--tech));border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;cursor:grab;min-width:0}
 .kcard.dragging{opacity:.4}
 .ktitle{text-decoration:none;display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
 .ktitle b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -373,8 +378,7 @@ h2 .sel{font-weight:400;max-width:min(420px,60vw)}
 .trow{display:grid;grid-template-columns:10px minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 8px;border-radius:10px;color:inherit;text-decoration:none;border-top:1px solid #2b2b2b}
 .tsec h3+.trow{border-top:0}
 .trow:hover{background:#2a2a2a}
-.tdot{width:8px;height:8px;border-radius:50%;background:var(--tech)}
-.tdot.hybrid{background:var(--hyb)}.tdot.business{background:var(--bus)}
+.tdot{width:8px;height:8px;border-radius:50%;background:var(--tone,var(--tech))}
 .twho{display:flex;gap:8px;align-items:baseline;min-width:0}
 .twho b{white-space:nowrap}
 .twho span,.tdetail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12.5px}
@@ -737,9 +741,9 @@ code.cmd{user-select:all;padding:2px 6px;border-radius:6px;background:#111;borde
 .bar-away .top:not(:focus-within){transform:translateY(-110%)}
 
 /* ---- Hover: a glow in the category's colour follows the pointer; job cards tilt towards it (motion.js) ---- */
-.card,.stat,.kcard{--glow:156,238,105;position:relative}
-.card:has(.thumb.hybrid),.kcard.hybrid{--glow:110,200,255}
-.card:has(.thumb.business),.kcard.business{--glow:255,184,107}
+:where(.card,.stat,.kcard){--glow:156,238,105}.card,.stat,.kcard{position:relative}
+.card:has(.thumb.tc1){--glow:110,200,255}.card:has(.thumb.tc2){--glow:255,184,107}.card:has(.thumb.tc3){--glow:198,164,255}
+.card:has(.thumb.tc4){--glow:255,155,184}.card:has(.thumb.tcx){--glow:167,173,181}
 .card{transition:transform .16s ease-out,border-color .2s,box-shadow .25s,opacity .2s}
 .stat,.kcard{transition:border-color .2s,box-shadow .25s,opacity .2s}
 .kcard,.stat{overflow:hidden}
@@ -798,7 +802,7 @@ main:has(.uni){padding:0}
 .ulabel.hot{opacity:1;color:#fff}
 .usun{text-align:center;font-size:14px}
 .usun b{display:block;font-weight:750;font-size:16px;letter-spacing:-.2px}
-.usun.technical b{color:var(--tech)}.usun.hybrid b{color:var(--hyb)}.usun.business b{color:var(--bus)}
+.usun b{color:var(--tone)}
 .ujobs,.ugates{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .ujobs div,.ugates div{position:absolute;left:0;top:0;opacity:0;transition:opacity .2s;will-change:transform;text-shadow:0 1px 4px #000,0 0 14px #000}
 .ujobs div{width:190px;text-align:center;font-size:11.5px;color:#a9b0a6;line-height:1.3}
@@ -846,8 +850,7 @@ main:has(.uni){padding:0}
 .unew{font-style:normal;font-size:10.5px;font-weight:600;background:#9cee6926;color:var(--accent);border-radius:5px;padding:1px 5px;margin-right:6px}
 .uplanet{align-items:center;justify-content:space-between}.uplanet b{font-weight:600}
 .uplanet span{color:var(--muted);font-size:13px}
-.uplanet::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--tech);box-shadow:0 0 10px currentColor;flex:none}
-.uplanet.hybrid::before{background:var(--hyb)}.uplanet.business::before{background:var(--bus)}
+.uplanet::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--tone,var(--tech));box-shadow:0 0 10px currentColor;flex:none}
 .uplanet b{flex:1}
 .ulegend{position:absolute;left:20px;bottom:16px;display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:#a3a9a0;pointer-events:none;max-width:calc(100% - 400px)}
 .ulegend span{display:flex;align-items:center;gap:6px}
@@ -874,3 +877,6 @@ main:has(.uni){padding:0}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
   .card[data-lead]:hover{transform:none}
 }
+.dtarget{background:none;border:0;border-bottom:1px dashed #ffffff55;color:inherit;font:inherit;padding:0 2px;cursor:pointer;max-width:220px}
+.dtarget option{background:#1c1d1f;color:#f4f6f2}
+.byhand{opacity:.65;font-size:.92em}

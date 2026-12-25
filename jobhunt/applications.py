@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
-from .leads.jobs import CATEGORIES, STATUSES, one_at_a_time
+from .leads.jobs import STATUSES, one_at_a_time
+from .targets import OTHER, Target, name_of
 from .leads.view import applied_companies, company_key
 from .posting.conflicts import fact_conflicts
 from .posting.documents import required_documents
@@ -444,13 +445,14 @@ def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
 NO_CV = "no_cv"
 
 
-def reply_rates(store: Store) -> list[dict[str, Any]]:
-    """Of the applications that were sent, how many got an answer — per CV category (the category of the CV that was saved
+def reply_rates(store: Store, targets: Sequence[Target] = ()) -> list[dict[str, Any]]:
+    """Of the applications that were sent, how many got an answer — per Target (the one of the CV that was saved
     for the application — else of the newest CV made for the job; `no_cv` for an application the app made no CV for)
     and for all ("all", last). `replied`: interview, offer or rejection;
     `interviews`: interview or offer; `rate`: replied in per cent of sent, None when nothing was sent. Counted
     from the statuses as they are now — a hint about which CV works, not a statistic."""
     counts: dict[str, dict[str, int]] = {}
+    names = {OTHER: name_of(targets, OTHER), **{t.key: t.name for t in targets}}
     for app in store.list_applications():
         if app["status"] not in SENT_STATUSES:
             continue
@@ -458,16 +460,19 @@ def reply_rates(store: Store) -> list[dict[str, Any]]:
         saved = [v for v in versions if v["saved"]]                     # the CV chosen for the application
         # an application the app made no CV for ("Mark applied" without a CV) says nothing
         # about which of the app's CVs works — it has a row of its own, not the job's category
-        category = (saved or versions)[-1]["category"] if versions else NO_CV
+        sent = (saved or versions)[-1] if versions else None
+        category = sent["category"] if sent else NO_CV
+        if sent:
+            names.setdefault(category, sent["target_name"] or category)      # a deleted Target
         for key in (category, "all"):
             row = counts.setdefault(key, {"sent": 0, "replied": 0, "interviews": 0})
             row["sent"] += 1
             row["replied"] += app["status"] in REPLIED_STATUSES
             row["interviews"] += app["status"] in ("interview", "offer")
     counts.setdefault("all", {"sent": 0, "replied": 0, "interviews": 0})
-    order = ([c for c in CATEGORIES if c in counts] + sorted(c for c in counts if c not in (*CATEGORIES, "all", NO_CV))
+    order = ([t.key for t in targets if t.key in counts] + sorted(c for c in counts if c not in (*(t.key for t in targets), "all", NO_CV))
              + [c for c in (NO_CV,) if c in counts] + ["all"])
-    return [{"category": c, **counts[c], "rate": round(100 * counts[c]["replied"] / counts[c]["sent"]) if counts[c]["sent"] else None}
+    return [{"category": c, "name": names.get(c, ""), **counts[c], "rate": round(100 * counts[c]["replied"] / counts[c]["sent"]) if counts[c]["sent"] else None}
             for c in order]
 
 

@@ -212,6 +212,16 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE cv_runs ADD COLUMN picks TEXT;
     """,
+    # Targets instead of three fixed categories: `category` is the key of the Job's Target from now on. A CV keeps the
+    # name of the Target it was made for. A Job added by hand was given its category by the candidate: it stays there.
+    # `adopt_former_categories`: this install gets the three as its Targets at the next start (targets.py).
+    """
+    ALTER TABLE cv_versions ADD COLUMN target_name TEXT NOT NULL DEFAULT '';
+    UPDATE cv_versions SET target_name = CASE category WHEN 'technical' THEN 'Technical' WHEN 'hybrid' THEN 'Hybrid'
+                                                       WHEN 'business' THEN 'Business / IS' ELSE '' END;
+    UPDATE leads SET category_override = category WHERE came_in = 'hand' AND category_override IS NULL;
+    INSERT OR REPLACE INTO app_state(key, value) SELECT 'adopt_former_categories', '1' WHERE EXISTS (SELECT 1 FROM leads);
+    """,
 ]
 
 REPOST_AFTER_DAYS = 7           # a posting date this much later than the last known one is a new posting
@@ -305,6 +315,7 @@ class Store:
         d = dict(row)
         override = d.pop("category_override")
         d["category"] = override or d["category"]
+        d["by_hand"] = override is not None                  # put there by the candidate: sorting leaves it alone
         d["platforms"] = json.loads(d["platforms"])
         for key in ("saved", "hidden", "date_approx", "has_posting"):
             d[key] = bool(d[key])
@@ -670,19 +681,19 @@ class Store:
     def add_version(self, *, lead_id: int, run_id: int | None, n: int, category: str, language: str,
                     draft: dict, tex: str, pdf_path: str, guard: dict, changes: dict, dropped: list,
                     model: str, fallback_used: bool, now: str, ats: dict | None = None,
-                    layout: dict | None = None, outcome: dict | None = None) -> int:
+                    layout: dict | None = None, outcome: dict | None = None, target_name: str = "") -> int:
         """`layout`: what this CV changes on top of the default of Settings; `outcome`: what
         became of the requests of its comment."""
         with self._tx() as db:
             cur = db.execute(
                 "INSERT INTO cv_versions(lead_id, run_id, n, category, language, draft, tex, pdf_path, guard, "
-                "changes, dropped, model, fallback_used, created_at, ats, layout, outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "changes, dropped, model, fallback_used, created_at, ats, layout, outcome, target_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (lead_id, run_id, n, category, language, json.dumps(draft, ensure_ascii=False), tex, pdf_path,
                  json.dumps(guard, ensure_ascii=False), json.dumps(changes, ensure_ascii=False),
                  json.dumps(dropped, ensure_ascii=False), model, int(fallback_used), now,
                  json.dumps(ats, ensure_ascii=False) if ats else None,
                  json.dumps(layout, ensure_ascii=False) if layout else None,
-                 json.dumps(outcome, ensure_ascii=False) if outcome else None))
+                 json.dumps(outcome, ensure_ascii=False) if outcome else None, target_name))
             return cur.lastrowid
 
     _VERSION_SELECT = ("SELECT v.*, r.comment AS comment, r.parent_version_id AS parent_version_id, r.stated AS stated "
@@ -697,7 +708,7 @@ class Store:
         """Version summaries of a lead, v1 first (no draft / tex / reports)."""
         with self._tx() as db:
             rows = db.execute(self._VERSION_SELECT + " WHERE v.lead_id=? ORDER BY v.n", (lead_id,)).fetchall()
-        keep = ("id", "n", "category", "language", "model", "fallback_used", "saved", "created_at",
+        keep = ("id", "n", "category", "target_name", "language", "model", "fallback_used", "saved", "created_at",
                 "comment", "parent_version_id")
         return [{k: v for k, v in self._version(r).items() if k in keep} for r in rows]
 

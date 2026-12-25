@@ -101,7 +101,9 @@ class Server:
         if saved:
             home = self.tmp / "home"
             home.mkdir(mode=0o700, exist_ok=True)
-            (home / "config.json").write_text(json.dumps(saved), encoding="utf-8")
+            config = home / "config.json"
+            before = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
+            config.write_text(json.dumps({**before, **saved}), encoding="utf-8")
         self.env = env
         try:
             self._start()
@@ -114,12 +116,15 @@ class Server:
         """The jobs of the test fixture are in the database before the server starts — as on the user's Mac."""
         sys.path.insert(0, str(ROOT))
         from jobhunt.clock import stamp
+        from jobhunt.config import ConfigStore
         from jobhunt.store import Store
+        from jobhunt.targets import FORMER_CATEGORIES
         from tests.seed import seed_leads
         now = datetime.fromisoformat(self.now) if self.now else datetime.now(timezone.utc)
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
         seed_leads(Store(self.tmp / "data" / "jobhunt.db"), stamp(now))
+        ConfigStore(self.tmp / "home").update(targets=[t.model_dump() for t in FORMER_CATEGORIES])      # what the scripts' jobs are sorted into
 
     def _start(self) -> None:
         with open(self.log, "a") as log:
