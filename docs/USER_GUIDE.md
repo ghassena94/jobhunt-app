@@ -146,7 +146,7 @@ Chips worth reading: **≤ 20 h**, a pay chip, **⏳ closes in N days**, **🔁 
   and press Enter.
 - **🪐 Universe** shows your jobs as a sky. Each sun is a category (Technical, Hybrid, Business / IS), each planet a theme
   read from the job titles (no AI), each small moon a job. Drag to turn, scroll to zoom, click a sun or a planet to go
-  there, Esc to go back. **7 days / 30 days / All** is this page's own window on the last alert; saved jobs and jobs you
+  there, Esc to go back. **7 days / 14 days / 30 days / All** is this page's own window on the last alert; saved jobs and jobs you
   worked on always show, archived ones never.
 - **At a planet, distance is time**: the newest jobs are right in front of you, older ones further out, behind gates such
   as "1 week ago". Fly with the scroll wheel or **W / S** (Shift: faster), steer with **A / D**, or drag the slider at the
