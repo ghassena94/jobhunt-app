@@ -208,3 +208,16 @@ def test_the_reply_rate_counts_the_category_of_the_cv_that_was_saved(client, clo
     put(client, lead, status="applied")
     now = rates()
     assert now["business"] == start.get("business", 0) + 1 and now.get("hybrid", 0) == start.get("hybrid", 0)
+
+
+def test_an_archived_job_still_to_apply_leaves_the_board_but_a_sent_one_stays(client, deps):
+    from tests.test_archive import _patch
+    waiting, sent = lead_of(client, "Fabrikam"), lead_of(client, MUELLER)
+    client.put(f"/api/leads/{waiting['id']}/application", json={"status": "to-apply"})
+    client.put(f"/api/leads/{sent['id']}/application", json={"status": "applied"})
+    for lead in (waiting, sent):
+        _patch(client, deps, lead["id"], {"hidden": True, "archive_reason": "gone"})
+    companies = {a["company"] for a in client.get("/api/applications").json()["applications"]}
+    assert "Fabrikam" not in companies and MUELLER in companies
+    _patch(client, deps, waiting["id"], {"hidden": False})                       # back from the archive: back on the board
+    assert "Fabrikam" in {a["company"] for a in client.get("/api/applications").json()["applications"]}

@@ -386,16 +386,20 @@ def _ghosted(app: Mapping[str, Any], events: Any, today: date) -> str | None:
 
 
 def pipeline_view(store: Store, today: date) -> list[dict[str, Any]]:
-    """Every Application as the board shows it. Derived at read time, never stored:
+    """Every Application as the board shows it — but not one still to apply whose job is archived. Derived at read time, never stored:
     `follow_up_due` (the follow-up date has come and the application is still open),
     `possibly_ghosted` / `ghosted_detail` (`_ghosted`: a suggestion only — the status changes when the candidate
     confirms),
     `closes_on` / `closes_in_days` (the deadline of the lead's posting, `leads.view.closing`)."""
     from .leads.view import closing
     last_news, ghost_events = _last_news(store), _ghost_events(store)
-    closes = {lead["id"]: closing(lead, today) for lead in store.list_leads()}
+    leads = store.list_leads()
+    closes = {lead["id"]: closing(lead, today) for lead in leads}
+    archived = {lead["id"] for lead in leads if lead["hidden"]}
     out = []
     for app in store.list_applications():
+        if app["status"] == "to-apply" and app["lead_id"] in archived:     # archived before it was sent: not on the board
+            continue
         deadline = closes.get(app["lead_id"], {})
         app["closes_on"], app["closes_in_days"] = deadline.get("closes_on"), deadline.get("closes_in_days")
         app["follow_up_due"] = bool(app["follow_up_on"]) and app["follow_up_on"] <= today.isoformat() \
