@@ -100,8 +100,6 @@ figcaption{width:fit-content;margin:28px auto 0;padding:6px 14px;border-radius:9
 footer{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;padding:26px var(--gut);background:#07080ae6;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 footer .logo{margin-right:auto;font-size:18px;color:var(--text)}
 
-/* a link lands on the middle of its section, where the camera has its stop */
-@media (min-width:861px) and (min-height:700px){#map,#cv,#track,#yours{scroll-margin-top:-17.5vh}}
 /* the text comes in and goes out with the scroll, like the sky behind it */
 @supports (animation-timeline:view()){
   @media (prefers-reduced-motion:no-preference){
