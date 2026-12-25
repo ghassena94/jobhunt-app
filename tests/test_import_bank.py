@@ -160,6 +160,13 @@ def test_an_existing_bank_is_never_overwritten(cv_repo):
     assert "never overwrites" in str(err.value) and (cv_repo / "master_cv.tex").read_text() == before
 
 
+def test_a_new_bank_is_not_written_beside_the_old_starting_cvs_of_the_targets(cv_repo):
+    (cv_repo / "master_cv.tex").unlink()                        # moved away, as the message above asks for
+    proposal, _ = propose(source_of("moderncv.tex"), None)
+    with pytest.raises(WriteError, match="application_cvs/business/base_cv.tex is already there"):
+        write_bank(cv_repo, proposal)
+
+
 def test_a_workspace_with_its_own_class_keeps_it(tmp_path):
     (tmp_path / "resume.cls").write_text("% mine")
     written = write_bank(tmp_path, propose(source_of("moderncv.tex"), None)[0])

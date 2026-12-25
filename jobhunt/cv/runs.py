@@ -16,7 +16,7 @@ from ..ai import AIError
 from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
 from ..profile import ProfileError, load_profile
 from ..store import Store
-from ..targets import Target, name_of
+from ..targets import OTHER, Target, known, name_of
 from .ats import ats_check
 from .commentfacts import CommentBullet, said_sentences
 from .compile import CompileError, Compiler
@@ -439,7 +439,7 @@ class RunService:
             store.update_run(run_id, posting=int(posting is not None))      # without one: the title only — the row says so
             # a Target deleted since: its CVs can still be revised, from the general starting CV
             category = run["category"] or lead["category"]
-            profile = load_profile(self.cv_repo(), category)
+            profile = load_profile(self.cv_repo(), category if known(self.targets(), category) else OTHER)
             provider = self.provider_factory()
             store.update_run(run_id, provider=provider.name, model=getattr(provider, "model", None))
             info = LeadInfo(company=lead["company"], title=lead["title"], label=lead["label"],
@@ -486,7 +486,7 @@ class RunService:
                 guard={"findings": [f.model_dump() for f in result.notes]}, changes=result.changes.model_dump(),
                 dropped=result.dropped_for_fit, model=result.model, fallback_used=result.fallback_used,
                 now=self._now(), ats=result.ats.model_dump() if result.ats else None,
-                layout=result.layout.model_dump(), target_name=name_of(self.targets(), category) or (parent or {}).get("target_name", ""),
+                layout=result.layout.model_dump(), target_name="" if category == OTHER else name_of(self.targets(), category) or (parent or {}).get("target_name", ""),
                 outcome=_with_language({**outcome, "pages": result.pages, "applied": [
                     *outcome["applied"], *(_since(parent["draft"], result.draft.content(), title_of) if parent else []),
                     *_page_note(result.pages)]}, resolved, run))

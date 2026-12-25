@@ -741,7 +741,7 @@ code.cmd{user-select:all;padding:2px 6px;border-radius:6px;background:#111;borde
 .bar-away .top:not(:focus-within){transform:translateY(-110%)}
 
 /* ---- Hover: a glow in the category's colour follows the pointer; job cards tilt towards it (motion.js) ---- */
-.card,.stat,.kcard{--glow:156,238,105;position:relative}
+:where(.card,.stat,.kcard){--glow:156,238,105}.card,.stat,.kcard{position:relative}
 .card:has(.thumb.tc1){--glow:110,200,255}.card:has(.thumb.tc2){--glow:255,184,107}.card:has(.thumb.tc3){--glow:198,164,255}
 .card:has(.thumb.tc4){--glow:255,155,184}.card:has(.thumb.tcx){--glow:167,173,181}
 .card{transition:transform .16s ease-out,border-color .2s,box-shadow .25s,opacity .2s}

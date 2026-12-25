@@ -181,6 +181,27 @@ def test_the_former_categories_come_once_and_not_again_after_they_were_deleted(o
     assert ConfigStore(old_install.home).load().targets == ()
 
 
+def test_a_suggested_target_the_candidate_does_not_have_is_dropped(mine):
+    from jobhunt.ai.fake import FakeProvider
+    deps, client = mine
+    lead = add(client, "Werkstudent Lager").json()["lead"]
+    client.put(f"/api/leads/{lead['id']}/posting", json={"text": "Werkstudent Lager, 20 Stunden pro Woche in Berlin. " * 20})
+    for answer, kept in (("technical", ""), ("tax-audit", "tax-audit")):
+        def scripted(request, answer=answer):
+            return {**FakeProvider()._default(request), "category_suggestion": answer}
+        deps.provider_factory = lambda: FakeProvider(scripted)
+        assert client.post(f"/api/leads/{lead['id']}/analysis").json()["analysis"]["category_suggestion"] == kept
+
+
+def test_a_cv_for_a_job_outside_the_targets_carries_no_target_name(mine):
+    from tests.helpers import make_cv, put
+    deps, client = mine
+    lead = add(client, "Werkstudent Lager").json()["lead"]
+    assert make_cv(client, lead["id"])["target_name"] == ""
+    put(client, lead, status="applied")
+    assert ("other", "Other jobs") in [(r["category"], r["name"]) for r in client.get("/api/applications").json()["reply_rates"]]
+
+
 def test_the_ai_can_only_suggest_a_target_the_candidate_has():
     from jobhunt.analysis import _which_target
     from jobhunt.analysis import SYSTEM

@@ -2,7 +2,7 @@
 import { commentChanged, languageNote } from '../language.js';
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { OTHER as NO_TARGET, awaitAnalysis, refreshLead, refreshMeta, state, targets, watchRuns } from '../state.js';
+import { awaitAnalysis, refreshLead, refreshMeta, state, targetName, targets, watchRuns } from '../state.js';
 import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
@@ -205,6 +205,12 @@ export function atsView(a, leadId) {
 // ---- what became of the comment ---------------------------------------------------------
 // The yellow box on top of a result: what was asked and not done, with the way to get it done; then what the app
 // changed itself, the facts of the comment (in this CV, and offered for the bank), and why this language.
+// The job's own Target, and the others that have a starting CV of their own.
+const starts = () => {
+  const own = ctx.detail.lead.category;
+  return [[own, targetName(own)], ...targets().filter(t => t.own_cv && t.key !== own).map(t => [t.key, t.name])];
+};
+
 const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
 
 function undoneAction(n, i, v) {
@@ -387,7 +393,7 @@ function controls() {
     <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Salesforce work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
-      <select class="sel" id="cv-category" aria-label="Starting CV" title="The starting CV the new one is made from" ${targets().some(t => t.own_cv) ? '' : 'hidden'}>${[...targets().map(t => [t.key, t.name]), [NO_TARGET, 'General']].map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+      <select class="sel" id="cv-category" aria-label="Starting CV" title="The target it is for, and so the starting CV it is made from" ${starts().length > 1 ? '' : 'hidden'}>${starts().map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       <button class="btn pri big" id="cv-generate" ${busy() || ctx.reading || !connected() ? 'disabled' : ''}>${ctx.reading ? 'Reading the posting…' : busy() ? 'Working…' : ctx.detail.versions.length ? 'Generate new' : 'Generate'}</button>
     </div>
     ${languageNote(ctx, 'cvLanguageView', lang(), 'cv-lang-line', (ctx.cvLanguageViewLabel = ctx.detail.versions.length ? 'A new CV (“Generate new”) would be in' : 'Language'))}

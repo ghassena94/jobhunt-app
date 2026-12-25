@@ -48,7 +48,7 @@ function undoLines() {
 function chipGroup(key, opts, accent) {
   const F = state.F;
   return `<div class="fgroup">${opts.map(([v, label]) =>
-    `<button class="f ${accent ? 'acc' : ''} ${F[key] === v ? 'on' : ''}" data-f="${key}" data-val="${esc(v)}">${label}</button>`).join('')}</div>`;
+    `<button class="f ${accent ? 'acc' : ''} ${F[key] === v ? 'on' : ''}" data-f="${key}" data-val="${esc(v)}">${esc(label)}</button>`).join('')}</div>`;
 }
 
 const TITLES = { all: 'All jobs', alerts: '📬 From email alerts' };
