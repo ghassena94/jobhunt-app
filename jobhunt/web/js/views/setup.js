@@ -62,7 +62,7 @@ function alertsBody(s) {
         <span>${s.links.map(l => `<a class="btn small" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join(' ')}</span></div>`).join('')
     : '<p class="note"><a href="#/setup/profile">Save your cities in “Your profile”</a> first: then a link for each stands here.</p>'}
       <p class="note">${esc(p.how)}</p></div>`).join('');
-  return `<p class="note">JobHunt finds jobs only in the alert e-mails the job sites send you — it cannot create alerts itself. The links open each site's search in your profile's places; turn each search into an alert there. Start with “${esc(G.keyword)}”: it finds every field. ${G.platforms[0].searches.length > 1 ? 'The searches of your targets add jobs the general one leaves out.' : '<a href="#/setup/targets">With targets</a> you also get a search for each of them.'}</p>
+  return `<p class="note">JobHunt finds jobs only in the alert e-mails the job sites send you — it cannot create alerts itself. The links open each site's search in your profile's places; turn each search into an alert there. Start with “${esc(G.keyword)}”: it finds every field. ${G.platforms[0].searches.length > 1 ? 'The searches of your targets add jobs the general one leaves out.' : G.without_search.length ? '' : '<a href="#/setup/targets">With targets</a> you also get a search for each of them.'}</p>
     ${G.without_search.length ? `<p class="note">No search of its own yet: ${esc(G.without_search.join(', '))}. <a href="#/setup/targets">Add search words</a></p>` : ''}
     ${platforms}
     <div class="panel"><div class="tag">Gmail: the label “${esc(G.label)}” and an app password</div>
