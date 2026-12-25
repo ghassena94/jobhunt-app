@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="JobHunt">
+  <defs>
+    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a5e0ff"/><stop offset="1" stop-color="#3d97e0"/></linearGradient>
+    <linearGradient id="o" gradientUnits="userSpaceOnUse" x1="11" y1="38" x2="46" y2="50"><stop stop-color="#9cee69" stop-opacity=".15"/><stop offset=".55" stop-color="#9cee69"/></linearGradient>
+    <clipPath id="c"><circle cx="28" cy="35" r="10.500"/></clipPath>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#0c1016"/>
+  <circle cx="28" cy="35" r="10.500" fill="url(#p)"/>
+  <path clip-path="url(#c)" fill="#0b2c55" opacity=".5" fill-rule="evenodd" d="M12 20h32v32H12zM37 31a12 12 0 1 0-24 0 12 12 0 1 0 24 0z"/>
+  <path d="M10 35a18 18 0 0 0 36 0V24" fill="none" stroke="url(#o)" stroke-width="6.500" stroke-linecap="round"/>
+  <circle cx="46" cy="12" r="4.800" fill="#ffb86b"/>
+</svg>
