@@ -93,3 +93,9 @@ _Avoid_: memory, similar project, reusable project, suggested project
 **Planned**:
 A **Past project** the candidate has written up but not built yet; it may go on a CV, and the CV says "(Planned)" beside it until the candidate marks it built.
 _Avoid_: idea, future project, unfinished
+
+## Trying JobHunt
+
+**Demo mode**:
+A way to try JobHunt with one made-up **Job**, its tailored CV and cover letter already made, apart from any real candidate's data and without a mailbox or an AI login.
+_Avoid_: sandbox, trial, test mode
