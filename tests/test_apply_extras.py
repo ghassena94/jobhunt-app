@@ -196,6 +196,6 @@ def test_a_number_of_the_summary_counts_too(cv_repo):
     text = path.read_text(encoding="utf-8")
     opening = "\\textbf{Computer Science Master student} at Example University"
     assert opening in text
-    path.write_text(text.replace(opening, "Cut manual effort by 50\\% as a " + opening, 1), encoding="utf-8")
+    path.write_text(text.replace(opening, "Cut review effort by 50\\% as a " + opening, 1), encoding="utf-8")
     fifty = next(n for n in bank_report(cv_repo)["numbers"] if n["number"] == "50%")
     assert fifty["count"] == 3 and [w["entry"] for w in fifty["where"]].count("Summary") == 1

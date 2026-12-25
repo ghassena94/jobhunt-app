@@ -20,14 +20,14 @@ def profile(cv_repo):
 
 def sheet(profile) -> dict:
     agents = bank_id(profile, ACME, "Built AI agents")
-    odoo = bank_id(profile, INITECH, "Engineered a custom **Odoo module**")
+    salesforce = bank_id(profile, INITECH, "Engineered a custom **Salesforce module**")
     return {
         "questions": [
             {"question": "Tell us about an agent you built.", "why": "The role is about agents.",
              "bullet_ids": [agents, "invented#000000", agents], "talking_points": "  Start with the support workflow.  "},
             {"question": "How do you gather requirements?", "why": "", "bullet_ids": ["nope#123456"], "talking_points": ""},
-            {"question": "   ", "why": "empty question", "bullet_ids": [odoo], "talking_points": ""},
-            {"question": "How did you roll out the Odoo module?", "why": "ERP experience", "bullet_ids": [odoo],
+            {"question": "   ", "why": "empty question", "bullet_ids": [salesforce], "talking_points": ""},
+            {"question": "How did you roll out the Salesforce module?", "why": "ERP experience", "bullet_ids": [salesforce],
              "talking_points": "Concept to deployment."},
         ],
         "questions_to_ask": ["Which model do your agents run on?", "which model do your agents run on?", " ",
@@ -41,12 +41,12 @@ def sheet(profile) -> dict:
 
 def test_unknown_bullet_ids_empty_questions_and_repeats_are_dropped(profile):
     agents = bank_id(profile, ACME, "Built AI agents")
-    odoo = bank_id(profile, INITECH, "Engineered a custom **Odoo module**")
+    salesforce = bank_id(profile, INITECH, "Engineered a custom **Salesforce module**")
     result, ai = interview_prep(LEAD, POSTING, profile, FakeProvider({"interview_prep": sheet(profile)}))
     assert [(q.question, q.bullet_ids) for q in result.questions] == [
         ("Tell us about an agent you built.", [agents]),
         ("How do you gather requirements?", []),
-        ("How did you roll out the Odoo module?", [odoo])]
+        ("How did you roll out the Salesforce module?", [salesforce])]
     assert result.questions[0].talking_points == "Start with the support workflow."
     assert result.questions_to_ask == ["Which model do your agents run on?", "How is the team organised?"]
     assert [(g.topic, g.how_to_prepare) for g in result.gaps] == [
@@ -81,10 +81,10 @@ def test_prep_sheet_is_stored_and_shown_with_the_bullet_texts_after_a_reload(cli
     assert r.status_code == 200, r.text
     made = r.json()["interview_prep"]
     assert [q["question"] for q in made["questions"]] == [
-        "Tell us about an agent you built.", "How do you gather requirements?", "How did you roll out the Odoo module?"]
+        "Tell us about an agent you built.", "How do you gather requirements?", "How did you roll out the Salesforce module?"]
     assert made["questions"][0]["bullets"] == [{
-        "id": bank_id(profile, ACME, "Built AI agents"), "entry": "Working Student Engineering Support · Acme Motors",
-        "text": "Built AI agents with **Claude Code** to automate repetitive support workflows, reducing manual effort by **50%**."}]
+        "id": bank_id(profile, ACME, "Built AI agents"), "entry": "Working Student Web Support · Acme Motors",
+        "text": "Built AI agents with **Claude Code** to automate recurring invoice checks, reducing review effort by **50%**."}]
     assert made["questions"][1]["bullets"] == []
     assert made["model"] == "fake-1" and made["created_at"] == "2026-11-28T12:00:00+00:00"
 

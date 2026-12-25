@@ -384,7 +384,7 @@ function controls() {
   return section({ name: 'make', title: 'Make CV', meta: ctx.detail.versions.length ? 'a new CV from your bullet bank' : 'the first CV for this job', body: `
     ${noPosting ? `<p class="note amber" id="cv-no-posting">${noPostingNote()}</p>` : ''}
     ${ctx.detail.posting?.ws_check && !ctx.detail.posting.ws_check.ok ? `<p class="note amber">⚠ ${esc(ctx.detail.posting.ws_check.reasons[0])} <a href="#/lead/${ctx.leadId}/posting">Details</a></p>` : ''}
-    <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Odoo work", "German CV"'>${esc(ctx.comment)}</textarea>
+    <textarea id="cv-comment" class="ta" placeholder='Optional — e.g. "emphasize my Salesforce work", "German CV"'>${esc(ctx.comment)}</textarea>
     <div class="ctlrow">
       <div class="fgroup" title="Language of the CV. Auto: the language of the posting (or your default in Settings) — the line below says which. German: section titles, dates and bullets in German — job titles stay as in your bank.">${[['auto', 'Auto'], ['en', 'EN'], ['de', 'DE']].map(([k, label]) => `<button class="f ${k === lang() ? 'on' : ''}" data-lang="${k}">${label}</button>`).join('')}</div>
       <select class="sel" id="cv-category" aria-label="Base CV">${Object.entries(CATEGORY).map(([k, label]) => `<option value="${k}" ${k === ctx.category ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>

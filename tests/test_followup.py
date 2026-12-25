@@ -23,7 +23,7 @@ def mail(*paragraphs, subject="Werkstudent KI/Agenten — my application of 21 N
 
 ASK = ("I applied for the Werkstudent KI/Agenten position at Müller & Söhne GmbH on 21 November 2026 and wanted to ask "
        "whether there is any news.")
-REMIND = "At Acme Motors I built AI agents with Claude Code that reduced manual effort by 50%."
+REMIND = "At Acme Motors I built AI agents with Claude Code that reduced review effort by 50%."
 OFFER = "I am still very interested and happy to send anything you need."
 
 

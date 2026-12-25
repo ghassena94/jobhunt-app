@@ -1,7 +1,7 @@
 """Upload names — what the two PDFs of an application are called when a recruiter saves them.
 
-`Aicha_Ghassen_CV_Siemens.pdf`, `Aicha_Ghassen_Anschreiben_Siemens.pdf` (German letter) /
-`Aicha_Ghassen_Cover_Letter_Siemens.pdf` (English): last name, first names, what it is, the company.
+`Example_Alex_CV_Siemens.pdf`, `Example_Alex_Anschreiben_Siemens.pdf` (German letter) /
+`Example_Alex_Cover_Letter_Siemens.pdf` (English): last name, first names, what it is, the company.
 The name is the one in the CV's header (`header_name`), never a constant of the app. Every part is
 made of ASCII letters and digits only, so no company name from the internet can make a path.
 
@@ -30,7 +30,7 @@ _EV = re.compile(r"\be\.\s?V\.?(?=\W|$)")
 
 
 def header_name(tex: str) -> str:
-    """The name in the header of a `cv.tex` (or of a preamble), in normal case: "GHASSEN AICHA" → "Ghassen Aicha"."""
+    """The name in the header of a `cv.tex` (or of a preamble), in normal case: "ALEX EXAMPLE" → "Alex Example"."""
     m = _NAME.search(tex or "")
     if not m:
         return ""
@@ -56,7 +56,7 @@ def _joined(words: list[str], limit: int = MAX_PART) -> str:
 
 
 def name_part(candidate: str) -> str:
-    """"Ghassen Aicha" → "Aicha_Ghassen": the family name (the last word, with the particles before it) first."""
+    """"Alex Example" → "Example_Alex": the family name (the last word, with the particles before it) first."""
     raw = [w for w in re.split(r"\s+", (candidate or "").strip()) if _words(w)]
     if not raw:
         return ""

@@ -57,7 +57,7 @@ function aiBody(s) {
 function alertsBody(s) {
   if (!G) return '<p class="note">Loading…</p>';
   const platforms = G.platforms.map(p => `<div class="panel"><div class="tag">${esc(p.name)}${p.optional ? ' <span class="note">(optional)</span>' : ''}</div>
-      <p class="note">${p.links.map(l => `<a class="btn small" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join(' ')}</p>
+      <p class="note">${p.links.length ? '' : '<a href="#/setup/profile">Save your cities in “Your profile”</a> first: then a link for each stands here.'}${p.links.map(l => `<a class="btn small" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join(' ')}</p>
       <p class="note">${esc(p.how)}</p></div>`).join('');
   return `<p class="note">JobHunt finds jobs only in the alert e-mails the job sites send you — it cannot create alerts itself. The links open each site's search for “${esc(G.keyword)}” in your profile's places; turn each search into an alert there.</p>
     ${platforms}

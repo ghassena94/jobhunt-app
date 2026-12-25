@@ -17,7 +17,7 @@ def mueller(client, deps):
     """Lead + posting + a v1 made with the hybrid base CV."""
     lead = lead_of(client, MUELLER)
     client.put(f"/api/leads/{lead['id']}/posting", json={"text": "We build agents."})
-    version = make_cv(client, lead["id"], comment="emphasize Odoo", category="hybrid")
+    version = make_cv(client, lead["id"], comment="emphasize Salesforce", category="hybrid")
     return lead, version
 
 

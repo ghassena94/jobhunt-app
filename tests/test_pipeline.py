@@ -50,8 +50,8 @@ def test_unchanged_draft_gives_the_base_cv_on_one_page_with_everything_kept(prof
 
 
 def test_reworded_bullet_and_swapped_in_alternative_show_in_the_change_report(profile):
-    alternative = bank_id(profile, INITECH, "Developed and maintained **Odoo ERP modules**")
-    reworded_text = "Automated repetitive support workflows with AI agents built in **Claude Code**, cutting manual effort by **50%**."
+    alternative = bank_id(profile, INITECH, "Developed and maintained **Salesforce ERP modules**")
+    reworded_text = "Automated recurring invoice checks with AI agents built in **Claude Code**, cutting review effort by **50%**."
 
     def mutate(draft):
         entry_of(draft, ACME).bullets[0].text = reworded_text
@@ -59,8 +59,8 @@ def test_reworded_bullet_and_swapped_in_alternative_show_in_the_change_report(pr
         mutate.removed = removed.source_id
         entry_of(draft, INITECH).bullets.append(BulletDraft(
             source_id=alternative, priority=2,
-            text="Developed and maintained **Odoo ERP modules**, automating workflows and improving efficiency by 60%."))
-        draft.rationale = "Leads with agents; adds Odoo depth."
+            text="Developed and maintained **Salesforce ERP modules**, automating workflows and shortening order handling by 60%."))
+        draft.rationale = "Leads with agents; adds Salesforce depth."
 
     result, _ = run(profile, FakeProvider({"cv_draft": scripted_draft(profile, mutate)}))
     status = statuses(result.changes)
@@ -70,9 +70,9 @@ def test_reworded_bullet_and_swapped_in_alternative_show_in_the_change_report(pr
     acme = next(e for e in result.changes.entries if e.entry_id == ACME)
     assert (acme.bullets[0].before, acme.bullets[0].after) == (AGENTS, reworded_text)
     assert reworded_text.replace("**Claude Code**", "\\textbf{Claude Code}").replace("**50%**", "\\textbf{50\\%}") in result.tex
-    assert "Automated workflows with \\textbf{Docker and Google Apps Script}" not in result.tex
+    assert "Automated workflows with \\textbf{Docker and Power Automate}" not in result.tex
     assert result.pages == 1
-    assert result.draft.rationale == "Leads with agents; adds Odoo depth."
+    assert result.draft.rationale == "Leads with agents; adds Salesforce depth."
 
 
 # ---- notes of the app -------------------------------------------------------------------------------
@@ -100,8 +100,8 @@ def test_prompt_says_which_bank_bullets_are_variants(profile):
     system = provider.requests[0].system
     bank = json.loads(system.split("<bank>")[1].split("</bank>")[0])
     acme = {b["id"]: b for e in bank["entries"] if e["id"] == ACME for b in e["bullets"]}
-    short = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability.")
-    long = bank_id(profile, ACME, "Fixed product and system bugs in the **Acme dealer platform**, improving platform reliability and")
+    short = bank_id(profile, ACME, "Fixed display and login bugs in the **Acme dealer platform**, improving platform reliability.")
+    long = bank_id(profile, ACME, "Fixed display and login bugs in the **Acme dealer platform**, improving platform reliability and")
     assert acme[long]["variant_of"] == [short] and acme[short]["variant_of"] == [long]
     assert acme[bank_id(profile, ACME, "Wrote **Python** scripts")]["variant_of"] == []
 
@@ -132,10 +132,10 @@ def test_provider_errors_propagate_unchanged(profile):
 # ---- prompts ------------------------------------------------------------------------------------
 
 def test_comment_and_posting_are_delimited_in_the_user_prompt(profile):
-    _, provider = run(profile, comment="emphasize my Odoo work", posting_text="We need Odoo and Python skills.")
+    _, provider = run(profile, comment="emphasize my Salesforce work", posting_text="We need Salesforce and Python skills.")
     user = provider.requests[0].user
-    assert "<comment>\nemphasize my Odoo work\n</comment>" in user
-    assert "<posting>\nWe need Odoo and Python skills.\n</posting>" in user
+    assert "<comment>\nemphasize my Salesforce work\n</comment>" in user
+    assert "<posting>\nWe need Salesforce and Python skills.\n</posting>" in user
     assert "company: Müller & Söhne GmbH" in user and "title: Werkstudent (m/w/d) KI/Agenten" in user
     assert json.loads(user.split("<base_draft>")[1].split("</base_draft>")[0]) == profile.base_draft.content()
 
@@ -192,7 +192,7 @@ def test_forced_language_wins_over_the_drafts_language(profile):
 
 # ---- German ------------------------------------------------------------------------------------
 
-GERMAN_AGENTS_70 = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Support-Abläufe automatisieren und "
+GERMAN_AGENTS_70 = ("KI-Agenten mit **Claude Code** entwickelt, die wiederkehrende Rechnungsläufe automatisieren und "
                     "den manuellen Aufwand um **70%** senken.")
 
 
@@ -210,7 +210,7 @@ def test_draft_that_says_german_gives_a_german_cv_when_the_language_is_auto(prof
     assert result.draft.language == "de" and result.pages == 1
     assert "\\begin{rSection}{Berufserfahrung}" in result.tex and "\\begin{rSection}{Ausbildung}" in result.tex
     assert "{Okt 2021 -- Sep 2025}" in result.tex and "[ngerman]{babel}" in result.tex
-    assert "{Working Student Engineering Support}" in result.tex              # entry titles are not translated
+    assert "{Working Student Web Support}" in result.tex              # entry titles are not translated
     assert "Masterstudent mit Erfahrung" in result.tex
 
 
@@ -237,7 +237,7 @@ def test_prompt_tells_the_ai_how_to_write_a_german_cv(profile):
 def test_fake_provider_writes_a_german_draft_when_the_comment_asks_for_german(profile):
     result, _ = run(profile, comment="German CV please")
     assert result.draft.language == "de" and "{Berufserfahrung}" in result.tex
-    assert run(profile, comment="emphasize Odoo")[0].draft.language == "en"
+    assert run(profile, comment="emphasize Salesforce")[0].draft.language == "en"
 
 
 def test_stages_are_reported_in_order(profile):

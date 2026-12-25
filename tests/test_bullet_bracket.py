@@ -15,7 +15,7 @@ from jobhunt.profile import load_profile
 from tests.conftest import TECTONIC, entry_of
 from tests.helpers import ACME
 
-TAGGED = "[Claude Code] Built AI agents to automate repetitive support workflows, reducing manual effort by **50%**."
+TAGGED = "[Claude Code] Built AI agents to automate recurring invoice checks, reducing review effort by **50%**."
 
 
 @pytest.fixture
@@ -34,13 +34,13 @@ def test_a_bullet_that_starts_with_a_bracket_is_not_an_argument_of_item(profile)
     assert "\\item [" not in tex
     assert "\\item \\,[Claude Code] Built AI agents" in tex
     # what reads the tex back (the ATS check) still finds the bullet as it was written
-    assert ("bullet", "[Claude Code] Built AI agents to automate repetitive support workflows, reducing manual effort "
+    assert ("bullet", "[Claude Code] Built AI agents to automate recurring invoice checks, reducing review effort "
             "by 50%.") in expected_text(tex).lines
 
 
 def test_a_wide_line_of_such_a_bullet_is_still_reported_on_that_bullet(profile):
     draft = tagged(profile)
-    entry_of(draft, ACME).bullets[0].text = "[Claude Code] Built " + "x" * 60 + " agents, reducing manual effort by **50%**."
+    entry_of(draft, ACME).bullets[0].text = "[Claude Code] Built " + "x" * 60 + " agents, reducing review effort by **50%**."
     result = generate_cv(CvRequest(lead=LeadInfo(company="Northwind AG", title="Working Student")), profile=profile,
                          provider=FakeProvider({"cv_draft": draft.model_dump()}), compiler=FakeCompiler(max_word=40))
     margin = [f.where for f in result.notes if f.rule == "margin"]

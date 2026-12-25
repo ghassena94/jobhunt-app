@@ -62,14 +62,14 @@ def test_timeline_lists_cv_saved_applied_notes_and_status_changes_in_order(clien
     at(clock, 2026, 11, 30)
     put(client, lead, status="applied")
     at(clock, 2026, 12, 2)
-    put(client, lead, notes="Sam (HR) called: tech interview next week.\nBring the Odoo demo.")
+    put(client, lead, notes="Sam (HR) called: tech interview next week.\nBring the Salesforce demo.")
     put(client, lead, status="interview", next_step="Tech interview on 2026-12-09")
     put(client, lead, follow_up_on="2026-12-12")
     detail = client.get(f"/api/leads/{lead['id']}").json()
     assert [(e["at"][:10], e["kind"], e["detail"]) for e in detail["events"]] == [
         ("2026-11-28", "cv_saved", "v1"),
         ("2026-11-30", "status", "to-apply → applied"),
-        ("2026-12-02", "note", "Sam (HR) called: tech interview next week. Bring the Odoo demo."),
+        ("2026-12-02", "note", "Sam (HR) called: tech interview next week. Bring the Salesforce demo."),
         ("2026-12-02", "status", "applied → interview"),
         ("2026-12-02", "next_step", "Tech interview on 2026-12-09"),
         ("2026-12-02", "follow_up", "2026-12-07 → 2026-12-12"),

@@ -47,7 +47,7 @@ def test_an_added_job_needs_company_title_and_an_http_link(client):
 
 def test_the_places_and_remote_rule_are_settings(client):
     s = client.get("/api/settings").json()
-    assert (s["alert_places"], s["alert_remote"]) == (["Berlin", "Potsdam", "Teltow"], True)
+    assert (s["alert_places"], s["alert_remote"]) == ([], False)
     r = client.put("/api/settings", json={"alert_places": [" Hamburg ", "Hamburg", ""], "alert_remote": False})
     assert r.status_code == 200 and (r.json()["alert_places"], r.json()["alert_remote"]) == (["Hamburg"], False)
     assert client.put("/api/settings", json={"alert_places": "Hamburg"}).status_code == 422

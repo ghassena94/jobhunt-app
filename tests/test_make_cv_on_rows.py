@@ -2,7 +2,7 @@
 from jobhunt.cv.compile import FakeCompiler
 from jobhunt.cv.runs import HeldExecutor
 from tests.conftest import make_client, make_deps
-from tests.helpers import _mailbox, lead_of, start
+from tests.helpers import BERLIN, _mailbox, lead_of, start
 
 
 def held_client(paths, clock, **kw):
@@ -77,7 +77,7 @@ def test_a_cv_made_without_a_posting_says_so_on_the_row_until_one_is_pasted(clie
     assert lead_of(client, "Northwind AG")["has_posting"] is False          # the button says so before the click
     start(client, lead_id)                                         # the fetch fails: tailored to the title only
     assert row_run(client, "Northwind AG")["posting"] is False
-    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo and Python skills."})
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Salesforce and Python skills."})
     assert lead_of(client, "Northwind AG")["has_posting"] is True
     start(client, lead_id)
     assert row_run(client, "Northwind AG")["posting"] is True
@@ -95,10 +95,11 @@ def test_an_own_edit_keeps_what_the_cv_was_made_from(client):
 
 def test_no_run_is_made_by_fetching_opening_saving_or_scoring_a_job(deps, client):
     deps.mail_connect = _mailbox()
+    client.put("/api/settings", json=BERLIN)
     client.put("/api/alerts/account", json={"address": "me@gmail.com", "app_password": "abcd abcd abcd abcd"})
     assert client.post("/api/alerts/fetch").json()["new"] == 5
     lead_id = lead_of(client, "Northwind AG")["id"]
-    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Odoo and Python skills."})
+    client.put(f"/api/leads/{lead_id}/posting", json={"text": "We need Salesforce and Python skills."})
     client.patch(f"/api/leads/{lead_id}", json={"saved": True})
     assert client.get(f"/api/leads/{lead_id}").status_code == 200
     assert client.post(f"/api/leads/{lead_id}/analysis").status_code == 200

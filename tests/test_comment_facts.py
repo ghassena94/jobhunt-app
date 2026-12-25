@@ -49,7 +49,7 @@ def test_a_neutral_verb_licenses_no_tool_and_no_other_action(profile):
 
 
 @pytest.mark.parametrize("said, text", [
-    ("I compared Great Expectations, HoloClean and Raha", "Compared three tools: Great Expectations, HoloClean and Raha."),
+    ("I compared Great Expectations, PixelSort and Lumo", "Compared three tools: Great Expectations, PixelSort and Lumo."),
     ("I used Python, SQL, Docker and Airflow", "Used four tools: Python, SQL, Docker and Airflow."),
     ("I used Python and SQL", "Used two tools: Python and SQL."),
     ("Ich habe Python, SQL und Docker verwendet.", "Drei Tools verwendet: Python, SQL und Docker."),
@@ -59,7 +59,7 @@ def test_a_number_word_that_counts_what_the_user_listed_is_theirs(profile, said,
 
 
 def test_a_number_word_that_counts_nothing_listed_stays_marked(profile):
-    assert "five" in added_words("Compared five tools: Great Expectations, HoloClean and Raha.", ["I compared Great Expectations, HoloClean and Raha"], profile)
+    assert "five" in added_words("Compared five tools: Great Expectations, PixelSort and Lumo.", ["I compared Great Expectations, PixelSort and Lumo"], profile)
     assert "three" in added_words("Led three teams.", ["I built a dashboard"], profile)
 
 
@@ -78,7 +78,7 @@ def test_a_weaker_action_lends_no_verb_of_making(profile, said):
 
 @pytest.mark.parametrize("said, verb", [
     ("my part was the validation rules", "Wrote"), ("I built the validation rules", "Developed"),
-    ("an end to end pipeline to test the data cleaning on machine learning models", "Built"),
+    ("an end to end pipeline to test the image sorting on machine learning models", "Built"),
     ("a data quality dashboard, Grafana", "Built"), ("Ich habe die Regeln gebaut", "entwickelt"),
     ("I use SAP every day", "worked"), ("I worked on the ETL pipeline", "worked"),
 ])
@@ -103,12 +103,12 @@ def test_plain_statements_are_taken(profile, comment):
 
 
 @pytest.mark.parametrize("comment, bullet", [
-    ("add an end to end pipeline to test the data cleaning on machine learning models",
-     "Built an end-to-end pipeline to test the data cleaning on machine learning models."),
-    ("add that I have extended the rein benchmark with great expectations and built an end to end pipeline",
-     "Extended the REIN benchmark with Great Expectations and built an end-to-end pipeline."),
+    ("add an end to end pipeline to test the image sorting on machine learning models",
+     "Built an end-to-end pipeline to test the image sorting on machine learning models."),
+    ("add that I have extended the orbit benchmark with great expectations and built an end to end pipeline",
+     "Extended the ORBIT benchmark with Great Expectations and built an end-to-end pipeline."),
     ("add a data quality dashboard built with Grafana", "Built a data quality dashboard with Grafana."),
-    ("add that I used Spark and Airflow at CarOnSale", "Used Spark and Airflow at CarOnSale."),
+    ("add that I used Spark and Airflow at WheelTrade", "Used Spark and Airflow at WheelTrade."),
     ("add my data quality dashboard", DASH),
     ("the posting asks for dashboards - add that I built a data quality dashboard", DASH),
 ])
@@ -118,17 +118,17 @@ def test_an_add_that_states_work_done_is_a_fact(profile, comment, bullet):
 
 @pytest.mark.parametrize("comment, bullet", [
     ("Ich habe Python, SQL und Docker verwendet.", "Python, SQL und Docker verwendet."),
-    ("In meiner Bachelorarbeit habe ich Great Expectations, HoloClean und Raha verglichen.", "Great Expectations, HoloClean und Raha verglichen."),
-    ("Bei CarOnSale habe ich mit Docker und Kubernetes gearbeitet.", "Mit Docker und Kubernetes gearbeitet."),
+    ("In meiner Bachelorarbeit habe ich Great Expectations, PixelSort und Lumo verglichen.", "Great Expectations, PixelSort und Lumo verglichen."),
+    ("Bei WheelTrade habe ich mit Docker und Kubernetes gearbeitet.", "Mit Docker und Kubernetes gearbeitet."),
     ("I built a tool used by 50 people", "Built a tool used by 50 people."),
-    ("I created a tableau dashboard for the sales team at flavity, could you add it?", "Created a Tableau dashboard for the sales team at Flavity."),
+    ("I created a tableau dashboard for the sales team at tastora, could you add it?", "Created a Tableau dashboard for the sales team at Tastora."),
     ("I built a no-code data quality dashboard", "Built a no-code data quality dashboard."),
     ("I automated the report so no one had to build it by hand", "Automated the report."),
     ("I not only built a data quality dashboard but also automated the report", "Built a data quality dashboard and automated the report."),
     ("I built a queue that never loses data", "Built a queue that never loses data."),
     ("I reduced the error rate to almost zero with a data quality dashboard", "Reduced the error rate to almost zero with a data quality dashboard."),
-    ("Thesis: extended REIN with Great Expectations", "Extended REIN with Great Expectations."),
-    ("My thesis: benchmarked GE, HoloClean and Raha", "Benchmarked GE, HoloClean and Raha."),
+    ("Thesis: extended ORBIT with Great Expectations", "Extended ORBIT with Great Expectations."),
+    ("My thesis: benchmarked GE, PixelSort and Lumo", "Benchmarked GE, PixelSort and Lumo."),
     ("I have experience with Docker", "Experience with Docker."),
     ("I was the scrum master of a team of 5", "Scrum master of a team of 5."),
     ("I am a tutor for statistics", "Tutor for statistics."),
@@ -192,15 +192,15 @@ def test_a_that_clause_stays_with_the_clause_that_denies_or_plans_it(text):
 
 
 def test_add_that_still_hands_the_statement_over():
-    assert sentences("please add that I built a dashboard at Flavity") == ["I built a dashboard at Flavity"]
+    assert sentences("please add that I built a dashboard at Tastora") == ["I built a dashboard at Tastora"]
     assert sentences("erwähne, dass ich ein Dashboard gebaut habe") == ["ich ein Dashboard gebaut habe"]
 
 
 def test_pieces_that_say_nothing_are_not_offered():
     run4 = ("in this case, you could remove ai projects and leave them only as projects and you can add that i have exteneded "
-            "the rein bechmark of the data cleaning tool")
+            "the orbit bechmark of the image sorting tool")
     assert sentences(run4) == ["you could remove ai projects and leave them only as projects",
-                               "i have exteneded the rein bechmark of the data cleaning tool"]
+                               "i have exteneded the orbit bechmark of the image sorting tool"]
     assert sentences("Yes, I built it with Flask.") == ["I built it with Flask."]
     assert sentences("ok. and you can. please also") == []
 
@@ -208,17 +208,17 @@ def test_pieces_that_say_nothing_are_not_offered():
 def test_add_stays_with_what_it_adds():
     run5 = "i have told you explicitly to delete the AI from AI proejcts and add the what i have done in my thesis."
     assert sentences(run5) == ["i have told you explicitly to delete the AI from AI proejcts", "add the what i have done in my thesis."]
-    run8 = ("please change the  section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning "
+    run8 = ("please change the  section name from AI-projects to projects, and add an end to end pipeline to test the image sorting "
             "on machine learning models. \nand search for some data quality projects that could fit here and add them.")
     assert sentences(run8) == ["please change the section name from AI-projects to projects",
-                               "add an end to end pipeline to test the data cleaning on machine learning models.",
+                               "add an end to end pipeline to test the image sorting on machine learning models.",
                                "and search for some data quality projects that could fit here"]
-    assert sentences("add an end to end pipeline to test data cleaning") == ["add an end to end pipeline to test data cleaning"]
-    assert sentences("please rename the section to Projects and add that I built a dashboard at Flavity")[-1] == "I built a dashboard at Flavity"
+    assert sentences("add an end to end pipeline to test image sorting") == ["add an end to end pipeline to test image sorting"]
+    assert sentences("please rename the section to Projects and add that I built a dashboard at Tastora")[-1] == "I built a dashboard at Tastora"
 
 
 def test_no_piece_ends_in_a_dangling_and():
-    for text in ("please change the section name to projects, and add a pipeline for data cleaning.",
+    for text in ("please change the section name to projects, and add a pipeline for image sorting.",
                  "delete the AI from AI projects and add what i have done in my thesis"):
         assert not [p for p in sentences(text) if _cut_off(p)], sentences(text)
 

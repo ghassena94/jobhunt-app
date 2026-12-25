@@ -9,15 +9,15 @@ SAFE = re.compile(r"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*\.pdf$")
 
 
 def test_last_name_first_then_the_kind_then_the_company():
-    names = upload_names("Ghassen Aicha", "Siemens AG", "de")
-    assert names.cv == "Aicha_Ghassen_CV_Siemens.pdf"
-    assert names.letter == "Aicha_Ghassen_Anschreiben_Siemens.pdf"
-    assert upload_names("Ghassen Aicha", "Siemens AG", "en").letter == "Aicha_Ghassen_Cover_Letter_Siemens.pdf"
-    assert upload_names("Ghassen Aicha", "Siemens AG", "en").cv == "Aicha_Ghassen_CV_Siemens.pdf"
+    names = upload_names("Alex Example", "Siemens AG", "de")
+    assert names.cv == "Example_Alex_CV_Siemens.pdf"
+    assert names.letter == "Example_Alex_Anschreiben_Siemens.pdf"
+    assert upload_names("Alex Example", "Siemens AG", "en").letter == "Example_Alex_Cover_Letter_Siemens.pdf"
+    assert upload_names("Alex Example", "Siemens AG", "en").cv == "Example_Alex_CV_Siemens.pdf"
 
 
 def test_the_name_is_the_one_of_the_cv_header_not_a_constant():
-    assert header_name(r"\name{\Large GHASSEN AICHA}" "\n\\address{x}") == "Ghassen Aicha"
+    assert header_name(r"\name{\Large ALEX EXAMPLE}" "\n\\address{x}") == "Alex Example"
     assert header_name(r"\name{Alex Example}") == "Alex Example"
     assert header_name(r"\name{\textbf{Anna-Lena} Müller}") == "Anna-Lena Müller"
     assert header_name("no header") == ""
@@ -49,7 +49,7 @@ def test_company_without_its_legal_form_and_with_umlauts_written_out():
 @pytest.mark.parametrize("hostile", ["../../etc/passwd", "a/b\\c", ".hidden", "-rf", "con\nsole", "x\x00y", "..", "", "   ",
                                      "a" * 300, "日本語", "$(rm -rf ~)", "%s%n", "C:\\Windows", "name.pdf.exe", "~", "*?<>|\":"])
 def test_no_input_makes_a_path_or_an_empty_part(hostile):
-    for names in (upload_names(hostile, hostile, "de"), upload_names("Ghassen Aicha", hostile, "en"),
+    for names in (upload_names(hostile, hostile, "de"), upload_names("Alex Example", hostile, "en"),
                   upload_names(hostile, "Siemens", "de")):
         for name in (names.cv, names.letter):
             assert SAFE.match(name), name
@@ -60,6 +60,6 @@ def test_no_input_makes_a_path_or_an_empty_part(hostile):
 def test_missing_name_or_company_leaves_the_part_out():
     assert upload_names("", "Siemens AG", "de").cv == "CV_Siemens.pdf"
     assert upload_names("", "Siemens AG", "de").letter == "Anschreiben_Siemens.pdf"
-    assert upload_names("Ghassen Aicha", "", "en").letter == "Aicha_Ghassen_Cover_Letter.pdf"
+    assert upload_names("Alex Example", "", "en").letter == "Example_Alex_Cover_Letter.pdf"
     assert upload_names("", "", "en").cv == "CV.pdf"
-    assert upload_names("Ghassen Aicha", "Siemens", "fr").letter == "Aicha_Ghassen_Cover_Letter_Siemens.pdf"   # unknown → English
+    assert upload_names("Alex Example", "Siemens", "fr").letter == "Example_Alex_Cover_Letter_Siemens.pdf"   # unknown → English

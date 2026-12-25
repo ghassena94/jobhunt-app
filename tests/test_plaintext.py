@@ -6,11 +6,11 @@ from jobhunt.cv.plaintext import number_words, numbers, plain, visible, words
 
 
 @pytest.mark.parametrize("text, found", [
-    ("reducing manual effort by ninety percent and saving twenty hours a week", [("ninety", "90"), ("twenty", "20")]),
+    ("reducing review effort by ninety percent and saving twenty hours a week", [("ninety", "90"), ("twenty", "20")]),
     ("over five years", [("five", "5")]),
     ("for a dozen teams, doubling throughput", [("dozen", "~dozen"), ("doubling", "~double")]),
     ("for hundreds of users, a tenfold gain", [("hundreds", "~hundreds"), ("tenfold", "~manifold")]),
-    ("cutting manual effort in half", [("half", "~half")]),
+    ("cutting review effort in half", [("half", "~half")]),
     ("tickets by ¾", [("¾", "¾")]),
 ])
 def test_english_number_words(text, found):
@@ -32,7 +32,7 @@ def test_one_and_ein_are_articles_not_numbers():
 
 
 def test_a_number_behind_an_underscore_is_still_a_number():
-    assert numbers("reducing manual effort by _90%.") == [("90%", "90", True)]
+    assert numbers("reducing review effort by _90%.") == [("90%", "90", True)]
 
 
 def test_percent_with_and_without_a_space_is_one_token():

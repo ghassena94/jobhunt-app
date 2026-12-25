@@ -48,7 +48,7 @@ def test_a_comment_that_asks_for_a_language_wins_over_settings_and_posting():
     for comment in ("German CV please", "Bitte auf Deutsch", "write it in German", "deutscher Lebenslauf"):
         r = resolve("auto", comment=comment, default="en", posting_language="en")
         assert (r.language, r.reason) == ("de", "comment"), comment
-    r = resolve("auto", comment="English CV, emphasise Odoo", posting_language="de")
+    r = resolve("auto", comment="English CV, emphasise Salesforce", posting_language="de")
     assert (r.language, r.reason) == ("en", "comment")
     assert describe(r) == "English — your comment asks for it"
 

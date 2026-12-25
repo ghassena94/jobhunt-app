@@ -15,11 +15,11 @@ DAY = date(2026, 11, 29)
 GERMAN = ("Sehr geehrte Damen und Herren,\n\n"
           "ich bewerbe mich auf die Stelle Werkstudent Data Quality Management bei der Siemens AG. Die Verbindung aus "
           "Datenqualität und Automatisierung entspricht dem, woran ich bei Initech GmbH gearbeitet habe.\n\n"
-          "Dort habe ich ein Odoo-Modul entwickelt, das die manuelle Dateneingabe um 90% gesenkt hat – „Qualität“ war "
+          "Dort habe ich ein Salesforce-Modul entwickelt, das die manuelle Dateneingabe um 90% gesenkt hat – „Qualität“ war "
           "dabei kein Schlagwort, sondern das Maß der Arbeit. Über ein Gespräch in Ihrem Büro an der Straße freue ich mich.\n\n"
           "Mit freundlichen Grüßen\nAlex Example")
 ENGLISH = ("Dear Hiring Team,\n\nI am applying for the Working Student position at Acme Motors. I built AI agents that "
-           "reduced manual effort by 50%.\n\nI would like to bring this experience to your team.\n\nKind regards,\nAlex Example")
+           "reduced review effort by 50%.\n\nI would like to bring this experience to your team.\n\nKind regards,\nAlex Example")
 # every command the app itself writes into a letter (the preamble is the user's own file)
 OWN = {"fontsize", "selectfont", "setlength", "parskip", "raggedright", "vspace", "hrule", "begin", "end", "textbf",
        "newline", "ss", "textquotedbl", "textbackslash", "textasciitilde", "textasciicircum", "textperiodcentered", "S"}
@@ -243,8 +243,8 @@ def test_real_hostile_letter_compiles_and_prints_its_signs(profile, tectonic):
 
 @pytest.mark.tectonic
 def test_real_long_letter_gets_a_smaller_layout_or_says_two_pages(profile, tectonic):
-    paragraph = ("At Acme Motors I built AI agents with Claude Code that automate repetitive support workflows and reduced "
-                 "manual effort by 50%. ")
+    paragraph = ("At Acme Motors I built AI agents with Claude Code that automate recurring invoice checks and reduced "
+                 "review effort by 50%. ")
     words_520 = "Dear Hiring Team,\n\n" + "\n\n".join([paragraph * 5] * 6) + "\n\nKind regards,\nAlex Example"
     made = compile_letter(words_520, preamble=profile.preamble, search_path=profile.cv_repo, language="en", title="Working Student",
                           recipient=["Acme Motors"], today=DAY, compiler=tectonic)

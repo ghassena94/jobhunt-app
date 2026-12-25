@@ -7,10 +7,10 @@ from jobhunt.prompts import bank_json
 from tests.conftest import bank_id
 from tests.helpers import ACME, BSC, INITECH
 
-MIGRATION = "Supported the migration from **Odoo 16 to Odoo 18**"
-MIGRATED = "Migrated and standardized ERP systems"
-COURSEWORK_ALT = r"\item Advanced coursework in \textbf{Distributed Systems, Cloud Computing, Functional Programming, Data Science}."
-MIGRATED_ITEM = r"\item Migrated and standardized ERP systems, enabling seamless integration across departments."
+MIGRATION = "Supported the migration from **Salesforce 16 to Salesforce 18**"
+MIGRATED = "Cleaned up and documented customer records"
+COURSEWORK_ALT = r"\item Advanced coursework in \textbf{Operating Systems, Computer Graphics, Compiler Design, Data Science}."
+MIGRATED_ITEM = r"\item Cleaned up and documented customer records, enabling shared reports across regions."
 
 
 def edit_bank(cv_repo, old: str, new: str) -> None:
@@ -28,7 +28,7 @@ def test_fixture_bank_shows_its_three_detected_groups(cv_repo):
     profile = load_profile(cv_repo, "technical")
     assert groups(profile) == [
         (BSC, ["Coursework: ", "Advanced cou"], "detected"),
-        (ACME, ["Fixed produc", "Fixed produc"], "detected"),
+        (ACME, ["Fixed displa", "Fixed displa"], "detected"),
         (INITECH, ["Automated wo", "Implemented "], "detected"),
     ]
     assert variant_groups(profile)[0]["ids"] == [bank_id(profile, BSC, "Coursework:"), bank_id(profile, BSC, "Advanced coursework")]
@@ -38,11 +38,11 @@ def test_marked_pair_is_a_variant_although_the_words_differ(cv_repo):
     assert load_profile(cv_repo, "technical").same_point(
         bank_id(load_profile(cv_repo, "technical"), INITECH, MIGRATION),
         bank_id(load_profile(cv_repo, "technical"), INITECH, MIGRATED)) is False
-    edit_bank(cv_repo, MIGRATED_ITEM, MIGRATED_ITEM + "\n% variant-of: Supported the migration from Odoo 16")
+    edit_bank(cv_repo, MIGRATED_ITEM, MIGRATED_ITEM + "\n% variant-of: Supported the migration from Salesforce 16")
     profile = load_profile(cv_repo, "technical")
     first, second = bank_id(profile, INITECH, MIGRATION), bank_id(profile, INITECH, MIGRATED)
     assert profile.same_point(first, second) is True and profile.same_point(second, first) is True
-    assert (INITECH, ["Supported th", "Migrated and"], "marked") in groups(profile)
+    assert (INITECH, ["Supported th", "Cleaned up a"], "marked") in groups(profile)
     assert len(groups(profile)) == 4
 
     bank = {b["id"]: b for e in bank_json(profile)["entries"] for b in e["bullets"]}
@@ -58,7 +58,7 @@ def test_look_alike_can_be_declared_distinct(cv_repo):
 
 
 def test_not_a_variant_can_name_the_one_bullet_it_is_distinct_from(cv_repo):
-    edit_bank(cv_repo, COURSEWORK_ALT, COURSEWORK_ALT + "\n% not-a-variant: Coursework: Distributed Systems")
+    edit_bank(cv_repo, COURSEWORK_ALT, COURSEWORK_ALT + "\n% not-a-variant: Coursework: Operating Systems")
     profile = load_profile(cv_repo, "technical")
     assert profile.same_point(bank_id(profile, BSC, "Coursework:"), bank_id(profile, BSC, "Advanced coursework")) is False
 
@@ -66,7 +66,7 @@ def test_not_a_variant_can_name_the_one_bullet_it_is_distinct_from(cv_repo):
 @pytest.mark.parametrize("marker, reason", [
     ("% variant-of: No bullet starts like this", "no other bullet of this entry starts with"),
     ("% variant-of:", "needs the first words"),
-    ("% variant-of: Migrated and standardized", "no other bullet of this entry starts with"),       # itself
+    ("% variant-of: Cleaned up and documented", "no other bullet of this entry starts with"),       # itself
 ])
 def test_marker_that_points_nowhere_is_an_error_with_file_and_line(cv_repo, marker, reason):
     edit_bank(cv_repo, MIGRATED_ITEM, MIGRATED_ITEM + "\n" + marker)
@@ -85,8 +85,8 @@ def test_settings_health_lists_the_groups_per_category(client, cv_repo):
     technical = client.get("/api/settings/health").json()["profiles"][0]
     assert [(g["entry"], g["source"], len(g["texts"])) for g in technical["variant_groups"]] == [
         ("Example University · B.Sc. Computer Science", "detected", 2),
-        ("Working Student Engineering Support · Acme Motors", "detected", 2),
-        ("Working Student: Technical Project Manager · Initech GmbH", "marked", 2),
-        ("Working Student: Technical Project Manager · Initech GmbH", "detected", 2),
+        ("Working Student Web Support · Acme Motors", "detected", 2),
+        ("Working Student: CRM Project Assistant · Initech GmbH", "marked", 2),
+        ("Working Student: CRM Project Assistant · Initech GmbH", "detected", 2),
     ]
-    assert technical["variant_groups"][2]["texts"][1].startswith("Migrated and standardized ERP systems")
+    assert technical["variant_groups"][2]["texts"][1].startswith("Cleaned up and documented customer records")

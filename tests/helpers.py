@@ -28,8 +28,8 @@ from tests.conftest import make_client, make_deps
 
 # ---- profile ------------------------------------------------------------------------------
 
-ACME = "work-working-student-engineering-support-acme-motors"
-INITECH = "work-working-student-technical-project-manager-initech-gmbh"
+ACME = "work-working-student-web-support-acme-motors"
+INITECH = "work-working-student-crm-project-assistant-initech-gmbh"
 PM = "work-project-manager-example-university"
 MSC = "education-example-university-m-sc-computer-science"
 BSC = "education-example-university-b-sc-computer-science"
@@ -64,6 +64,7 @@ def with_provider(deps) -> FakeProvider:
 
 # ---- applications -------------------------------------------------------------------------
 
+BERLIN = {"alert_places": ["Berlin", "Potsdam", "Teltow"], "alert_remote": True}       # a saved Profile: these cities, or remote in Germany
 MUELLER = "Müller & Söhne GmbH"
 def snapshot(folder: Path) -> dict[str, str]:
     """Every file of a folder → the hash of its bytes: two snapshots are equal when nothing was written."""
@@ -118,7 +119,7 @@ def start_items(client) -> list[str]:
 
 # ---- api projects -------------------------------------------------------------------------
 
-SAID = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+SAID = ("built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT, "
         "Python, scikit-learn")
 NEW = "projects-end-to-end-pipeline"
 def northwind(client) -> int:
@@ -149,16 +150,16 @@ def version_of(client, version_id) -> dict:
 # ---- replace project ----------------------------------------------------------------------
 
 SECTION = {"target": "entry", "section": "AI Projects"}
-GERMAN_PROJECT = {"title": "RAG Assistant for German Public Documents", "subtitle": "Applied AI / RAG (Planned)",
-          "bullets": ["Planned a **RAG assistant** in Python over public German documents, with an evaluation set and simple "
+GERMAN_PROJECT = {"title": "RAG Assistant for Library Catalogues", "subtitle": "Applied AI / RAG (Planned)",
+          "bullets": ["Planned a **RAG assistant** in Python over open library catalogues, with an evaluation set and simple "
                       "monitoring, containerized with **Docker** and deployed on **Kubernetes**; not yet built."]}
-CAR = {"title": "Car Recommendation and RAG Chatbot", "subtitle": "Data Science / RAG (Planned)",
-       "bullets": ["Planned a **RAG chatbot** in Python that guides users of a used-car platform and answers their questions "
-                   "from vehicle listings, with an evaluation set and monitoring; not yet built.",
-                   "Designed a **recommendation model** that suggests the best-matching cars for each user from preferences "
-                   "and listing data, covering data analysis, model training, and evaluation."]}
+CAR = {"title": "Recipe Recommendation and RAG Chatbot", "subtitle": "Data Science / RAG (Planned)",
+       "bullets": ["Planned a **RAG chatbot** in Python that guides users of a cooking website and answers their questions "
+                   "from recipe pages, with an evaluation set and monitoring; not yet built.",
+                   "Designed a **recommendation model** that suggests the best-matching recipes for each user from preferences "
+                   "and recipe data, covering data analysis, model training, and evaluation."]}
 ASKED = "could you maybe suggest some projects that fulfill the requirements of this job position."
-GERMAN_ID, CAR_ID = "projects-rag-assistant-for-german-public-documents", "projects-car-recommendation-and-rag-chatbot"
+GERMAN_ID, CAR_ID = "projects-rag-assistant-for-library-catalogues", "projects-recipe-recommendation-and-rag-chatbot"
 def project_from_chat(client, lead_id, chat: str, project: dict) -> dict:
     """What the project chat ends in: the user's message, the entry made from it, written into the bank."""
     draft = draft_of(client, lead_id, said=chat)
@@ -296,9 +297,9 @@ def write_letter(client, lead_id, language="en", comment=""):
 LETTER_LEAD = LeadInfo(company="Müller & Söhne GmbH", title="Werkstudent (m/w/d) KI/Agenten", label="AI Automation",
                 location="Berlin, hybrid; 20 h")
 OPENING = "I am applying for the Werkstudent KI/Agenten position at Müller & Söhne GmbH."
-AGENTS = ("At Acme Motors I built AI agents with Claude Code that automate repetitive support workflows and "
-          "reduced manual effort by 50%.")
-ODOO = "At Initech GmbH I engineered a custom Odoo module that reduced manual data entry by 90%."
+AGENTS = ("At Acme Motors I built AI agents with Claude Code that automate recurring invoice checks and "
+          "reduced review effort by 50%.")
+SALESFORCE = "At Initech GmbH I engineered a custom Salesforce module that reduced manual price updates by 90%."
 MOTIVE = "I would like to bring this experience to your team. I am available for an interview at any time."
 def letter(*paragraphs, greeting="Dear Müller & Söhne team,", closing="Kind regards,\nAlex Example", language="en"):
     return {"language": language, "greeting": greeting, "paragraphs": list(paragraphs), "closing": closing}
@@ -462,7 +463,7 @@ ANALYSIS = {
     "working_student": "yes", "working_student_evidence": "Werkstudent (m/w/d) Plattform, 16–20 h/Woche",
     "hours_per_week": "16–20", "languages_required": ["German", "English"],
     "must_have": ["Python", "REST APIs", "Kubernetes"], "nice_to_have": ["Functional programming"],
-    "keywords": ["Python", "airflow", "Kubernetes", "REST API", "Functional Programming", "python"],
+    "keywords": ["Python", "airflow", "Kubernetes", "REST API", "Compiler Design", "python"],
     "matched": ["Python", "REST APIs"], "gaps": ["Kubernetes"], "score": 140,
     "category_suggestion": "technical", "red_flags": [], "summary": "Good match on Python and APIs; no Kubernetes.",
 }
@@ -765,9 +766,9 @@ def _schemas(node: dict):
 
 # ---- real run v7 --------------------------------------------------------------------------
 
-V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the data cleaning on "
+V7 = ("change the section name from AI-projects to projects, and add an end to end pipeline to test the image sorting on "
       "machine learning models. and search for some data quality projects that could fit here and add them.")
-PIPELINE = ("built an end-to-end pipeline that tests data cleaning impact on ML models downstream, extending REIN, "
+PIPELINE = ("built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT, "
             "Python, scikit-learn")
 TARGET = {"target": "entry", "section": "AI Projects"}
 
