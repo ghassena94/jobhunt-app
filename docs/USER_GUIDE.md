@@ -150,12 +150,14 @@ is also found inside a word ("steuer" in "Steuerberatung").
 - **Change them** in **Settings → Your targets**: name, words, order (the first one that matches gets the job), themes.
   When a change moves jobs, JobHunt first says how many and from where to where, and saves after your yes. A new name or
   a changed theme moves nothing. Deleting a target deletes no job, no CV and no application.
-- **Search words for job alerts**: what the alert guide puts behind "Werkstudent" in the search links of this target, for
-  example "Steuern". Empty: the target has no link of its own.
+- **Search words for job alerts**: what the alert guide puts behind "Werkstudent" ("working student" outside Germany,
+  Austria and Switzerland) in the search links of this target, for example "Steuern". A new target takes its name when you
+  leave them empty; empty them later and the target has no link of its own.
 - **Sort again** (in the same place) puts all jobs where the saved targets say, archived ones too.
 - **Themes** are the planets around a target. A job is on the first theme with a word in its title, else on "Other roles".
 - **A starting CV of its own**: every CV starts from `application_cvs/base_cv.tex`. If one target needs another start, put
-  a file at `data/cv_repo/application_cvs/<target>/base_cv.tex`, where `<target>` is its name in small letters with dashes when you made it.
+  a file at `data/cv_repo/application_cvs/<target>/base_cv.tex`, where `<target>` is the
+  target's `key` in `data/settings/config.json` (its first name in small letters with dashes).
 - **Move a job** with the list beside its place in the job's header, or with **Move it there** on the Fit tab when the AI
   suggests another target. A job you moved stays there.
 - If you used JobHunt before there were targets, your three categories Technical, Hybrid and Business / IS are your targets

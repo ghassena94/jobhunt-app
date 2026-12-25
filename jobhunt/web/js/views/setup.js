@@ -162,5 +162,5 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('jobhunt:login', e => { if (root && document.getElementById('setup-page') && open === 'ai') useAi(e.detail); });
 document.addEventListener('jobhunt:targets', () => { G = null; if (root && document.getElementById('setup-page')) after(); });
-document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('setup-page')) after(); });
+document.addEventListener('jobhunt:profile', () => { G = null; if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:leads', () => { if (root && document.getElementById('setup-page')) after(); });

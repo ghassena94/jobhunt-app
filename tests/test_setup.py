@@ -236,3 +236,13 @@ def test_the_alert_guide_has_a_search_for_every_target_with_search_words(fresh):
     assert [link["url"] for link in stepstone["searches"][2]["links"]] == [
         "https://www.stepstone.de/jobs/werkstudent-ux-design/in-berlin", "https://www.stepstone.de/jobs/werkstudent-ux-design/in-koeln"]
     assert "“Werkstudent Steuern”" in glassdoor["how"]
+
+
+def test_search_words_stepstone_can_not_spell_have_no_link_there():
+    from jobhunt.alertguide import alert_guide
+    from jobhunt.candidate import CandidateProfile
+    from jobhunt.targets import Target
+    targets = [Target(key=k, name=k, keywords=["word"], search=s) for k, s in (("a", "Ingénierie"), ("b", "Кадры"))]
+    linkedin, _, stepstone, _ = alert_guide(CandidateProfile(places=("Berlin",), remote_country="Germany"), targets)["platforms"]
+    assert [s["name"] for s in linkedin["searches"]] == ["", "a", "b"] and [s["name"] for s in stepstone["searches"]] == ["", "a"]
+    assert stepstone["searches"][1]["links"][0]["url"].endswith("/jobs/werkstudent-ingenierie/in-berlin")

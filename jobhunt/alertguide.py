@@ -1,11 +1,12 @@
 """The job-alert guide of the first-run setup (step 5). JobHunt cannot create an Alert (ADR 0001): the candidate
 creates them on each Platform. This gives them a link to the Platform's job search prefilled from the Profile —
-"Werkstudent" and each city, and remote in the Profile's country; the same once more per Target with its search words — where the Platform takes the search in its address,
-and says how to turn that search into an alert. Pure: no I/O.
+"Werkstudent" and each city, and remote in the Profile's country; the same once more per Target with its search
+words — where the Platform takes the search in its address, and says how to turn that search into an alert. Pure: no I/O.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Sequence
 from urllib.parse import quote, urlencode
 
@@ -22,7 +23,8 @@ def _keyword(candidate: CandidateProfile) -> str:
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.casefold().translate(_UMLAUT)).strip("-")
+    plain = unicodedata.normalize("NFKD", text.casefold().translate(_UMLAUT)).encode("ascii", "ignore").decode()      # é → e
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
 
 
 def _linkedin(keyword: str, place: str, remote: bool = False) -> str:
@@ -56,7 +58,7 @@ def alert_guide(candidate: CandidateProfile, targets: Sequence[Target] = ()) -> 
     keyword, country = _keyword(candidate), candidate.remote_country
     places = [p for p in candidate.places if p.strip()]
 
-    def searches(link, remote=None) -> list[dict[str, Any]]:
+    def searches(link, remote=None, targets=targets) -> list[dict[str, Any]]:
         return [{**s, "links": [{"label": place, "url": link(s["keyword"], place)} for place in places]
                  + ([{"label": f"Remote in {country}", "url": remote(s["keyword"])}] if remote and candidate.remote else [])}
                 for s in _searches(candidate, targets)]
@@ -71,10 +73,10 @@ def alert_guide(candidate: CandidateProfile, targets: Sequence[Target] = ()) -> 
          "how": "Open a link, then create the job alert: “Get new jobs for this search by e-mail” (or the bell), with your Gmail address."},
     ]
     if country.casefold() in ("germany", "deutschland"):
-        platforms.append({"name": "StepStone", "optional": True, "searches": searches(_stepstone),
+        platforms.append({"name": "StepStone", "optional": True, "searches": searches(_stepstone, targets=[t for t in targets if _slug(t.search)]),      # its address holds a-z only
                           "how": "Open a link, then “Jobagent erstellen” / “Create job alert”. Its sender info@jobagent.stepstone.de "
                                  "must be in your Gmail filter too."})
-    platforms.append({"name": "Glassdoor", "optional": True, 
+    platforms.append({"name": "Glassdoor", "optional": True,
                       "searches": [{"name": "", "keyword": keyword, "links": [{"label": "Glassdoor job search", "url": "https://www.glassdoor.de/Job/index.htm"}]}],
                       "how": f"Glassdoor takes no search in its address: search {_listed(_searches(candidate, targets))} and your city there, then switch on "
                              "“Create job alert”."})

@@ -7,7 +7,7 @@ import { loadAll, state, targets } from './state.js';
 
 const MOST = 5;
 let D = null, saved0 = '';           // the draft: [{ key, name, words, search, themes: [{ key, name, words }] }], and what it was when it was made
-let busy = '', error = '', note = '';
+let busy = '', error = '', note = '', seen = true;       // `seen`: the message was on the page
 const openThemes = new Set();       // the targets (by their place in the draft) whose themes are shown
 
 const draftOf = list => list.map(t => ({ key: t.key || null, name: t.name, words: t.keywords.join(', '), search: t.search ?? '',
@@ -37,7 +37,7 @@ function targetHtml(t, i, list) {
         <button class="btn small" data-target-do="drop" data-t="${i}">Delete</button></span></div>
     <label class="wide">Words in the titles of such jobs, separated by commas
       <textarea class="inp" rows="2" data-t="${i}" data-is="words" placeholder="e.g. steuer, tax, audit, wirtschaftsprüf">${esc(t.words)}</textarea></label>
-    <label class="wide">Search words for job alerts (JobHunt puts “Werkstudent” before them)
+    <label class="wide">Search words for job alerts (JobHunt puts “Werkstudent” or “working student” before them)
       <input class="inp" data-t="${i}" data-is="search" maxlength="60" placeholder="${t.key ? 'none: no alert link of its own' : 'the name, if you leave this empty'}" value="${esc(t.search)}"></label>
     ${own ? '<p class="note">It has a starting CV of its own.</p>' : ''}
     <details data-themes-of="${i}" ${openThemes.has(i) ? 'open' : ''}><summary>Themes <span class="count">${t.themes.length || 'only “Other roles”'}</span></summary>
@@ -50,13 +50,15 @@ function targetHtml(t, i, list) {
 export function targetsEditor({ settings = false } = {}) {
   const list = draft(), ai = state.meta?.provider?.connected, cv = state.meta?.workspace?.state === 'ready';
   const full = list.length >= MOST, why = !ai ? 'Connect an AI first' : !cv ? 'Upload your CV first' : full ? `${MOST} targets are the most` : 'One AI request; you see the result before it is saved';
+  seen = true;
   return `<div data-targets-editor="${settings ? 'settings' : 'setup'}">
     <p class="note">A target is a kind of work you look for, in your own words. A new job goes to the first target with one of its words in the title, so put the most important one first. A job that matches none is under “Other jobs”.</p>
     ${error ? `<div class="errbox">${esc(error)}</div>` : ''}${note ? `<div class="okbox">${esc(note)}</div>` : ''}
-    <div class="targets">${list.map(targetHtml).join('')}</div>
+    <div class="targets" ${busy === 'save' ? 'inert' : ''}>${list.map(targetHtml).join('')}</div>
     <div class="acts"><button class="btn ${list.length ? '' : 'pri'}" data-target-do="suggest" title="${esc(why)}" ${busy || !ai || !cv || full ? 'disabled' : ''}>${busy === 'suggest' ? 'Reading your CV…' : '✨ Suggest from my CV'}</button>
       <button class="btn" data-target-do="add" ${busy || full ? 'disabled' : ''}>+ Add a target</button>
       ${list.length || targets().length ? `<button class="btn pri" data-target-do="save" ${busy || !typed() ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save targets'}</button>` : ''}
+      <button class="btn" data-target-do="undo" ${typed() ? '' : 'hidden'} ${busy ? 'disabled' : ''}>Discard changes</button>
       ${settings && targets().length ? `<button class="btn" data-target-do="sort" title="Sort all jobs by the saved targets again" ${busy ? 'disabled' : ''}>Sort again</button>` : ''}</div>
     ${!list.length && (!ai || !cv) ? `<p class="note">${!ai ? 'Without an AI you can still add a target by hand: a name and a few words.' : 'Upload your CV to get suggestions, or add a target by hand.'}</p>` : ''}
     <p class="note">A short word such as “SAP” must stand alone in the title; a word of five or more letters is also found inside another (“steuer” in “Steuerberatung”). Jobs you moved by hand stay where they are.</p></div>`;
@@ -80,9 +82,10 @@ async function confirmed(call, ok) {
 }
 
 async function run(what, work) {
+  if (busy) return;
   busy = what; error = ''; note = ''; redraw();
   try { await work(); } catch (e) { error = e.message; }
-  busy = ''; redraw();
+  busy = ''; seen = false; redraw();
 }
 
 async function saved(text, keep = false) {          // `keep`: what is typed and not saved stays
@@ -94,6 +97,7 @@ async function saved(text, keep = false) {          // `keep`: what is typed and
 }
 
 const DO = {
+  undo: () => { D = null; openThemes.clear(); },
   add: () => { draft().push(empty()); },
   drop: i => { draft().splice(i, 1); openThemes.clear(); },
   up: i => { const l = draft(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; openThemes.clear(); },
@@ -108,6 +112,7 @@ async function suggest() {
     const r = await api('POST', '/targets/suggest', { have });
     if (!r.targets.length) { note = 'The AI found no further target in your CV.'; return; }
     D = [...draft().filter(t => t.name.trim() || t.words.trim()), ...draftOf(r.targets)].slice(0, MOST);
+    openThemes.clear();
     note = `${r.targets.length === 1 ? 'One suggestion' : `${r.targets.length} suggestions`} from your CV. Change what you like, then press Save targets.`;
   });
 }
@@ -133,7 +138,8 @@ document.addEventListener('input', e => {
   const t = draft()[el.dataset.t], at = el.dataset.theme === undefined ? t : t.themes[el.dataset.theme];
   at[el.dataset.is] = el.value;
   const save = el.closest('[data-targets-editor]').querySelector('[data-target-do="save"]');
-  if (save) save.disabled = !typed();
+  if (save) save.disabled = !!busy || !typed();
+  el.closest('[data-targets-editor]').querySelector('[data-target-do="undo"]').hidden = !typed();
 });
 document.addEventListener('toggle', e => {
   const i = e.target.dataset?.themesOf;
@@ -151,5 +157,5 @@ document.addEventListener('click', e => {
   redraw();
   if (what === 'add') [...document.querySelectorAll('[data-target-card] .thead input')].at(-1)?.focus();
 });
-// another page and back: the draft is still there, an old message is not
-window.addEventListener('hashchange', () => { error = ''; note = ''; });
+// another page and back: the draft is still there, a message that was read is not
+window.addEventListener('hashchange', () => { if (seen) { error = ''; note = ''; } });

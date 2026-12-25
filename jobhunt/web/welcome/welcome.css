@@ -1,5 +1,5 @@
 /* The landing page: one sky behind everything (welcome.js), the text in front of it. */
-:root{color-scheme:dark;--bg:#07080a;--text:#f4f6f2;--soft:#c3cac0;--accent:#9cee69;--ink:#0f1a07;--tech:#9cee69;--hyb:#6ec8ff;--bus:#ffb86b;--line:#ffffff24;--gut:max(6vw,20px)}
+:root{color-scheme:dark;--bg:#07080a;--text:#f4f6f2;--soft:#c3cac0;--accent:#9cee69;--ink:#0f1a07;--bus:#ffb86b;--line:#ffffff24;--gut:max(6vw,20px)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;background:var(--bg)}
 body{margin:0;color:var(--text);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}

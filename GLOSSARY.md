@@ -35,7 +35,7 @@ _Avoid_: last seen, repost date
 ## The candidate
 
 **Target**:
-A kind of work the candidate is looking for, in their own words ("Data analyst", "Tax & audit"), with the keywords that sort the **Jobs** by title and its own **Themes**. The candidate has none to five, the most important first: the first Target with a keyword in the title gets the Job, and a Job no Target matches is one of the "Other jobs". A Job the candidate moved by hand stays where they put it. Without any Target every Job is under "All jobs".
+A kind of work the candidate is looking for, in their own words ("Data analyst", "Tax & audit"), with the keywords that sort the **Jobs** by title and its own **Themes**, and the search words for its job alerts. The candidate has none to five, the most important first: the first Target with a keyword in the title gets the Job, and a Job no Target matches is one of the "Other jobs". A Job the candidate moved by hand stays where they put it. Without any Target every Job is under "All jobs".
 _Avoid_: category, field, track, sun (that is only how the Universe page draws it)
 
 **Starting CV**:
