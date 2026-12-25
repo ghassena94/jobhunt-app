@@ -7,7 +7,7 @@ import { FOCAL, SUN_COLOR, aim, buildScene, eyeOf, flyer, gateLine, move, orbitL
 import { FLOATS, ORBIT_POINTS, painter } from '../universe/gl.js';
 import { CATEGORY, inWindow, isApplied, state } from '../state.js';
 
-const WINDOWS = [['7d', '7 days'], ['30d', '30 days'], ['all', 'All']];
+const WINDOWS = [['7d', '7 days'], ['14d', '14 days'], ['30d', '30 days'], ['all', 'All']];
 let since = '30d';                                   // this page's own window: the filters of All jobs stay as they are
 let ui = null;                                       // the sky on the page: { root, scene, cam, … }; null when it is not shown
 const still = matchMedia('(prefers-reduced-motion: reduce)');
