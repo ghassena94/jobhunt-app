@@ -49,6 +49,10 @@ $('#copy').addEventListener('click', async e => {
   setTimeout(() => { b.textContent = 'Copy'; }, 1800);
 });
 
+const bar = () => $('header').classList.toggle('on', scrollY > 24);
+addEventListener('scroll', bar, { passive: true });
+bar();
+
 // ---- the sky ----
 const JOBS = [
   ['technical', 'Software', 17], ['technical', 'AI', 11], ['technical', 'Cloud', 6], ['technical', 'Security', 3],
@@ -83,12 +87,24 @@ function start() {
     const sun = sunOf[p.system].pos;
     return { at: p.pos, yaw: Math.atan2(sun[0] - p.pos[0], sun[2] - p.pos[2]) + turn, pitch, dist: p.r * far, shift: [-x, y] };
   };
+  // The right end of a section's text; a planet beside it, as large as the room there allows.
+  const FEATURED = { hero: () => planet('data'), cv: () => planet(chosen), track: () => planet('ai'), yours: () => planet('software'), launch: () => sunOf.business };
+  const edgeOf = stop => stop === 'launch' ? 0 : sections.find(s => s.dataset.stop === stop).querySelector('.copy').getBoundingClientRect().right;
+  function beside(p, turn, pitch, stop) {
+    const from = edgeOf(stop), room = w - from, px = Math.min(room * .34, h * .31);
+    return near(p, turn, pitch, FOCAL * h / 2 / px, (from + room * .54) * 2 / w - 1, .03);
+  }
   const STOPS = {
-    hero: slim => near(planet('data'), 1.3, .16, slim ? 9 : 5.6, slim ? .1 : .5, slim ? -.42 : .04),
-    map: slim => { const a = aim(scene, '', canvas.width / canvas.height); return { ...a, yaw: .1, dist: a.dist * (slim ? .8 : 1.2), shift: slim ? [0, .62] : [-.42, .05] }; },
-    cv: slim => near(planet(chosen), 1.05, .22, 3.1, slim ? 0 : .1, slim ? .9 : 1.15),
+    hero: slim => slim ? near(planet('data'), 1.3, .16, 9, .1, -.42) : beside(planet('data'), 1.3, .16, 'hero'),
+    map: slim => {
+      const a = aim(scene, '', slim ? w / h : 2);
+      if (slim) return { ...a, yaw: .1, dist: a.dist * .8, shift: [0, .62] };
+      const from = edgeOf('map'), room = w - from;                                 // the three systems in the room beside the text
+      return { ...a, yaw: .1, dist: a.dist * Math.max(1, 1.25 * h / room), shift: [1 - (from + room * .52) * 2 / w, .05] };
+    },
+    cv: slim => near(planet(chosen), 1.05, .22, 3.1, slim ? 0 : .1, slim ? .9 : 1.4),
     track: slim => near(planet('ai'), 1.2, .3, slim ? 9 : 7, .62, slim ? -.84 : -.5),
-    yours: slim => near(planet('software'), 1.0, .3, slim ? 10 : 6.4, slim ? .2 : .5, slim ? -.7 : .02),
+    yours: slim => slim ? near(planet('software'), 1.0, .3, 10, .2, -.7) : beside(planet('software'), 1.0, .3, 'yours'),
     launch: slim => near(sunOf.business, -2.2, .12, slim ? 5 : 3.6, 0, slim ? 1.15 : 1.3),                   // a sunrise
   };
 
@@ -104,6 +120,7 @@ function start() {
 
   let t = 0, last = performance.now(), cam = null, eyeWas = null, sharp = 1.75, pace = .016, frames = 0, w = 0, h = 0, dpr = 1;
   const mouse = [0, 0], lean = [0, 0];
+  let edge = 0, stars = [];                              // where the text ends, and the bodies of the two stops around the page
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse[0] = e.clientX / innerWidth - .5; mouse[1] = e.clientY / innerHeight - .5; } }, { passive: true });
   addEventListener('scroll', () => { stale = true; }, { passive: true });
   addEventListener('resize', () => { stale = true; });
@@ -112,6 +129,8 @@ function start() {
   function look(dt) {
     const [i, j, k] = way(), slim = w <= 860;
     const a = STOPS[sections[i].dataset.stop](slim), b = STOPS[sections[j].dataset.stop](slim);
+    edge = slim ? 0 : mix(edgeOf(sections[i].dataset.stop), edgeOf(sections[j].dataset.stop), k);
+    stars = [[i, 1 - k], [j, k]].map(([n, part]) => [FEATURED[sections[n].dataset.stop]?.(), clamp(part * 3 - .5, 0, 1)]);
     const rise = Math.sin(k * Math.PI) * (i === j ? 0 : .55);                       // out a little on the way, so it never flies through a sun
     const to = { at: a.at.map((v, n) => mix(v, b.at[n], k)), yaw: mix(a.yaw, turnTo(a.yaw, b.yaw), k), pitch: mix(a.pitch, b.pitch, k),
                  dist: Math.exp(mix(Math.log(a.dist), Math.log(b.dist), k) + rise), shift: a.shift.map((v, n) => mix(v, b.shift[n], k)) };
@@ -128,12 +147,15 @@ function start() {
     for (const b of bodies) { b.at = project(b.pos, eye, view, w, h); if (b.at.depth > .3) seen.push(b); }
     seen.sort((a, b) => b.at.depth - a.at.depth);
     seen.forEach((b, i) => {
-      const at = i * FLOATS;
+      const at = i * FLOATS, px = b.r * b.at.unit;
+      // nothing bright behind the words, and no sun that fills the page on the way past
+      const own = Math.max(...stars.map(([body, part]) => body === b ? part : 0));
+      const clear = Math.max(own, clamp((b.at.x - px * (b.kind === 'sun' ? 1.6 : 1.1) - edge) / 60 + (edge ? 0 : 99), 0, 1) * clamp(2 - px / (h * .16), 0, 1));
       if (b.kind === 'moon') {
         const sun = sunOf[b.planet.system], ink = SUN_COLOR[sun.system], fresh = b.job.alert_age <= 7;
-        data.set([...b.pos, Math.max(b.r, (fresh ? 1.25 : .8) / b.at.unit), ...ink, 2, ...ink, b.job.id % 89, ...sun.pos, fresh ? 1 : 0, clamp(1.2 - b.at.depth / 160, .4, 1)], at);
-      } else if (b.kind === 'planet') data.set([...b.pos, b.r, ...b.paint[0], 1, ...b.paint[1], b.seed, ...sunOf[b.system].pos, b.ring ? 1 : 0, 1], at);
-      else data.set([...b.pos, b.r, ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], at);
+        data.set([...b.pos, Math.max(b.r, (fresh ? 1.25 : .8) / b.at.unit), ...ink, 2, ...ink, b.job.id % 89, ...sun.pos, fresh ? 1 : 0, clamp(1.2 - b.at.depth / 160, .4, 1) * clear], at);
+      } else if (b.kind === 'planet') data.set([...b.pos, b.r, ...b.paint[0], 1, ...b.paint[1], b.seed, ...sunOf[b.system].pos, b.ring ? 1 : 0, clear], at);
+      else data.set([...b.pos, b.r, ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, clear], at);
     });
     const speed = eyeWas && dt ? eye.E.map((v, n) => (v - eyeWas[n]) / dt) : [0, 0, 0], fast = Math.hypot(...speed), long = Math.min(.05, 5 / Math.max(fast, 1));
     eyeWas = eye.E;
@@ -143,7 +165,7 @@ function start() {
     for (const { el, body, w: wide } of labels) {
       const x = body.at.x - wide / 2, y = body.at.y + body.r * body.at.unit * (body.kind === 'sun' ? 1.5 : 1.15) + 4;
       const hidden = body.kind !== 'sun' && scene.some(s => Math.abs(s.sun.at.x - body.at.x) < wide / 2 + s.sun.r * s.sun.at.unit && Math.abs(s.sun.at.y - y - 8) < 10 + s.sun.r * s.sun.at.unit);
-      const free = names > 0 && !hidden && body.at.depth > 1 && !(w > 860 && x < w * .42) && !taken.some(r => x < r[0] + r[2] + 6 && x + wide + 6 > r[0] && Math.abs(y - r[1]) < 22);
+      const free = names > 0 && !hidden && body.at.depth > 1 && x > edge && !taken.some(r => x < r[0] + r[2] + 6 && x + wide + 6 > r[0] && Math.abs(y - r[1]) < 22);
       if (free) taken.push([x, y, wide]);
       el.style.opacity = free ? clamp(names, 0, 1) : 0;
       el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
