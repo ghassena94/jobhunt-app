@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobHunt: land your first interview</title>
+<meta name="description" content="JobHunt collects working-student jobs from your job alerts, makes a CV that fits each one and tracks every application. It runs on your own computer.">
+<meta name="theme-color" content="#07080a">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="names" aria-hidden="true"></div>
+
+<header>
+  <a class="logo" href="#top"><img src="../logo.svg" alt="" width="34" height="34">jobhunt</a>
+  <nav aria-label="On this page"><a href="#map">Universe</a><a href="#cv">CV</a><a href="#track">Tracking</a><a href="#yours">Privacy</a></nav>
+  <a class="btn" href="../">Open JobHunt</a>
+</header>
+
+<main id="text">
+  <section id="top" class="hero" data-stop="hero">
+    <div class="copy">
+      <h1>Land your first interview.</h1>
+      <p class="lead">JobHunt turns your job alerts into a universe of working-student jobs, makes a CV that fits each one and keeps track of every application.</p>
+      <p class="go"><a class="btn pri" href="#launch">Start JobHunt</a><a class="btn" href="#map">Take the flight</a></p>
+      <p class="small">Free and open source. Runs on your own computer.</p>
+    </div>
+  </section>
+
+  <section id="map" data-stop="map">
+    <div class="copy">
+      <h2>Your alerts become a map</h2>
+      <p>JobHunt reads the job-alert e-mails you already get and gives every job its place in the sky.</p>
+      <dl class="key">
+        <div><dt><i class="k-sun"></i>A sun</dt><dd>for each category: technical, hybrid and business</dd></div>
+        <div><dt><i class="k-planet"></i>A planet</dt><dd>for each theme, from AI to SAP</dd></div>
+        <div><dt><i class="k-moon"></i>A moon</dt><dd>for each job; the ones from this week glow</dd></div>
+      </dl>
+      <p class="small">Reads alerts from LinkedIn, Indeed, Glassdoor and StepStone. The jobs in this sky are made up.</p>
+    </div>
+  </section>
+
+  <section id="cv" data-stop="cv">
+    <div class="copy">
+      <h2>One CV for every planet</h2>
+      <p>Paste a posting and the AI builds a one-page CV from your own bullet points. Every change it makes is listed, so you know what you are sending.</p>
+      <div class="pick" role="group" aria-label="Choose a job to see its CV">
+        <button type="button" data-job="data" aria-pressed="true">Data analytics</button>
+        <button type="button" data-job="software" aria-pressed="false">Software</button>
+        <button type="button" data-job="sap" aria-pressed="false">SAP</button>
+      </div>
+      <h3>What changed</h3>
+      <ul id="changes" aria-live="polite">
+        <li>Moved the dashboard bullet to the top</li>
+        <li>Put SQL and Python first in the skills</li>
+        <li>Left out the help-desk bullet</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="paper" id="paper">
+        <p class="name">Alex Example</p>
+        <p class="role" id="role">Working student, data analytics</p>
+        <h4>Experience</h4>
+        <ul id="bullets">
+          <li>Built a <mark>dashboard</mark> that shows weekly sales to three teams</li>
+          <li>Cleaned customer <mark>data</mark> with <mark>Python</mark> and documented the rules</li>
+          <li>Wrote <mark>SQL</mark> checks that find missing orders</li>
+        </ul>
+        <h4>Skills</h4>
+        <p id="skills"><mark>SQL</mark>, <mark>Python</mark>, Git, Excel</p>
+      </div>
+      <figcaption>A made-up CV. Marked words also stand in the posting.</figcaption>
+    </figure>
+  </section>
+
+  <section id="track" data-stop="track">
+    <div class="copy">
+      <h2>Always know what is next</h2>
+      <p>Today shows what needs you: a follow-up that is due, a deadline this week, an application ready to send.</p>
+    </div>
+    <ol class="path">
+      <li><b>To apply</b><span>CV and cover letter are ready to download</span></li>
+      <li><b>Applied</b><span>You sent it; a follow-up date is set</span></li>
+      <li><b>Interview</b><span>A prep sheet helps you get ready</span></li>
+      <li><b>Offer</b><span>You have landed</span></li>
+    </ol>
+  </section>
+
+  <section id="yours" data-stop="yours">
+    <div class="copy">
+      <h2>Your data stays in your orbit</h2>
+      <dl class="facts">
+        <div><dt>On your computer</dt><dd>Your CV, jobs and passwords are kept in one folder on your machine. There is no JobHunt account.</dd></div>
+        <div><dt>With your own AI</dt><dd>Use your Claude or ChatGPT subscription, or an Anthropic API key. Your CV and the posting go to the AI you chose, and nowhere else.</dd></div>
+        <div><dt>Under your control</dt><dd>JobHunt never applies for you. You read every document and send it yourself.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="launch" data-stop="launch">
+    <div class="copy">
+      <h2>Ready for launch</h2>
+      <p>You need Git and Docker. The first start takes a few minutes.</p>
+      <div class="term"><pre id="cmd" tabindex="0">git clone https://github.com/ghassena94/jobhunt-app.git
+cd jobhunt-app
+docker compose up -d</pre><button type="button" class="btn" id="copy">Copy</button></div>
+      <p>Then open <a href="http://127.0.0.1:8765">127.0.0.1:8765</a> and follow the five setup steps.</p>
+      <p class="go"><a class="btn pri" href="../">Open JobHunt</a><a class="btn" href="https://github.com/ghassena94/jobhunt-app/blob/master/docs/SETUP.md">Read the setup guide</a></p>
+    </div>
+  </section>
+</main>
+
+<footer><span class="logo"><img src="../logo.svg" alt="" width="26" height="26">jobhunt</span><a href="https://github.com/ghassena94/jobhunt-app">Source on GitHub</a><a href="https://github.com/ghassena94/jobhunt-app/blob/master/docs/USER_GUIDE.md">User guide</a><span>MIT licence</span></footer>
+<script type="module" src="welcome.js"></script>
+</body>
+</html>

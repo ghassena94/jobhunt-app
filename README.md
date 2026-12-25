@@ -1,3 +1,5 @@
+<img src="jobhunt/web/logo.svg" alt="" width="72">
+
 # JobHunt
 
 Local web app for a working-student job hunt: Jobs come from the job-alert e-mails of LinkedIn, Indeed,
@@ -18,7 +20,7 @@ cd jobhunt-app
 docker compose up -d          # the first time builds the image: a few minutes
 ```
 
-Open <http://127.0.0.1:8765>. **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
+Open <http://127.0.0.1:8765> (what JobHunt does, as a flight through space: <http://127.0.0.1:8765/welcome/>). **New here? Start with the short [setup guide](docs/SETUP.md).** The full manual is
 [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 A first start opens **Set up JobHunt** — five steps, each can be skipped and done later (Settings → Setup steps):
