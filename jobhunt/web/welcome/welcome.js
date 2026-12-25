@@ -1,5 +1,6 @@
 // The landing page: the Universe's own engine (../js/universe) with made-up jobs, flown by scrolling. Each section has a
-// stop — what the camera looks at and from where — and the scroll position is the way between two stops.
+// stop — what the camera looks at and from where — and the camera flies one curve through all of them. The text and the
+// camera follow the same eased scroll position, so they move as one.
 import { chart } from '../js/universe/themes.js';
 import { FOCAL, SUN_COLOR, aim, buildScene, eyeOf, move, orbitLine, project } from '../js/universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../js/universe/gl.js';
@@ -74,7 +75,7 @@ function start() {
     el.textContent = body.kind === 'sun' ? SUN_NAMES[body.system] : body.name;
     el.className = body.kind === 'sun' ? `sun ${body.system}` : '';
     $('#names').append(el);
-    return { el, body, w: el.offsetWidth };
+    return { el, body, w: el.offsetWidth, ink: 0 };
   });
 
   // A stop near a planet: from its lit side (`turn` away from its sun), `far` planet radii off, `x` and `y` where on the
@@ -92,17 +93,37 @@ function start() {
     launch: slim => near(sunOf.business, -2.2, .12, slim ? 5 : 3.6, 0, slim ? 1.15 : 1.3),                   // a sunrise
   };
 
-  // Where the page is between two sections: a rest at each, a flight between.
-  function way() {
-    const mid = innerHeight / 2, at = sections.map(s => { const r = s.getBoundingClientRect(); return r.top + r.height / 2 - mid; });
-    let i = at.findLastIndex(v => v <= 0);
-    if (i < 0) return [0, 0, 0];
-    if (i === at.length - 1) return [i, i, 0];
-    const k = clamp((-at[i] / (at[i + 1] - at[i]) - .15) / .7, 0, 1);
-    return [i, i + 1, still.matches ? Math.round(k) : k * k * (3 - 2 * k)];
+  // A stop as a row of numbers, so that the flight can mix them: at (3), yaw, pitch, distance (log), shift (2).
+  const YAW = 3, DIST = 5;
+  const row = s => [...s.at, s.yaw, s.pitch, Math.log(s.dist), ...s.shift];
+  const pose = r => ({ at: r.slice(0, 3), yaw: r[YAW], pitch: r[4], dist: Math.exp(r[DIST]), shift: r.slice(6) });
+
+  // The camera at the scroll position `y`: a curve through the middle of every section. It slows down at a stop but never
+  // stands still there, and it never changes speed or direction with a jerk.
+  const turns = [];
+  let cv = null;
+  function fly(y, slim, dt) {
+    const mid = h / 2 - scrollY, x = sections.map(s => { const r = s.getBoundingClientRect(); return r.top + r.height / 2 - mid; });
+    const rows = sections.map(s => row(STOPS[s.dataset.stop](slim))), c = sections.findIndex(s => s.dataset.stop === 'cv');
+    const e = !cv || still.matches ? 1 : 1 - Math.exp(-dt * 4);                      // another job chosen: glide to its planet
+    cv = rows[c] = rows[c].map((v, n) => cv ? mix(cv[n], n === YAW ? turnTo(cv[n], v) : v, e) : v);
+    const i = clamp(x.findLastIndex(v => v <= y), 0, x.length - 2), k = clamp((y - x[i]) / (x[i + 1] - x[i]), 0, 1);
+    for (let n = 0; n < rows.length - 1; n++) {                                     // turn the short way round, and stay with it while it is in use
+      let d = turnTo(rows[n][YAW], rows[n + 1][YAW]) - rows[n][YAW];
+      if (turns[n] !== undefined && Math.abs(n - i) < 2) d += 2 * Math.PI * Math.round((turns[n] - d) / (2 * Math.PI));
+      turns[n] = d;
+      rows[n + 1][YAW] = rows[n][YAW] + d;
+    }
+    if (still.matches) return { i, k: Math.round(k), cam: pose(rows[i + Math.round(k)]) };
+    const speed = (j, n) => n === DIST || j === 0 || j === rows.length - 1 ? 0 : (rows[j + 1][n] - rows[j - 1][n]) / (x[j + 1] - x[j - 1]) / 2;
+    const k2 = k * k, k3 = k2 * k, span = x[i + 1] - x[i];
+    const at = rows[i].map((a, n) => (2 * k3 - 3 * k2 + 1) * a + (3 * k2 - 2 * k3) * rows[i + 1][n]
+      + (k3 - 2 * k2 + k) * span * speed(i, n) + (k3 - k2) * span * speed(i + 1, n));
+    at[DIST] += Math.sin(k * Math.PI) ** 2 * .55;                                   // out a little on the way, so it never flies through a sun
+    return { i, k, cam: pose(at) };
   }
 
-  let t = 0, last = performance.now(), cam = null, eyeWas = null, sharp = 1.75, pace = .016, frames = 0, w = 0, h = 0, dpr = 1;
+  let t = 0, last = performance.now(), cam = null, skyY = null, shown = 0, eyeWas = null, sharp = 1.75, pace = .016, frames = 0, w = 0, h = 0, dpr = 1;
   const mouse = [0, 0], lean = [0, 0];
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse[0] = e.clientX / innerWidth - .5; mouse[1] = e.clientY / innerHeight - .5; } }, { passive: true });
   addEventListener('scroll', () => { stale = true; }, { passive: true });
@@ -110,17 +131,13 @@ function start() {
   canvas.addEventListener('webglcontextlost', () => { document.documentElement.classList.add('nogl'); });
 
   function look(dt) {
-    const [i, j, k] = way(), slim = w <= 860;
-    const a = STOPS[sections[i].dataset.stop](slim), b = STOPS[sections[j].dataset.stop](slim);
-    const rise = Math.sin(k * Math.PI) * (i === j ? 0 : .55);                       // out a little on the way, so it never flies through a sun
-    const to = { at: a.at.map((v, n) => mix(v, b.at[n], k)), yaw: mix(a.yaw, turnTo(a.yaw, b.yaw), k), pitch: mix(a.pitch, b.pitch, k),
-                 dist: Math.exp(mix(Math.log(a.dist), Math.log(b.dist), k) + rise), shift: a.shift.map((v, n) => mix(v, b.shift[n], k)) };
-    const e = !cam || still.matches ? 1 : 1 - Math.exp(-dt * 5);
-    cam = !cam ? to : { at: cam.at.map((v, n) => mix(v, to.at[n], e)), yaw: mix(cam.yaw, turnTo(cam.yaw, to.yaw), e), pitch: mix(cam.pitch, to.pitch, e),
-                        dist: Math.exp(mix(Math.log(cam.dist), Math.log(to.dist), e)), shift: cam.shift.map((v, n) => mix(v, to.shift[n], e)) };
+    skyY = skyY === null || still.matches ? scrollY : mix(skyY, scrollY, 1 - Math.exp(-dt * 14));   // soft also when the page jumps
+    const flight = fly(skyY, w <= 860, dt), { i, k } = flight;
+    cam = flight.cam;
     lean.forEach((v, n) => { lean[n] = still.matches ? 0 : mix(v, mouse[n], 1 - Math.exp(-dt * 3)); });
     const map = sections.findIndex(s => s.dataset.stop === 'map');
-    return i === map ? 1 - k * 3 : j === map ? k * 3 - 2 : 0;                       // how much of the names to show
+    const names = clamp((.42 - (i === map ? k : i === map - 1 ? 1 - k : 1)) / .27, 0, 1);
+    return shown = still.matches ? names : mix(shown, names, 1 - Math.exp(-dt * 10));   // how much of the names to show
   }
 
   function draw(dt, names) {
@@ -140,14 +157,37 @@ function start() {
     gl.draw({ eye, cam: view, t, dpr, lines, bodies: data, count: seen.length, way: speed.map(v => v * long), haste: still.matches ? 0 : clamp((fast - 6) / 60, 0, .6) });
 
     const taken = [];
-    for (const { el, body, w: wide } of labels) {
+    for (const label of labels) {
+      const { el, body, w: wide } = label;
       const x = body.at.x - wide / 2, y = body.at.y + body.r * body.at.unit * (body.kind === 'sun' ? 1.5 : 1.15) + 4;
       const hidden = body.kind !== 'sun' && scene.some(s => Math.abs(s.sun.at.x - body.at.x) < wide / 2 + s.sun.r * s.sun.at.unit && Math.abs(s.sun.at.y - y - 8) < 10 + s.sun.r * s.sun.at.unit);
-      const free = names > 0 && !hidden && body.at.depth > 1 && !(w > 860 && x < w * .42) && !taken.some(r => x < r[0] + r[2] + 6 && x + wide + 6 > r[0] && Math.abs(y - r[1]) < 22);
+      const free = names > .01 && !hidden && body.at.depth > 1 && !(w > 860 && x < w * .42) && !taken.some(r => x < r[0] + r[2] + 6 && x + wide + 6 > r[0] && Math.abs(y - r[1]) < 22);
       if (free) taken.push([x, y, wide]);
-      el.style.opacity = free ? clamp(names, 0, 1) : 0;
+      label.ink = still.matches ? +free : mix(label.ink, +free, 1 - Math.exp(-dt * 10));     // a name fades, it does not blink
+      el.style.opacity = (label.ink * names).toFixed(3);
       el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     }
+  }
+
+  // A mouse wheel moves the page in steps. Glide to where it points instead, in the same frame that draws the sky. Touch,
+  // keys, links and the scrollbar stay with the browser, and so does the wheel when the graphics card is too slow for this.
+  let goal = null, pageY = 0;
+  const letGo = () => { goal = null; };
+  addEventListener('wheel', e => {
+    if (still.matches || pace > .03 || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return letGo();
+    e.preventDefault();
+    if (goal === null) goal = pageY = scrollY;
+    const step = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1;
+    goal = clamp(goal + e.deltaY * step, 0, document.documentElement.scrollHeight - innerHeight);
+  }, { passive: false });
+  for (const type of ['keydown', 'pointerdown', 'click', 'resize']) addEventListener(type, letGo);
+  function glide(dt) {
+    if (goal === null) return;
+    if (still.matches || Math.abs(scrollY - pageY) > 2) return letGo();              // something else moved the page
+    pageY = mix(pageY, goal, 1 - Math.exp(-dt * 11));
+    if (Math.abs(goal - pageY) < .4) pageY = goal;
+    scrollTo({ top: pageY, behavior: 'instant' });
+    if (pageY === goal) letGo();
   }
 
   move(scene, 0);
@@ -155,6 +195,7 @@ function start() {
     requestAnimationFrame(loop);
     const real = (now - last) / 1000, dt = clamp(real, .001, .05);
     last = now;
+    glide(dt);
     w = canvas.clientWidth; h = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, sharp);
     const W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; stale = true; }
