@@ -79,7 +79,16 @@ class Theme(_Named):
 
 class Target(_Named):
     color: int = Field(default=0, ge=0, lt=MAX_TARGETS)      # its colour and its place in the Universe
+    search: str = ""                     # what to search for on a job site besides "Werkstudent"; "": no search of its own
     themes: tuple[Theme, ...] = ()
+
+    @field_validator("search", mode="before")
+    @classmethod
+    def _a_search(cls, value: Any) -> str:
+        text = " ".join(value.split()) if isinstance(value, str) else ""
+        if len(text) > 60:
+            raise ValueError("a search of at most 60 characters")
+        return text
 
     @field_validator("themes")
     @classmethod
@@ -191,13 +200,13 @@ _THEMES = tuple(Theme(key=key, name=name, keywords=_words(words)) for key, name,
 
 # In the order that sorts a new Job most like the old rules did; the colours keep their places in the sky.
 FORMER_CATEGORIES = (
-    Target(key="technical", name="Technical", color=0, themes=_THEMES, keywords=_words(
+    Target(key="technical", name="Technical", color=0, search="Softwareentwicklung", themes=_THEMES, keywords=_words(
         "ai engineer, engineer, entwickl, developer, software, backend, fullstack, full stack, machine learning, ml, mlops, data scien, "
         "python, platform, agent development, llm, genai, devops, cloud")),
-    Target(key="business", name="Business / IS", color=2, themes=_THEMES, keywords=_words(
+    Target(key="business", name="Business / IS", color=2, search="Consulting", themes=_THEMES, keywords=_words(
         "consult, beratung, berater, sap, erp, odoo, prozess, process, transformation, strategy, strategie, wirtschaftsinformatik, "
         "governance, compliance, controlling, audit, it management")),
-    Target(key="hybrid", name="Hybrid", color=1, themes=_THEMES, keywords=_words(
+    Target(key="hybrid", name="Hybrid", color=1, search="Data Analytics", themes=_THEMES, keywords=_words(
         "automati, n8n, workflow, enablement, product, produkt, solution, forward deployed, gtm, bi, business intelligence, analytics, "
         "analyst, data analy, projektmanag, project manag, operations, digitalisierung, ki, ai")),
 )

@@ -2,7 +2,7 @@
 
 # JobHunt
 
-Local web app for a working-student job hunt: Jobs come from the job-alert e-mails of LinkedIn, Indeed,
+Local web app for a working-student job hunt in any field, from data to design to law: Jobs come from the job-alert e-mails of LinkedIn, Indeed,
 Glassdoor and StepStone (or are added by hand), each gets a tailored CV and, when asked, a cover letter, and
 every Application is tracked in the app's own database. The words used here (Job, Posting, Alert, Platform,
 Archived, Application, CV repo, …) are defined in [`GLOSSARY.md`](GLOSSARY.md); decisions are in
@@ -37,7 +37,7 @@ A first start opens **Set up JobHunt** — six steps, each can be skipped and do
    three from your CV, or you type them. They sort your jobs.
 4. **Your profile**: the cities you look in (and remote in your country), the most hours a week, your languages, and
    whether you are a Bachelor or a Master student. JobHunt is for working-student jobs for now.
-5. **Set up job alerts**: links to the LinkedIn and Indeed searches for *Werkstudent* in your cities (StepStone and
+5. **Set up job alerts**: links to the LinkedIn and Indeed searches for *Werkstudent* and for each of your targets in your cities (StepStone and
    Glassdoor optional) to turn into alerts, the Gmail label *Job Alerts*, a Google app password, **Test mailbox**.
 6. **Fetch new jobs** for the first time.
 

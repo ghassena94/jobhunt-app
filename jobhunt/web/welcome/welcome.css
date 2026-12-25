@@ -12,7 +12,6 @@ a{color:inherit}
 #names{overflow:hidden;pointer-events:none}
 #names span{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;color:#d5d9d2;text-shadow:0 1px 5px #000,0 0 12px #000;opacity:0;will-change:transform}
 #names .sun{font-size:18px;font-weight:750}
-.technical{color:var(--tech)!important}.hybrid{color:var(--hyb)!important}.business{color:var(--bus)!important}
 /* without WebGL: a still planet at the edge of the page */
 .nogl #sky,.nogl #names{display:none}
 .nogl body{background:radial-gradient(circle at 92vw 60vh,#8fd4ff 0,#2f7fc4 16vw,#0b2c55 25vw,transparent 25.2vw) fixed,var(--bg)}

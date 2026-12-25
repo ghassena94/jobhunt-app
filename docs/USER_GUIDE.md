@@ -1,7 +1,7 @@
 # JobHunt — your first real session
 
 About 30 minutes, one real application at the end. JobHunt is for students looking for a **working-student job**
-(Werkstudent). Nothing in this guide sends anything anywhere without a click from you: the app only talks to the AI
+(Werkstudent), in any field. Nothing in this guide sends anything anywhere without a click from you: the app only talks to the AI
 when you press a button.
 
 ## 1. Start the app (5 minutes the first time)
@@ -54,7 +54,8 @@ Setup steps**). The next sections are those steps.
    Master student. A city counts under its usual other spellings too (Munich = München = Muenchen). **Save profile.** The fit analysis
    and the cover letter start from it, the alert filter keeps only jobs in these places, Today offers them first.
 5. **Set up job alerts** — JobHunt finds jobs only in the alert e-mails the job sites send you (it cannot create
-   alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent* (StepStone and
+   alerts itself). The guide has a link per city to the LinkedIn and Indeed search for *Werkstudent*, and one per
+   target, such as *Werkstudent Steuern* (StepStone and
    Glassdoor optional): open it, turn the search into an alert. Then the Gmail label **Job Alerts** with its filter,
    a Google app password, **Connect mailbox…** and **Test mailbox** — it says *It works* or why not (wrong
    password, label missing).
@@ -149,6 +150,8 @@ is also found inside a word ("steuer" in "Steuerberatung").
 - **Change them** in **Settings → Your targets**: name, words, order (the first one that matches gets the job), themes.
   When a change moves jobs, JobHunt first says how many and from where to where, and saves after your yes. A new name or
   a changed theme moves nothing. Deleting a target deletes no job, no CV and no application.
+- **Search words for job alerts**: what the alert guide puts behind "Werkstudent" in the search links of this target, for
+  example "Steuern". Empty: the target has no link of its own.
 - **Sort again** (in the same place) puts all jobs where the saved targets say, archived ones too.
 - **Themes** are the planets around a target. A job is on the first theme with a word in its title, else on "Other roles".
 - **A starting CV of its own**: every CV starts from `application_cvs/base_cv.tex`. If one target needs another start, put

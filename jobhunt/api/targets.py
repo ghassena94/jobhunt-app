@@ -25,6 +25,7 @@ class ThemeBody(BaseModel):
 
 
 class TargetBody(ThemeBody):
+    search: str | None = Field(default=None, max_length=60)         # the words of its job alerts; "": none
     themes: list[ThemeBody] = Field(default_factory=list, max_length=50)
 
 

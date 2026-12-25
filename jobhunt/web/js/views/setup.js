@@ -58,9 +58,12 @@ function aiBody(s) {
 function alertsBody(s) {
   if (!G) return '<p class="note">Loading…</p>';
   const platforms = G.platforms.map(p => `<div class="panel"><div class="tag">${esc(p.name)}${p.optional ? ' <span class="note">(optional)</span>' : ''}</div>
-      <p class="note">${p.links.length ? '' : '<a href="#/setup/profile">Save your cities in “Your profile”</a> first: then a link for each stands here.'}${p.links.map(l => `<a class="btn small" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join(' ')}</p>
+      ${p.searches.some(s => s.links.length) ? p.searches.map(s => `<div class="asearch"><span>${s.name ? `<b>${esc(s.name)}</b> “${esc(s.keyword)}”` : p.searches.length > 1 ? `<b>All working-student jobs</b> “${esc(s.keyword)}”` : ''}</span>
+        <span>${s.links.map(l => `<a class="btn small" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join(' ')}</span></div>`).join('')
+    : '<p class="note"><a href="#/setup/profile">Save your cities in “Your profile”</a> first: then a link for each stands here.</p>'}
       <p class="note">${esc(p.how)}</p></div>`).join('');
-  return `<p class="note">JobHunt finds jobs only in the alert e-mails the job sites send you — it cannot create alerts itself. The links open each site's search for “${esc(G.keyword)}” in your profile's places; turn each search into an alert there.</p>
+  return `<p class="note">JobHunt finds jobs only in the alert e-mails the job sites send you — it cannot create alerts itself. The links open each site's search in your profile's places; turn each search into an alert there. Start with “${esc(G.keyword)}”: it finds every field. ${G.platforms[0].searches.length > 1 ? 'The searches of your targets add jobs the general one leaves out.' : '<a href="#/setup/targets">With targets</a> you also get a search for each of them.'}</p>
+    ${G.without_search.length ? `<p class="note">No search of its own yet: ${esc(G.without_search.join(', '))}. <a href="#/setup/targets">Add search words</a></p>` : ''}
     ${platforms}
     <div class="panel"><div class="tag">Gmail: the label “${esc(G.label)}” and an app password</div>
       <ol class="note">${G.gmail.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
@@ -158,6 +161,6 @@ document.addEventListener('click', async e => {
 });
 
 document.addEventListener('jobhunt:login', e => { if (root && document.getElementById('setup-page') && open === 'ai') useAi(e.detail); });
-document.addEventListener('jobhunt:targets', () => { if (root && document.getElementById('setup-page')) after(); });
+document.addEventListener('jobhunt:targets', () => { G = null; if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:profile', () => { if (root && document.getElementById('setup-page')) after(); });
 document.addEventListener('jobhunt:leads', () => { if (root && document.getElementById('setup-page')) after(); });

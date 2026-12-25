@@ -6,11 +6,11 @@ import { confirmDialog } from './dialog.js';
 import { loadAll, state, targets } from './state.js';
 
 const MOST = 5;
-let D = null, saved0 = '';           // the draft: [{ key, name, words, themes: [{ key, name, words }] }], and what it was when it was made
+let D = null, saved0 = '';           // the draft: [{ key, name, words, search, themes: [{ key, name, words }] }], and what it was when it was made
 let busy = '', error = '', note = '';
 const openThemes = new Set();       // the targets (by their place in the draft) whose themes are shown
 
-const draftOf = list => list.map(t => ({ key: t.key || null, name: t.name, words: t.keywords.join(', '),
+const draftOf = list => list.map(t => ({ key: t.key || null, name: t.name, words: t.keywords.join(', '), search: t.search ?? '',
                                          themes: t.themes.map(x => ({ key: x.key || null, name: x.name, words: x.keywords.join(', ') })) }));
 const typed = () => !!D && JSON.stringify(D) !== saved0;
 function draft() {                  // as saved, until something is typed
@@ -18,7 +18,7 @@ function draft() {                  // as saved, until something is typed
   return D;
 }
 const words = text => text.split(/[,;\n]/).map(w => w.trim()).filter(Boolean);
-const empty = () => ({ key: null, name: '', words: '', themes: [] });
+const empty = () => ({ key: null, name: '', words: '', search: '', themes: [] });
 const tone = t => { const saved = targets().find(x => x.key === t.key); return saved ? `tc${saved.color}` : 'tcx'; };
 
 function themeRow(t, i, x, k) {
@@ -37,6 +37,8 @@ function targetHtml(t, i, list) {
         <button class="btn small" data-target-do="drop" data-t="${i}">Delete</button></span></div>
     <label class="wide">Words in the titles of such jobs, separated by commas
       <textarea class="inp" rows="2" data-t="${i}" data-is="words" placeholder="e.g. steuer, tax, audit, wirtschaftsprüf">${esc(t.words)}</textarea></label>
+    <label class="wide">Search words for job alerts (JobHunt puts “Werkstudent” before them)
+      <input class="inp" data-t="${i}" data-is="search" maxlength="60" placeholder="${t.key ? 'none: no alert link of its own' : 'the name, if you leave this empty'}" value="${esc(t.search)}"></label>
     ${own ? '<p class="note">It has a starting CV of its own.</p>' : ''}
     <details data-themes-of="${i}" ${openThemes.has(i) ? 'open' : ''}><summary>Themes <span class="count">${t.themes.length || 'only “Other roles”'}</span></summary>
       <p class="note">The planets around this target in the Universe. A job is on the first theme with a word in its title; the rest is on “Other roles”.</p>
@@ -112,7 +114,7 @@ async function suggest() {
 
 async function save() {
   await run('save', async () => {
-    const list = draft().map(t => ({ key: t.key, name: t.name, keywords: words(t.words), themes: t.themes.map(x => ({ key: x.key, name: x.name, keywords: words(x.words) })) }));
+    const list = draft().map(t => ({ key: t.key, name: t.name, keywords: words(t.words), search: t.key || t.search.trim() ? t.search : null, themes: t.themes.map(x => ({ key: x.key, name: x.name, keywords: words(x.words) })) }));
     const r = await confirmed(n => api('PUT', '/targets', { targets: list, confirmed: n }), 'Save and move them');
     if (r) await saved(r.moves ? `Targets saved, ${plural(r.moves)} moved` : 'Targets saved');
   });

@@ -2,6 +2,7 @@
 are sorted again — counted first, moved only after a yes. No Job, CV or Application is ever deleted with a Target."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import Any, Iterable, Sequence
 
@@ -69,7 +70,7 @@ def _no_twins(items: Sequence[dict[str, Any]]) -> None:        # (two themes of 
 
 
 def build(typed: Sequence[dict[str, Any]], current: Sequence[Target]) -> tuple[Target, ...]:
-    """`typed`: [{key?, name, keywords, themes: [{key?, name, keywords}]}], the most important first."""
+    """`typed`: [{key?, name, keywords, search?, themes: [{key?, name, keywords}]}], the most important first."""
     if len(typed) > MAX_TARGETS:
         raise TargetsRefused(f"You can have at most {MAX_TARGETS} targets.")
     items = _keyed([_checked("target", t) for t in typed], (t.key for t in current), "target")
@@ -83,7 +84,10 @@ def build(typed: Sequence[dict[str, Any]], current: Sequence[Target]) -> tuple[T
             raise TargetsRefused(f"“{item['name']}” has more than {MAX_THEMES} themes.")
         themes = _keyed([_checked("theme", t) for t in item["themes"]], (t.key for t in before.themes) if before else (), "theme")
         try:
-            out.append(Target(key=item["key"], name=item["name"], keywords=item["keywords"],
+            search = item.get("search")
+            if search is None:                       # not said: as it was, and for a new one its name
+                search = before.search if before else item["name"]
+            out.append(Target(key=item["key"], name=item["name"], search=search, keywords=item["keywords"],
                               color=colors[item["key"]] if item["key"] in colors else free.pop(0),
                               themes=[Theme(key=t["key"], name=t["name"], keywords=t["keywords"]) for t in themes]))
         except ValidationError as exc:
@@ -134,6 +138,7 @@ class SuggestedTheme(BaseModel):
 
 
 class SuggestedTarget(SuggestedTheme):
+    search: str = ""
     themes: list[SuggestedTheme]
 
 
@@ -156,6 +161,8 @@ For each target return:
 contains one of them belongs to this target. Use the shared beginning of German compounds ("steuer" finds "Steuerberatung" \
 and "Steuerfachkraft"; "wirtschaftsprüf" finds "Wirtschaftsprüfung"). No word that stands in the titles of every field \
 ("student", "Werkstudent", "Praktikum", "Assistant", "Team", "Junior"), no city, no company, no pattern signs.
+- `search`: 1 to 3 words to type into the search of a job site in <country> to find such jobs, in the language most of these \
+postings use there ("Steuern", "UX Design"). Without "Werkstudent" or "working student": JobHunt adds that.
 - `themes`: 3 to 8 smaller subjects inside the target, the narrow ones first, each with a `name` of 1 to 4 words and 2 to 8 \
 `keywords` by the same rules.
 <have>
@@ -175,6 +182,11 @@ def _words(words: Iterable[str]) -> list[str]:
         if 2 <= len(word) <= MAX_WORD and word.casefold() not in EVERYWHERE and word.casefold() not in {w.casefold() for w in out}:
             out.append(word)
     return out[:20]
+
+
+def _search(text: str) -> str:
+    """The search words without what JobHunt adds itself."""
+    return " ".join(re.sub(r"\b(werkstudent(in|en)?|working student|student)\b", " ", text, flags=re.I).split())[:60].strip()
 
 
 def _suggested(items: Iterable[SuggestedTheme], taken: Iterable[str], limit: int) -> list[dict[str, Any]]:
@@ -198,6 +210,6 @@ def suggest(profile: Profile, provider: AIProvider, candidate: CandidateProfile 
     listed = "; ".join(have)
     system = system.replace("<have>", f"\nThe candidate already has these targets; suggest different ones: {listed}\n" if have else "")
     raw, result = ask(provider, "suggest_targets", with_bank(system, profile), "Suggest the targets.", TargetSuggestion, max_tokens=6000)
-    return [{"name": t["name"], "keywords": t["keywords"],
+    return [{"name": t["name"], "keywords": t["keywords"], "search": _search(t["source"].search) or t["name"],
              "themes": [{"name": x["name"], "keywords": x["keywords"]} for x in _suggested(t["source"].themes, ("Other roles",), 8)]}
             for t in _suggested(raw.targets, have, room)], result
