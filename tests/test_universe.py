@@ -101,3 +101,18 @@ def test_on_a_flight_the_newest_job_is_nearest_and_the_gates_stand_between_the_a
 def test_a_flight_with_one_old_job_starts_right_before_it():
     flight = node(FLIGHT, [job(1, age=200)])
     assert flight["end"] == 0 and flight["gates"][0][0] == "6 months ago"
+
+
+def test_the_sun_or_moon_is_far_behind_the_targets_and_grows_on_the_way_to_it():
+    jobs = [job(i, category=c, age=i * 3) for i, c in enumerate(["technical", "hybrid", "business"] * 60)]
+    out = node("""const scene = S.buildScene(T.chart(data, targets)), body = S.SKY_BODY, far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+      S.move(scene, 40);
+      const page = cam => { const c = { shift: [0, 0], focal: S.FOCAL, ...cam }, q = S.project(body.pos, S.eyeOf(c), c, 1600, 1000); return { ...q, px: body.r * q.unit }; };
+      const there = S.visit(), way = scene.flatMap(s => s.planets).map(p => [p.moons, p]).concat([[scene.flatMap(s => s.planets.flatMap(p => p.moons)), null]])
+        .map(([moons, at]) => { const c = S.plot(scene, moons, at); return Math.min(...Array.from({ length: 200 }, (_, i) => far(S.flyer(c, c.end * i / 199, 0, 0), body.pos))) - body.r; });
+      return { gap: Math.min(...scene.map(s => far(s.sun.pos, body.pos) - s.reach - body.r)), biggest: body.r / Math.max(...scene.map(s => s.sun.r)), way: Math.min(...way),
+               over: page({ ...S.aim(scene, '', 1.6), yaw: .35 }), there: page(there), close: page({ ...there, dist: there.dist * .5 }) };""", jobs)
+    assert out["gap"] > 200 and out["biggest"] > 10 and out["way"] > 60            # and no flight through the jobs touches it
+    assert 0 < out["over"]["x"] < 1600 and 0 < out["over"]["y"] < 1000             # in sight when the page opens
+    assert out["over"]["px"] * 2 < out["there"]["px"] < out["close"]["px"] / 1.9
+    assert round(out["there"]["x"]) == 800

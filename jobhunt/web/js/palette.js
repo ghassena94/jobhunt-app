@@ -1,10 +1,12 @@
-// The command palette (⌘K / Ctrl K): type a few letters, go to any page or job. It only opens things.
+// The command palette (⌘K / Ctrl K): type a few letters, go to any page or job, or switch between day and night.
 import { $, esc, initials } from './util.js';
 import { addJobDialog } from './addjob.js';
 import { state, tone } from './state.js';
 
 const PAGES = [['🏠', 'Home', '#/home'], ['🪐', 'Universe', '#/universe'], ['💼', 'All jobs', '#/jobs/all'], ['📬', 'From alerts', '#/jobs/alerts'], ['🔖', 'Saved', '#/saved'], ['⏳', 'In progress', '#/progress'],
-               ['📋', 'Pipeline', '#/pipeline'], ['📄', 'CVs', '#/cvs'], ['🗄', 'Archived', '#/archived'], ['⚙️', 'Settings', '#/settings'], ['＋', 'Add a job', null]];
+               ['📋', 'Pipeline', '#/pipeline'], ['📄', 'CVs', '#/cvs'], ['🗄', 'Archived', '#/archived'], ['⚙️', 'Settings', '#/settings'], ['＋', 'Add a job', addJobDialog]];
+const flip = () => document.dispatchEvent(new Event('jobhunt:theme'));
+const modeRow = () => document.documentElement.dataset.theme === 'day' ? ['🌙', 'Night mode', flip] : ['☀️', 'Day mode', flip];
 const MOST = 9;
 
 // Every typed word must be somewhere in the text; a match at the start of the title or company ranks first.
@@ -36,8 +38,8 @@ export function openPalette() {
   };
   const show = () => {
     const q = input.value.trim().toLowerCase();
-    const pages = PAGES.filter(([, name]) => name.toLowerCase().includes(q)).map(([icon, name, hash]) => ({ hash, html: `<span class="pal-i">${icon}</span><b>${esc(name)}</b>` }));
-    const found = search(q, state.leads), jobs = found.slice(0, MOST).map(j => ({ hash: `#/lead/${j.id}/posting`,
+    const pages = [...PAGES, modeRow()].filter(([, name]) => name.toLowerCase().includes(q)).map(([icon, name, to]) => ({ to, html: `<span class="pal-i">${icon}</span><b>${esc(name)}</b>` }));
+    const found = search(q, state.leads), jobs = found.slice(0, MOST).map(j => ({ to: `#/lead/${j.id}/posting`,
       html: `<span class="pal-i ${tone(j.category)}"><span class="ava">${esc(initials(j.company))}</span></span><b>${esc(j.title)}</b><span>${esc(j.company)}${j.hidden ? ' · archived' : j.application_status ? ' · ' + esc(j.application_status) : ''}</span>` }));
     rows = [...pages, ...jobs];
     on = 0;
@@ -46,7 +48,7 @@ export function openPalette() {
     mark();
   };
   close = () => { document.removeEventListener('keydown', keys, true); back.remove(); close = null; if (before?.isConnected) before.focus?.({ preventScroll: true }); };
-  const go = row => { if (!row) return; close(); if (row.hash) location.hash = row.hash; else addJobDialog(); };
+  const go = row => { if (!row) return; close(); if (typeof row.to === 'function') row.to(); else location.hash = row.to; };
   const keys = e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) { on = (on + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length; mark(); } }

@@ -28,6 +28,14 @@ function painter(planets) {
   return key => PAINT[key] || PAINT[free.splice(text(key) % free.length, 1)[0]] || PAINT.other;
 }
 
+// The Sun (day mode) and the Moon (night mode): one place in the deep background, far below and behind every Target, and
+// many times bigger than all of them. No flight through the jobs comes near it. `visit`: how the camera stands there.
+export const SKY_BODY = { pos: [14, -122, -400], r: 52 };
+export const visit = () => {
+  const { pos: [x, y, z], r } = SKY_BODY, level = Math.hypot(x, z);
+  return { at: SKY_BODY.pos, dist: r * 4.3, yaw: Math.atan2(-x, -z), pitch: Math.atan2(-y, level) };     // coming from the Targets
+};
+
 export function buildScene(systems) {
   return systems.map(s => {
     const si = s.color, paint = painter(s.planets);

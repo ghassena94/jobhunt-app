@@ -3,7 +3,7 @@
 // fly to them. The address says where you are (#/universe/<target>/<theme>), so Back and a reload work.
 import { esc, initials } from '../util.js';
 import { chart, themeName } from '../universe/themes.js';
-import { FOCAL, aim, buildScene, eyeOf, flyer, gateLine, move, orbitLine, plot, project } from '../universe/scene.js';
+import { FOCAL, aim, buildScene, eyeOf, flyer, SKY_BODY, gateLine, move, orbitLine, plot, project, visit } from '../universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../universe/gl.js';
 import { inWindow, isApplied, state, targets, tone } from '../state.js';
 
@@ -14,6 +14,10 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const link = (...parts) => ['#/universe', ...parts.filter(Boolean)].join('/');
 const jobsText = n => `${n} job${n === 1 ? '' : 's'}`;
 const age = j => (j.alert_age <= 0 ? 'today' : j.alert_age === 1 ? 'yesterday' : `${j.alert_age} days ago`);
+// By day the Sun is in the sky and every Target shines in the same daylight; by night the Moon, and each its own colour.
+const isNight = () => document.documentElement.dataset.theme === 'night';
+const DAYLIGHT = [.72, .87, 1], SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
+const SKY = '@sky', skyName = () => (isNight() ? 'The Moon' : 'The Sun');       // where it is reached: #/universe/@sky (no Target has an @)
 const LATEST = 'latest';                            // the flight through all jobs of the Universe or of one system
 const byAge = (a, b) => a.alert_age - b.alert_age || b.id - a.id;
 const fresh = j => j.alert_age <= 7;
@@ -50,8 +54,8 @@ function panelHtml() {
 }
 
 function paint() {                                    // everything that is not the canvas
-  const { root, system, theme } = ui, p = ui.systems.find(x => x.key === system)?.planets.find(x => x.key === theme);
-  const path = [`<a href="${link()}">Universe</a>`, system ? `<a href="${link(system)}">${esc(ui.systems.find(x => x.key === system)?.name)}</a>` : '', p || theme === LATEST ? `<span>${esc(p?.name || 'Latest jobs')}</span>` : ''].filter(Boolean);
+  const { root, system, theme } = ui, sky = theme === SKY, p = ui.systems.find(x => x.key === system)?.planets.find(x => x.key === theme);
+  const path = [`<a href="${link()}">Universe</a>`, system ? `<a href="${link(system)}">${esc(ui.systems.find(x => x.key === system)?.name)}</a>` : '', p || theme === LATEST || sky ? `<span>${esc(p?.name || (sky ? skyName() : 'Latest jobs'))}</span>` : ''].filter(Boolean);
   root.querySelector('.upath').innerHTML = path.join('<i>›</i>');
   root.querySelector('.uwindow').innerHTML = WINDOWS.map(([v, label]) => `<button class="f ${since === v ? 'on' : ''}" data-uni-since="${v}" aria-pressed="${since === v}">${label}</button>`).join('');
   root.querySelector('.ucount').textContent = ui.count ? `${jobsText(ui.count)} · ${ui.systems.reduce((n, s) => n + s.planets.length, 0)} planets` : 'No jobs in this time window. Try a longer one.';
@@ -60,10 +64,12 @@ function paint() {                                    // everything that is not 
   panel.dataset.at = location.hash;
   const launch = root.querySelector('.ulaunch');
   launch.hidden = !!theme; launch.href = link(system, LATEST);
+  const way = root.querySelector('.usky');
+  way.hidden = !!theme || !ui.gl; way.innerHTML = isNight() ? '🌙<span> The Moon</span>' : '☀️<span> The Sun</span>'; way.setAttribute('aria-label', `Fly to ${skyName()}`);
   root.querySelector('.ufly').hidden = !ui.course;
   root.querySelector('.uhelp').textContent = ui.course ? 'Scroll or W / S to fly · A / D to steer · drag to look around · L for the list · Esc to go back' : 'Drag to turn · scroll to zoom · click to fly · Esc to go back';
   root.querySelector('.ulistbtn b').textContent = jobsText(ui.course?.stops.length || 0);
-  panel.hidden = !system && !theme && !!ui.gl;                  // over the whole Universe only the sky (without WebGL: the way in)
+  panel.hidden = !system && (!theme || sky) && !!ui.gl;                  // over the whole Universe only the sky (without WebGL: the way in)
 }
 
 // On a flight the list leaves as soon as you move, so the sky has the whole window; the tab at the edge, the right edge
@@ -88,11 +94,11 @@ function toNear(behavior) {                           // the list at the job you
 function setLabels() {
   const box = ui.root.querySelector('.ulabels');
   box.innerHTML = '';
-  ui.labels = ui.scene.flatMap(s => [s.sun, ...s.planets]).map(body => {
+  ui.labels = [ui.orb, ...ui.scene.flatMap(s => [s.sun, ...s.planets])].map(body => {
     const a = document.createElement('a'), sun = body.kind === 'sun';
     a.className = `ulabel ${sun ? 'usun ' + tone(body.system) : ''}`;
     a.href = link(body.system, body.key);
-    a.innerHTML = sun ? `<b>${esc(body.name)}</b><span>${jobsText(ui.scene.find(s => s.sun === body).count)}</span>` : `<b>${esc(body.name)}</b> <span>${body.jobs.length}</span>`;
+    a.innerHTML = body === ui.orb ? `<b>${skyName()}</b>` : sun ? `<b>${esc(body.name)}</b><span>${jobsText(ui.scene.find(s => s.sun === body).count)}</span>` : `<b>${esc(body.name)}</b> <span>${body.jobs.length}</span>`;
     a.onfocus = () => { ui.held = body; wake(); };
     a.onblur = () => { ui.held = null; wake(); };
     box.append(a);
@@ -112,7 +118,7 @@ function load() {                                     // the jobs again: at the 
   ui.moons = ui.bodies.filter(b => b.kind === 'moon');
   ui.moons.forEach(m => { const was = flown.get(m.job.id); if (was) { m.fly = was.fly; m.lane = was.lane; } });
   move(ui.scene, ui.orbit);
-  ui.data = new Float32Array(ui.bodies.length * FLOATS);
+  ui.data = new Float32Array((ui.bodies.length + 2) * FLOATS);          // + the Sun and the Moon
   ui.hot = ui.listed = ui.held = null;
   setLabels();
   setCourse();
@@ -133,9 +139,11 @@ function setCourse() {
 }
 
 function goTo(system, theme) {
-  const known = ui.systems.some(s => s.key === system) ? system : '', to = system === LATEST ? LATEST : known && theme || '';
+  const known = ui.systems.some(s => s.key === system) ? system : '', to = system === LATEST ? LATEST : system === SKY && ui.gl ? SKY : known && theme || '';
   const moved = ui.system !== known || ui.theme !== to;
   Object.assign(ui, { system: known, theme: to });
+  if (moved && (to === SKY || ui.was === SKY)) ui.trip = 0;                // a long way: it sets off gently
+  ui.was = to;
   if (moved) { Object.assign(ui, { zoom: 1, along: 0, x: 0, y: 0, back: 0, hot: null, listed: null, near: null }); if (ui.gl) setCourse(); away(false); }
   paint();
   wake();
@@ -157,14 +165,14 @@ function pick() {                                      // what is under the poin
   const { mouse } = ui;
   if (!mouse || ui.drag?.far) return null;
   let best = null, score = 1;
-  for (const b of ui.bodies) {
-    if (b.kind === 'moon' ? !ui.course || b.fly < .6 : ui.course && b.system !== ui.system) continue;
+  for (const b of [ui.orb, ...ui.bodies]) {
+    if (b === ui.orb ? ui.course || ui.theme === SKY : b.kind === 'moon' ? !ui.course || b.fly < .6 : ui.course && b.system !== ui.system) continue;
     const q = b.at;
     if (!q || q.depth < .3) continue;
     const reach = Math.max(b.px * (b.kind === 'moon' ? 1.5 : 1.08), b.kind === 'moon' ? 11 : 15);
     const d = Math.hypot(q.x - mouse[0], q.y - mouse[1]) / reach;
     if (d >= 1) continue;
-    const s = d * .5 + (b.kind === 'moon' ? 0 : .5);      // a moon before the planet it passes
+    const s = d * .5 + (b.kind === 'moon' ? 0 : b === ui.orb ? .5001 : .5);      // a moon before the planet it passes
     if (b.kind === 'moon' && q.depth > b.planet.at.depth && Math.hypot(q.x - b.planet.at.x, q.y - b.planet.at.y) < b.planet.px) continue;   // behind it
     if (s < score) { score = s; best = b; }
   }
@@ -191,13 +199,14 @@ function placeLabels() {
     const here = b === ui.hot || b === ui.held;
     let show = q.depth > .5 && q.x > -40 && q.x < ui.w + 40 && q.y > -20 && q.y < ui.h + 20;
     if (ui.course) show = false;                            // on a flight the jobs have the names
+    else if (b === ui.orb) show &&= !ui.system && !ui.theme;
     else if (ui.system) show &&= b.system === ui.system && !sun;
-    const x = q.x - w / 2, y = q.y + b.px * (sun ? 1.5 : 1.12) + 5;
+    const x = q.x - w / 2, y = q.y + b.px * (sun ? 1.5 : b === ui.orb && !isNight() ? 1.4 : 1.12) + 5;
     if (show && !here && taken.some(r => x < r[0] + r[2] + 4 && x + w + 4 > r[0] && y < r[1] + r[3] && y + h > r[1])) show = false;
     if (show) taken.push([x, y, w, h]);
     a.classList.toggle('show', show || b === ui.held);
     a.classList.toggle('hot', here);
-    a.tabIndex = !ui.course && (sun ? !ui.system : !ui.system || b.system === ui.system) ? 0 : -1;
+    a.tabIndex = !ui.course && (b === ui.orb ? !ui.system && !ui.theme : sun ? !ui.system : !ui.system || b.system === ui.system) ? 0 : -1;
     a.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
   }
 }
@@ -208,7 +217,7 @@ function placeFlight() {
   while (box.children.length < 9) box.append(document.createElement('div'));
   const right = w >= 824 && !ui.away ? w - 356 : w, flying = course ? course.stops.map(s => s.m).filter(m => m.fly > .9 && m.at.depth > .6) : [];
   const ahead = flying.filter(m => m.at.depth > 2.6 && m.at.depth < 34).sort((a, b) => (b === ui.hot) - (a === ui.hot) || a.at.depth - b.at.depth);
-  const balls = [...flying, ...(course ? ui.bodies.filter(b => b.kind !== 'moon' && b.at.depth > .6) : [])].filter(b => b.px > 9), taken = [], shown = [];
+  const balls = [...flying, ...(course ? ui.bodies.filter(b => b.kind !== 'moon' && b.at.depth > .6) : []), ...ui.orbs].filter(b => b.px > 9), taken = [], shown = [];
   const hits = (r, self) => taken.some(t => r[0] < t[0] + t[2] && r[0] + r[2] > t[0] && r[1] < t[1] + t[3] && r[1] + r[3] > t[1])
     || balls.some(b => b !== self && Math.hypot(within(b.at.x, r[0], r[0] + r[2]) - b.at.x, within(b.at.y, r[1], r[1] + r[3]) - b.at.y) < b.px);
   for (const m of ahead) {
@@ -266,11 +275,12 @@ const KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-
 
 function step(dt) {
   const { cam, scene, course } = ui, before = Math.log(cam.dist), place = [ui.system, ui.theme, course?.yaw.toFixed(3)].join('/');
-  const k = still.matches ? 1 : 1 - Math.exp(-dt * 3.4);
-  const goal = course ? { dist: .5, pitch: course.pitch } : aim(scene, ui.system, ui.w / ui.h);
+  ui.trip = Math.min(1, ui.trip + dt / 2.2);
+  const k = still.matches ? 1 : 1 - Math.exp(-dt * 3.4 * ui.trip ** 1.5);
+  const sky = ui.theme === SKY, goal = course ? { dist: .5, pitch: course.pitch } : sky ? visit() : aim(scene, ui.system, ui.w / ui.h);
   if (ui.place !== place) {                                                              // arriving: look the right way, the short way round
-    const turn = course ? course.yaw - ui.yaw : ui.system ? .55 : 0;
-    ui.yaw += course ? Math.atan2(Math.sin(turn), Math.cos(turn)) : turn;
+    const turn = course || sky ? (course || goal).yaw - ui.yaw : ui.system ? .55 : 0;
+    ui.yaw += course || sky ? Math.atan2(Math.sin(turn), Math.cos(turn)) : turn;
     ui.pitch = goal.pitch; ui.place = place;
   }
   if (course && ui.keys.size) {
@@ -280,7 +290,10 @@ function step(dt) {
   ui.slow = mixTo(ui.slow, ui.hot || ui.held ? .04 : 1, 1 - Math.exp(-dt * 6));          // the sky waits while you aim
   if (!still.matches) { ui.t += dt * (course ? 1 : ui.slow); if (!course) ui.orbit += dt * ui.slow; }        // no orbiting during a flight
   const on = new Set(course?.stops.map(s => s.m)), hop = still.matches ? 1 : dt / .9;
-  let changing = false;
+  const dusk = isNight() ? 1 : 0;
+  let changing = ui.dusk !== dusk;
+  if (ui.night !== dusk) { ui.night = dusk; ui.labels.find(l => l.body === ui.orb).a.innerHTML = `<b>${skyName()}</b>`; paint(); }
+  ui.dusk = still.matches ? dusk : within(ui.dusk + (dusk ? 1 : -1) * dt / 1.4, 0, 1);
   for (const m of ui.moons) { const to = on.has(m) ? 1 : 0; if (m.fly !== to) { m.fly = within(m.fly + Math.sign(to - m.fly) * hop, 0, 1); changing = true; } }
   move(scene, ui.orbit);
   const at = course ? flyer(course, ui.along, ui.x, ui.y) : goal.at, dist = course ? goal.dist : goal.dist * ui.zoom;
@@ -289,7 +302,7 @@ function step(dt) {
   cam.dist = Math.exp(mixTo(before, Math.log(dist), k));
   if (!still.matches && !course && !ui.drag && !ui.hot) ui.yaw += dt * .012;
   cam.yaw = mixTo(cam.yaw, ui.yaw, k); cam.pitch = mixTo(cam.pitch, ui.pitch, k);
-  const narrow = ui.w < 824, panel = !!(ui.system || ui.theme) && !ui.away, shift = [panel && !narrow ? 356 / ui.w : 0, panel && narrow ? -.42 : 0];
+  const narrow = ui.w < 824, panel = !!(ui.system || ui.theme) && !sky && !ui.away, shift = [panel && !narrow ? 356 / ui.w : 0, panel && narrow ? -.42 : 0];
   cam.shift = cam.shift.map((v, i) => mixTo(v, shift[i], k));
   const speed = Math.max(Math.abs(Math.log(cam.dist) - before) / dt * .35, course ? gap * k / dt / 70 : 0);
   ui.rush = mixTo(ui.rush, still.matches ? 0 : Math.min(1, speed), 1 - Math.exp(-dt * 8));
@@ -304,6 +317,19 @@ function draw() {
     b.px = b.r * b.at.unit;
     if (b.at.depth > .6) seen.push(b);
   }
+  // the Sun and the Moon share a place: one goes down as the other comes up
+  const ease = ui.dusk * ui.dusk * (3 - 2 * ui.dusk), place = b => { b.at = project(b.pos, eye, cam, w, h); b.px = b.r * b.at.unit; return b; };
+  let heat;
+  place(ui.orb);
+  ui.orbs = [];
+  for (const [orb, k] of [['sun', 1 - ease], ['moon', ease]]) {
+    const b = place({ kind: 'orb', orb, k, r: ui.orb.r * (.5 + .5 * k) * (ui.orb === ui.hot ? 1.03 : 1), pos: ui.orb.pos.map((v, i) => v - (i === 1 ? (1 - k) * ui.orb.r * 2 : 0)) });
+    if (k < .01 || b.at.depth < b.r) continue;
+    seen.push(b);
+    if (orb === 'sun') { heat = [b.at.x / w * 2 - 1, 1 - b.at.y / h * 2, b.px / h * 2, k]; b.px *= 1.3; }      // with its fire: no job's name is written over it
+    ui.orbs.push(b);
+  }
+  const shine = s => s.sun.color.map((v, i) => mixTo(DAYLIGHT[i], v, ease));
   // how the camera itself moves, for the dust that streaks past
   const speed = ui.eyeWas ? eye.E.map((v, i) => (v - ui.eyeWas[i]) / ui.dt) : [0, 0, 0], pace = Math.hypot(...speed), long = Math.min(.05, 5 / Math.max(pace, 1));
   ui.eyeWas = eye.E;
@@ -312,21 +338,26 @@ function draw() {
   // the far ones first; the moon of the row you point at last, so it shows even behind a planet
   seen.sort((a, b) => (a === ui.listed) - (b === ui.listed) || b.at.depth - a.at.depth);
   seen.forEach((b, i) => {
-    const sun = scene.find(s => s.key === (b.system || b.planet.system)).sun, hot = b === ui.hot;
+    if (b.kind === 'orb') {
+      const lit = b.pos.map((v, k) => v - eye.R[k] * .75 * b.r + eye.U[k] * .45 * b.r + eye.D[k] * .55 * b.r);        // the Moon shows its lit side, with a slice of night
+      data.set(b.orb === 'sun' ? [...b.pos, b.r, 1, 1, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, b.k] : [...b.pos, b.r, ...SILVER, 3, ...HALO, 0, ...lit, 0, b.k], i * FLOATS);
+      return;
+    }
+    const system = scene.find(s => s.key === (b.system || b.planet.system)), sun = system.sun, hot = b === ui.hot;
     if (b.kind === 'moon') {
       const j = b.job, r = Math.max(b.r * (hot ? 1.25 : 1), (fresh(j) ? 1.25 : .8) * (1 + b.fly) / b.at.unit);
       const marks = b.fly > .5 ? (j.saved ? 2 : 0) + (isApplied(j) ? 4 : 0) + (hot ? 8 : 0) : 0;
       const far = within(1.2 - b.at.depth / 110, .35, 1) * within((b.at.depth - .6) / 1.6, 0, 1);                       // dim far away, gone as you pass
-      const ink = sun.color;
+      const ink = shine(system);
       data.set([...b.pos, r, ...ink, 2, ...ink, j.id % 89, ...(b.fly > .5 ? lamp : sun.pos), (fresh(j) ? 1 : 0) + marks, mixTo(course ? .15 : ui.system && b.planet.system !== ui.system ? .35 : .55, hot ? 1 : far, b.fly)], i * FLOATS);
     } else if (b.kind === 'planet') {
       data.set([...b.pos, b.r * (hot && !course ? 1.1 : 1), ...b.paint[0], 1, ...b.paint[1], b.seed, ...sun.pos, b.ring ? 1 : 0, 1], i * FLOATS);
-    } else data.set([...b.pos, b.r * (hot ? 1.05 : 1), ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], i * FLOATS);
+    } else data.set([...b.pos, b.r * (hot ? 1.05 : 1), ...shine(system), 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], i * FLOATS);
   });
   // (a job on the course is lit from over your shoulder, so its colour shows)
-  const lines = [...scene.flatMap(s => s.planets.map(p => [...s.sun.color, p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
+  const lines = [...scene.flatMap(s => s.planets.map(p => [...shine(s), p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
                  ...(course?.gates || []).map(g => [.61, .93, .41, within(.75 - project(g.pos, eye, cam, w, h).depth / 90, .08, .6)])];
-  ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length,
+  ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length, heat,
                way: speed.map(v => v * long), haste: still.matches ? 0 : course ? within((pace - 2) / 28, 0, .75) : ui.rush * .6 });
   placeLabels();
   placeFlight();
@@ -346,7 +377,7 @@ function loop(mine, now) {
   resize();
   mine.dt = dt;
   const moving = step(dt);
-  if (still.matches && !moving && !mine.dirty) return;
+  if (still.matches && !moving && !mine.dirty) return;                       // (step() sees a switch of day and night)
   mine.dirty = false;
   draw();
   mine.pace = mixTo(mine.pace, Math.min(real, .2), .05);                      // a slow graphics card gets fewer pixels
@@ -361,7 +392,7 @@ function listen() {
   const zoomBy = f => {
     if (ui.course) return fly(-Math.log(f) * 22);                              // on a flight: in is forward, into the past
     ui.zoom = Math.min(1.9, Math.max(.4, ui.zoom * f));
-    if (ui.zoom >= 1.75 && ui.system) up();                                  // far enough out: one level up
+    if (ui.zoom >= 1.75 && (ui.system || ui.theme)) up();                                  // far enough out: one level up
     else if (ui.zoom <= .55 && ui.hot && ui.hot.kind !== 'moon' && !(ui.hot.system === ui.system && (ui.hot.key || '') === ui.theme)) location.hash = link(ui.hot.system, ui.hot.key);
     wake();
   };
@@ -453,7 +484,7 @@ export function renderUniverse(main, system = '', theme = '') {
     return goTo(system, theme);
   }
   main.innerHTML = `<div class="uni"><canvas aria-hidden="true"></canvas><div class="ulabels"></div><div class="ugates" aria-hidden="true"></div><div class="ujobs" aria-hidden="true"></div>
-    <div class="ubar"><button class="burger" id="burger" aria-label="Menu">☰</button><nav class="upath" aria-label="Where you are"></nav><span class="ucount"></span><a class="btn ulaunch">🚀 Fly through the latest jobs</a><div class="fgroup uwindow" role="group" aria-label="Last alert"></div></div>
+    <div class="ubar"><button class="burger" id="burger" aria-label="Menu">☰</button><nav class="upath" aria-label="Where you are"></nav><span class="ucount"></span><a class="btn ulaunch">🚀 Fly through the latest jobs</a><a class="btn ulaunch usky" href="${link(SKY)}"></a><div class="fgroup uwindow" role="group" aria-label="Last alert"></div></div>
     <aside class="upanel" aria-label="Jobs here"></aside>
     <button class="ulistbtn" data-uni-list="1" title="Show the list (L)"><i>‹</i><b></b></button>
     <div class="ufly" hidden><span>Now</span><span class="uslide"><span class="umarks"></span><input type="range" min="0" max="1000" value="0" aria-label="How far back in time"></span><b></b></div>
@@ -462,7 +493,7 @@ export function renderUniverse(main, system = '', theme = '') {
   const root = main.querySelector('.uni'), canvas = root.querySelector('canvas');
   let gl = null;
   try { gl = painter(canvas); } catch (e) { console.warn('Universe: the sky cannot be drawn', e); }
-  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
+  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, dusk: isNight() ? 1 : 0, night: isNight() ? 1 : 0, trip: 1, was: '', orbs: [], orb: { kind: 'orb', system: SKY, ...SKY_BODY }, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
          yaw: .35, pitch: .5, place: '/', system: '', theme: '', scene: null, hot: null, listed: null, held: null, mouse: null, drag: null,
          cam: { at: [0, 0, 0], dist: 330, yaw: -.55, pitch: 1.0, shift: [0, 0], focal: FOCAL } };
   root.classList.toggle('nogl', !gl);
