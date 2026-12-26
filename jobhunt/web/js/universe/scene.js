@@ -1,6 +1,7 @@
 // Where everything in the Universe is: suns, planets on their orbits, the jobs as moons, and the camera. No DOM, no GL.
 // A place, a tilt and a colour for each of the five Targets (`color` 0–4), and the last for the jobs outside them.
-const SUN_AT = [[-42, 2, 10], [2, 5, -34], [42, -3, 6], [0, -4, 52], [62, 4, -52], [-60, 3, -52]];
+// The places are 90 apart, on a grid of even triangles: full systems next to each other never cross, from any side.
+const SUN_AT = [[-45, 2, 26], [0, 5, -52], [45, -3, 26], [0, -4, 104], [90, 4, -52], [-90, 3, -52]];
 const TILT = [[.10, .16], [-.08, .10], [.14, -.10], [-.12, -.08], [.08, .12], [-.10, .14]];
 const SUN_COLOR = [[.61, .93, .41], [.43, .78, 1], [1, .72, .42], [.78, .64, 1], [1, .61, .72], [.24, .25, .28]];
 const PAINT = {                      // two colours per theme: the planet's land and sea, or its cloud bands
@@ -122,7 +123,7 @@ export function aim(scene, system, aspect) {
   const s = scene.find(x => x.key === system), wide = Math.max(1, 1.5 / aspect);       // a narrow window needs more distance
   if (s) return { at: s.sun.pos, dist: s.reach * 2.7 * wide, pitch: .55 };
   if (scene.length === 1) return aim(scene, scene[0].key, aspect);
-  if (scene.every(x => x.slot < 3) && scene.length === 3) return { at: [3, -3, -2], dist: 132 * wide, pitch: .58 };
+  if (scene.every(x => x.slot < 3) && scene.length === 3) return { at: [0, -3, 0], dist: 172 * wide, pitch: .58 };
   const span = i => { const v = scene.map(x => x.sun.pos[i]); return [Math.min(...v), Math.max(...v)]; };      // the middle of the suns there are
   const [x, z] = [span(0), span(2)], half = Math.max((x[1] - x[0]) / 2, (z[1] - z[0]) / 2) + 24;
   return { at: [(x[0] + x[1]) / 2, -3, (z[0] + z[1]) / 2 + 2], dist: half * 1.8 * wide, pitch: .62 };
