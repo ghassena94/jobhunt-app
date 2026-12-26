@@ -14,9 +14,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const link = (...parts) => ['#/universe', ...parts.filter(Boolean)].join('/');
 const jobsText = n => `${n} job${n === 1 ? '' : 's'}`;
 const age = j => (j.alert_age <= 0 ? 'today' : j.alert_age === 1 ? 'yesterday' : `${j.alert_age} days ago`);
-// By day the Sun is in the sky and every Target shines in the same daylight; by night the Moon, and each its own colour.
+// By day the Sun is in the sky, by night the Moon. Each Target keeps its own colour in both.
 const isNight = () => document.documentElement.dataset.theme === 'night';
-const DAYLIGHT = [.72, .87, 1], SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
+const SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
 const SKY = '@sky', skyName = () => (isNight() ? 'The Moon' : 'The Sun');       // where it is reached: #/universe/@sky (no Target has an @)
 const LATEST = 'latest';                            // the flight through all jobs of the Universe or of one system
 const byAge = (a, b) => a.alert_age - b.alert_age || b.id - a.id;
@@ -329,7 +329,7 @@ function draw() {
     if (orb === 'sun') { heat = [b.at.x / w * 2 - 1, 1 - b.at.y / h * 2, b.px / h * 2, k]; b.px *= 1.3; }      // with its fire: no job's name is written over it
     ui.orbs.push(b);
   }
-  const shine = s => s.sun.color.map((v, i) => mixTo(DAYLIGHT[i], v, ease));
+  const shine = s => s.sun.color;
   // how the camera itself moves, for the dust that streaks past
   const speed = ui.eyeWas ? eye.E.map((v, i) => (v - ui.eyeWas[i]) / ui.dt) : [0, 0, 0], pace = Math.hypot(...speed), long = Math.min(.05, 5 / Math.max(pace, 1));
   ui.eyeWas = eye.E;

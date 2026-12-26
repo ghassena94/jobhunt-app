@@ -23,7 +23,7 @@ def test_index_serves_the_shell(client):
     assert "jobhunt" in r.text
     css = client.get("/app.css")
     assert css.status_code == 200
-    assert "--bg:light-dark(#f6f6f2,#191919)" in css.text
+    assert "--bg:light-dark(#f4f6f9,#191919)" in css.text
 
 
 def test_the_day_or_night_mode_is_set_before_anything_is_drawn(client):
