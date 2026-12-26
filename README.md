@@ -9,10 +9,10 @@ Archived, Application, CV repo, …) are defined in [`GLOSSARY.md`](GLOSSARY.md)
 [`docs/adr/`](docs/adr/).
 
 <a href="docs/media/jobhunt-demo.mp4"><img src="docs/media/jobhunt-demo.webp" width="100%"
-  alt="JobHunt demo: setting up the app, targets suggested from the CV, a job added by hand, its tailored CV and cover letter, and the Universe page"></a>
+  alt="JobHunt demo: starting the app with Docker, the setup, a job added by hand, its tailored CV edited by hand and by the AI, the cover letter, the pipeline and the Universe page"></a>
 
-*A first start at 3× speed, with a made-up candidate and made-up jobs: setup, targets, a tailored CV and cover letter,
-the Universe. [Watch it at normal speed](docs/media/jobhunt-demo.mp4) (MP4, 3 min).*
+*From `docker compose up -d` to a finished application, at 3× speed, with a made-up candidate and made-up jobs: setup,
+a tailored CV and how to edit it, the cover letter, the Universe. [Watch it at normal speed](docs/media/jobhunt-demo.mp4) (MP4, 3 min).*
 
 ## Getting started
 
