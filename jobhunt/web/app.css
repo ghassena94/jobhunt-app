@@ -920,9 +920,13 @@ main:has(.uni){padding:0}
   radial-gradient(1.5px 1.5px at 56% 8%,#fff,transparent),radial-gradient(1px 1px at 64% 30%,#fff,transparent),radial-gradient(1.3px 1.3px at 72% 13%,#cfe0ff,transparent),
   radial-gradient(1px 1px at 79% 52%,#fff,transparent),radial-gradient(1.5px 1.5px at 93% 18%,#fff,transparent),radial-gradient(1px 1px at 96% 58%,#ffe9c9,transparent),radial-gradient(1.2px 1.2px at 4% 48%,#fff,transparent)}
 .orb{width:130px;height:130px;right:3.5%;top:14px;transition:transform .9s cubic-bezier(.3,.9,.4,1),opacity .6s}
-.sun{fill:#ffc53d;filter:drop-shadow(0 0 22px #ffcf5ccc)}
-.rays{stroke:#ffb42e;stroke-width:5;stroke-linecap:round;transform-origin:60px 60px;animation:rays 90s linear infinite}
-@keyframes rays{to{transform:rotate(360deg)}}
+.sun{overflow:visible;filter:drop-shadow(0 0 20px #ff9a3dbb)}
+.fire{transform-origin:60px 60px;fill:#ff7a1c;animation:rays 46s linear infinite,flicker 1.9s ease-in-out infinite alternate}
+.f2{fill:#ffb32c;animation:rays 34s linear infinite reverse,flicker 1.3s ease-in-out infinite alternate}
+.heat{fill:none;stroke:#ff9a3d;stroke-width:1.5;transform-origin:60px 60px;opacity:0;animation:heat 4.5s ease-out infinite}.h2{animation-delay:2.2s}
+@keyframes rays{to{rotate:360deg}}
+@keyframes flicker{from{scale:.94}to{scale:1.05}}
+@keyframes heat{from{scale:1;opacity:.6}to{scale:1.9;opacity:0}}
 .moon{fill:#eef1f8;filter:drop-shadow(0 0 20px #b9c8f066)}
 .seas{fill:#c9d0e0}.limb{fill:#0d1428;opacity:.32}
 .cloud{fill:#fff;overflow:visible;transition:transform .9s ease-out,opacity .6s}

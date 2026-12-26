@@ -157,8 +157,10 @@ document.addEventListener('click', async e => {
 
 // The sky behind the headline: the sun and clouds by day, the moon and stars by night (app.css moves them)
 const cloud = n => `<svg class="cloud c${n}" viewBox="0 0 120 50"><path d="M24 48a17 17 0 0 1-1-34 26 26 0 0 1 48-3 19 19 0 0 1 27 14 12 12 0 0 1-2 23z"/></svg>`;
+const flames = (n, count, high) => `<g class="fire f${n}">${Array.from({ length: count }, (_, i) => `<path d="M51 31Q50 20 ${60 + (i % 3 - 1) * 4} ${33 - high * (i % 2 ? .7 : 1)}Q62 22 69 31z" transform="rotate(${(i * 360 / count).toFixed(1)} 60 60)"/>`).join('')}</g>`;
 const SKY = `<div class="sky" aria-hidden="true"><i class="stars"></i>
-    <svg class="orb sun" viewBox="0 0 120 120"><g class="rays">${Array.from({ length: 12 }, (_, i) => `<path d="M60 ${i % 2 ? 13 : 7}V19" transform="rotate(${i * 30} 60 60)"/>`).join('')}</g><circle cx="60" cy="60" r="32"/></svg>
+    <svg class="orb sun" viewBox="0 0 120 120"><defs><radialGradient id="sun-face"><stop offset=".3" stop-color="#ffe27a"/><stop offset=".8" stop-color="#ffb52e"/><stop offset="1" stop-color="#ff8a1f"/></radialGradient></defs>
+      <circle class="heat" cx="60" cy="60" r="36"/><circle class="heat h2" cx="60" cy="60" r="36"/>${flames(1, 14, 24)}${flames(2, 17, 17)}<circle cx="60" cy="60" r="33" fill="url(#sun-face)"/></svg>
     <svg class="orb moon" viewBox="0 0 120 120"><circle cx="60" cy="60" r="34"/><path class="seas" d="M44 46a8 8 0 1 0 .1 0zM68 66a11 11 0 1 0 .1 0zM70 38a5 5 0 1 0 .1 0zM46 72a4 4 0 1 0 .1 0z"/><path class="limb" d="M75 29.5A34 34 0 1 1 29.5 75 38 38 0 0 0 75 29.5z"/></svg>
     ${cloud(1)}${cloud(2)}${cloud(3)}</div>`;
 

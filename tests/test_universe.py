@@ -91,11 +91,12 @@ def test_a_flight_with_one_old_job_starts_right_before_it():
     assert flight["end"] == 0 and flight["gates"][0][0] == "6 months ago"
 
 
-def test_the_sun_or_moon_stands_clear_of_every_system_and_flights_go_around_it():
-    out = node("""const sys = n => T.chart(data, targets).slice(0, n), far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
-      const gap = [1, 2, 3].map(n => { const scene = S.buildScene(sys(n)), m = S.middle(scene); return Math.min(...scene.map(s => far(s.sun.pos, m.pos) - s.sun.r - m.r)); });
-      const F = [0, 0, -1], ball = { pos: [0, 0, 0], r: 6 };
-      return { gap, hit: S.clearOf({ base: [3, 0, 50], F }, ball), past: S.clearOf({ base: [20, 0, 50], F }, ball), behind: S.clearOf({ base: [3, 0, -30], F }, ball) };""",
-               [job(i, category=c) for i, c in enumerate(["technical", "hybrid", "business"] * 4)])
-    assert min(out["gap"]) > 1
-    assert (out["hit"], out["past"], out["behind"]) == (False, True, True)
+def test_the_sun_or_moon_is_far_behind_everything_and_on_the_free_part_of_the_page():
+    out = node("""const at = shift => { const cam = { at: [3, -3, -2], dist: 132, yaw: .8, pitch: .58, shift, focal: S.FOCAL }, eye = S.eyeOf(cam);
+        const b = S.farOff(eye, cam, 1.6, [.66, .56], .24), q = S.project(b.pos, eye, cam, 1600, 1000); return { ...q, px: b.r * q.unit, page: b.page }; };
+      return [at([0, 0]), at([.2, 0])];""", [])
+    wide, beside_the_panel = out
+    assert wide["depth"] > 500 and round(wide["px"]) == 120                       # .24 of half the window's height
+    assert (round(wide["x"]), round(wide["y"])) == (1328, 220)
+    assert beside_the_panel["x"] + beside_the_panel["px"] < 1600 * .8             # the panel has the right fifth
+    assert round((beside_the_panel["page"][0] + 1) * 800) == round(beside_the_panel["x"])

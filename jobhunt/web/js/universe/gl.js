@@ -20,17 +20,24 @@ const NEBULA = HEAD + NOISE + `in vec2 q;out vec4 o;void main(){
   vec3 c=vec3(.020,.024,.030)+vec3(.16,.42,.14)*g*.55+vec3(.10,.28,.52)*b2*.75+vec3(.38,.16,.44)*v*.7;
   c*=.75+2.1*band;c*=.55+.75*smoothstep(.25,.7,fbm(w*3.+60.));
   o=vec4(c,1);}`;
-const SKY = HEAD + `uniform vec3 uR,uU,uD;uniform vec2 uShift;uniform float uFocal,uAspect;uniform float uT;uniform sampler2D uSky;in vec2 q;out vec4 o;
+// The heat around the Sun, on the page: uHeat is its middle, its radius (in half heights) and how strong. It bends what is behind it.
+const HEAT = `uniform vec4 uHeat;
+vec2 shimmer(vec2 at,float aspect,float t){vec2 g=(at-uHeat.xy)*vec2(aspect,1.)/max(uHeat.z,.001);float l=length(g),w=uHeat.w*smoothstep(4.6,1.1,l);
+  return w*uHeat.z*.075*vec2(sin(g.y*7.-t*5.)+.6*sin(g.y*15.+g.x*4.-t*8.),.6*sin(g.x*8.+g.y*3.-t*4.))/vec2(aspect,1.);}`;
+const SKY = HEAD + NOISE + HEAT + `uniform vec3 uR,uU,uD;uniform vec2 uShift;uniform float uFocal,uAspect;uniform float uT;uniform sampler2D uSky;in vec2 q;out vec4 o;
 float dither(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-void main(){vec2 p=q+uShift;vec3 d=normalize(uR*p.x*uAspect/uFocal+uU*p.y/uFocal-uD);
+void main(){vec2 p=q+uShift+shimmer(q,uAspect,uT);vec3 d=normalize(uR*p.x*uAspect/uFocal+uU*p.y/uFocal-uD);
   vec3 c=texture(uSky,vec2(atan(d.x,d.z)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.14159265+.5)).rgb;
   float n=floor(uT/9.),s=(uT-n*9.)/.9;                                                  // now and then a shooting star
   if(s<1.){vec3 A=normalize(vec3(sin(n*2.4),.25+.4*fract(n*.618),cos(n*2.4))),way=normalize(cross(A,vec3(cos(n),.6,sin(n))));
     vec3 e=d-A;float l=dot(e,way)-s*.5,far=length(e-way*dot(e,way));
     c+=vec3(.85,.95,1.)*smoothstep(.0022,.0,far)*smoothstep(-.16,0.,l)*step(l,0.)*sin(s*3.14)*step(0.,dot(d,A));}
+  if(uHeat.w>.01){vec2 g=(q-uHeat.xy)*vec2(uAspect,1.)/uHeat.z;float l=length(g);              // hot air: a warm haze with wisps that rise
+    if(l<6.5){float wisp=fbm(vec3(g*1.1+shimmer(q,uAspect,uT)*6./uHeat.z-vec2(0.,uT*.35),uT*.12));
+      c+=uHeat.w*vec3(1.,.36,.09)*(.20*exp(-l*.62)+.75*pow(wisp,3.)*exp(-l*.5))*smoothstep(6.5,3.5,l);}}
   o=vec4(c+(dither(gl_FragCoord.xy)-.5)/255.*1.5,1);}`;
-const STAR_V = HEAD + CAMERA + `layout(location=0)in vec4 a;layout(location=1)in vec4 b;uniform float uT,uDpr;out vec4 c;void main(){
-  gl_Position=seen(toView(a.xyz));gl_Position.z=0.;gl_PointSize=a.w*uDpr;c=vec4(b.rgb,.55+.45*sin(uT*(.4+b.a*1.6)+b.a*40.));}`;
+const STAR_V = HEAD + CAMERA + HEAT + `layout(location=0)in vec4 a;layout(location=1)in vec4 b;uniform float uT,uDpr;out vec4 c;void main(){
+  gl_Position=seen(toView(a.xyz));gl_Position.xy+=shimmer(gl_Position.xy/max(gl_Position.w,.001),uAspect,uT)*gl_Position.w;gl_Position.z=0.;gl_PointSize=a.w*uDpr;c=vec4(b.rgb,.55+.45*sin(uT*(.4+b.a*1.6)+b.a*40.));}`;
 const STAR_F = HEAD + 'in vec4 c;out vec4 o;void main(){float r=length(gl_PointCoord-.5)*2.;float a=exp(-r*r*4.5)*c.a;o=vec4(c.rgb*a,0);}';
 const LINE_V = HEAD + CAMERA + 'layout(location=0)in vec3 a;out float d;void main(){vec3 v=toView(a-uE);d=-v.z;gl_Position=seen(v);}';
 const LINE_F = HEAD + 'uniform vec4 uInk;in float d;out vec4 o;void main(){if(d<.2)discard;o=vec4(uInk.rgb*uInk.a,0);}';
@@ -43,7 +50,7 @@ const DUST_F = HEAD + 'uniform vec4 uInk;in float c;out vec4 o;void main(){o=vec
 const BODY_V = HEAD + CAMERA + `layout(location=0)in vec4 a;layout(location=1)in vec4 b;layout(location=2)in vec4 c;layout(location=3)in vec4 e;layout(location=4)in float f;
 out vec2 p;flat out vec3 ink,ink2,light;flat out float kind,seed,flag,alpha;void main(){
   vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;kind=b.w;flag=e.w;
-  float pad=kind<.5?4.2:kind<1.5?(flag>.5?2.35:1.4):3.;p=k*pad;
+  float pad=kind<.5||kind>3.5?4.2:kind<1.5?(flag>.5?2.35:1.4):3.;p=k*pad;
   ink=b.rgb;ink2=c.rgb;seed=c.w;light=normalize(e.xyz-a.xyz);alpha=f;
   vec3 v=toView(a.xyz-uE);v.xy+=p*a.w;gl_Position=seen(v);}`;
 const BODY_F = HEAD + NOISE + `uniform vec3 uR,uU,uD;uniform float uT;
@@ -59,6 +66,21 @@ vec4 sun(float r){
   vec3 c=mix(ink*.75,vec3(1.,.99,.93),smoothstep(.25,.72,f*.55+g*.6));
   c+=ink*pow(r,5.)*.55;c*=1.12-.22*r;
   float e=1.-smoothstep(.985,1.02,r);return vec4(mix(glow,c,e),e);}
+// The Sun itself (day mode): boiling, with a ring of fire whose tongues lick outwards.
+vec4 blaze(float r){
+  vec2 way=p/max(r,.001);float h=max(0.,r-1.),fade=1.-smoothstep(3.1,4.2,r);
+  float big=fbm(vec3(way*2.3,r*.9-uT*.42)),fine=fbm(vec3(way*6.5+big,r*2.6-uT*1.15));
+  float reach=.10+2.6*pow(big,2.6)+.22*fine;                                               // how far the fire gets here
+  float fire=pow(max(0.,1.-h/reach),1.5)*(.45+1.1*fine);
+  vec3 hot=mix(vec3(.85,.10,.01),vec3(1.,.50,.08),smoothstep(.05,.55,fire));hot=mix(hot,vec3(1.,.90,.52),smoothstep(.5,1.05,fire));
+  vec3 glow=(hot*fire*1.25+vec3(1.,.42,.08)*(.50*exp(-h*3.4)+.17*exp(-h*1.0)))*fade;
+  if(r>1.02)return vec4(glow,min(.6,fire*.6)*fade);
+  vec3 n=world(vec3(p,sqrt(max(0.,1.-r*r))));
+  float f=fbm(n*2.6+vec3(0.,uT*.09,3.)),k=fbm(n*7.+f*3.-uT*.11),v=fbm(n*15.+k*2.+uT*.16);
+  float t=f*.5+k*.55+v*.25;
+  vec3 c=mix(vec3(.80,.16,.01),vec3(1.,.52,.07),smoothstep(.34,.60,t));c=mix(c,vec3(1.,.88,.48),smoothstep(.56,.86,t));
+  c=c*(1.22-.30*r*r)+vec3(1.,.55,.14)*pow(r,7.)*.75;                                       // and a burning rim
+  float e=1.-smoothstep(.98,1.02,r);return vec4(mix(glow,c,e),max(e,min(.6,fire*.6)));}
 vec4 planet(float r){
   vec4 ball=vec4(0.);float z=sqrt(max(0.,1.-r*r));
   float ph=seed*.7+uT*.05;float tip=.35*sin(seed);
@@ -121,7 +143,7 @@ vec4 luna(float r){
   float side=dot(world(vec3(p/max(r,.001),0.)),light);
   c.rgb+=(1.-c.a)*ink2*(.42*exp(-(max(r,1.)-1.)*7.)+.13*exp(-(max(r,1.)-1.)*1.9))*(.55+.45*side)*(1.-smoothstep(2.1,3.,r));
   return c;}
-void main(){float r=length(p);vec4 c=kind<.5?sun(r):kind<1.5?planet(r):kind<2.5?moon(r):luna(r);if(c.a+c.r+c.g+c.b<.003)discard;o=c*alpha;}`;
+void main(){float r=length(p);vec4 c=kind<.5?sun(r):kind<1.5?planet(r):kind<2.5?moon(r):kind<3.5?luna(r):blaze(r);if(c.a+c.r+c.g+c.b<.003)discard;o=c*alpha;}`;
 
 const FLOATS = 17, ORBIT_POINTS = 160;
 export { FLOATS, ORBIT_POINTS };
@@ -183,13 +205,13 @@ export function painter(canvas) {
   return {
     circles(points) { gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW); },
     // `lines`: one [r, g, b, alpha] per circle (an orbit, a gate), in the order of circles(); `bodies`: FLOATS numbers each, the far ones first
-    draw({ eye, cam, t, dpr, lines, bodies, count, way, haste }) {
+    draw({ eye, cam, t, dpr, lines, bodies, count, way, haste, heat = [0, 0, 1, 0] }) {
       const w = canvas.width, h = canvas.height;
       const use = pr => {
         gl.useProgram(pr.p);
         for (const [k, v] of [['uR', eye.R], ['uU', eye.U], ['uD', eye.D], ['uE', eye.E]]) gl.uniform3fv(pr.u(k), v);
         gl.uniform2fv(pr.u('uShift'), cam.shift); gl.uniform1f(pr.u('uFocal'), cam.focal); gl.uniform1f(pr.u('uAspect'), w / h);
-        gl.uniform1f(pr.u('uT'), t); gl.uniform1f(pr.u('uDpr'), dpr);
+        gl.uniform1f(pr.u('uT'), t); gl.uniform1f(pr.u('uDpr'), dpr); gl.uniform4fv(pr.u('uHeat'), heat);
       };
       gl.viewport(0, 0, w, h);
       use(sky); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3);

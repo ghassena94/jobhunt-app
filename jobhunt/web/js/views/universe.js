@@ -3,7 +3,7 @@
 // fly to them. The address says where you are (#/universe/<target>/<theme>), so Back and a reload work.
 import { esc, initials } from '../util.js';
 import { chart, themeName } from '../universe/themes.js';
-import { FOCAL, aim, buildScene, eyeOf, flyer, gateLine, middle, clearOf, move, orbitLine, plot, project } from '../universe/scene.js';
+import { FOCAL, aim, buildScene, eyeOf, flyer, farOff, gateLine, move, orbitLine, plot, project } from '../universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../universe/gl.js';
 import { inWindow, isApplied, state, targets, tone } from '../state.js';
 
@@ -14,9 +14,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const link = (...parts) => ['#/universe', ...parts.filter(Boolean)].join('/');
 const jobsText = n => `${n} job${n === 1 ? '' : 's'}`;
 const age = j => (j.alert_age <= 0 ? 'today' : j.alert_age === 1 ? 'yesterday' : `${j.alert_age} days ago`);
-// By day the Sun stands in the middle and every Target shines in the same daylight; by night the Moon, and each its own colour.
+// By day the Sun is in the sky and every Target shines in the same daylight; by night the Moon, and each its own colour.
 const isNight = () => document.documentElement.dataset.theme === 'night';
-const DAYLIGHT = [.72, .87, 1], GOLD = [1, .74, .26], SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
+const DAYLIGHT = [.72, .87, 1], SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
 const LATEST = 'latest';                            // the flight through all jobs of the Universe or of one system
 const byAge = (a, b) => a.alert_age - b.alert_age || b.id - a.id;
 const fresh = j => j.alert_age <= 7;
@@ -115,7 +115,6 @@ function load() {                                     // the jobs again: at the 
   ui.moons = ui.bodies.filter(b => b.kind === 'moon');
   ui.moons.forEach(m => { const was = flown.get(m.job.id); if (was) { m.fly = was.fly; m.lane = was.lane; } });
   move(ui.scene, ui.orbit);
-  ui.middle = middle(ui.scene);
   ui.data = new Float32Array((ui.bodies.length + 2) * FLOATS);          // + the Sun and the Moon
   ui.hot = ui.listed = ui.held = null;
   setLabels();
@@ -212,7 +211,7 @@ function placeFlight() {
   while (box.children.length < 9) box.append(document.createElement('div'));
   const right = w >= 824 && !ui.away ? w - 356 : w, flying = course ? course.stops.map(s => s.m).filter(m => m.fly > .9 && m.at.depth > .6) : [];
   const ahead = flying.filter(m => m.at.depth > 2.6 && m.at.depth < 34).sort((a, b) => (b === ui.hot) - (a === ui.hot) || a.at.depth - b.at.depth);
-  const balls = [...flying, ...(course ? ui.bodies.filter(b => b.kind !== 'moon' && b.at.depth > .6) : [])].filter(b => b.px > 9), taken = [], shown = [];
+  const balls = [...flying, ...(course ? ui.bodies.filter(b => b.kind !== 'moon' && b.at.depth > .6) : []), ...ui.orbs].filter(b => b.px > 9), taken = [], shown = [];
   const hits = (r, self) => taken.some(t => r[0] < t[0] + t[2] && r[0] + r[2] > t[0] && r[1] < t[1] + t[3] && r[1] + r[3] > t[1])
     || balls.some(b => b !== self && Math.hypot(within(b.at.x, r[0], r[0] + r[2]) - b.at.x, within(b.at.y, r[1], r[1] + r[3]) - b.at.y) < b.px);
   for (const m of ahead) {
@@ -284,10 +283,9 @@ function step(dt) {
   ui.slow = mixTo(ui.slow, ui.hot || ui.held ? .04 : 1, 1 - Math.exp(-dt * 6));          // the sky waits while you aim
   if (!still.matches) { ui.t += dt * (course ? 1 : ui.slow); if (!course) ui.orbit += dt * ui.slow; }        // no orbiting during a flight
   const on = new Set(course?.stops.map(s => s.m)), hop = still.matches ? 1 : dt / .9;
-  const dusk = isNight() ? 1 : 0, shown = !course || clearOf(course, ui.middle) ? 1 : 0;
-  let changing = ui.dusk !== dusk || ui.shown !== shown;
-  const toward = (v, to, by) => (still.matches ? to : within(v + Math.sign(to - v) * by, Math.min(v, to), Math.max(v, to)));
-  ui.dusk = toward(ui.dusk, dusk, dt / 1.1); ui.shown = toward(ui.shown, shown, dt / .6);
+  const dusk = isNight() ? 1 : 0;
+  let changing = ui.dusk !== dusk;
+  ui.dusk = still.matches ? dusk : within(ui.dusk + (dusk ? 1 : -1) * dt / 1.4, 0, 1);
   for (const m of ui.moons) { const to = on.has(m) ? 1 : 0; if (m.fly !== to) { m.fly = within(m.fly + Math.sign(to - m.fly) * hop, 0, 1); changing = true; } }
   move(scene, ui.orbit);
   const at = course ? flyer(course, ui.along, ui.x, ui.y) : goal.at, dist = course ? goal.dist : goal.dist * ui.zoom;
@@ -295,7 +293,10 @@ function step(dt) {
   cam.at = cam.at.map((v, i) => mixTo(v, at[i], k));
   cam.dist = Math.exp(mixTo(before, Math.log(dist), k));
   if (!still.matches && !course && !ui.drag && !ui.hot) ui.yaw += dt * .012;
+  const was = [cam.yaw, cam.pitch];
   cam.yaw = mixTo(cam.yaw, ui.yaw, k); cam.pitch = mixTo(cam.pitch, ui.pitch, k);
+  // the Sun or the Moon passes by as the view turns, but never leaves its corner of the page
+  ui.far = [within(ui.far[0] + (cam.yaw - was[0]) * cam.focal / ui.w * ui.h, .66, .8), within(ui.far[1] + (cam.pitch - was[1]) * cam.focal, .6, .7)];
   const narrow = ui.w < 824, panel = !!(ui.system || ui.theme) && !ui.away, shift = [panel && !narrow ? 356 / ui.w : 0, panel && narrow ? -.42 : 0];
   cam.shift = cam.shift.map((v, i) => mixTo(v, shift[i], k));
   const speed = Math.max(Math.abs(Math.log(cam.dist) - before) / dt * .35, course ? gap * k / dt / 70 : 0);
@@ -312,11 +313,19 @@ function draw() {
     if (b.at.depth > .6) seen.push(b);
   }
   // one goes down as the other comes up
+  // always the biggest of all: bigger on the page than the largest sun of a Target
+  const largest = course ? 0 : Math.max(...scene.filter(s => !ui.system || s.key === ui.system).map(s => s.sun.px / h * 2));
+  const size = Math.max(within(largest * 1.15, 0, .4), Math.min(.24, w / h * .3));                    // (a phone is narrow)
+  ui.size = still.matches ? size : mixTo(ui.size, size, 1 - Math.exp(-ui.dt * 4));
+  let heat;
+  ui.orbs = [];
   const ease = ui.dusk * ui.dusk * (3 - 2 * ui.dusk);
   for (const [orb, k] of [['sun', 1 - ease], ['moon', ease]]) {
-    const b = { kind: 'orb', orb, r: ui.middle.r * k, pos: ui.middle.pos.map((v, i) => v - (i === 1 ? (1 - k) * ui.middle.r * 2 : 0)) };
+    const b = { kind: 'orb', orb, k, ...farOff(eye, cam, w / h, [ui.far[0], ui.far[1] - (1 - k) * .7], ui.size * (.5 + .5 * k)) };
     b.at = project(b.pos, eye, cam, w, h);
-    if (k > .01 && ui.shown > 0 && b.at.depth > b.r) seen.push(b);
+    b.px = b.r * b.at.unit * (orb === 'sun' ? 1.3 : 1);                     // with its fire: no job's name is written over it
+    if (k > .01) { seen.push(b); ui.orbs.push(b); }
+    if (orb === 'sun') heat = [...b.page, ui.size, k];
   }
   const shine = s => s.sun.color.map((v, i) => mixTo(DAYLIGHT[i], v, ease));
   // how the camera itself moves, for the dust that streaks past
@@ -328,8 +337,8 @@ function draw() {
   seen.sort((a, b) => (a === ui.listed) - (b === ui.listed) || b.at.depth - a.at.depth);
   seen.forEach((b, i) => {
     if (b.kind === 'orb') {
-      const lit = b.pos.map((v, k) => v - eye.R[k] * .75 + eye.U[k] * .45 + eye.D[k] * .55);        // the Moon shows its lit side, with a slice of night
-      data.set(b.orb === 'sun' ? [...b.pos, b.r, ...GOLD, 0, 0, 0, 0, 11, 0, 0, 0, 0, ui.shown] : [...b.pos, b.r, ...SILVER, 3, ...HALO, 0, ...lit, 0, ui.shown], i * FLOATS);
+      const lit = b.pos.map((v, k) => v - eye.R[k] * .75 * b.r + eye.U[k] * .45 * b.r + eye.D[k] * .55 * b.r);        // the Moon shows its lit side, with a slice of night
+      data.set(b.orb === 'sun' ? [...b.pos, b.r, 1, 1, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, b.k] : [...b.pos, b.r, ...SILVER, 3, ...HALO, 0, ...lit, 0, b.k], i * FLOATS);
       return;
     }
     const system = scene.find(s => s.key === (b.system || b.planet.system)), sun = system.sun, hot = b === ui.hot;
@@ -346,7 +355,7 @@ function draw() {
   // (a job on the course is lit from over your shoulder, so its colour shows)
   const lines = [...scene.flatMap(s => s.planets.map(p => [...shine(s), p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
                  ...(course?.gates || []).map(g => [.61, .93, .41, within(.75 - project(g.pos, eye, cam, w, h).depth / 90, .08, .6)])];
-  ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length,
+  ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length, heat,
                way: speed.map(v => v * long), haste: still.matches ? 0 : course ? within((pace - 2) / 28, 0, .75) : ui.rush * .6 });
   placeLabels();
   placeFlight();
@@ -482,7 +491,7 @@ export function renderUniverse(main, system = '', theme = '') {
   const root = main.querySelector('.uni'), canvas = root.querySelector('canvas');
   let gl = null;
   try { gl = painter(canvas); } catch (e) { console.warn('Universe: the sky cannot be drawn', e); }
-  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, dusk: isNight() ? 1 : 0, shown: 1, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
+  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, dusk: isNight() ? 1 : 0, far: [.73, .65], size: .24, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
          yaw: .35, pitch: .5, place: '/', system: '', theme: '', scene: null, hot: null, listed: null, held: null, mouse: null, drag: null,
          cam: { at: [0, 0, 0], dist: 330, yaw: -.55, pitch: 1.0, shift: [0, 0], focal: FOCAL } };
   root.classList.toggle('nogl', !gl);

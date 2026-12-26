@@ -27,17 +27,13 @@ function painter(planets) {
   return key => PAINT[key] || PAINT[free.splice(text(key) % free.length, 1)[0]] || PAINT.other;
 }
 
-// The Sun (day mode) and the Moon (night mode) have one place in the middle of the Targets, or above the only one there is.
-export function middle(scene) {
-  if (scene.length !== 1) return { pos: [0, 1, -3], r: 6.5 };
-  const [{ sun, reach }] = scene;
-  return { pos: [sun.pos[0] - reach * .7, sun.pos[1] + reach * .55, sun.pos[2] - reach * .3], r: reach * .15 };
-}
-
-// Whether a flight along this course stays clear of a body.
-export function clearOf(course, { pos, r }) {
-  const to = pos.map((v, i) => v - course.base[i]), d = Math.max(0, to.reduce((n, v, i) => n + v * course.F[i], 0));
-  return Math.hypot(...to.map((v, i) => v - course.F[i] * d)) > r + 9;
+// The Sun (day mode) and the Moon (night mode) hang in the sky far behind every Target, up on the right of what the panel
+// leaves free. `at`: where in that free part, -1 to 1 each way; `size`: the radius in half window heights.
+export const FAR = 600;
+export function farOff(eye, cam, aspect, at, size) {
+  const [sx, sy] = cam.shift, page = [at[0] * (1 - Math.abs(sx)) - sx, at[1] * (1 - Math.abs(sy)) - sy];
+  const x = (page[0] + sx) * aspect * FAR / cam.focal, y = (page[1] + sy) * FAR / cam.focal;
+  return { page, r: size * FAR / cam.focal, pos: eye.E.map((v, i) => v - eye.D[i] * FAR + eye.R[i] * x + eye.U[i] * y) };
 }
 
 export function buildScene(systems) {
