@@ -70,6 +70,18 @@ def test_five_targets_and_the_other_jobs_have_their_own_places_and_planets_of_th
             assert sum((x - y) ** 2 for x, y in zip(a["at"], b["at"])) ** .5 > a["reach"] + b["reach"]
 
 
+def test_the_orbits_of_three_full_targets_never_cross_on_the_page_from_any_side():
+    gaps = node("""const own = [0, 1, 2].map(color => ({key: 't' + color, name: 'T' + color, color, themes: [...'abcdefgh'].map(k => ({key: 'theme-' + k, name: k}))}));
+      const jobs = own.flatMap((t, i) => t.themes.flatMap((x, k) => Array.from({length: 2 + k * 3}, (_, n) => ({id: i * 1000 + k * 100 + n, category: t.key, theme: x.key, alert_age: 0}))));
+      const scene = S.buildScene(T.chart(jobs, own)), a = S.aim(scene, '', 1.6);
+      return Array.from({length: 24}, (_, n) => {
+        const cam = {...a, yaw: n / 24 * 2 * Math.PI, shift: [0, 0], focal: S.FOCAL}, eye = S.eyeOf(cam);
+        const rings = scene.map(s => { const o = S.orbitLine(s.sun, s.planets.at(-1), 64); return Array.from({length: 64}, (_, i) => S.project(o.slice(i * 3, i * 3 + 3), eye, cam, 1600, 1000)); });
+        return Math.min(...rings.flatMap((p, i) => rings.slice(i + 1).flatMap(q => p.flatMap(u => q.map(v => Math.hypot(u.x - v.x, u.y - v.y))))));
+      })""", None)
+    assert min(gaps) > 20
+
+
 FLIGHT = """const scene = S.buildScene(T.chart(data, targets)); S.move(scene, 40);
   const p = scene[1].planets[0], c = S.plot(scene, p.moons, p); const start = S.flyer(c, 0, 0, 0);
   return {jobs: c.stops.map(s => [s.m.job.id, s.d]), end: c.end, gates: c.gates.map(g => [g.name, g.d])}"""
