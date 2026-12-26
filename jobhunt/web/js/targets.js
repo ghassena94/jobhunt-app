@@ -22,7 +22,7 @@ const empty = () => ({ key: null, name: '', words: '', search: '', themes: [] })
 const tone = t => { const saved = targets().find(x => x.key === t.key); return saved ? `tc${saved.color}` : 'tcx'; };
 
 function themeRow(t, i, x, k) {
-  return `<div class="trow"><input class="inp tname" data-t="${i}" data-theme="${k}" data-is="name" maxlength="40" placeholder="Theme" aria-label="Name of the theme" value="${esc(x.name)}">
+  return `<div class="themerow"><input class="inp tname" data-t="${i}" data-theme="${k}" data-is="name" maxlength="40" placeholder="Theme" aria-label="Name of the theme" value="${esc(x.name)}">
     <input class="inp" data-t="${i}" data-theme="${k}" data-is="words" placeholder="Words in the job title, separated by commas" aria-label="Keywords of the theme" value="${esc(x.words)}">
     <button class="btn small" data-target-do="drop-theme" data-t="${i}" data-theme="${k}" title="Delete this theme" aria-label="Delete the theme ${esc(x.name)}">✕</button></div>`;
 }
