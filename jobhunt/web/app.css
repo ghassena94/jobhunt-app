@@ -66,13 +66,13 @@ h2 .more:hover{color:var(--text)}
 .thumb{height:78px;position:relative;display:flex;align-items:flex-end;padding:12px 14px;gap:10px}
 /* the colour of a Target (its place in the Universe has the same), and tcx: the jobs outside them */
 .tc0{--tone:var(--tech);--glow:156,237,105}.tc1{--tone:var(--hyb);--glow:110,200,255}.tc2{--tone:var(--bus);--glow:255,184,107}
-.tc3{--tone:light-dark(#6b3ec2,#c6a4ff);--glow:198,164,255}.tc4{--tone:light-dark(#b02d58,#ff9bb8);--glow:255,155,184}.tcx{--tone:light-dark(#5a6169,#a7adb5);--glow:167,173,181}
-.thumb.tc0{background:linear-gradient(135deg,light-dark(#d9f2c6,#25361a),light-dark(#edf8e4,#1c2416))}
-.thumb.tc1{background:linear-gradient(135deg,light-dark(#cde8fa,#1a2d3a),light-dark(#e6f3fc,#161f26))}
-.thumb.tc2{background:linear-gradient(135deg,light-dark(#ffe2bf,#3a2a18),light-dark(#fff1de,#261d14))}
-.thumb.tc3{background:linear-gradient(135deg,light-dark(#e5d8fb,#2c2140),light-dark(#f2ebfd,#1e1929))}
-.thumb.tc4{background:linear-gradient(135deg,light-dark(#fbd6e1,#3b202a),light-dark(#fdeaf0,#26181d))}
-.thumb.tcx{background:linear-gradient(135deg,light-dark(#e0e3e6,#2a2c2f),light-dark(#eff0f2,#1d1f21))}
+.tc3{--tone:#c6a4ff;--glow:198,164,255}.tc4{--tone:#ff9bb8;--glow:255,155,184}.tcx{--tone:#a7adb5;--glow:167,173,181}
+.thumb.tc0{background:linear-gradient(135deg,#25361a,#1c2416)}
+.thumb.tc1{background:linear-gradient(135deg,#1a2d3a,#161f26)}
+.thumb.tc2{background:linear-gradient(135deg,#3a2a18,#261d14)}
+.thumb.tc3{background:linear-gradient(135deg,#2c2140,#1e1929)}
+.thumb.tc4{background:linear-gradient(135deg,#3b202a,#26181d)}
+.thumb.tcx{background:linear-gradient(135deg,#2a2c2f,#1d1f21)}
 .ava{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:light-dark(#fff,#111);flex:none}
 .tc0 .ava,.tc1 .ava,.tc2 .ava,.tc3 .ava,.tc4 .ava,.tcx .ava{background:var(--tone)}
 .thumb .co{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -934,3 +934,9 @@ main:has(.uni){padding:0}
 [data-theme=night] .cloud{transform:translateX(-50px);opacity:0}[data-theme=night] .c3{transform:translateX(50px)}
 @media (max-width:1100px){.orb{width:92px;height:92px;right:1%;top:6px}.c1{width:80px;left:2%;top:14px}.c2{display:none}.c3{width:60px;top:60px}}
 @media (max-width:820px){.orb{width:66px;height:66px;top:2px}.c1{width:56px;top:10px}.c3{width:42px;top:42px}}
+/* By day a Target is not marked by a colour: every card, dot and star has the blue of the sky, and the glow of the sun. By night each has its own */
+[data-theme=day] :is(.tc0,.tc1,.tc2,.tc3,.tc4,.tcx){--tone:#2a6a98}
+[data-theme=day] .uni :is(.tc0,.tc1,.tc2,.tc3,.tc4,.tcx){--tone:#cfe6ff}
+[data-theme=day] .uni .ava{color:#12324a}
+[data-theme=day] .thumb{background:linear-gradient(135deg,#cfe8fa,#fff3d6)}
+:root[data-theme=day] :is(.card:has(.thumb),.stat,.kcard){--glow:255,176,46}

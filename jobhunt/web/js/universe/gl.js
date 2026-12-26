@@ -103,7 +103,25 @@ vec4 moon(float r){
   if(sent){line=1.-smoothstep(.0,.16,abs(r-1.7));li=vec3(.61,.93,.41);}
   if(hot){line=max(line,1.-smoothstep(.0,.17,abs(r-2.25)));li=mix(li,vec3(1),.6);}
   return vec4(mix(c.rgb,li,line*.95),max(c.a,line*.95));}
-void main(){float r=length(p);vec4 c=kind<.5?sun(r):kind<1.5?planet(r):moon(r);if(c.a+c.r+c.g+c.b<.003)discard;o=c*alpha;}`;
+// The Moon itself (night mode): seas, craters of three sizes, a dark side and a pale halo.
+vec4 luna(float r){
+  vec4 c=vec4(0.);
+  if(r<1.02){
+    vec3 n=world(vec3(p,sqrt(max(0.,1.-r*r)))/max(1.,r)),s=n;float a=uT*.02;s=vec3(s.x*cos(a)+s.z*sin(a),s.y,s.z*cos(a)-s.x*sin(a));
+    float k=.80-.34*smoothstep(.46,.60,fbm(s*1.7+4.))+.22*(fbm(s*9.)-.5),size=2.1;
+    for(int i=0;i<3;i++){
+      vec3 q=s*size+float(i)*7.3,cell=floor(q);
+      for(int j=0;j<8;j++){vec3 at=cell+vec3(j&1,(j>>1)&1,j>>2)+floor(fract(q)-.5);
+        float h=hash(at+.5);if(h<.66)continue;
+        float d=length(q-at-.5-.3*(vec3(hash(at+3.1),hash(at+5.7),hash(at+9.2))-.5))/(.75*h*h-.2+.12*fbm(q*2.5));
+        k+=(-.12*(1.-smoothstep(.4,.95,d))+.09*smoothstep(.7,.95,d)*(1.-smoothstep(1.,1.5,d)))/(1.+.3*float(i));}
+      size*=2.1;}
+    float day=smoothstep(-.08,.55,dot(n,light)),e=1.-smoothstep(.985,1.02,r);
+    c=vec4(ink*k*(.06+1.08*day)*e,e);}
+  float side=dot(world(vec3(p/max(r,.001),0.)),light);
+  c.rgb+=(1.-c.a)*ink2*(.42*exp(-(max(r,1.)-1.)*7.)+.13*exp(-(max(r,1.)-1.)*1.9))*(.55+.45*side)*(1.-smoothstep(2.1,3.,r));
+  return c;}
+void main(){float r=length(p);vec4 c=kind<.5?sun(r):kind<1.5?planet(r):kind<2.5?moon(r):luna(r);if(c.a+c.r+c.g+c.b<.003)discard;o=c*alpha;}`;
 
 const FLOATS = 17, ORBIT_POINTS = 160;
 export { FLOATS, ORBIT_POINTS };

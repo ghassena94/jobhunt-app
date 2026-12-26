@@ -27,6 +27,19 @@ function painter(planets) {
   return key => PAINT[key] || PAINT[free.splice(text(key) % free.length, 1)[0]] || PAINT.other;
 }
 
+// The Sun (day mode) and the Moon (night mode) have one place in the middle of the Targets, or above the only one there is.
+export function middle(scene) {
+  if (scene.length !== 1) return { pos: [0, 1, -3], r: 6.5 };
+  const [{ sun, reach }] = scene;
+  return { pos: [sun.pos[0] - reach * .7, sun.pos[1] + reach * .55, sun.pos[2] - reach * .3], r: reach * .15 };
+}
+
+// Whether a flight along this course stays clear of a body.
+export function clearOf(course, { pos, r }) {
+  const to = pos.map((v, i) => v - course.base[i]), d = Math.max(0, to.reduce((n, v, i) => n + v * course.F[i], 0));
+  return Math.hypot(...to.map((v, i) => v - course.F[i] * d)) > r + 9;
+}
+
 export function buildScene(systems) {
   return systems.map(s => {
     const si = s.color, paint = painter(s.planets);

@@ -89,3 +89,13 @@ def test_on_a_flight_the_newest_job_is_nearest_and_the_gates_stand_between_the_a
 def test_a_flight_with_one_old_job_starts_right_before_it():
     flight = node(FLIGHT, [job(1, age=200)])
     assert flight["end"] == 0 and flight["gates"][0][0] == "6 months ago"
+
+
+def test_the_sun_or_moon_stands_clear_of_every_system_and_flights_go_around_it():
+    out = node("""const sys = n => T.chart(data, targets).slice(0, n), far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+      const gap = [1, 2, 3].map(n => { const scene = S.buildScene(sys(n)), m = S.middle(scene); return Math.min(...scene.map(s => far(s.sun.pos, m.pos) - s.sun.r - m.r)); });
+      const F = [0, 0, -1], ball = { pos: [0, 0, 0], r: 6 };
+      return { gap, hit: S.clearOf({ base: [3, 0, 50], F }, ball), past: S.clearOf({ base: [20, 0, 50], F }, ball), behind: S.clearOf({ base: [3, 0, -30], F }, ball) };""",
+               [job(i, category=c) for i, c in enumerate(["technical", "hybrid", "business"] * 4)])
+    assert min(out["gap"]) > 1
+    assert (out["hit"], out["past"], out["behind"]) == (False, True, True)

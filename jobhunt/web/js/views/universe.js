@@ -3,7 +3,7 @@
 // fly to them. The address says where you are (#/universe/<target>/<theme>), so Back and a reload work.
 import { esc, initials } from '../util.js';
 import { chart, themeName } from '../universe/themes.js';
-import { FOCAL, aim, buildScene, eyeOf, flyer, gateLine, move, orbitLine, plot, project } from '../universe/scene.js';
+import { FOCAL, aim, buildScene, eyeOf, flyer, gateLine, middle, clearOf, move, orbitLine, plot, project } from '../universe/scene.js';
 import { FLOATS, ORBIT_POINTS, painter } from '../universe/gl.js';
 import { inWindow, isApplied, state, targets, tone } from '../state.js';
 
@@ -14,6 +14,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const link = (...parts) => ['#/universe', ...parts.filter(Boolean)].join('/');
 const jobsText = n => `${n} job${n === 1 ? '' : 's'}`;
 const age = j => (j.alert_age <= 0 ? 'today' : j.alert_age === 1 ? 'yesterday' : `${j.alert_age} days ago`);
+// By day the Sun stands in the middle and every Target shines in the same daylight; by night the Moon, and each its own colour.
+const isNight = () => document.documentElement.dataset.theme === 'night';
+const DAYLIGHT = [.72, .87, 1], GOLD = [1, .74, .26], SILVER = [.93, .95, 1], HALO = [.55, .68, 1];
 const LATEST = 'latest';                            // the flight through all jobs of the Universe or of one system
 const byAge = (a, b) => a.alert_age - b.alert_age || b.id - a.id;
 const fresh = j => j.alert_age <= 7;
@@ -112,7 +115,8 @@ function load() {                                     // the jobs again: at the 
   ui.moons = ui.bodies.filter(b => b.kind === 'moon');
   ui.moons.forEach(m => { const was = flown.get(m.job.id); if (was) { m.fly = was.fly; m.lane = was.lane; } });
   move(ui.scene, ui.orbit);
-  ui.data = new Float32Array(ui.bodies.length * FLOATS);
+  ui.middle = middle(ui.scene);
+  ui.data = new Float32Array((ui.bodies.length + 2) * FLOATS);          // + the Sun and the Moon
   ui.hot = ui.listed = ui.held = null;
   setLabels();
   setCourse();
@@ -280,7 +284,10 @@ function step(dt) {
   ui.slow = mixTo(ui.slow, ui.hot || ui.held ? .04 : 1, 1 - Math.exp(-dt * 6));          // the sky waits while you aim
   if (!still.matches) { ui.t += dt * (course ? 1 : ui.slow); if (!course) ui.orbit += dt * ui.slow; }        // no orbiting during a flight
   const on = new Set(course?.stops.map(s => s.m)), hop = still.matches ? 1 : dt / .9;
-  let changing = false;
+  const dusk = isNight() ? 1 : 0, shown = !course || clearOf(course, ui.middle) ? 1 : 0;
+  let changing = ui.dusk !== dusk || ui.shown !== shown;
+  const toward = (v, to, by) => (still.matches ? to : within(v + Math.sign(to - v) * by, Math.min(v, to), Math.max(v, to)));
+  ui.dusk = toward(ui.dusk, dusk, dt / 1.1); ui.shown = toward(ui.shown, shown, dt / .6);
   for (const m of ui.moons) { const to = on.has(m) ? 1 : 0; if (m.fly !== to) { m.fly = within(m.fly + Math.sign(to - m.fly) * hop, 0, 1); changing = true; } }
   move(scene, ui.orbit);
   const at = course ? flyer(course, ui.along, ui.x, ui.y) : goal.at, dist = course ? goal.dist : goal.dist * ui.zoom;
@@ -304,6 +311,14 @@ function draw() {
     b.px = b.r * b.at.unit;
     if (b.at.depth > .6) seen.push(b);
   }
+  // one goes down as the other comes up
+  const ease = ui.dusk * ui.dusk * (3 - 2 * ui.dusk);
+  for (const [orb, k] of [['sun', 1 - ease], ['moon', ease]]) {
+    const b = { kind: 'orb', orb, r: ui.middle.r * k, pos: ui.middle.pos.map((v, i) => v - (i === 1 ? (1 - k) * ui.middle.r * 2 : 0)) };
+    b.at = project(b.pos, eye, cam, w, h);
+    if (k > .01 && ui.shown > 0 && b.at.depth > b.r) seen.push(b);
+  }
+  const shine = s => s.sun.color.map((v, i) => mixTo(DAYLIGHT[i], v, ease));
   // how the camera itself moves, for the dust that streaks past
   const speed = ui.eyeWas ? eye.E.map((v, i) => (v - ui.eyeWas[i]) / ui.dt) : [0, 0, 0], pace = Math.hypot(...speed), long = Math.min(.05, 5 / Math.max(pace, 1));
   ui.eyeWas = eye.E;
@@ -312,19 +327,24 @@ function draw() {
   // the far ones first; the moon of the row you point at last, so it shows even behind a planet
   seen.sort((a, b) => (a === ui.listed) - (b === ui.listed) || b.at.depth - a.at.depth);
   seen.forEach((b, i) => {
-    const sun = scene.find(s => s.key === (b.system || b.planet.system)).sun, hot = b === ui.hot;
+    if (b.kind === 'orb') {
+      const lit = b.pos.map((v, k) => v - eye.R[k] * .75 + eye.U[k] * .45 + eye.D[k] * .55);        // the Moon shows its lit side, with a slice of night
+      data.set(b.orb === 'sun' ? [...b.pos, b.r, ...GOLD, 0, 0, 0, 0, 11, 0, 0, 0, 0, ui.shown] : [...b.pos, b.r, ...SILVER, 3, ...HALO, 0, ...lit, 0, ui.shown], i * FLOATS);
+      return;
+    }
+    const system = scene.find(s => s.key === (b.system || b.planet.system)), sun = system.sun, hot = b === ui.hot;
     if (b.kind === 'moon') {
       const j = b.job, r = Math.max(b.r * (hot ? 1.25 : 1), (fresh(j) ? 1.25 : .8) * (1 + b.fly) / b.at.unit);
       const marks = b.fly > .5 ? (j.saved ? 2 : 0) + (isApplied(j) ? 4 : 0) + (hot ? 8 : 0) : 0;
       const far = within(1.2 - b.at.depth / 110, .35, 1) * within((b.at.depth - .6) / 1.6, 0, 1);                       // dim far away, gone as you pass
-      const ink = sun.color;
+      const ink = shine(system);
       data.set([...b.pos, r, ...ink, 2, ...ink, j.id % 89, ...(b.fly > .5 ? lamp : sun.pos), (fresh(j) ? 1 : 0) + marks, mixTo(course ? .15 : ui.system && b.planet.system !== ui.system ? .35 : .55, hot ? 1 : far, b.fly)], i * FLOATS);
     } else if (b.kind === 'planet') {
       data.set([...b.pos, b.r * (hot && !course ? 1.1 : 1), ...b.paint[0], 1, ...b.paint[1], b.seed, ...sun.pos, b.ring ? 1 : 0, 1], i * FLOATS);
-    } else data.set([...b.pos, b.r * (hot ? 1.05 : 1), ...b.color, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], i * FLOATS);
+    } else data.set([...b.pos, b.r * (hot ? 1.05 : 1), ...shine(system), 0, 0, 0, 0, 3, 0, 0, 0, 0, 1], i * FLOATS);
   });
   // (a job on the course is lit from over your shoulder, so its colour shows)
-  const lines = [...scene.flatMap(s => s.planets.map(p => [...s.sun.color, p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
+  const lines = [...scene.flatMap(s => s.planets.map(p => [...shine(s), p === ui.hot ? .6 : course ? .07 : ui.system === s.key ? .26 : .15])),
                  ...(course?.gates || []).map(g => [.61, .93, .41, within(.75 - project(g.pos, eye, cam, w, h).depth / 90, .08, .6)])];
   ui.gl.draw({ eye, cam, t: ui.t, dpr: ui.dpr, lines, bodies: data, count: seen.length,
                way: speed.map(v => v * long), haste: still.matches ? 0 : course ? within((pace - 2) / 28, 0, .75) : ui.rush * .6 });
@@ -346,7 +366,7 @@ function loop(mine, now) {
   resize();
   mine.dt = dt;
   const moving = step(dt);
-  if (still.matches && !moving && !mine.dirty) return;
+  if (still.matches && !moving && !mine.dirty) return;                       // (step() sees a switch of day and night)
   mine.dirty = false;
   draw();
   mine.pace = mixTo(mine.pace, Math.min(real, .2), .05);                      // a slow graphics card gets fewer pixels
@@ -462,7 +482,7 @@ export function renderUniverse(main, system = '', theme = '') {
   const root = main.querySelector('.uni'), canvas = root.querySelector('canvas');
   let gl = null;
   try { gl = painter(canvas); } catch (e) { console.warn('Universe: the sky cannot be drawn', e); }
-  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
+  ui = { root, canvas, gl, leads: state.leads, stamp: stamp(), t: 40, orbit: 40, rush: 0, along: 0, x: 0, y: 0, back: 0, rest: 0, keys: new Set(), course: null, near: null, away: false, dt: .016, eyeWas: null, slow: 1, dusk: isNight() ? 1 : 0, shown: 1, zoom: 1, sharp: 2, pace: .016, frames: 0, last: performance.now(), dirty: true,
          yaw: .35, pitch: .5, place: '/', system: '', theme: '', scene: null, hot: null, listed: null, held: null, mouse: null, drag: null,
          cam: { at: [0, 0, 0], dist: 330, yaw: -.55, pitch: 1.0, shift: [0, 0], focal: FOCAL } };
   root.classList.toggle('nogl', !gl);
