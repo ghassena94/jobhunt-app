@@ -1,6 +1,7 @@
 // Where everything in the Universe is: suns, planets on their orbits, the jobs as moons, and the camera. No DOM, no GL.
 // A place, a tilt and a colour for each of the five Targets (`color` 0–4), and the last for the jobs outside them.
-const SUN_AT = [[-42, 2, 10], [2, 5, -34], [42, -3, 6], [0, -4, 52], [62, 4, -52], [-60, 3, -52]];
+// The places are 90 apart, on a grid of even triangles: full systems next to each other never cross, from any side.
+const SUN_AT = [[-45, 2, 26], [0, 5, -52], [45, -3, 26], [0, -4, 104], [90, 4, -52], [-90, 3, -52]];
 const TILT = [[.10, .16], [-.08, .10], [.14, -.10], [-.12, -.08], [.08, .12], [-.10, .14]];
 const SUN_COLOR = [[.61, .93, .41], [.43, .78, 1], [1, .72, .42], [.78, .64, 1], [1, .61, .72], [.24, .25, .28]];
 const PAINT = {                      // two colours per theme: the planet's land and sea, or its cloud bands
@@ -27,14 +28,13 @@ function painter(planets) {
   return key => PAINT[key] || PAINT[free.splice(text(key) % free.length, 1)[0]] || PAINT.other;
 }
 
-// The Sun (day mode) and the Moon (night mode) hang in the sky far behind every Target, up on the right of what the panel
-// leaves free. `at`: where in that free part, -1 to 1 each way; `size`: the radius in half window heights.
-export const FAR = 600;
-export function farOff(eye, cam, aspect, at, size) {
-  const [sx, sy] = cam.shift, page = [at[0] * (1 - Math.abs(sx)) - sx, at[1] * (1 - Math.abs(sy)) - sy];
-  const x = (page[0] + sx) * aspect * FAR / cam.focal, y = (page[1] + sy) * FAR / cam.focal;
-  return { page, r: size * FAR / cam.focal, pos: eye.E.map((v, i) => v - eye.D[i] * FAR + eye.R[i] * x + eye.U[i] * y) };
-}
+// The Sun (day mode) and the Moon (night mode): one place in the deep background, far below and behind every Target, and
+// many times bigger than all of them. No flight through the jobs comes near it. `visit`: how the camera stands there.
+export const SKY_BODY = { pos: [14, -122, -400], r: 52 };
+export const visit = () => {
+  const { pos: [x, y, z], r } = SKY_BODY, level = Math.hypot(x, z);
+  return { at: SKY_BODY.pos, dist: r * 4.3, yaw: Math.atan2(-x, -z), pitch: Math.atan2(-y, level) };     // coming from the Targets
+};
 
 export function buildScene(systems) {
   return systems.map(s => {
@@ -131,7 +131,7 @@ export function aim(scene, system, aspect) {
   const s = scene.find(x => x.key === system), wide = Math.max(1, 1.5 / aspect);       // a narrow window needs more distance
   if (s) return { at: s.sun.pos, dist: s.reach * 2.7 * wide, pitch: .55 };
   if (scene.length === 1) return aim(scene, scene[0].key, aspect);
-  if (scene.every(x => x.slot < 3) && scene.length === 3) return { at: [3, -3, -2], dist: 132 * wide, pitch: .58 };
+  if (scene.every(x => x.slot < 3) && scene.length === 3) return { at: [0, -3, 0], dist: 172 * wide, pitch: .58 };
   const span = i => { const v = scene.map(x => x.sun.pos[i]); return [Math.min(...v), Math.max(...v)]; };      // the middle of the suns there are
   const [x, z] = [span(0), span(2)], half = Math.max((x[1] - x[0]) / 2, (z[1] - z[0]) / 2) + 24;
   return { at: [(x[0] + x[1]) / 2, -3, (z[0] + z[1]) / 2 + 2], dist: half * 1.8 * wide, pitch: .62 };

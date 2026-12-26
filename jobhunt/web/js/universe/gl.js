@@ -23,7 +23,7 @@ const NEBULA = HEAD + NOISE + `in vec2 q;out vec4 o;void main(){
 // The heat around the Sun, on the page: uHeat is its middle, its radius (in half heights) and how strong. It bends what is behind it.
 const HEAT = `uniform vec4 uHeat;
 vec2 shimmer(vec2 at,float aspect,float t){vec2 g=(at-uHeat.xy)*vec2(aspect,1.)/max(uHeat.z,.001);float l=length(g),w=uHeat.w*smoothstep(4.6,1.1,l);
-  return w*uHeat.z*.075*vec2(sin(g.y*7.-t*5.)+.6*sin(g.y*15.+g.x*4.-t*8.),.6*sin(g.x*8.+g.y*3.-t*4.))/vec2(aspect,1.);}`;
+  return w*min(uHeat.z,.3)*.075*vec2(sin(g.y*7.-t*5.)+.6*sin(g.y*15.+g.x*4.-t*8.),.6*sin(g.x*8.+g.y*3.-t*4.))/vec2(aspect,1.);}`;
 const SKY = HEAD + NOISE + HEAT + `uniform vec3 uR,uU,uD;uniform vec2 uShift;uniform float uFocal,uAspect;uniform float uT;uniform sampler2D uSky;in vec2 q;out vec4 o;
 float dither(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 p=q+uShift+shimmer(q,uAspect,uT);vec3 d=normalize(uR*p.x*uAspect/uFocal+uU*p.y/uFocal-uD);

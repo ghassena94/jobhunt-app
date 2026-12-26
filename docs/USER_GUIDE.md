@@ -171,7 +171,8 @@ is also found inside a word ("steuer" in "Steuerberatung").
   soon as you scroll up.
 - **Day and night**: the sun or moon at the bottom of the sidebar switches the mode, and so does ⌘K → *Day mode* /
   *Night mode*. This browser remembers your choice; until you make one, JobHunt follows your system. The Universe
-  stays dark, but by day a burning Sun hangs in its sky and by night the Moon. By day all targets share one sky blue; by
+  stays dark, but by day a burning Sun stands far in its background and by night the Moon:
+  click it, or **☀️ The Sun** / **🌙 The Moon** in the bar on top, to fly there; scroll to get closer, Esc to go back. By day all targets share one sky blue; by
   night each has its own colour.
 - **⌘K** (Ctrl K on Windows and Linux), or **Go to…** in the sidebar: type a few letters of a job, a company or a page
   and press Enter.
