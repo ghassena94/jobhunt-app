@@ -18,7 +18,7 @@ from typing import Sequence
 from .cv.compile import CompileError, Compiler
 from .locks import named, write_whole
 from .clock import stamp
-from .targets import OTHER, Target, name_of, starting_cvs
+from .targets import KEY, OTHER, Target, name_of, starting_cv, starting_cvs
 
 class UnknownDocument(LookupError):
     pass
@@ -54,6 +54,19 @@ def list_cvs(cv_repo: Path, targets: Sequence[Target] = ()) -> list[CvDoc]:
             documents.append((f"base-{key}", "base", f"{name_of(targets, key)} base", relative, "The starting CV of this target", key))
     return [CvDoc(name, kind, title, description, category, cv_repo / relative)
             for name, kind, title, relative, description, category in documents if (cv_repo / relative).is_file()]
+
+
+def starting_document(key: str, cv_repo: Path, targets: Sequence[Target] = ()) -> str:
+    """The listed document a new CV for a job of this Target starts from (its own starting CV, else the general one).
+    Raises UnknownDocument for a key that is no Target key, or when the CV repo has no starting CV at all."""
+    if not KEY.fullmatch(key):
+        raise UnknownDocument(key)
+    cv_repo = Path(cv_repo)
+    path = starting_cv(cv_repo, key)
+    for doc in list_cvs(cv_repo, targets):
+        if doc.kind == "base" and doc.tex == cv_repo / path:
+            return doc.name
+    raise UnknownDocument(key)
 
 
 def cv_pdf(name: str, *, cv_repo: Path, data_dir: Path, compiler: Compiler, targets: Sequence[Target] = ()) -> Path:

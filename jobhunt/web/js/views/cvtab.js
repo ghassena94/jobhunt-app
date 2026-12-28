@@ -38,8 +38,13 @@ function pagesMark(v) {
 
 function pdfPane() {
   const versions = ctx.detail.versions;
-  if (!versions.length) {
-    return `<div class="pdfpane"><div class="nopdf"><div><b>No CV yet</b><br><span class="note">Press Generate — the tailored PDF appears here.</span></div></div></div>`;
+  if (!versions.length) {                   // no CV for this job yet: the starting CV of its Target, the one Generate starts from
+    const key = ctx.category || ctx.detail.lead.category, pdf = `/api/cvs/starting/${encodeURIComponent(key)}/pdf`;
+    return `<div class="pdfpane" data-starting-cv="${esc(key)}">
+    <div class="vbar"><span class="note">Your starting CV for <b>${esc(targetName(key))}</b> — Generate tailors it to this job</span>
+      <span class="vacts"><a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Open the PDF in a new tab">PDF ↗</a></span></div>
+    <iframe class="pdf" title="Starting CV" src="${pdf}#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>
+  </div>`;
   }
   return `<div class="pdfpane">
     <div class="vbar">${versions.map(v => `<button class="f ${v.id === ctx.versionId ? 'on acc' : ''}" data-version="${v.id}" title="${esc(v.comment || '')}">v${v.n}</button>`).join('')}
@@ -487,7 +492,7 @@ $('#drawer').addEventListener('input', e => {
 });
 
 $('#drawer').addEventListener('change', e => {
-  if (ctx && e.target.id === 'cv-category') ctx.category = e.target.value;
+  if (ctx && e.target.id === 'cv-category') { ctx.category = e.target.value; if (!ctx.detail.versions.length) render(); }   // the preview shows the starting CV chosen
 });
 
 $('#drawer').addEventListener('click', async e => {

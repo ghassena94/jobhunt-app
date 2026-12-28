@@ -66,6 +66,23 @@ def test_changed_tex_is_recompiled_on_the_next_request(client, deps, cv_repo):
     assert len(deps.compiler.calls) == 3
 
 
+# ---- GET /api/cvs/starting/{target}/pdf: the CV tab of a job without a CV of its own -------------------------------
+
+def test_the_starting_cv_of_a_target_is_its_own(client):
+    r = client.get("/api/cvs/starting/business/pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content == client.get("/api/cvs/base-business/pdf").content
+
+
+def test_a_job_outside_every_target_shows_the_starting_cv_generate_would_use(client):
+    # this CV repo has no general starting CV: one of the old categories stands in for it, as when a CV is made
+    other = client.get("/api/cvs/starting/other/pdf")
+    assert other.status_code == 200
+    assert other.content == client.get("/api/cvs/base-hybrid/pdf").content
+    assert client.get("/api/cvs/starting/no-such-target/pdf").content == other.content
+    assert client.get("/api/cvs/starting/..%2F..%2Fx/pdf").status_code == 404
+
+
 def test_unknown_names_and_paths_are_404(client):
     for name in ("nope", "base-", "tailored-hybrid-..", "..%2F..%2Fetc%2Fpasswd", "base-technical%2F..%2F..%2Fx"):
         r = client.get(f"/api/cvs/{name}/pdf")
