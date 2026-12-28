@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 
 from ..cv.compile import CompileError
 from ..errors import ApiError, not_found
-from ..library import UnknownDocument, cv_ats, cv_pdf, list_cvs
+from ..library import UnknownDocument, cv_ats, cv_pdf, list_cvs, starting_document
 
 router = APIRouter(prefix="/api")
 
@@ -30,6 +30,17 @@ def get_cv_pdf(name: str, request: Request):
         raise _compile_failed(exc) from None
     return FileResponse(path, media_type="application/pdf", headers={
         "Content-Disposition": f'inline; filename="{name}.pdf"', "Cache-Control": "no-cache"})
+
+
+@router.get("/cvs/starting/{target}/pdf")
+def get_starting_cv_pdf(target: str, request: Request):
+    """The starting CV a job of this Target is made from: what its CV tab shows before it has a CV of its own."""
+    deps = request.app.state.deps
+    try:
+        name = starting_document(target, deps.cv_repo(), deps.targets())
+    except UnknownDocument:
+        raise not_found("CV") from None
+    return get_cv_pdf(name, request)
 
 
 def _compile_failed(exc: CompileError) -> ApiError:

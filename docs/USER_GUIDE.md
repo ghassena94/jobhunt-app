@@ -281,7 +281,8 @@ it has no posting, on the **CV** tab once it has one.
    Then press **Next: make the CV →**.
 2. **Fit tab** (optional, one request): **Analyse fit** gives a score, the must-haves you match, the
    gaps and the posting's keywords. For saved jobs this happens by itself once the posting is there.
-3. **CV tab:** type a comment if you want ("emphasize Salesforce") and press **Generate**.
+3. **CV tab:** until the job has a CV of its own, it shows the starting CV of the job's target — the one
+   Generate starts from. Type a comment if you want ("emphasize Salesforce") and press **Generate**.
    If the job still has no posting, Generate first reads it from the job's own link — no AI
    request. When that is not possible (a LinkedIn link, a site that does not allow it) the app asks before it
    spends anything: *Paste the posting* or *Use the title only* — a CV made from a job title alone is rarely

@@ -1,4 +1,4 @@
-// Lead drawer (deep link #/lead/<id>/<tab>): CV studio, Posting, Fit, Cover letter, Prep, Activity.
+// Lead drawer (deep link #/lead/<id>/<tab>): Posting, Fit, CV studio, Cover letter, Prep, Activity.
 import { archiveButton } from './archive.js';
 import { languageNote } from './language.js';
 import { $, esc, notesBox, safeUrl, toast } from './util.js';
@@ -14,7 +14,7 @@ import { prepClick, renderPrepTab } from './views/preptab.js';
 import { companyPostingClick, companyPostingPanel } from './views/companyposting.js';
 
 // The Prep tab (interview preparation) is hidden for now (owner, 24 Dec): its code stays; add ['prep', 'Prep'] back to show it.
-const TABS = [['cv', 'CV'], ['posting', 'Posting'], ['fit', 'Fit'], ['letter', 'Cover letter'], ['activity', 'Activity']];
+const TABS = [['posting', 'Posting'], ['fit', 'Fit'], ['cv', 'CV'], ['letter', 'Cover letter'], ['activity', 'Activity']];   // in the order of the work
 export const ctx = { leadId: null, tab: 'cv', detail: null };     // the open drawer
 
 
