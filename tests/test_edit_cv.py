@@ -114,7 +114,7 @@ def test_add_an_entry_to_a_section_or_to_a_new_one(client, cv):
     new = v2["project_entries"][-1]
     assert new["title"] == "Recipe Recommendation System" and new["entry_id"].startswith("cv-")
     assert texts(v2, new["entry_id"]) == ["Designed a **recommendation model** for used cars."]
-    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science (Planned)}{}{}" in tex(client, v2)
+    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science}{}{}" in tex(client, v2)   # printed without "(Planned)"
     v3 = edit(client, v2, op="add_entry", section="projects", section_title="Open Source", title="pandas", bullets=["Fixed a bug in read_csv."])
     assert "\\begin{rSection}{Open Source}" in tex(client, v3)
     v4 = edit(client, v3, op="add_entry", section="work", title="Tutor", right="2022", line2_left="Example University", line2_right="Berlin")

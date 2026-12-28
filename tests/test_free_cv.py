@@ -71,7 +71,7 @@ def test_delete_the_projects_and_make_two_new_ones_of_the_two_bullets(paths, clo
     work = lambda v: [e for e in v["draft"]["entries"] if not e["entry_id"].startswith(("projects-", "cv-"))]
     assert work(v2) == work(v1)                                                   # education and work are untouched
     tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
-    assert "\\begin{rSubsection}{RAG Chatbot for Used-Car Buyers}{Applied AI / RAG (Planned)}{}{}" in tex
+    assert "\\begin{rSubsection}{RAG Chatbot for Used-Car Buyers}{Applied AI / RAG}{}{}" in tex      # printed without "(Planned)"
     assert "Helpdesk Triage Agent" not in tex and tex.count("\\begin{rSection}{AI Projects}") == 1
     applied = "\n".join(v2["outcome"]["applied"])                                 # … and what left is named
     assert "Taken out in this version: “" in applied and "(Helpdesk Triage Agent)" in applied

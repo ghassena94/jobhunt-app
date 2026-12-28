@@ -7,10 +7,12 @@ uses only rSection / rSubsection / \\item / \\textbf, like a hand-written cv.tex
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ..profile import HEADER_ONLY, Profile
 from ..richtext import rich_to_tex, tex_escape
 from ..language import percent_style
+from .chosen import without_mark
 from .draft import CvDraft
 from .layout import FIXED_TITLES, Layout, apply_header
 
@@ -173,7 +175,15 @@ def _drafted(profile: Profile, draft: CvDraft) -> list:
         later = next((i for i, (e, _) in enumerate(out) if e.section == entry.section and e.section_title == entry.section_title
                       and order[e.id] > order[entry.id]), None)
         out.insert(len(out) if later is None else later, (entry, []))
-    return out
+    return [(_unmarked(e), b) for e, b in out]
+
+
+def _unmarked(entry):
+    """A project as a CV prints it: without "(Planned)" in its heading (owner, 28 Dec). The Bank keeps the mark, so the
+    app still knows the project is not built (the first to go when the page is full; Today's reminder)."""
+    if entry.section != "projects":
+        return entry
+    return replace(entry, title=without_mark(entry.title), right=without_mark(entry.right), line2_left=without_mark(entry.line2_left))
 
 
 def _sections(drafted: list, printed: _Printed) -> list[tuple[str, list]]:
