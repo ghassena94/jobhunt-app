@@ -135,7 +135,7 @@ def test_a_ticked_project_the_ai_wrote_the_same_way_is_no_failure(client, deps):
     assert projects_in(make_cv(client, lead_id, language="en", projects=[tick(triage)])) == projects_in(v1)
 
 
-def test_planned_stays_on_the_cv_until_it_is_built(client, deps, cv_repo):
+def test_a_planned_project_is_printed_without_its_mark(client, deps, cv_repo):
     lead_id = northwind(client)
     draft = draft_of(client, lead_id, said="a RAG chatbot for a cooking website")
     client.put(f"/api/projects/drafts/{draft['id']}", json={"said": "x", **CAR, "subtitle": "Data Science / RAG"})       # the mark is only in a bullet
@@ -144,7 +144,8 @@ def test_planned_stays_on_the_cv_until_it_is_built(client, deps, cv_repo):
     assert car["planned"] and not car["in_bank"]
     v = added(client, make_cv(client, other, language="en"), tick(car, 1))
     entry_id = projects_in(v)[-1]
-    assert heading(v, entry_id)["right"] == "Data Science / RAG (Planned)"
+    assert heading(v, entry_id)["right"] == "Data Science / RAG"                    # a CV never prints "(Planned)"
+    assert "(Planned)" not in client.get(f"/api/cv-versions/{v['id']}/tex").text
 
     body = {"wording": car["wordings"][0]["id"], "right": car["built"]["right"], "bullets": car["built"]["bullets"]}
     assert client.post("/api/past-projects/built", json={**body, "bullets": ["Planned it; not yet built."]}).status_code == 422

@@ -2,8 +2,8 @@
 
 A `Pick` is one project in one stored wording, with the bullets that were ticked. `put_in` prints it word for word: a
 project of the Bank under its Bank id (a wording the Bank does not have becomes a bullet or a heading of this CV), any
-other as an entry of this CV only (`cv.local`). The Bank is never written here. A project that is **Planned** says so in
-its heading, whatever the stored wording said."""
+other as an entry of this CV only (`cv.local`). The Bank is never written here. A project that is **Planned** is printed
+without that mark in its heading: the CV does not say it (the owner's choice, 28 Dec)."""
 from __future__ import annotations
 
 import re
@@ -48,13 +48,9 @@ def reads_planned(title: str, right: str, line2_left: str, bullets: Sequence[str
 
 
 def heading(pick: Pick, language: str = "en") -> dict[str, str]:
-    """What stands above the bullets. The mark of a Planned project is the app's to set, not the wording's."""
+    """What stands above the bullets: never a "(Planned)" — a CV does not print it (owner, 28 Dec)."""
     head = {f: getattr(pick, f) for f in HEADER}
-    if not pick.planned:
-        return {**head, "title": without_mark(head["title"]), "right": without_mark(head["right"])}
-    if not _PLANNED_MARK.search(f"{head['title']} {head['right']}"):
-        head["right"] = f"{head['right']} ({'Geplant' if language == 'de' else 'Planned'})".strip()
-    return head
+    return {**head, "title": without_mark(head["title"]), "right": without_mark(head["right"])}
 
 
 def _same(pick: Pick, entry: Entry | None) -> bool:
