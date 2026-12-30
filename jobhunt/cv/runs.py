@@ -15,7 +15,7 @@ from typing import Any, Callable, Sequence
 from .. import bank
 from ..ai import AIError
 from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
-from ..profile import ProfileError, load_profile
+from ..profile import ProfileError, load_profile, read_bank
 from ..store import Store
 from ..targets import OTHER, Target, known, name_of
 from .ats import ats_check
@@ -470,7 +470,8 @@ class RunService:
         except (bank.InvalidBullet, bank.AlreadyInBank, bank.UnknownEntry, ProfileError, OSError) as exc:
             log.warning("The new project %r was not saved to the Bank: %s", head.title, exc)
             note = f"New project “{head.title}”: added to this CV for this job. It could not be saved to your bullet bank ({exc})."
-            return self._noted(result, draft.model_copy(update={"new_project": new.model_copy(update={"title": head.title})}), {}, note)
+            # not in the Bank: it is this CV's own project, and the next CV of the job may suggest one again
+            return self._noted(result, draft.model_copy(update={"new_project": None}), {}, note)
         ids = {entry.entry_id: added.entry_id}
         taken: set[str] = set(added.bullet_ids)
         for i, bullet in enumerate(entry.bullets):
@@ -483,7 +484,13 @@ class RunService:
                 e.entry_id = added.entry_id
                 for b in e.bullets:
                     b.source_id = ids[b.source_id]
-        out.cv_entries = [c for c in out.cv_entries if c.entry_id != entry.entry_id]
+        # the Bank's heading is printed from now on — the CV keeps its own where the Bank stored it otherwise (bold, spaces,
+        # another section), so that a later rendering of this version prints what its PDF prints
+        stored = next((e for e in read_bank(cv_repo).entries if e.id == added.entry_id), None)
+        same = stored is not None and (stored.title, stored.right, stored.line2_left, stored.section_title) == (
+            head.title, head.right, head.line2_left, head.section_title)
+        out.cv_entries = [c for c in out.cv_entries if c.entry_id != entry.entry_id] + (
+            [] if same else [head.model_copy(update={"entry_id": added.entry_id})])
         for r in out.project_reasons:
             r.entry_id = ids.get(r.entry_id, r.entry_id)
         out.new_project = new.model_copy(update={"entry_id": added.entry_id, "title": head.title})
@@ -499,7 +506,8 @@ class RunService:
             for b in entry["bullets"]:
                 b["source_id"] = ids.get(b["source_id"], b["source_id"])
         outcome = result.outcome.model_copy(update={"applied": [*result.outcome.applied, note]})
-        result.draft, result.changes, result.outcome = draft, type(result.changes).model_validate(changes), outcome
+        notes = [f.model_copy(update={"where": ids.get(f.where, f.where)}) for f in result.notes]
+        result.draft, result.changes, result.outcome, result.notes = draft, type(result.changes).model_validate(changes), outcome, notes
         return result
 
     def _execute(self, run_id: int) -> None:

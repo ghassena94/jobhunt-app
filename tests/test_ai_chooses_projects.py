@@ -105,3 +105,27 @@ def test_planned_is_no_word_the_app_knows(cv_repo):
     assert entry.right.endswith("(Planned)")                   # read as it is written; a CV prints it as it is written
     import jobhunt.profile as profile_module
     assert not hasattr(profile_module, "planned")
+
+
+def test_a_short_bank_project_with_common_words_is_no_near_copy(cv_repo):
+    """Found in review: the share was taken of the smaller project, so any short project matched."""
+    tex = (cv_repo / "master_cv.tex").read_text()
+    at = tex.index("\\begin{rSubsection}{Habit-Learning")
+    (cv_repo / "master_cv.tex").write_text(tex[:at] + "\\begin{rSubsection}{Weather Dashboard}{Data Visualisation}{}{}\n"
+                                           "\\item Built a dashboard of public weather data in Python.\n\\end{rSubsection}\n\n" + tex[at:])
+    assert near_copy(NEW["title"], BULLETS + BULLETS, load_profile(cv_repo, "technical")) is None
+
+
+def test_a_project_the_bank_refuses_stays_this_cvs_own_and_is_no_earlier_new_project(client, deps, cv_repo):
+    def bad_link(draft, req):
+        with_new_project(draft, req)
+        draft["cv_entries"] = [{**c, "line2_left": "not a link"} if c["entry_id"] == "new-entry-1" else c for c in draft["cv_entries"]]
+    provider = answering(deps, bad_link)
+    before = bank_bytes(cv_repo)
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, language="en")
+    assert bank_bytes(cv_repo) == before and "new_project" not in v1["draft"]
+    assert any("could not be saved to your bullet bank" in line for line in v1["outcome"]["applied"])
+    assert any(e["entry_id"].startswith("cv-air-quality") for e in v1["draft"]["entries"])         # still printed
+    make_cv(client, lead_id, comment="again", language="en", parent_version_id=v1["id"])
+    assert "<earlier_new_project>" not in [r for r in provider.requests if r.task == "cv_draft"][-1].user

@@ -18,8 +18,8 @@ from .draft import BulletDraft, CvDraft
 
 PROJECT_SECTION = re.compile(r"proje[ck]t|portfolio", re.IGNORECASE)
 DEFAULT_SECTION = "Projects"
-SAME_SHARE = 0.6                # two projects are one when this share of the smaller one's words are the other's …
-MIN_WORDS = 5                   # … and the smaller one has at least this many
+SAME_SHARE = 0.5                # two projects are one when they share this share of the LARGER one's words …
+MIN_WORDS = 5                   # … and each has at least this many
 
 
 def project_sections(profile: Profile) -> list[str]:
@@ -33,7 +33,8 @@ def _words(title: str, texts: Sequence[str]) -> set[str]:
 
 
 def near_copy(title: str, bullets: Sequence[str], profile: Profile) -> Entry | None:
-    """The project of the Bank that this one nearly is: the same title, or mostly the same words."""
+    """The project of the Bank that this one nearly is: the same title, or mostly the same words — measured against the
+    larger of the two, so that a short project whose few words any project has is no match."""
     mine = _words(title, bullets)
     for entry in profile.entries:
         if entry.section != "projects" or entry.origin not in ("bank", "base"):
@@ -41,8 +42,7 @@ def near_copy(title: str, bullets: Sequence[str], profile: Profile) -> Entry | N
         if slug(entry.title) == slug(title):
             return entry
         theirs = _words(entry.title, [b.text for b in entry.bullets if not b.alternative])
-        smaller = min(len(mine), len(theirs))
-        if smaller >= MIN_WORDS and len(mine & theirs) / smaller >= SAME_SHARE:
+        if min(len(mine), len(theirs)) >= MIN_WORDS and len(mine & theirs) / max(len(mine), len(theirs)) >= SAME_SHARE:
             return entry
     return None
 
@@ -66,7 +66,8 @@ def settle(raw: CvDraft, draft: CvDraft, profile: Profile) -> tuple[CvDraft, lis
     if head is None or entry is None or profile.entry(new.entry_id) is not None and profile.entry(new.entry_id).origin != "cv":
         out.new_project = None                  # not printed, or a project the Bank has: nothing new
         return out, []
-    same = near_copy(head.title, [b.text for b in entry.bullets] + list(new.bank_bullets), profile)
+    # compared in the Bank's language: its bullets as the Bank gets them, else as the CV prints them
+    same = near_copy(head.title, [b for b in new.bank_bullets if b.strip()] or [b.text for b in entry.bullets], profile)
     if same is None:
         return out, []
     # the Bank has it: the CV prints that project, as the Bank words it

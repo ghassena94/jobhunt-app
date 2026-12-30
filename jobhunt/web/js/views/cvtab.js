@@ -420,6 +420,10 @@ function render() {
 async function selectVersion(id) {
   ctx.versionId = id;
   ctx.version = id ? await api('GET', `/cv-versions/${id}`) : null;
+  if (ctx.version?.draft?.new_project && ctx.projects) {         // the AI saved a project to the bank: where a project can go changed
+    const leadId = ctx.leadId, fresh = await api('GET', `/leads/${leadId}/projects`).catch(() => null);
+    if (fresh && ctx.leadId === leadId) ctx.projects = fresh;
+  }
   await bindPast(ctx);                                           // its projects are the ticked ones
 }
 
