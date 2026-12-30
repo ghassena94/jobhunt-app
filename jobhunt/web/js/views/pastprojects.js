@@ -1,7 +1,8 @@
 // "Past projects", on top of "Projects for this job": every project that is written up already — in the bullet bank, on
-// an earlier CV, in a draft of any job — the best match with this posting first. Tick a project (and its bullets):
-//   with a CV: "Add to this CV" makes a new version with them, word for word;
-//   before the first CV: Generate prints them as ticked and the AI writes the rest.
+// an earlier CV, in a draft of any job — the best match with this posting first. A tick says what the CV prints:
+//   with a CV: the ticks are the projects of the version shown. A change waits for "Update this CV" (or for the next AI
+//   request, which makes it first): a new version with the ticked projects and no other — none ticked, no projects;
+//   before the first CV: Generate prints exactly the ticked ones. None ticked: the AI chooses, and its choice is ticked then.
 // No AI request here. Only this list is drawn again on a tick, never the page (the PDF would reload).
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
@@ -12,21 +13,23 @@ const NAME = { de: 'German', en: 'English' };
 let ctx = null;
 let hooks = { render() {}, async showVersion() {} };
 
-const postingMark = () => ctx.detail?.posting?.fetched_at || '';
+// what the list is read from: the posting (its order) and the CVs of this job (their wordings)
+const sourceMark = () => [ctx.detail?.posting?.fetched_at || '', ...(ctx.detail?.versions || []).map(v => v.id)].join();
 const keyOf = p => p.wordings[0].id;
 const row = key => ctx.past.projects.find(p => keyOf(p) === key);
 const cvLanguage = () => ctx.version?.language || (['en', 'de'].includes(ctx.language) ? ctx.language : ctx.past.language);
 
-// Read once per job, and again when its posting has changed (the order depends on it). Ticks stay.
+// Read once per job, and again when its posting or its CVs have changed. Ticks not yet in the CV stay with their version.
 export async function bindPast(drawerCtx, callbacks) {
   ctx = drawerCtx;
   if (callbacks) hooks = callbacks;
-  if (ctx.past && ctx.past.posting === postingMark()) return;
-  const leadId = ctx.leadId, old = ctx.past, posting = postingMark();
+  const mark = sourceMark();
+  if (ctx.past && ctx.past.mark === mark) return;
+  const leadId = ctx.leadId, old = ctx.past;
   const data = await api('GET', `/leads/${leadId}/past-projects`).catch(e => ({ error: e.message, projects: [], ideas: [] }));
   if (ctx.leadId !== leadId) return;
   const keys = new Set(data.projects.map(keyOf));
-  ctx.past = { ...data, posting, query: old?.query || '', all: old?.all || false, replaces: '', busy: false,
+  ctx.past = { ...data, mark, query: old?.query || '', all: old?.all || false, busy: false, of: old?.of ?? null,
                picks: Object.fromEntries(Object.entries(old?.picks || {}).filter(([k]) => keys.has(k))), open: old?.open || {} };
 }
 
@@ -35,22 +38,48 @@ export function firstWording(project, language) {
   return project.wordings.find(w => w.language === language) || project.wordings[0];
 }
 
-// What is chosen in a row, ticked or not: { on, wording, bullets: positions }
-function choice(project) {
-  const kept = ctx.past.picks[keyOf(project)];
-  const wording = project.wordings.find(w => w.id === kept?.wording) || firstWording(project, cvLanguage());
-  return { on: !!kept?.on, wording, bullets: kept?.bullets && kept.wording === wording.id ? kept.bullets : wording.bullets.map((_, i) => i) };
+// How a CV prints a project: { ids: its entries, wording, bullets: positions }, null when it does not. A CV that prints
+// some bullets of a wording is that wording with those bullets ticked.
+export function printedIn(project, version, language) {
+  const entries = (version?.project_entries || []).filter(e => project.entry_ids.includes(e.entry_id));
+  if (!entries.length) return null;
+  const texts = (version.draft.entries.find(e => e.entry_id === entries[0].entry_id)?.bullets || []).map(b => b.text);
+  const fits = project.wordings.filter(w => texts.every(t => w.bullets.includes(t)));
+  const wording = fits.find(w => w.title === entries[0].title) || fits[0] || firstWording(project, language);
+  return { ids: entries.map(e => e.entry_id), wording,
+           bullets: wording.bullets.map((_, i) => i).filter(i => !fits.length || texts.includes(wording.bullets[i])) };
 }
 
-const chosen = () => (ctx?.past ? ctx.past.projects.map(p => ({ project: p, ...choice(p) })).filter(c => c.on) : []);
-const asked = () => chosen().map(c => ({ wording: c.wording.id, bullets: c.bullets }));
+// What a row says: { on, wording, bullets: positions, printed, changed: is that not (yet) what the CV prints? }
+function choice(project) {
+  const s = ctx.past;
+  if (s.of !== ctx.versionId) Object.assign(s, { of: ctx.versionId, picks: {} });      // another version is shown: its own projects are ticked
+  const printed = printedIn(project, ctx.version, cvLanguage()), kept = s.picks[keyOf(project)];
+  const wording = project.wordings.find(w => w.id === kept?.wording) || printed?.wording || firstWording(project, cvLanguage());
+  const on = kept ? kept.on : !!printed;
+  const bullets = kept && kept.wording === wording.id ? kept.bullets : printed?.wording === wording ? printed.bullets : wording.bullets.map((_, i) => i);
+  const changed = on !== !!printed || (on && (wording !== printed.wording || bullets.join() !== printed.bullets.join()));
+  return { on, wording, bullets, printed, changed };
+}
 
-// For the body of a run: only a job without a CV prints the ticks on Generate; with a CV they are added to it.
-export const ticked = () => (ctx?.past && !ctx.detail.versions.length && chosen().length ? { projects: asked() } : {});
+const choices = () => (ctx?.past ? ctx.past.projects.map(p => ({ project: p, ...choice(p) })) : []);
+const chosen = () => choices().filter(c => c.on);
+const changes = () => (ctx?.version ? choices().filter(c => c.changed) : []);
+const asked = picks => picks.map(c => ({ wording: c.wording.id, bullets: c.bullets.length ? c.bullets : c.wording.bullets.map((_, i) => i) }));
+
+// For the body of "Generate": exactly the ticked projects. None ticked is no projects once there is a CV; before the
+// first one nobody has chosen anything yet: the AI does.
+export const ticked = () => (ctx?.past && !ctx.past.error && (ctx.version || chosen().length) ? { projects: asked(chosen()) } : {});
 
 export function pastNote() {
-  const picks = ctx?.past && !ctx.detail.versions.length ? chosen() : [];
-  return `<p class="note" id="past-note" ${picks.length ? '' : 'hidden'}>${picks.length ? `Printed as you ticked ${picks.length === 1 ? 'it' : 'them'}: ${picks.map(c => `<b>${esc(c.project.title)}</b>`).join(', ')} — the AI writes the rest.` : ''}</p>`;
+  const text = noteText();
+  return `<p class="note" id="past-note" ${text ? '' : 'hidden'}>${text}</p>`;
+}
+
+function noteText() {
+  if (!ticked().projects) return '';
+  const picks = chosen();
+  return picks.length ? `Projects, exactly as ticked below: ${picks.map(c => `<b>${esc(c.project.title)}</b>`).join(', ')} — the AI writes the rest.` : 'No projects: none is ticked below.';
 }
 
 const source = w => (w.source === 'bank' ? 'your bullet bank' : `${w.source === 'cv' ? 'CV' : 'draft'} ${w.date} · ${w.job}`);
@@ -60,7 +89,7 @@ export const found = (text, query) => query.toLowerCase().split(/\s+/).filter(Bo
 function visible() {
   const { projects, query, all } = ctx.past;
   const hits = projects.filter(p => !query.trim() || found(words(p), query));
-  return { hits, shown: all || query.trim() ? hits : hits.filter((p, i) => i < SHOWN || choice(p).on) };
+  return { hits, shown: all || query.trim() ? hits : hits.filter((p, i) => i < SHOWN || choice(p).on || choice(p).printed) };
 }
 
 function details(p, c) {
@@ -77,11 +106,10 @@ function details(p, c) {
 
 function pastRow(p) {
   const key = keyOf(p), c = choice(p), open = !!ctx.past.open[key];
-  const inCv = (ctx.version?.project_entries || []).some(e => p.entry_ids.includes(e.entry_id));
   return `<li class="past ${c.on ? 'on' : ''}" data-past-row="${esc(key)}">
       <div class="pasthead"><label><input type="checkbox" data-past-tick ${c.on ? 'checked' : ''}><b>${esc(p.title)}</b></label>
         ${p.planned ? '<span class="chip plan-tag" title="Not built yet: the CV says “(Planned)” beside it until you mark it as built">Planned</span>' : ''}
-        ${inCv ? `<span class="chip good">in this CV</span>` : ''}
+        ${c.changed && ctx.version ? `<span class="chip app">${c.on ? (c.printed ? 'changed' : 'not in the CV yet') : 'still in the CV'}</span>` : c.printed ? '<span class="chip good">in this CV</span>' : ''}
         <button class="btn sm" data-past="open" aria-expanded="${open}">${open ? 'Close' : `${c.bullets.length} of ${c.wording.bullets.length} bullet${c.wording.bullets.length === 1 ? '' : 's'}`}</button></div>
       ${p.matches.length ? `<div class="chips" title="Words this project shares with the ${ctx.past.basis === 'posting' ? 'posting' : 'job title'}">${p.matches.slice(0, 6).map(m => `<span class="chip kw in_cv">${esc(m)}</span>`).join('')}</div>` : ''}
       ${open ? details(p, c) : ''}
@@ -90,13 +118,21 @@ function pastRow(p) {
 
 function actions() {
   const picks = chosen(), s = ctx.past, v = ctx.version;
-  if (!picks.length) return '';
-  if (!v) return `<p class="note">${picks.length} ticked — press <b>Generate</b> above: the CV prints ${picks.length === 1 ? 'it' : 'them'} as ticked, the AI writes the rest.</p>`;
-  const others = (v.project_entries || []).filter(e => !picks.some(c => c.project.entry_ids.includes(e.entry_id)));
-  return `<div class="acts">
-      ${others.length ? `<select class="sel" data-past-replaces aria-label="Where it goes"><option value="">Next to the projects of this CV</option>${others.map(e => `<option value="${esc(e.entry_id)}" ${s.replaces === e.entry_id ? 'selected' : ''}>In place of “${esc(e.title)}”</option>`).join('')}</select>` : ''}
-      <button class="btn pri" data-past="add" ${s.busy ? 'disabled' : ''} title="A new version of this CV. Nothing is cut to fit, and your bullet bank is not changed.">${s.busy ? 'Adding…' : `Add ${picks.length} to this CV (v${v.n}) — no AI request`}</button></div>`;
+  if (!s.projects.length) return '';
+  if (!v) return `<p class="note">${picks.length ? `${picks.length} ticked — press <b>Generate</b> above: the CV prints ${picks.length === 1 ? 'this project' : 'these projects'} and no other, the AI writes the rest.`
+    : 'None ticked: the AI chooses the projects that fit this job best. Tick some to decide yourself.'}</p>`;
+  const open = changes(), names = list => list.map(c => `“${esc(c.project.title)}”`).join(', ');
+  if (!open.length) return '';
+  const lines = [['Goes in', open.filter(c => c.on && !c.printed)], ['Changes', open.filter(c => c.on && c.printed)], ['Comes out', open.filter(c => !c.on)]]
+    .filter(([, list]) => list.length).map(([what, list]) => `${what}: <b>${names(list)}</b>`);
+  const none = !picks.length && !unlisted().length;
+  return `<p class="note">${lines.join(' · ')}${none ? '. No project is ticked: the CV will have no projects section.' : ''}</p>
+    <div class="acts"><button class="btn pri" data-past="update" ${s.busy ? 'disabled' : ''} title="A new version of this CV with the ticked projects and no other. Nothing is cut to fit, and your bullet bank is not changed.">${s.busy ? 'Updating…' : `Update this CV (v${v.n}) — no AI request`}</button>
+      <button class="btn" data-past="undo" ${s.busy ? 'disabled' : ''}>Undo</button></div>`;
 }
+
+// projects the CV prints that have no row here (only in a starting CV): they stay; the ✕ above the list takes them out
+const unlisted = () => (ctx.version.project_entries || []).map(e => e.entry_id).filter(id => !ctx.past.projects.some(p => p.entry_ids.includes(id)));
 
 function rows() {
   const { hits, shown } = visible(), s = ctx.past;
@@ -110,7 +146,7 @@ export function pastPanel() {
   if (!s) return '';
   if (s.error) return `<div class="pastbox" id="past-projects"><p class="note amber">Past projects could not be read: ${esc(s.error)}</p></div>`;
   return `<div class="pastbox" id="past-projects"><div class="tag">Past projects</div>
-      <p class="note">Written up already, best match with this ${s.basis === 'posting' ? 'posting' : 'job title (no posting yet)'} first. No AI request.</p>
+      <p class="note">Written up already, best match with this ${s.basis === 'posting' ? 'posting' : 'job title (no posting yet)'} first. ${ctx.version ? 'Ticked: in this CV. Not ticked: not in it.' : 'The CV prints the ticked ones and no other.'} No AI request.</p>
       ${s.projects.length > SHOWN ? `<input class="inp" type="search" id="past-search" placeholder="Search: Docker, SQL, chatbot…" aria-label="Search past projects" value="${esc(s.query)}">` : ''}
       <div id="past-rows">${rows()}</div>
       ${s.ideas.length ? `<details class="fold" ${s.ideasOpen ? 'open' : ''} id="past-ideas"><summary><b>To build</b><span class="fmeta">${s.ideas.length} ideas from other jobs, not written up</span></summary>
@@ -140,7 +176,6 @@ $('#drawer').addEventListener('input', e => {
 $('#drawer').addEventListener('change', e => {
   const key = e.target.closest('[data-past-row]')?.dataset.pastRow, d = e.target.dataset;
   if (!ctx?.past) return;
-  if (d.pastReplaces !== undefined) { ctx.past.replaces = e.target.value; return; }
   if (!key) return;
   if (d.pastTick !== undefined) {
     const c = choice(row(key));
@@ -180,6 +215,24 @@ async function built(project) {
   return done;
 }
 
+// The CV as ticked: a new version, made by the app. Also called before an AI request that revises the CV, which would start
+// from the projects of the old version otherwise. False: it could not be made (said in a toast), or another job is open.
+export async function updateProjects() {
+  if (!ctx?.past || !ctx.version || !changes().length) return true;
+  const s = ctx.past, leadId = ctx.leadId;
+  if (s.busy) return false;
+  const picks = chosen();
+  const body = { projects: asked(picks.filter(c => c.changed)), keep: [...picks.filter(c => !c.changed).flatMap(c => c.printed.ids), ...unlisted()] };
+  s.busy = true;
+  redraw();
+  const r = await act(api('POST', `/cv-versions/${ctx.versionId}/past-projects`, body));
+  if (ctx.leadId !== leadId) return false;
+  s.busy = false;
+  if (!r) { redraw(); return false; }
+  await hooks.showVersion(r.version_id, true);              // … which reads this list again: the new version is a source itself
+  return ctx.leadId === leadId;
+}
+
 $('#drawer').addEventListener('click', async e => {
   const t = e.target.closest('[data-past]');
   if (!t || !ctx?.past) return;
@@ -196,20 +249,9 @@ $('#drawer').addEventListener('click', async e => {
     toast('Saved in your bullet bank as built — CVs from now on print it without “(Planned)”');
     return hooks.render();
   }
-  if (t.dataset.past === 'add') {
-    if (s.busy) return;
-    s.busy = true;
-    const replaces = document.querySelector('[data-past-replaces]')?.value;
-    const body = { projects: asked(), replaces: replaces ? [replaces] : [] };
-    redraw();
-    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/past-projects`, body));
-    if (ctx.leadId !== leadId) return;
-    s.busy = false;
-    if (!r) return redraw();
-    ctx.past = null;                              // the new version is a source of its own; nothing stays ticked
-    await hooks.showVersion(r.version_id, true);
-    await bindPast(ctx);
-    if (ctx.leadId !== leadId) return;
+  if (t.dataset.past === 'undo') { s.picks = {}; return redraw(); }
+  if (t.dataset.past === 'update') {
+    if (!await updateProjects()) return;
     toast(`CV v${ctx.version.n} is ready — no AI request`);
     return hooks.render();
   }

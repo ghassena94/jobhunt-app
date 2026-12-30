@@ -8,7 +8,7 @@ import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
 import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
-import { bindPast, pastNote, ticked } from './pastprojects.js';
+import { bindPast, pastNote, ticked, updateProjects } from './pastprojects.js';
 import { bindEdit, editPanel } from './editcv.js';
 import { bindTools, openSection, section, showTool, tool, toolCard } from './tools.js';
 import { keywordChips } from './fittab.js';
@@ -420,6 +420,7 @@ function render() {
 async function selectVersion(id) {
   ctx.versionId = id;
   ctx.version = id ? await api('GET', `/cv-versions/${id}`) : null;
+  await bindPast(ctx);                                           // its projects are the ticked ones
 }
 
 async function poll() {
@@ -436,8 +437,6 @@ async function poll() {
     } catch { toast('The CV is ready, but it could not be loaded — reload the page'); }
     ctx.feedback = '';                                           // the feedback box is empty again; the comment stays as typed
     refreshMeta().catch(() => {});                               // the first CV ends the first-run card of Home; the AI counter
-    ctx.past = null;                                             // the ticks are in the CV; the new CV is a source itself
-    await bindPast(ctx);
     return render();
   }
   if (run.status === 'failed') { stopPolling(); return render(); }
@@ -565,6 +564,7 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.switchLang) {                   // one AI request: the version shown, in the other language
     const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';
+    if (!await updateProjects()) return;
     return startRun({ comment: `Write this CV in ${name}.`, language: code, category: ctx.version.category, parent_version_id: ctx.versionId });
   }
   if (t.dataset.save !== undefined) {      // the button above the PDF; the box at the end of the column is gone
@@ -593,14 +593,16 @@ $('#drawer').addEventListener('click', async e => {
   if (['cv-generate', 'cv-retry'].includes(t.id) && !await postingFirst()) return;
   if (t.id === 'cv-fit') {                               // one AI request, asked for by this click
     t.disabled = true;
+    if (!await updateProjects()) { t.disabled = false; return; }
     const r = await act(api('POST', `/cv-versions/${ctx.versionId}/fit`));
-    if (r) watch(r.run_id); else t.disabled = false;
+    if (r) watch(r.run_id); else render();
     return;
   }
   if (t.id === 'cv-generate') return startRun({ comment: ctx.comment, language: lang(), category: ctx.category, ...ticked() });
   if (t.id === 'cv-retry') return startRun(ctx.lastBody || { comment: ctx.comment, language: lang(), category: ctx.category, ...ticked() });
   if (t.id === 'cv-regenerate') {
     if (!ctx.feedback.trim()) return toast('Write what should change first');
+    if (!await updateProjects()) return;
     // Auto: the server keeps the language of the version unless the feedback asks for another
     return startRun({ comment: ctx.feedback, language: lang(), category: ctx.version.category, parent_version_id: ctx.versionId });
   }

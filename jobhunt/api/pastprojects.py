@@ -1,7 +1,7 @@
 """Routes of "Past projects": what the candidate already has written up, for the CV of this job. No AI request anywhere.
 
 - `GET /leads/{id}/past-projects`: every Past project, the best match with the job's posting first (`pastprojects`);
-- `POST /cv-versions/{id}/past-projects`: a new version of that CV with the ticked ones, word for word;
+- `POST /cv-versions/{id}/past-projects`: a new version of that CV that prints the ticked projects and no other;
 - `POST /past-projects/built`: a Planned project was built — the user's corrected text goes into the bullet bank.
 Before the first CV the ticks go with `POST /leads/{id}/cv-runs` (`projects`), which reads them with `picked`.
 A project is only ever named by the id of a stored wording: no text of a CV comes from the request."""
@@ -30,10 +30,12 @@ class Ticked(BaseModel):
     bullets: list[Annotated[int, Field(ge=0, le=50)]] = Field(min_length=1, max_length=20)      # positions in the wording
 
 
-class AddBody(BaseModel):
+class ChooseBody(BaseModel):
+    """What the CV prints from now on: the project entries it has and keeps as they are, and the ones ticked new or
+    with another choice of bullets. A project of the CV that is in neither leaves it; both empty: no projects."""
     model_config = ConfigDict(extra="forbid")
-    projects: list[Ticked] = Field(min_length=1, max_length=MAX_TICKED)
-    replaces: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    projects: list[Ticked] = Field(default_factory=list, max_length=MAX_TICKED)
+    keep: list[Annotated[str, Field(max_length=400)]] = Field(max_length=50)
 
 
 class BuiltBody(BaseModel):
@@ -86,12 +88,12 @@ def list_past(lead_id: int, request: Request):
 
 
 @router.post("/cv-versions/{version_id}/past-projects")
-def add_to_cv(version_id: int, body: AddBody, request: Request):
+def choose_for_cv(version_id: int, body: ChooseBody, request: Request):
     from ..cv.runs import EntryRefused, RunConflict, UnknownVersion
     deps = request.app.state.deps
     picks = picked(deps, body.projects)
     try:
-        return {"version_id": request.app.state.runs.add_past(version_id, picks, body.replaces)}
+        return {"version_id": request.app.state.runs.choose_past(version_id, picks, body.keep)}
     except UnknownVersion:
         raise not_found("CV version") from None
     except EntryRefused as exc:

@@ -41,7 +41,8 @@ class RunBody(BaseModel):
     language: Literal["auto", "en", "de"] = "auto"
     category: str | None = Field(default=None, max_length=40)      # the Target whose starting CV it is made from
     parent_version_id: int | None = None
-    projects: list[Ticked] = Field(default_factory=list, max_length=MAX_TICKED)     # Past projects to print as they are
+    # the Past projects to print as they are, and no other of the bank; []: no projects; left out: the AI chooses
+    projects: list[Ticked] | None = Field(default=None, max_length=MAX_TICKED)
 
 
 class PostingBody(BaseModel):
@@ -56,7 +57,7 @@ def start_run(lead_id: int, body: RunBody, request: Request):
     # a CV can be revised after its Target was deleted
     if body.category is not None and not known(request.app.state.deps.targets(), body.category) and body.category != (parent or {}).get("category"):
         raise ApiError(422, "invalid_request", "category: not one of your targets")
-    picks = picked(request.app.state.deps, body.projects)
+    picks = None if body.projects is None else picked(request.app.state.deps, body.projects)
     try:
         run_id = runs.start(lead_id, body.comment, body.language, body.category, body.parent_version_id, picks)
     except UnknownLead:
