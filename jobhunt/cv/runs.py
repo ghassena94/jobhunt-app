@@ -20,7 +20,7 @@ from ..targets import OTHER, Target, known, name_of
 from .ats import ats_check
 from .commentfacts import CommentBullet, said_sentences
 from .compile import CompileError, Compiler
-from .chosen import NothingToAdd, Pick, other_language, put_in
+from .chosen import NothingToAdd, Pick, other_language, printed_as, project_ids, put_in
 from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
 from .edit import apply_edit
@@ -102,8 +102,9 @@ class RunService:
 
     # ---- interface -----------------------------------------------------------------------
     def start(self, lead_id: int, comment: str = "", language: str = "auto", category: str | None = None,
-              parent_version_id: int | None = None, picks: Sequence[Pick] = ()) -> int:
-        """Queue a run and return its id at once. `picks`: the Past projects the CV prints as they are. Raises
+              parent_version_id: int | None = None, picks: Sequence[Pick] | None = None) -> int:
+        """Queue a run and return its id at once. `picks`: the Past projects the CV prints as they are, and no other of
+        the Bank ([]: no projects; None: the AI chooses). Raises
         UnknownLead, UnknownVersion, RunConflict."""
         run_id = self._create(lead_id, comment, language, category, parent_version_id, picks)
         try:
@@ -114,7 +115,7 @@ class RunService:
         return run_id
 
     def _create(self, lead_id: int, comment: str, language: str, category: str | None, parent_version_id: int | None,
-                picks: Sequence[Pick] = ()) -> int:
+                picks: Sequence[Pick] | None = None) -> int:
         if self.store.get_lead(lead_id) is None:
             raise UnknownLead(lead_id)
         parent = None
@@ -126,7 +127,7 @@ class RunService:
         stated = said_sentences([comment, *self._chain(parent)])
         run_id = self.store.create_run(lead_id, comment=comment.strip(), language=language, category=category,
                                        parent_version_id=parent_version_id, now=self._now(), stated=stated,
-                                       picks=[p.model_dump() for p in picks])
+                                       picks=None if picks is None else [p.model_dump() for p in picks])
         if run_id is None:
             raise RunConflict(lead_id)
         return run_id
@@ -248,23 +249,31 @@ class RunService:
         draft, note = apply_edit(CvDraft.model_validate(version["draft"]), self._profile_of(version), op)
         return self._redrafted(version, draft, [note], failure="The edit could not be made — see the server log.")
 
-    def add_past(self, version_id: int, picks: Sequence[Pick], replaces: Sequence[str] = ()) -> int:
-        """Ticked Past projects into a CV: a new version of it that prints them word for word (`cv.chosen.put_in`),
-        next to its projects or in the place of `replaces`. No AI request, the Bank is not written, nothing is cut to
-        fit. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict, ProfileError, CompileError."""
+    def choose_past(self, version_id: int, picks: Sequence[Pick], keep: Sequence[str]) -> int:
+        """The projects of a CV as the candidate ticked them: a new version that prints the entries of `keep` as they
+        are and `picks` word for word (`cv.chosen.put_in`) — and no other project. No AI request, the Bank is not
+        written, nothing is cut to fit. Returns the new version's id. Raises UnknownVersion, EntryRefused, RunConflict,
+        ProfileError, CompileError."""
         from ..projects import project_note
         version = self.store.get_version(version_id)
         if version is None:
             raise UnknownVersion(version_id)
+        before, profile = CvDraft.model_validate(version["draft"]), self._profile_of(version)
+        printed = project_ids(before, profile)
+        if not set(keep) <= set(printed):
+            raise EntryRefused("This CV version does not have a project it should keep — reload the page.")
+        stands_in = {i for p in picks if (i := printed_as(p, before, profile)) is not None}     # reworded where it stands
         try:
-            draft, titles, swapped = put_in(CvDraft.model_validate(version["draft"]), self._profile_of(version), picks, replaces)
+            draft, titles, gone = put_in(before, profile, picks, [i for i in printed if i not in {*keep, *stands_in}])
         except NothingToAdd as exc:
             raise EntryRefused(str(exc)) from None
         named = lambda names: " and ".join(f"“{t}”" for t in names)
-        note = (f"Replaced {named(swapped)} with {named(titles)}" if swapped else f"Put in {named(titles)}") \
-            + ", worded as in your past projects — in this CV only; no AI request."
-        return self._redrafted(version, draft, [note], findings=[f.model_dump() for f in other_language(draft, picks)], settled=project_note,
-                               failure="The project could not be put into the CV — see the server log.")
+        worded = ", worded as in your past projects — in this CV only; no AI request."
+        note = (f"Replaced {named(gone)} with {named(titles)}{worded}" if gone and titles else f"Put in {named(titles)}{worded}" if titles
+                else f"Took out {named(gone)} — still in your past projects; no AI request.")
+        return self._redrafted(version, draft, [note], findings=[f.model_dump() for f in other_language(draft, picks)],
+                               **({"settled": project_note} if picks else {}),
+                               failure="The projects of the CV could not be changed — see the server log.")
 
     def _redrafted(self, version: dict[str, Any], draft: CvDraft, notes: list[str], *, failure: str, findings: Sequence[dict] = (),
                    settled: Callable[[dict], bool] = lambda note: False) -> int:
@@ -463,7 +472,7 @@ class RunService:
             added = {**before.get("added", {}), **{p["bullet_id"]: p["added_as"] for p in before.get("proposed", []) if p.get("added_as")}}
             request = CvRequest(
                 added=added, lead=info, posting_text=posting_text, category=category, comment=comment, stated=stated,
-                language=language, previous=previous, picks=[Pick.model_validate(p) for p in run["picks"]],
+                language=language, previous=previous, picks=None if run["picks"] is None else [Pick.model_validate(p) for p in run["picks"]],
                 keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                 default_layout=self.default_layout(),
                 own_layout=_stored_layout(layout_from), comment_bullets=carried,

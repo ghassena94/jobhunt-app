@@ -60,6 +60,16 @@ def _same(pick: Pick, entry: Entry | None) -> bool:
     return entry.id == pick.entry_id or entry.id in pick.aliases or slug(without_mark(entry.title)) == slug(without_mark(pick.title))
 
 
+def project_ids(draft: CvDraft, profile: Profile) -> list[str]:
+    """The project entries a CV prints, in their order."""
+    return [e.entry_id for e in draft.entries if (entry := profile.entry(e.entry_id)) is not None and entry.section == "projects"]
+
+
+def printed_as(pick: Pick, draft: CvDraft, profile: Profile) -> str | None:
+    """The entry of the CV that is the project of the pick already."""
+    return next((e.entry_id for e in draft.entries if _same(pick, profile.entry(e.entry_id))), None)
+
+
 def put_in(draft: CvDraft, profile: Profile, picks: Sequence[Pick], replaces: Sequence[str] = (),
            first: bool = False) -> tuple[CvDraft, list[str], list[str]]:
     """(the draft with the picks, the titles put in, the titles that made way). `profile` is the one of this CV
@@ -94,7 +104,7 @@ def put_in(draft: CvDraft, profile: Profile, picks: Sequence[Pick], replaces: Se
         texts = [t for t in dict.fromkeys(t.strip() for t in pick.bullets) if t]
         if not texts:
             raise NothingToAdd(f"“{pick.title}” needs at least one bullet.")
-        there = next((e.entry_id for e in out.entries if _same(pick, entry_of.get(e.entry_id))), None)
+        there = printed_as(pick, out, profile)
         known = profile.entry(pick.entry_id) if pick.entry_id else None
         entry_id = known.id if known is not None else there or entry_id_for(pick.title, taken)
         if any(e.entry_id == entry_id for e, _ in made):

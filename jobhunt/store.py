@@ -614,7 +614,7 @@ class Store:
 
     def create_run(self, lead_id: int, *, comment: str, language: str, category: str | None,
                    parent_version_id: int | None, now: str, stated: Sequence[str] = (),
-                   picks: Sequence[dict] = ()) -> int | None:
+                   picks: Sequence[dict] | None = None) -> int | None:
         """A queued run for the lead, or None when the lead already has a queued/running one."""
         with self._tx() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -626,7 +626,7 @@ class Store:
                 "created_at, stated, picks) VALUES (?,?,?,?,?,'queued','queued',?,?,?)",
                 (lead_id, parent_version_id, comment, language, category, now,
                  json.dumps(list(stated), ensure_ascii=False),
-                 json.dumps(list(picks), ensure_ascii=False) if picks else None))
+                 json.dumps(list(picks), ensure_ascii=False) if picks is not None else None))
             return cur.lastrowid
 
     def update_run(self, run_id: int, **changes: Any) -> None:
@@ -645,7 +645,7 @@ class Store:
             return None
         run = dict(row)
         run["stated"] = json.loads(run["stated"]) if run["stated"] else []
-        run["picks"] = json.loads(run["picks"]) if run["picks"] else []
+        run["picks"] = json.loads(run["picks"]) if run["picks"] else None      # None: the AI chooses the projects; []: none
         return run
 
     def active_run(self, lead_id: int) -> dict[str, Any] | None:

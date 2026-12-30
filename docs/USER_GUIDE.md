@@ -405,11 +405,17 @@ On top it lists your past projects; below, it does two different things, and kee
 **Past projects — reuse, no AI request.** Every project you have written up already: in your bullet bank, on a CV of
 any job (also *this CV only* ones), or in a draft. The best match with this posting comes first, with the words they
 share; the search box finds the rest. A project is one row, whatever names and wordings it had.
-- **Tick** what you want. The button on the right opens a row: choose the wording (the newest one in the CV's language
-  is preselected) and untick single bullets.
-- **With a CV:** choose *Next to the projects of this CV* or *In place of "…"*, then **Add to this CV**. You get a new
-  version, word for word. Nothing is cut to fit, and your bullet bank is not changed.
-- **Before the first CV:** tick, then **Generate**. The CV prints the ticked projects as they are and the AI writes the rest.
+- **A tick means: in the CV. No tick means: not in it.** The button on the right opens a row: choose the wording (the
+  newest one in the CV's language is preselected) and untick single bullets.
+- **With a CV:** the projects it prints are ticked. Tick or untick, read what goes in and what comes out, then **Update
+  this CV**. You get a new version with the ticked projects, word for word, and no other; what you did not touch stays as
+  it is. With no tick left the CV has no projects section. Nothing is cut to fit, and your bullet bank is not changed.
+  If you press *Regenerate*, *Switch to …* or *Make it fit* first, the ticks are put into the CV before the AI starts,
+  and an unticked project of your bank does not come back — unless your feedback names it or asks for projects.
+- **Before the first CV:** tick, then **Generate**. The CV prints the ticked projects as they are and no other of your
+  bank; the AI writes the rest. **Nothing ticked: the AI chooses** the projects that fit best, and they are ticked
+  afterwards. **Generate new** prints the ticks you see, word for word — with no tick left, no projects. For the same CV
+  in the other language use *Switch to …*: it translates the projects too.
 - **Planned** marks a project you have not built yet. The CV says "(Planned)" beside it. **Mark as built…** (in the open
   row) lets you correct the text and saves it in your bullet bank; CVs made before stay as they are.
 - **To build** lists ideas of other jobs that nobody has written up. They can not be added to a CV.

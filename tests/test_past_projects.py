@@ -30,8 +30,13 @@ def tick(project, *bullets, wording=0) -> dict:
     return {"wording": w["id"], "bullets": list(bullets) or list(range(len(w["bullets"])))}
 
 
+def choose(client, version, *ticks, keep):
+    return client.post(f"/api/cv-versions/{version['id']}/past-projects", json={"projects": list(ticks), "keep": list(keep)})
+
+
 def add(client, version, *ticks, replaces=()):
-    return client.post(f"/api/cv-versions/{version['id']}/past-projects", json={"projects": list(ticks), "replaces": list(replaces)})
+    """What the page sends when the projects of the CV stay ticked, but for `replaces`."""
+    return choose(client, version, *ticks, keep=[i for i in projects_in(version) if i not in replaces])
 
 
 def added(client, version, *ticks, replaces=()) -> dict:
@@ -102,9 +107,10 @@ def test_wrong_ticks_change_nothing(client, deps):
     lead_id = northwind(client)
     v2 = with_local_project(client, lead_id)
     tram, triage = named(client, lead_id, "Tram Delay Map"), named(client, lead_id, "Helpdesk Triage Agent")
-    for ticks, replaces, status in (([{"wording": "nope", "bullets": [0]}], [], 409), ([{**tick(tram), "bullets": [9]}], [], 409),
-                                    ([tick(tram, 0), tick(tram, 1)], [], 422), ([tick(triage)], ["no-such-entry"], 409)):
-        assert add(client, v2, *ticks, replaces=replaces).status_code == status
+    for ticks, keep, status in (([{"wording": "nope", "bullets": [0]}], [], 409), ([{**tick(tram), "bullets": [9]}], [], 409),
+                                ([tick(tram, 0), tick(tram, 1)], [], 422), ([tick(triage)], ["no-such-entry"], 409),
+                                ([], projects_in(v2), 409)):                # nothing changed: no new version
+        assert choose(client, v2, *ticks, keep=keep).status_code == status
     assert len(client.get(f"/api/leads/{lead_id}").json()["versions"]) == 2
 
 
@@ -119,7 +125,8 @@ def test_ticked_before_the_first_cv_it_is_printed_as_ticked(client, deps):
 
     assert len(provider.requests) == before + 1                             # the one request of every CV
     assert "<chosen_projects>" in provider.requests[-1].user and "Tram Delay Map" in provider.requests[-1].user
-    assert projects_in(version) == ["cv-tram-delay-map", HABIT, TRIAGE]     # the ticked ones first, none twice
+    assert projects_in(version) == ["cv-tram-delay-map", HABIT]             # the ticked ones and no other
+    assert "Left out, because you did not tick it: “Helpdesk Triage Agent”." in version["outcome"]["applied"]
     assert printed(version, "cv-tram-delay-map") == LOCAL["bullets"]
     assert printed(version, HABIT) == habit["wordings"][0]["bullets"]
     assert any(line.startswith("Printed as you ticked them") for line in version["outcome"]["applied"])
@@ -132,7 +139,51 @@ def test_a_ticked_project_the_ai_wrote_the_same_way_is_no_failure(client, deps):
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, language="en")
     triage = named(client, lead_id, "Helpdesk Triage Agent")
-    assert projects_in(make_cv(client, lead_id, language="en", projects=[tick(triage)])) == projects_in(v1)
+    habit = named(client, lead_id, "Habit-Learning Assistant Plugin")
+    assert projects_in(make_cv(client, lead_id, language="en", projects=[tick(triage), tick(habit)])) == projects_in(v1)
+
+
+def test_a_project_without_its_tick_leaves_the_cv_and_the_others_stay_as_they_are(client, deps, cv_repo):
+    provider = counted(deps)
+    v1 = make_cv(client, northwind(client), language="en")
+    asked, bank = len(provider.requests), bank_bytes(cv_repo)
+    r = choose(client, v1, keep=[HABIT])
+    assert r.status_code == 200, r.text
+    v2 = version_of(client, r.json()["version_id"])
+    assert projects_in(v2) == [HABIT] and printed(v2, HABIT) == printed(v1, HABIT)
+    assert v2["outcome"]["applied"][0].startswith("Took out “Helpdesk Triage Agent”") and v2["since_previous"]["count"]
+    assert "Helpdesk Triage Agent" not in client.get(f"/api/cv-versions/{v2['id']}/tex").text
+    assert len(provider.requests) == asked and bank_bytes(cv_repo) == bank
+
+
+def test_no_tick_at_all_is_a_cv_without_projects_and_back(client, deps):
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, language="en")
+    v2 = version_of(client, choose(client, v1, keep=[]).json()["version_id"])
+    assert projects_in(v2) == [] and not [s for s in v2["editor"]["sections"] if s["kind"] == "projects"]
+    assert len(v2["draft"]["entries"]) == len(v1["draft"]["entries"]) - 2           # education and work are all there
+    v3 = added(client, v2, tick(named(client, lead_id, "Helpdesk Triage Agent")))
+    assert projects_in(v3) == [TRIAGE]
+
+
+def test_a_revision_does_not_bring_an_unticked_project_back_unless_it_is_asked_for(client, deps):
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id, language="en")
+    v2 = version_of(client, choose(client, v1, keep=[HABIT]).json()["version_id"])
+    revised = lambda text: make_cv(client, lead_id, comment=text, parent_version_id=v2["id"])     # the fake AI starts from the base CV again
+    v3 = revised("shorter summary")
+    assert projects_in(v3) == [HABIT]
+    assert any("did not tick" in line and "Helpdesk Triage Agent" in line for line in v3["outcome"]["applied"])
+    assert TRIAGE in projects_in(revised("bring the helpdesk agent back"))
+    assert TRIAGE in projects_in(revised("add one more project that fits"))
+
+
+def test_generate_with_no_projects_wanted_or_no_choice_made(client, deps):
+    provider = counted(deps)
+    lead_id = northwind(client)
+    none = make_cv(client, lead_id, language="en", projects=[])
+    assert projects_in(none) == [] and "wants no project of the bank" in provider.requests[-1].user
+    assert projects_in(make_cv(client, lead_id, language="en")) == [TRIAGE, HABIT]  # the AI chooses
 
 
 def test_a_planned_project_is_printed_without_its_mark(client, deps, cv_repo):
@@ -262,3 +313,18 @@ console.log(JSON.stringify([firstWording(p, 'en').id, firstWording(p, 'de').id, 
     out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == ["b", "a", "b", True, False]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_page_ticks_what_the_cv_prints():
+    src = (Path(__file__).resolve().parents[1] / "jobhunt/web/js/views/pastprojects.js").read_text()
+    cut = lambda name: src[src.index(f"export function {name}"):].split("\n}\n", 1)[0].removeprefix("export ") + "\n}"
+    script = f"""{cut('firstWording')}
+{cut('printedIn')}
+const p = {{ entry_ids: ['x', 'cv-x'], wordings: [{{ id: 'a', language: 'en', title: 'Old', bullets: ['1', '2'] }}, {{ id: 'b', language: 'en', title: 'X', bullets: ['1', '2', '3'] }}] }};
+const cv = (id, texts) => ({{ project_entries: id ? [{{ entry_id: id, title: 'X' }}] : [], draft: {{ entries: [{{ entry_id: id, bullets: texts.map(text => ({{ text }})) }}] }} }});
+const said = v => {{ const r = printedIn(p, v, 'en'); return r && [r.wording.id, r.bullets, r.ids]; }};
+console.log(JSON.stringify([said(null), said(cv('', [])), said(cv('cv-x', ['1', '3'])), said(cv('x', ['reworded'])), said(cv('other', ['1']))]));"""
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [None, None, ["b", [0, 2], ["cv-x"]], ["a", [0, 1], ["x"]], None]
