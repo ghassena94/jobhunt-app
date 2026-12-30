@@ -1,12 +1,12 @@
 // "Past projects", on top of "Projects for this job": every project that is written up already — in the bullet bank, on
-// an earlier CV, in a draft of any job — the best match with this posting first. A tick says what the CV prints:
+// an earlier CV, in a draft of any job — what the shown CV prints first, each with why the AI chose it. A tick says what
+// the CV prints:
 //   with a CV: the ticks are the projects of the version shown. A change waits for "Update this CV" (or for the next AI
 //   request, which makes it first): a new version with the ticked projects and no other — none ticked, no projects;
 //   before the first CV: Generate prints exactly the ticked ones. None ticked: the AI chooses, and its choice is ticked then.
 // No AI request here. Only this list is drawn again on a tick, never the page (the PDF would reload).
 import { $, esc, toast } from '../util.js';
 import { act, api } from '../api.js';
-import { dialog } from '../dialog.js';
 
 const SHOWN = 5;                                  // rows before "Show all"
 const NAME = { de: 'German', en: 'English' };
@@ -26,7 +26,7 @@ export async function bindPast(drawerCtx, callbacks) {
   const mark = sourceMark();
   if (ctx.past && ctx.past.mark === mark) return;
   const leadId = ctx.leadId, old = ctx.past;
-  const data = await api('GET', `/leads/${leadId}/past-projects`).catch(e => ({ error: e.message, projects: [], ideas: [] }));
+  const data = await api('GET', `/leads/${leadId}/past-projects`).catch(e => ({ error: e.message, projects: [] }));
   if (ctx.leadId !== leadId) return;
   const keys = new Set(data.projects.map(keyOf));
   ctx.past = { ...data, mark, query: old?.query || '', all: old?.all || false, busy: false, of: old?.of ?? null,
@@ -88,7 +88,9 @@ export const found = (text, query) => query.toLowerCase().split(/\s+/).filter(Bo
 
 function visible() {
   const { projects, query, all } = ctx.past;
-  const hits = projects.filter(p => !query.trim() || found(words(p), query));
+  const inCv = p => !!printedIn(p, ctx.version, cvLanguage());
+  const ordered = [...projects.filter(inCv), ...projects.filter(p => !inCv(p))];      // what the CV prints first
+  const hits = ordered.filter(p => !query.trim() || found(words(p), query));
   return { hits, shown: all || query.trim() ? hits : hits.filter((p, i) => i < SHOWN || choice(p).on || choice(p).printed) };
 }
 
@@ -99,19 +101,19 @@ function details(p, c) {
         : `<span class="note">From ${esc(source(w))}</span>`}
       ${w.right ? `<div class="note">${esc(w.right)}</div>` : ''}
       ${w.bullets.map((b, i) => `<label class="pastbullet"><input type="checkbox" data-past-bullet="${i}" ${c.bullets.includes(i) ? 'checked' : ''}><span>${esc(b.replaceAll('**', ''))}</span></label>`).join('')}
-      ${p.planned ? `<div><button class="btn sm" data-past="built" title="Opens the text for you to correct. It is then saved in your bullet bank as a built project.">Mark as built…</button></div>` : ''}
       ${w.language !== language ? `<p class="note amber" data-past-language>⚠ This wording is in ${NAME[w.language] || esc(w.language)}, the CV is in ${NAME[language] || esc(language)}. It is printed as it is.</p>` : ''}
     </div>`;
 }
 
 function pastRow(p) {
   const key = keyOf(p), c = choice(p), open = !!ctx.past.open[key];
+  const entry = c.printed && (ctx.version?.project_entries || []).find(e => c.printed.ids.includes(e.entry_id));
   return `<li class="past ${c.on ? 'on' : ''}" data-past-row="${esc(key)}">
       <div class="pasthead"><label><input type="checkbox" data-past-tick ${c.on ? 'checked' : ''}><b>${esc(p.title)}</b></label>
-        ${p.planned ? '<span class="chip plan-tag" title="Not built yet: the CV says “(Planned)” beside it until you mark it as built">Planned</span>' : ''}
         ${c.changed && ctx.version ? `<span class="chip app">${c.on ? (c.printed ? 'changed' : 'not in the CV yet') : 'still in the CV'}</span>` : c.printed ? '<span class="chip good">in this CV</span>' : ''}
         <button class="btn sm" data-past="open" aria-expanded="${open}">${open ? 'Close' : `${c.bullets.length} of ${c.wording.bullets.length} bullet${c.wording.bullets.length === 1 ? '' : 's'}`}</button></div>
-      ${p.matches.length ? `<div class="chips" title="Words this project shares with the ${ctx.past.basis === 'posting' ? 'posting' : 'job title'}">${p.matches.slice(0, 6).map(m => `<span class="chip kw in_cv">${esc(m)}</span>`).join('')}</div>` : ''}
+      ${entry?.new ? '<span class="chip" title="The AI added this project for this job and saved it to your bullet bank">new</span>' : ''}
+      ${entry?.reason ? `<div class="note">Why the AI chose it: ${esc(entry.reason)}</div>` : ''}
       ${open ? details(p, c) : ''}
     </li>`;
 }
@@ -146,11 +148,9 @@ export function pastPanel() {
   if (!s) return '';
   if (s.error) return `<div class="pastbox" id="past-projects"><p class="note amber">Past projects could not be read: ${esc(s.error)}</p></div>`;
   return `<div class="pastbox" id="past-projects"><div class="tag">Past projects</div>
-      <p class="note">Written up already, best match with this ${s.basis === 'posting' ? 'posting' : 'job title (no posting yet)'} first. ${ctx.version ? 'Ticked: in this CV. Not ticked: not in it.' : 'The CV prints the ticked ones and no other.'} No AI request.</p>
+      <p class="note">Written up already. ${ctx.version ? 'Ticked: in this CV. Not ticked: not in it.' : 'The CV prints the ticked ones and no other.'} No AI request.</p>
       ${s.projects.length > SHOWN ? `<input class="inp" type="search" id="past-search" placeholder="Search: Docker, SQL, chatbot…" aria-label="Search past projects" value="${esc(s.query)}">` : ''}
       <div id="past-rows">${rows()}</div>
-      ${s.ideas.length ? `<details class="fold" ${s.ideasOpen ? 'open' : ''} id="past-ideas"><summary><b>To build</b><span class="fmeta">${s.ideas.length} ideas from other jobs, not written up</span></summary>
-        <ul class="plain">${s.ideas.map(i => `<li><a href="#/lead/${i.lead_id}/projects" title="Opens the job it was suggested for">${esc(i.title)}</a> <span class="note">~${esc(i.effort_hours)} h · ${esc(i.job)}</span></li>`).join('')}</ul></details>` : ''}
     </div>`;
 }
 
@@ -193,28 +193,6 @@ $('#drawer').addEventListener('change', e => {
   document.querySelector(`[data-past-row="${key}"] [data-${attr}="${again[1]}"]`)?.focus({ preventScroll: true });
 });
 
-$('#drawer').addEventListener('toggle', e => {
-  if (e.target.id === 'past-ideas' && ctx?.past && e.target.isConnected) ctx.past.ideasOpen = e.target.open;
-}, true);
-
-async function built(project) {
-  const b = project.built;
-  let done = null;
-  await dialog({
-    title: `“${project.title}” is built`, ok: 'Save in my bullet bank',
-    body: `<p class="note">Say what you built, as something done. ${project.in_bank ? 'This text replaces the planned one in your bullet bank' : 'The project is added to your bullet bank with this text'}; CVs made before stay as they are.</p>
-      <label class="note">Type line<input class="inp" data-built="right" maxlength="80" value="${esc(b.right)}"></label>
-      ${b.bullets.map((t, i) => `<label class="note">Bullet ${i + 1}<textarea class="ta sm" data-built="bullet" maxlength="300">${esc(t)}</textarea></label>`).join('')}`,
-    onOk: async back => {
-      const bullets = [...back.querySelectorAll('[data-built="bullet"]')].map(el => el.value.trim()).filter(Boolean);
-      if (!bullets.length) { toast('Write at least one bullet'); return false; }
-      done = await act(api('POST', '/past-projects/built', { wording: keyOf(project), right: back.querySelector('[data-built="right"]').value, bullets }));
-      return !!done;
-    },
-  });
-  return done;
-}
-
 // The CV as ticked: a new version, made by the app. Also called before an AI request that revises the CV, which would start
 // from the projects of the old version otherwise. False: it could not be made (said in a toast), or another job is open.
 export async function updateProjects() {
@@ -240,15 +218,6 @@ $('#drawer').addEventListener('click', async e => {
   ctx.tool = 'projects';
   if (t.dataset.past === 'open') { s.open[key] = !s.open[key]; redraw(); return document.querySelector(`[data-past-row="${key}"] [data-past="open"]`)?.focus({ preventScroll: true }); }
   if (t.dataset.past === 'all') { s.all = !s.all; return redraw(); }
-  if (t.dataset.past === 'built') {
-    if (!await built(row(key)) || ctx.leadId !== leadId) return;
-    ctx.past = null;
-    ctx.projects = await api('GET', `/leads/${leadId}/projects`).catch(() => ctx.projects);
-    await bindPast(ctx);
-    if (ctx.leadId !== leadId) return;
-    toast('Saved in your bullet bank as built — CVs from now on print it without “(Planned)”');
-    return hooks.render();
-  }
   if (t.dataset.past === 'undo') { s.picks = {}; return redraw(); }
   if (t.dataset.past === 'update') {
     if (!await updateProjects()) return;

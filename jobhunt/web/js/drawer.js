@@ -301,10 +301,9 @@ export function openDrawer(id, tab, backHash) {
   // "Make CV" (#/lead/<id>/make) starts where the work starts — the Posting tab while the job has neither a
   // posting nor a CV, else the CV tab. The address then names the real tab.
   const make = tab === 'make';
-  // #/lead/<id>/projects opens the CV studio with "Projects for this job" open; …/built-<idea id> also starts
-  // "Your own project" from that idea with an empty text. The address then names the real tab.
-  const panel = /^(?:projects|built-(\d+))$/.exec(tab || '');
-  const openPanel = panel ? { built: panel[1] ? Number(panel[1]) : null } : null;
+  // #/lead/<id>/projects opens the CV studio with "Projects for this job" open. The address then names the real tab.
+  const panel = tab === 'projects';
+  const openPanel = panel ? {} : null;
   if (panel) history.replaceState(null, '', `#/lead/${lead.id}/cv`);
   const firstStep = d => (!d.posting && !d.versions.length ? 'posting' : 'cv');
   const settle = () => {

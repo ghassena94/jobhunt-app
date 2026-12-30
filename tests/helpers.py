@@ -151,10 +151,10 @@ def version_of(client, version_id) -> dict:
 # ---- replace project ----------------------------------------------------------------------
 
 SECTION = {"target": "entry", "section": "AI Projects"}
-GERMAN_PROJECT = {"title": "RAG Assistant for Library Catalogues", "subtitle": "Applied AI / RAG (Planned)",
+GERMAN_PROJECT = {"title": "RAG Assistant for Library Catalogues", "subtitle": "Applied AI / RAG",
           "bullets": ["Planned a **RAG assistant** in Python over open library catalogues, with an evaluation set and simple "
                       "monitoring, containerized with **Docker** and deployed on **Kubernetes**; not yet built."]}
-CAR = {"title": "Recipe Recommendation and RAG Chatbot", "subtitle": "Data Science / RAG (Planned)",
+CAR = {"title": "Recipe Recommendation and RAG Chatbot", "subtitle": "Data Science / RAG",
        "bullets": ["Planned a **RAG chatbot** in Python that guides users of a cooking website and answers their questions "
                    "from recipe pages, with an evaluation set and monitoring; not yet built.",
                    "Designed a **recommendation model** that suggests the best-matching recipes for each user from preferences "

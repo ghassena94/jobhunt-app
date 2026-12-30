@@ -12,8 +12,8 @@ from tests.helpers import ACME, ASKED, BSC, CAR, HABIT, MSC, TRIAGE, bank_bytes,
 SPLIT = ("in the section project delete everything and only add these two, separate them into two different projects\n"
          + "\n".join(CAR["bullets"]))
 CHATBOT = {"entry_id": "new-entry-1", "section": "projects", "section_title": "AI Projects", "title": "RAG Chatbot for Used-Car Buyers",
-           "right": "Applied AI / RAG (Planned)", "line2_left": "", "line2_right": ""}
-RECOMMENDER = {**CHATBOT, "entry_id": "new-entry-2", "title": "Recipe Recommendation System", "right": "Data Science (Planned)"}
+           "right": "Applied AI / RAG", "line2_left": "", "line2_right": ""}
+RECOMMENDER = {**CHATBOT, "entry_id": "new-entry-2", "title": "Recipe Recommendation System", "right": "Data Science"}
 
 
 def answering(deps, change) -> FakeProvider:
@@ -71,7 +71,7 @@ def test_delete_the_projects_and_make_two_new_ones_of_the_two_bullets(paths, clo
     work = lambda v: [e for e in v["draft"]["entries"] if not e["entry_id"].startswith(("projects-", "cv-"))]
     assert work(v2) == work(v1)                                                   # education and work are untouched
     tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
-    assert "\\begin{rSubsection}{RAG Chatbot for Used-Car Buyers}{Applied AI / RAG}{}{}" in tex      # printed without "(Planned)"
+    assert "\\begin{rSubsection}{RAG Chatbot for Used-Car Buyers}{Applied AI / RAG}{}{}" in tex
     assert "Helpdesk Triage Agent" not in tex and tex.count("\\begin{rSection}{AI Projects}") == 1
     applied = "\n".join(v2["outcome"]["applied"])                                 # … and what left is named
     assert "Taken out in this version: “" in applied and "(Helpdesk Triage Agent)" in applied

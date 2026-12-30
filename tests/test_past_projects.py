@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt.pastprojects import collect, rank
-from tests.helpers import (CAR, CAR_ID, GERMAN_ID, GERMAN_PROJECT, HABIT, SECTION, TRIAGE, add_job, bank_bytes, counted, draft_of,
-                           make_cv, northwind, project_from_chat, start, version_of)
+from tests.helpers import (CAR, HABIT, SECTION, TRIAGE, add_job, bank_bytes, counted, draft_of,
+                           make_cv, northwind, start, version_of)
 
 LOCAL = {"op": "add_entry", "section": "projects", "section_title": "AI Projects", "title": "Tram Delay Map",
          "right": "Data Engineering", "bullets": ["Built a map of tram delays with **PostGIS** and Leaflet.", "Tested it with pytest."]}
@@ -71,7 +70,7 @@ def test_a_project_of_one_cv_goes_into_the_cv_of_another_job(client, deps, cv_re
     v1 = make_cv(client, other, language="en")
     asked, bank = len(provider.requests), bank_bytes(cv_repo)
     tram = named(client, other, "Tram Delay Map")
-    assert (tram["in_bank"], tram["planned"], tram["wordings"][0]["source"]) == (False, False, "cv")
+    assert (tram["in_bank"], tram["wordings"][0]["source"]) == (False, "cv")
 
     v2 = added(client, v1, tick(tram, 0))                                  # one of its two bullets
 
@@ -186,44 +185,17 @@ def test_generate_with_no_projects_wanted_or_no_choice_made(client, deps):
     assert projects_in(make_cv(client, lead_id, language="en")) == [TRIAGE, HABIT]  # the AI chooses
 
 
-def test_a_planned_project_is_printed_without_its_mark(client, deps, cv_repo):
+def test_a_project_of_a_draft_is_printed_as_it_is_written(client, deps, cv_repo):
     lead_id = northwind(client)
     draft = draft_of(client, lead_id, said="a RAG chatbot for a cooking website")
-    client.put(f"/api/projects/drafts/{draft['id']}", json={"said": "x", **CAR, "subtitle": "Data Science / RAG"})       # the mark is only in a bullet
+    client.put(f"/api/projects/drafts/{draft['id']}", json={"said": "x", **CAR, "subtitle": "Data Science / RAG"})
     other = add_job(client, "Contoso")["id"]
     car = named(client, other, CAR["title"])
-    assert car["planned"] and not car["in_bank"]
+    assert not car["in_bank"] and "planned" not in car and "built" not in car
     v = added(client, make_cv(client, other, language="en"), tick(car, 1))
     entry_id = projects_in(v)[-1]
-    assert heading(v, entry_id)["right"] == "Data Science / RAG"                    # a CV never prints "(Planned)"
-    assert "(Planned)" not in client.get(f"/api/cv-versions/{v['id']}/tex").text
-
-    body = {"wording": car["wordings"][0]["id"], "right": car["built"]["right"], "bullets": car["built"]["bullets"]}
-    assert client.post("/api/past-projects/built", json={**body, "bullets": ["Planned it; not yet built."]}).status_code == 422
-    r = client.post("/api/past-projects/built", json=body)
-    assert r.status_code == 200 and r.json()["entry_id"] == CAR_ID
-    now = named(client, other, CAR["title"])
-    assert now["in_bank"] and not now["planned"] and now["built"] is None
-    assert not any("not yet built" in b for w in now["wordings"] for b in w["bullets"])
-
-
-def test_a_planned_project_of_the_bank_is_rewritten_in_place(client, deps, cv_repo):
-    lead_id = northwind(client)
-    project_from_chat(client, lead_id, "an idea", GERMAN_PROJECT)
-    project_from_chat(client, lead_id, "another", CAR)
-    german = named(client, lead_id, GERMAN_PROJECT["title"])
-    assert german["planned"] and german["built"]["right"] == "Applied AI / RAG"
-    assert german["built"]["bullets"][0].startswith("Built a **RAG assistant**") and "not yet built" not in german["built"]["bullets"][0]
-    old = (cv_repo / "master_cv.tex").read_text()
-    r = client.post("/api/past-projects/built", json={"wording": german["wordings"][0]["id"], "right": "Applied AI / RAG",
-                                                      "bullets": ["Built a **RAG assistant** in Python.", "Tested 100% of it."]})
-    assert r.status_code == 200, r.text
-    new = (cv_repo / "master_cv.tex").read_text()
-    assert "\\item Built a \\textbf{RAG assistant} in Python.\n\\item Tested 100\\% of it.\n" in new
-    gone = [l for l in old.splitlines() if l not in new.splitlines()]
-    assert len(gone) == 2                                                  # its heading and its bullet, nothing else
-    v = added(client, make_cv(client, lead_id, language="en"), tick(named(client, lead_id, GERMAN_PROJECT["title"])))
-    assert GERMAN_ID in projects_in(v) and not any(p["planned"] for p in v["project_entries"] if p["entry_id"] == GERMAN_ID)
+    assert heading(v, entry_id)["right"] == "Data Science / RAG"
+    assert client.post("/api/past-projects/built", json={"wording": car["wordings"][0]["id"], "bullets": ["x"]}).status_code in (404, 405)   # gone
 
 
 def test_one_project_is_one_row_whatever_it_was_called(client, deps, cv_repo):
@@ -248,41 +220,6 @@ def test_a_bullet_left_out_once_is_still_offered(client, deps):
     added(client, make_cv(client, other, language="en"), tick(named(client, other, "Tram Delay Map"), 0))
     tram = named(client, other, "Tram Delay Map")
     assert [w["bullets"] for w in tram["wordings"]] == [LOCAL["bullets"]]
-
-
-def test_the_best_match_with_the_posting_comes_first_and_says_why(client, deps):
-    lead_id = northwind(client)
-    with_local_project(client, lead_id)
-    other = add_job(client, "Contoso")["id"]
-    assert past(client, other)["basis"] == "title"
-    client.put(f"/api/leads/{other}/posting", json={"text": "Du arbeitest mit PostGIS und Leaflet an Karten. " * 5})
-    listed = past(client, other)
-    assert listed["basis"] == "posting"
-    assert listed["projects"][0]["title"] == "Tram Delay Map" and {"PostGIS", "Leaflet"} <= set(listed["projects"][0]["matches"])
-
-
-def test_many_wordings_do_not_make_a_better_match(client, deps, cv_repo):
-    lead_id = northwind(client)
-    v = with_local_project(client, lead_id)
-    before = next(p for p in rank(collect(deps.store, cv_repo), "PostGIS and Leaflet") if p.title == "Tram Delay Map").score
-    bullet = next(e for e in v["draft"]["entries"] if e["entry_id"] == "cv-tram-delay-map")["bullets"][0]["source_id"]
-    client.post(f"/api/cv-versions/{v['id']}/edit", json={"op": "edit_bullet", "bullet_id": bullet, "text": "Mapped delays with PostGIS and Leaflet."})
-    after = next(p for p in rank(collect(deps.store, cv_repo), "PostGIS and Leaflet") if p.title == "Tram Delay Map")
-    assert len(after.wordings) == 2 and after.score == before
-
-
-def test_ideas_are_listed_apart_and_only_until_they_are_written_up(client, deps):
-    counted(deps)
-    lead_id, other = northwind(client), add_job(client, "Contoso")["id"]
-    ideas = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"]
-    listed = past(client, other)
-    assert {i["title"] for i in listed["ideas"]} == {i["title"] for i in ideas}
-    assert not {i["title"] for i in ideas} & {p["title"] for p in listed["projects"]}
-    assert past(client, lead_id)["ideas"] == []                             # its own are in the panel below
-    draft_of(client, lead_id, idea_id=ideas[0]["id"])                       # written from the idea alone: planned, not built
-    listed = past(client, other)
-    assert ideas[0]["title"] not in {i["title"] for i in listed["ideas"]}
-    assert sum(p["planned"] for p in listed["projects"]) == 1
 
 
 def test_a_german_cv_warns_about_an_english_wording(client, deps):

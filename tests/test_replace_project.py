@@ -64,10 +64,10 @@ def test_only_a_project_of_that_cv_can_be_replaced(client, deps):
     assert len(client.get(f"/api/leads/{lead_id}").json()["versions"]) == 1
 
 
-def test_a_version_says_which_of_its_projects_are_only_planned(client, deps):
+def test_a_version_lists_the_projects_it_prints(client, deps):
     lead_id = northwind(client)
     v2 = used_version(client, project_from_chat(client, lead_id, ASKED, GERMAN_PROJECT), make_cv(client, lead_id, language="en"))
-    assert [(p["entry_id"], p["planned"]) for p in v2["project_entries"]] == [(TRIAGE, False), (HABIT, False), (GERMAN_ID, True)]
+    assert [(p["entry_id"], p["new"]) for p in v2["project_entries"]] == [(TRIAGE, False), (HABIT, False), (GERMAN_ID, False)]
 
 
 def test_what_a_chat_turns_down():

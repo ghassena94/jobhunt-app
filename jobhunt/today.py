@@ -29,7 +29,7 @@ MAX_IN_PROGRESS = 5     # Home's In progress list under Today; the rest is one l
 READY_DOCS = {"cover_letter"}
 TITLES = (("interviews", "Upcoming interviews"), ("follow_ups", "Follow-ups due"), ("ghosted", "Probably ghosted"),
           ("deadlines", "Closing this week"), ("ready", "Ready to send"),
-          ("builds", "Projects you planned to build"), ("new", "New since your last visit"),
+          ("new", "New since your last visit"),
           ("start", "Start here — your newest leads"), ("closed", "Closed or gone"))
 BULK = {"closed": {"label": "Remove from Saved", "path": "/today/unsave-closed"}}        # the one section-wide action
 SUGGESTIONS = ("start",)        # a list the app offers: nothing in it waits for the user
@@ -94,32 +94,6 @@ def unsave_closed(store: Store, today: date) -> int:
     for lead, _ in closed:
         store.set_lead_flags(lead["id"], saved=False)
     return len(closed)
-
-
-BUILD_SOON_DAYS = 7
-
-
-def planned_builds(store: Store, leads: dict[int, dict], today: date) -> list[dict[str, Any]]:
-    """The ideas the user planned to build ("Build by <date>"), from a week before the day on. Until the day the
-    line opens the idea; from the day on it asks "Done? Write what you built" — the Projects panel with an empty "You
-    said" — or moves the plan a week. A plan is a date on an idea: nothing of it is a fact. Soonest first."""
-    out = []
-    for idea in sorted(store.list_planned_ideas(), key=lambda i: i["todo"]["build_by"]):
-        lead = leads.get(idea["lead_id"])
-        days = (date.fromisoformat(idea["todo"]["build_by"]) - today).days
-        if lead is None or lead["hidden"] or days > BUILD_SOON_DAYS:
-            continue
-        when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days" if days > 0 else \
-            "yesterday" if days == -1 else f"{-days} days ago"
-        parts = [f"you planned to build this by {idea['todo']['build_by']}", when, f"~{idea['effort_hours']} h" if days > 0 else ""]
-        item = {"lead_id": lead["id"], "company": lead["company"], "title": idea["title"], "category": lead["category"],
-                "detail": " · ".join(p for p in parts if p),
-                "action": {"label": "Open the idea", "href": f"#/lead/{lead['id']}/projects"}}
-        if days <= 0:
-            item["action"] = {"label": "Done? Write what you built", "href": f"#/lead/{lead['id']}/built-{idea['id']}"}
-            item["second"] = {"label": "Not yet · +7", "path": f"/projects/ideas/{idea['id']}/todo/postpone"}
-        out.append(item)
-    return out
 
 
 # ---- the first day's leads: where the job is, and whether a working student can take it --------------------
@@ -272,7 +246,6 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
     candidate = candidate or CandidateProfile()
     applied = applied_companies(store.list_applications())
     leads = [present(lead, today, applied) for lead in store.list_leads()]
-    by_id = {lead["id"]: lead for lead in leads}
     since = seen_mark(store)
     listed: set[int] = set()
     sections: dict[str, list[dict]] = {key: [] for key, _ in TITLES}
@@ -348,7 +321,6 @@ def today_view(store: Store, today: date, *, budget: dict[str, Any] | None = Non
         sections["closed"].append(line(lead, f"{why} · {cv(lead)}", "Look", "posting"))
 
     kinds = store.doc_kinds()
-    sections["builds"] = planned_builds(store, by_id, today)
 
     new = [l for l in leads if since and (l["first_seen_at"] > since or (l["news_at"] or "") > since)      # new, reposted or back, in the Profile's places
            and l["id"] not in listed and not l["hidden"]

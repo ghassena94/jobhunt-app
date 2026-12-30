@@ -11,7 +11,7 @@ never in the bank), the user's own project reformulated without added facts and 
 click, usable in the CV without an AI request; and a suggestion nobody built is marked as a suggestion."""
 from jobhunt.cv.layout import Layout
 from jobhunt.profile import load_profile
-from tests.helpers import BSC, HABIT, NEW, PIPELINE, TARGET, TRIAGE, V7, budget_used, counted, draft_of, lead_of, make_cv, with_provider
+from tests.helpers import BSC, HABIT, NEW, PIPELINE, TARGET, TRIAGE, V7, counted, draft_of, lead_of, make_cv, with_provider
 
 COMMENT = "Emphasize my bachelor's thesis work on data quality assessment tools."
 RUN_3 = ("Change the link of LinkedIn to linkedin only and apply the same for GitHub and leave the href, when the user "
@@ -140,26 +140,14 @@ def test_a_rename_an_own_project_and_a_search_in_one_comment_and_the_projects_pa
     assert v7["outcome"]["not_done"] == []                     # the search is asked again and carried out, never refused
     assert (cv_repo / "master_cv.tex").read_bytes() == bank
 
-    # ---- 1. ideas: shown, and nowhere else -----------------------------------------------------------------------
-    spent = budget_used(deps)
-    ideas = client.post(f"/api/leads/{lead_id}/projects/ideas", json={}).json()["ideas"]
-    assert len(ideas) == 2 and budget_used(deps) == spent + 1
-    assert {"dbt", "Airflow"} <= {tool for idea in ideas for tool in idea["tools"]}             # the posting's gaps
-    assert (cv_repo / "master_cv.tex").read_bytes() == bank
     v8 = make_cv(client, lead_id, comment="lead with the thesis", language="en", parent_version_id=v7["id"])
-    cv_request = next(r for r in reversed(provider.requests) if r.task == "cv_draft")
-    for idea in ideas:
-        for text in (idea["title"], idea["what_to_build"]):
-            assert text not in tex_of(client, v8) and text not in cv_request.system and text not in cv_request.user
 
     # ---- 2. the user's own project, reformulated: nothing they did not write ---------------------------------------
-    draft = draft_of(client, lead_id, said=PIPELINE, idea_id=ideas[0]["id"])                    # an idea as the starting point
+    draft = draft_of(client, lead_id, said=PIPELINE)
     assert (draft["source"], draft["added"]) == ("said", [])
     said_words = {w.strip(".,").lower() for w in PIPELINE.replace("-", " ").split()}
     for text in (draft["project"]["title"], *draft["project"]["bullets"]):
         assert {w.strip(".,").lower() for w in text.replace("-", " ").split()} <= said_words
-    for idea in ideas:
-        assert idea["title"] not in " ".join(draft["project"]["bullets"])
     assert provider.requests[-1].task == "project_entry" and f"<said>\n{PIPELINE}\n</said>" in provider.requests[-1].user
 
     # ---- 3. the entry is written only on the click -------------------------------------------------------------------
@@ -184,14 +172,6 @@ def test_a_rename_an_own_project_and_a_search_in_one_comment_and_the_projects_pa
     make_cv(client, lead_id, comment="shorter summary", language="en", parent_version_id=v9["id"])
     cv_request = next(r for r in reversed(provider.requests) if r.task == "cv_draft")
     assert NEW in cv_request.system and NEW in cv_request.user                                  # bank entry, and in the draft revised
-
-    # ---- 5. a suggestion nobody built is marked as such; only the click writes it -----------------------------------
-    after = (cv_repo / "master_cv.tex").read_bytes()
-    suggested = draft_of(client, lead_id, idea_id=ideas[1]["id"])
-    assert suggested["source"] == "idea" and suggested["added"]
-    assert client.post(f"/api/projects/drafts/{suggested['id']}/preview", json=TARGET).status_code == 200
-    assert (cv_repo / "master_cv.tex").read_bytes() == after
-    assert client.post(f"/api/projects/drafts/{suggested['id']}/use", json={"version_id": v9["id"]}).status_code == 409
 
 
 def test_the_pipeline_bullet_under_the_degree_is_moved_into_a_project(client, deps, cv_repo):

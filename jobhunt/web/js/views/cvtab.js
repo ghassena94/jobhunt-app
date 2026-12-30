@@ -7,7 +7,7 @@ import { rich, wordDiff } from '../diff.js';
 import { reloadDetail } from '../drawer.js';
 import { dialog } from '../dialog.js';
 import { bankDialog } from '../bank.js';
-import { bindProjects, moveBullet, openProjects, projectsPanel, startBuilt } from './projects.js';
+import { bindProjects, moveBullet, openProjects, projectsPanel } from './projects.js';
 import { bindPast, pastNote, ticked, updateProjects } from './pastprojects.js';
 import { bindEdit, editPanel } from './editcv.js';
 import { bindTools, openSection, section, showTool, tool, toolCard } from './tools.js';
@@ -219,19 +219,19 @@ const starts = () => {
 const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
 
 function undoneAction(n, i, v) {
-  if (n.projects) return '<button class="btn sm pri" data-projects-open title="Ideas for projects to build, and your own project as a new entry of your bullet bank.">Projects for this job…</button>';
+  if (n.projects) return '<button class="btn sm pri" data-projects-open title="The projects the AI chose for this CV, your past projects, and your own project as a new entry of your bullet bank.">Projects for this job…</button>';
   if (n.kind === 'bank') return `<button class="btn sm" data-bank-add="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`;
   if (n.kind === 'layout') return '<button class="btn sm" data-layout-open title="Link texts and section titles are changed by the app itself — no AI request.">Rename section / link text…</button>';
   if (n.kind === 'language') return `<button class="btn sm" data-switch-lang="${OTHER[v.language][0]}" title="One AI request: the same CV, written in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>`;
   return '';
 }
 
-// the projects this version prints — each one can be taken out again, by the app, no AI request
+// the projects this version prints, with why the AI chose each — each one can be taken out again, by the app, no AI request
 function projectsInCv(v) {
   const list = v.project_entries || [];
   if (!list.length) return '';
   return `<div class="projline" id="cv-projects-in"><span class="note">Projects in this CV:</span>
-    ${list.map(p => `<span class="chip projchip">${esc(p.title)}${p.planned ? ' <span class="note" title="Its type line or a bullet says it is planned, not built yet.">· planned</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
+    ${list.map(p => `<span class="chip projchip" ${p.reason ? `title="${esc(p.reason)}"` : ''}>${esc(p.title)}${p.new ? ' <span class="note" title="The AI added this project for this job; it is in your bullet bank now.">· new</span>' : ''}<button class="x" data-remove-entry="${esc(p.entry_id)}" data-title="${esc(p.title)}" ${busy() ? 'disabled' : ''} title="A new version of this CV without “${esc(p.title)}”. It stays in your bullet bank. No AI request." aria-label="Remove ${esc(p.title)} from this CV">✕</button></span>`).join('')}</div>`;
 }
 
 // What needs the user: not done, said twice, a new fact for the bank. '' when there is nothing — then no box at all.
@@ -469,10 +469,9 @@ export async function renderCvTab(body, drawerCtx) {
   bindEdit(ctx, { busy, render, show: async id => { await reloadDetail(); await selectVersion(id); } });
   await bindProjects(ctx, { render, showVersion: async (id, reload = false) => { if (reload) await reloadDetail(); await selectVersion(id); } });
   render();
-  if (ctx.openPanel) {                    // #/lead/<id>/projects and …/built-<idea> open the panel — the second with an empty "You said"
-    const { built } = ctx.openPanel;
+  if (ctx.openPanel) {                    // #/lead/<id>/projects opens the panel
     ctx.openPanel = null;
-    if (built) startBuilt(built); else openProjects();
+    openProjects();
   }
   if (ctx.detail.active_run && !timer) watch(ctx.detail.active_run);      // a run in progress: resume polling
   else if (!ctx.run && ctx.detail.failed_run) { ctx.run = ctx.detail.failed_run; render(); }   // why the last one failed, in full
