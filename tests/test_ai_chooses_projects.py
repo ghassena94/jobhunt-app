@@ -25,10 +25,11 @@ def with_new_project(draft, req):
                             "bank_bullets": BULLETS, "title": ""}
 
 
-def test_the_rules_ask_for_3_or_4_projects_and_a_real_new_one_only_when_the_bank_fits_poorly():
+def test_the_rules_ask_for_3_or_4_projects_and_a_new_one_with_the_demanded_tools_the_bank_lacks():
     rules = OPEN_RULES[OPEN_RULES.index("15. Projects"):]
-    for words in ("3 or 4 projects", "<project_sections>", "only when the bank's projects fit this job poorly",
-                  "could well have built in one of their work experiences", "could build on their own", "never a single script", "not named after the employer",
+    for words in ("3 or 4 projects", "<project_sections>", "the tools this posting demands and their bank does NOT show",
+                  "not around the tools of the candidate's standard CV", "could well have built in one of their work experiences",
+                  "could build on their own", "never a single script", "not named after the employer", "skill group they fit",
                   "never \"planned\"", "`new_project`", "<earlier_new_project>"):
         assert words in rules, words
 

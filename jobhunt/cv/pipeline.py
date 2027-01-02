@@ -256,21 +256,24 @@ projects (volunteering, awards, …) stays as it is in the draft you start from,
 out. The projects of <chosen_projects> always stay and count towards the 3 or 4.
 (c) `project_reasons`: for every project of those sections in your draft, {"entry_id": its entry, "reason": one \
 sentence of at most 140 characters on why it fits this job}.
-(d) A new project — at most one, and only when the bank's projects fit this job poorly (none of them shows what \
-the posting asks for most). It must be a real project with a true potential of being the candidate's, of one of two \
-kinds: (1) a project they could well have built in one of their work experiences — it grows out of what that role \
-did (its tasks, tools, team and product in the bank), at the scale a person in that role really works at; or (2) a \
-project they could build on their own — it grows out of their education, their other projects and the tools they \
-know. Either way it has the substance of real work: a system someone used or could use, with a concrete result — \
-never a single script, a notebook, a tutorial exercise or a toy. It must not read as made for this posting: no \
-list of the posting's keywords, not named after the employer or the job of the posting. A project of kind (1) may \
-say in its bullets where it was built ("for the support team", with the employer of that role), never more than that \
-role could have done. When it would be \
+(d) A new project — its goal is to show that the candidate has worked with the tools this posting demands and \
+their bank does NOT show. Add one (at most one) when the posting asks for such tools (in <posting> and <keywords>) \
+and no project of the bank shows them. Build it around those demanded tools — the main ones, used the way real work \
+uses them, together, for one purpose — not around the tools of the candidate's standard CV (those may only appear \
+beside them). It must be a real project with a true potential of being the candidate's, of one of two kinds: (1) \
+a project they could well have built in one of their work experiences — it fits what that role did (its tasks, \
+team and product in the bank), at the scale a person in that role really works at; or (2) a project they could \
+build on their own, from their studies and interests. Either way it has the substance of real work: a system \
+someone used or could use, with a concrete result — never a single script, a notebook, a tutorial exercise or a \
+toy, and never a list of the posting's keywords strung together. It is not named after the employer or the job of \
+the posting. A project of kind (1) may say in its bullets where it was built ("for the support team", with the \
+employer of that role), never more than that role could have done. Put the demanded tools it shows into the \
+skill group they fit (rule 8) too. When it would be \
 nearly the same as a project of the bank, use that project instead. Write it as a project that is built, like the \
 bank's: an entry of its own (rule 4) in `cv_entries` — "section": "projects", "section_title": a title of \
 <project_sections>, its name as "title", its type line ("Data Engineering / Data Quality") as "right", \
 "line2_left" and "line2_right" "" — with 1 to 3 bullets in the past tense, never "planned" or "not yet built". \
-Then set `new_project`: {"entry_id": its handle, "reason": one sentence on why it fits, "bank_bullets": the same \
+Then set `new_project`: {"entry_id": its handle, "reason": one sentence naming the demanded tools it shows, "bank_bullets": the same \
 bullets in the language of the bank}. Without a new project, `new_project` is null.
 (e) <earlier_new_project>, when present, names the project added for this job before. It is in the bank now: \
 treat it like any project of the bank, and add no other new project unless the comment or the feedback asks for \
