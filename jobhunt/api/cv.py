@@ -18,7 +18,7 @@ from ..cv.edit import EditRefused, section_key
 from ..cv.render import printed_sections
 from ..cv.draft import CvDraft
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
-from ..profile import ProfileError, load_profile, normalise_text, planned
+from ..profile import ProfileError, load_profile, normalise_text
 from ..projects import duplicates, project_note
 
 from ..analysis import HAND_OVER_GAP
@@ -184,7 +184,11 @@ def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
         except ValueError:
             version["since_previous"] = None
     # The project entries this version prints — each can be taken out with one click, no AI request
-    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "planned": planned(entry)}
+    # … with why the AI chose it, and whether it is the project the AI added for this job
+    reasons = {r["entry_id"]: r["reason"] for r in version["draft"].get("project_reasons", [])}
+    new = (version["draft"].get("new_project") or {}).get("entry_id")
+    version["project_entries"] = [{"entry_id": e["entry_id"], "title": entry.title, "reason": reasons.get(e["entry_id"], ""),
+                                   "new": e["entry_id"] == new}
                                   for e in version["draft"]["entries"]
                                   if (entry := profile.entry(e["entry_id"])) is not None and entry.section == "projects"]
     version["editor"] = _editor(version, profile, deps)

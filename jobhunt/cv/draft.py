@@ -66,6 +66,23 @@ class NotDone(BaseModel):
     kind: Literal["bank", "layout", "language", "other"] = "other"
 
 
+class ProjectReason(BaseModel):
+    """Why a project is in this CV, in one line — for the Past projects list."""
+
+    entry_id: str
+    reason: str
+
+
+class NewProject(BaseModel):
+    """The one project the AI added because the Bank's projects fit the job poorly. `entry_id` is the entry of
+    `cv_entries` that prints it; `bank_bullets` are its bullets in the language of the bank, for the Bank."""
+
+    entry_id: str
+    reason: str
+    bank_bullets: list[str] = []
+    title: str = ""                 # set by the app when it saved the project to the Bank
+
+
 # What the AI answers besides the CV's content. `generate_cv` takes these out and acts on them; a stored
 # draft, and a draft shown in a prompt, is the content only.
 REQUEST_FIELDS = ("layout_requests", "proposed_bank_bullets", "not_done")
@@ -78,6 +95,8 @@ class CvDraft(BaseModel):
     skills: list[SkillGroupDraft]
     rationale: str
     cv_entries: list[CvEntry] = []                      # Entries and headings of this CV only — content, stored
+    project_reasons: list[ProjectReason] = []           # why each project is in this CV — content, stored
+    new_project: NewProject | None = None               # the project the AI added for this job — content, stored
     layout_requests: list[LayoutRequest] = []           # Link texts and section titles — the app applies them
     proposed_bank_bullets: list[ProposedBullet] = []    # Facts of the comment, offered for the Bank
     not_done: list[NotDone] = []                        # What was asked and not done
@@ -85,8 +104,9 @@ class CvDraft(BaseModel):
     def content(self) -> dict:
         """The draft as it is stored and shown in a prompt: the CV's content, without the requests."""
         out = self.model_dump(exclude=set(REQUEST_FIELDS))
-        if not out["cv_entries"]:             # a CV with nothing of its own is stored as it always was
-            del out["cv_entries"]
+        for name in ("cv_entries", "project_reasons", "new_project"):
+            if not out[name]:                 # a CV with nothing of its own is stored as it always was
+                del out[name]
         return out
 
 
@@ -176,4 +196,6 @@ def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
                                             f"“{profile.group(home.group_id).label}”."))
     present = {e.entry_id for e in entries}
     return CvDraft(language=draft.language, summary=draft.summary.strip(), entries=entries, skills=skills,
-                   rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present]), findings
+                   rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present],
+                   project_reasons=[r for r in draft.project_reasons if r.entry_id in present],
+                   new_project=draft.new_project if draft.new_project and draft.new_project.entry_id in present else None), findings

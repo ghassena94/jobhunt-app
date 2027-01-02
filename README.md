@@ -117,8 +117,10 @@ Good to know:
   is in that CV, marked *from your comment*, and offered for your bullet bank — **Add to bank…** shows the
   one line as a diff and writes `master_cv.tex` only on your click. What could not be done stands in a yellow
   box on top of the result with the reason and a button. See `docs/USER_GUIDE.md` → *How comments work*.
-- **Projects for this job** (CV studio): project *ideas* for the gaps of a posting (things to build — never on
-  a CV by themselves), and *your own project* written as a new entry of your bullet bank: you write what you
+- **Projects for this job** (CV studio): the projects the AI chose for this CV, and why (it picks 3–4 from your
+  bullet bank, and adds one new project, saved to the bank, built around the posting's tools your bank does not show:
+  one you could have built in a job of yours, or on your own), your past projects to add by
+  hand, and *your own project* written as a new entry of your bullet bank: you write what you
   built, the app marks every word the AI added, you see the diff, and only your click writes `master_cv.tex`.
   **Use in this CV** then makes a new version without an AI request. See the guide → *Projects for this job*.
 - **"a line runs out of the margin"** beside a letter's *1 page ✓*: a link or id too long to break.

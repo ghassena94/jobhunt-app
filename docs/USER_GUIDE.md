@@ -116,8 +116,6 @@ Home → **Today** lists what needs you, most urgent first:
   app never sets ghosted on its own. See §9.
 - **Closing this week** — saved jobs with a deadline.
 - **Ready to send** — jobs that already have a CV and a cover letter.
-- **Projects you planned to build** — an idea you gave a date ("Build by …"), in its last week; on the day the
-  line asks **Done? Write what you built** (or **Not yet · +7**). See *Projects for this job*.
 - **New since your last visit** — jobs new from your alerts, newest first.
 - **N sent this week / goal 5** (top right of Today) — the applications you marked as sent from Monday to Sunday,
   beside your goal. The goal is a number in **Settings → Weekly goal** (0 = none); nothing else depends on it.
@@ -400,11 +398,22 @@ What the AI still cannot do in a CV run: look anything up on the internet.
 
 In the CV studio of every job, below the feedback box: the card **Work on this CV**, row **Projects for this job**. The yellow box
 opens it for you when you asked for projects ("search for some data quality projects that fit and add them").
-On top it lists your past projects; below, it does two different things, and keeps them apart:
+On top it lists your past projects; below, you can write up a project of your own.
+
+**The AI chooses the projects of every CV.** Each time it writes a CV, the AI picks the 3 or 4 projects of your bullet
+bank that fit the job best, in the sections headed like *Projects* or *Portfolio* (other sections, such as
+*Volunteering*, stay as they are). If you ticked projects yourself, the CV prints exactly those instead (see below).
+When the posting demands tools that none of your projects shows, it adds **one new project** built around those
+tools — not around the tools of your standard CV. It is a real project you could well have built in one of your jobs
+(it fits what that role did) or on your own, a system with a result — never a single script or a string of the
+posting's keywords. Its tools also go into your skills. The new project is
+written as built, goes on the CV, and is saved to your bullet bank. *What changed* lists its bullets, and the note on
+top says it was added. Making the CV again for the same job keeps that project instead of adding another one. If it
+would be nearly a project you already have, that project is used instead.
 
 **Past projects — reuse, no AI request.** Every project you have written up already: in your bullet bank, on a CV of
-any job (also *this CV only* ones), or in a draft. The best match with this posting comes first, with the words they
-share; the search box finds the rest. A project is one row, whatever names and wordings it had.
+any job (also *this CV only* ones), or in a draft. The projects the shown CV prints come first, each with *Why the AI
+chose it*; the search box finds the rest. A project is one row, whatever names and wordings it had.
 - **A tick means: in the CV. No tick means: not in it.** The button on the right opens a row: choose the wording (the
   newest one in the CV's language is preselected) and untick single bullets.
 - **With a CV:** the projects it prints are ticked. Tick or untick, read what goes in and what comes out, then **Update
@@ -413,37 +422,18 @@ share; the search box finds the rest. A project is one row, whatever names and w
   If you press *Regenerate*, *Switch to …* or *Make it fit* first, the ticks are put into the CV before the AI starts,
   and an unticked project of your bank does not come back — unless your feedback names it or asks for projects.
 - **Before the first CV:** tick, then **Generate**. The CV prints the ticked projects as they are and no other of your
-  bank; the AI writes the rest. **Nothing ticked: the AI chooses** the projects that fit best, and they are ticked
+  bank; the AI writes the rest. **Nothing ticked: the AI chooses** the projects that fit best (and may add one new project, see above), and they are ticked
   afterwards. **Generate new** prints the ticks you see, word for word — with no tick left, no projects. For the same CV
   in the other language use *Switch to …*: it translates the projects too.
-- **Planned** marks a project you have not built yet. The CV says "(Planned)" beside it. **Mark as built…** (in the open
-  row) lets you correct the text and saves it in your bullet bank; CVs made before stay as they are.
-- **To build** lists ideas of other jobs that nobody has written up. They can not be added to a CV.
 
 A wording in the other language is printed as it is; the page warns you.
-
-**Ideas to build.** Press **Suggest projects — 1 AI request**. You get two or three
-small projects that would close the gaps between this posting and your bullet bank: a title, what to build,
-the tools, which requirements of the posting it would show, a rough effort in hours, and why it fits. Click an
-idea to open or close it. An idea is something to *do*. It is never put on a CV and never into
-your bank by the app. The ideas are kept with the job (opening the panel again costs nothing); **More ideas**
-is one more request and brings different ones.
-
-**Plan to build one: "Build by".** Every idea has a date field and **I will build this**. That sets a date on
-the idea and nothing else (no AI request): the card then says *🛠 you plan to build this by …*, Home → Today lists
-it in the last week before the day, and on the day asks **Done? Write what you built**. That button opens this
-panel with the idea as the starting point and an **empty** "what you built" box — you write it; the app does not
-fill it in from the idea. **Not yet · +7** moves the date a week; **Drop the plan** removes it. A plan is never a
-fact: it is in no CV, no AI request and not in your bank, and the to-do ends only when you write, in your own
-words, what you built.
 
 **Your own project.** Write in the box what you actually built — a sentence is enough:
 
 > built an end-to-end pipeline that tests image sorting impact on ML models downstream, extending ORBIT,
 > Python, scikit-learn
 
-(If one of the ideas is what you built, press **Start from this idea** first: the AI then knows what
-the project is for. The idea stays an idea — only your own text counts as what you did.) **Write it professionally — 1 AI request**
+**Write it professionally — 1 AI request**
 gives you a card with two sides:
 
 - **You said** — your text, editable. Press **Check again** after changing it — no AI request.
@@ -518,12 +508,7 @@ different things, leave both.
 (blue box, *New from your comment*), **Move into a new project…** makes a draft from it (one AI request).
 After *Add to bank*, **Use in this CV** takes the bullet out of its old place and prints the project instead.
 
-**An entry straight from an idea.** With an idea picked and nothing typed, **Write the entry from the idea**
-writes the idea as an entry. It is then marked *This entry comes from a suggestion — you have not written
-that you built it*, and every word is orange. When you have built the project, write under **You said** what you
-built, in your own words, and press **Check again**. A CV line is something you can talk about in the interview.
-
-What it costs: ideas 1 request, the professional version 1 request, everything else none. The counter in the
+What it costs: the professional version 1 request, everything else none (the projects of a CV come with the CV's own request). The counter in the
 sidebar counts them.
 
 ## Prepare the interview for the CV you send (Prep tab)

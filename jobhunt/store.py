@@ -748,46 +748,15 @@ class Store:
             db.execute("UPDATE cv_versions SET outcome=? WHERE id=?", (json.dumps(outcome, ensure_ascii=False), version_id))
             return True
 
-    # ---- projects for a job: ideas to do, and drafts of the user's own project ---------------------
+    # ---- projects for a job: drafts of the user's own project (`project_ideas` keeps the ideas of old versions) ----
     @staticmethod
     def _project(row: sqlite3.Row) -> dict[str, Any]:
         return {**json.loads(row["data"]), **{k: row[k] for k in row.keys() if k != "data"}}
 
-    def add_project_ideas(self, lead_id: int, ideas: Iterable[dict], model: str | None, now: str) -> None:
+    def add_project_draft(self, lead_id: int, data: dict, model: str | None, now: str) -> int:
         with self._tx() as db:
-            db.executemany("INSERT INTO project_ideas(lead_id, data, model, created_at) VALUES (?,?,?,?)",
-                           [(lead_id, json.dumps(idea, ensure_ascii=False), model, now) for idea in ideas])
-
-    def list_project_ideas(self, lead_id: int) -> list[dict[str, Any]]:
-        """The ideas suggested for the lead, oldest first: their fields plus id, lead_id, model, created_at."""
-        with self._tx() as db:
-            rows = db.execute("SELECT * FROM project_ideas WHERE lead_id=? ORDER BY id", (lead_id,)).fetchall()
-        return [self._project(r) for r in rows]
-
-    def get_project_idea(self, idea_id: int) -> dict[str, Any] | None:
-        with self._tx() as db:
-            row = db.execute("SELECT * FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
-        return self._project(row) if row else None
-
-    def update_project_idea(self, idea_id: int, **changes: Any) -> None:
-        """Merge fields into a stored idea (`todo`, the user's plan to build it)."""
-        with self._tx() as db:
-            row = db.execute("SELECT data FROM project_ideas WHERE id=?", (idea_id,)).fetchone()
-            if row is not None:
-                db.execute("UPDATE project_ideas SET data=? WHERE id=?",
-                           (json.dumps({**json.loads(row["data"]), **changes}, ensure_ascii=False), idea_id))
-
-    def list_planned_ideas(self) -> list[dict[str, Any]]:
-        """The ideas of every lead that the user planned to build and has not built yet, oldest first."""
-        with self._tx() as db:
-            rows = db.execute("SELECT * FROM project_ideas ORDER BY id").fetchall()
-        ideas = [self._project(r) for r in rows]
-        return [i for i in ideas if i.get("todo") and not i["todo"].get("done_on")]
-
-    def add_project_draft(self, lead_id: int, data: dict, model: str | None, now: str, idea_id: int | None = None) -> int:
-        with self._tx() as db:
-            return db.execute("INSERT INTO project_drafts(lead_id, idea_id, data, model, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-                              (lead_id, idea_id, json.dumps(data, ensure_ascii=False), model, now, now)).lastrowid
+            return db.execute("INSERT INTO project_drafts(lead_id, data, model, created_at, updated_at) VALUES (?,?,?,?,?)",
+                              (lead_id, json.dumps(data, ensure_ascii=False), model, now, now)).lastrowid
 
     def get_project_draft(self, draft_id: int) -> dict[str, Any] | None:
         with self._tx() as db:
@@ -809,9 +778,6 @@ class Store:
     def all_project_drafts(self) -> list[dict[str, Any]]:
         """The drafts of every job, oldest first, with the `company` and `job_title` of their job."""
         return self._of_every_job("project_drafts")
-
-    def all_project_ideas(self) -> list[dict[str, Any]]:
-        return self._of_every_job("project_ideas")
 
     def all_version_drafts(self) -> list[dict[str, Any]]:
         """The content of every CV version there is, oldest first, with the job it was made for."""

@@ -12,13 +12,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from .. import bank
 from ..ai import AIError
 from ..posting import MAX_HOURS, PostingError, fetch_for_lead, save_posting
-from ..profile import ProfileError, load_profile
+from ..profile import ProfileError, load_profile, read_bank
 from ..store import Store
 from ..targets import OTHER, Target, known, name_of
 from .ats import ats_check
 from .commentfacts import CommentBullet, said_sentences
+from .local import bullet_id_for
+from .newproject import PROJECT_SECTION
 from .compile import CompileError, Compiler
 from .chosen import NothingToAdd, Pick, other_language, printed_as, project_ids, put_in
 from .changes import diff_against_base
@@ -438,6 +441,75 @@ class RunService:
                             findings=[Finding.model_validate(f) for f in parent["guard"]["findings"]])
         return comment, previous, said_sentences([*chain, run["comment"]])
 
+    def _earlier_new_project(self, versions: Sequence[dict[str, Any]]) -> str:
+        """The title of the project the AI added for this job before, newest first — "" when it added none."""
+        for summary in reversed(versions):
+            version = self.store.get_version(summary["id"])
+            new = (version or {}).get("draft", {}).get("new_project")
+            if new and new.get("title"):
+                return new["title"]
+        return ""
+
+    def _banked(self, result):
+        """The result with its new project saved to the Bank as a project that is built (the owner, 30 Dec 2026): the
+        CV then prints that Bank entry, its bullets as this CV words them. The PDF is unchanged — the heading is the
+        same. When the Bank refuses it, the project stays this CV's own and the version says why."""
+        draft, new = result.draft, result.draft.new_project
+        if new is None:
+            return result
+        head = next(c for c in draft.cv_entries if c.entry_id == new.entry_id)
+        entry = next(e for e in draft.entries if e.entry_id == new.entry_id)
+        texts = [t for t in (b.strip() for b in new.bank_bullets) if t] or [b.text for b in entry.bullets]
+        cv_repo = self.cv_repo()
+        try:
+            sections = bank.project_sections(cv_repo)
+            section = head.section_title if head.section_title in sections else next(
+                (t for t in sections if PROJECT_SECTION.search(t)), sections[0] if sections else bank.NEW_SECTION)
+            added = bank.add_entry(cv_repo, section=section, title=head.title, subtitle=head.right, bullets=texts,
+                                   link=head.line2_left)
+        except (bank.InvalidBullet, bank.AlreadyInBank, bank.UnknownEntry, ProfileError, OSError) as exc:
+            log.warning("The new project %r was not saved to the Bank: %s", head.title, exc)
+            note = f"New project “{head.title}”: added to this CV for this job. It could not be saved to your bullet bank ({exc})."
+            # not in the Bank: it is this CV's own project, and the next CV of the job may suggest one again
+            return self._noted(result, draft.model_copy(update={"new_project": None}), {}, note)
+        ids = {entry.entry_id: added.entry_id}
+        taken: set[str] = set(added.bullet_ids)
+        for i, bullet in enumerate(entry.bullets):
+            new_id = added.bullet_ids[i] if i < len(added.bullet_ids) else bullet_id_for(added.entry_id, bullet.text, taken)
+            taken.add(new_id)
+            ids[bullet.source_id] = new_id
+        out = draft.model_copy(deep=True)
+        for e in out.entries:
+            if e.entry_id == entry.entry_id:
+                e.entry_id = added.entry_id
+                for b in e.bullets:
+                    b.source_id = ids[b.source_id]
+        # the Bank's heading is printed from now on — the CV keeps its own where the Bank stored it otherwise (bold, spaces,
+        # another section), so that a later rendering of this version prints what its PDF prints
+        stored = next((e for e in read_bank(cv_repo).entries if e.id == added.entry_id), None)
+        same = stored is not None and (stored.title, stored.right, stored.line2_left, stored.section_title) == (
+            head.title, head.right, head.line2_left, head.section_title)
+        out.cv_entries = [c for c in out.cv_entries if c.entry_id != entry.entry_id] + (
+            [] if same else [head.model_copy(update={"entry_id": added.entry_id})])
+        for r in out.project_reasons:
+            r.entry_id = ids.get(r.entry_id, r.entry_id)
+        out.new_project = new.model_copy(update={"entry_id": added.entry_id, "title": head.title})
+        note = (f"New project “{head.title}”: added to this CV for this job and saved to your bullet bank "
+                f"(section “{added.section}”) as a built project.")
+        return self._noted(result, out, ids, note)
+
+    @staticmethod
+    def _noted(result, draft: CvDraft, ids: dict[str, str], note: str):
+        changes = result.changes.model_dump()
+        for entry in changes["entries"]:
+            entry["entry_id"] = ids.get(entry["entry_id"], entry["entry_id"])
+            for b in entry["bullets"]:
+                b["source_id"] = ids.get(b["source_id"], b["source_id"])
+        outcome = result.outcome.model_copy(update={"applied": [*result.outcome.applied, note]})
+        notes = [f.model_copy(update={"where": ids.get(f.where, f.where)}) for f in result.notes]
+        result.draft, result.changes, result.outcome, result.notes = draft, type(result.changes).model_validate(changes), outcome, notes
+        return result
+
     def _execute(self, run_id: int) -> None:
         store = self.store
         try:
@@ -476,9 +548,13 @@ class RunService:
                 keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                 default_layout=self.default_layout(),
                 own_layout=_stored_layout(layout_from), comment_bullets=carried,
-                previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])])
+                previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])],
+                earlier_new_project=self._earlier_new_project(existing))
             result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,
                                  on_stage=lambda stage: store.update_run(run_id, stage=stage))
+            result = self._banked(result)
+            if result.draft.new_project is not None:          # the Bank has a new entry: titles are looked up in it
+                profile = load_profile(self.cv_repo(), category if known(self.targets(), category) else OTHER)
             n = store.next_version_n(lead["id"])
             relative = Path("cv") / str(lead["id"]) / f"{n}.pdf"
             target = self.data_dir / relative

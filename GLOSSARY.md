@@ -90,17 +90,13 @@ _Avoid_: rejection reason
 The folder `data/cv_repo` that holds the candidate's CV: the file they uploaded, the bullet bank and the **Starting CV** made from it. JobHunt reads it and writes to it only when the candidate imports a CV or adds to the bank; the CV is edited in the app. It runs no git: nothing is pulled, committed or pushed.
 _Avoid_: workspace, Overleaf project
 
-**Project idea**:
-A project the candidate could build to raise their **Interview chance**; it is advice and never goes onto a CV as it stands. Once the candidate writes it up it is a **Past project**, **Planned** until it is built.
-_Avoid_: suggested project, recommendation
-
 **Past project**:
 A project the candidate already has written up, in the bullet bank, on an earlier CV or as a draft, that can be put on the CV of another **Job**. However many names and wordings it has had, it is one Past project.
 _Avoid_: memory, similar project, reusable project, suggested project
 
-**Planned**:
-A **Past project** the candidate has written up but not built yet; it may go on a CV, and the CV says "(Planned)" beside it until the candidate marks it built.
-_Avoid_: idea, future project, unfinished
+**New project**:
+A project the AI adds to a tailored CV to show the tools the **Job** demands that none of the candidate's **Past projects** shows: built around those tools, and a real project they could well have built in one of their work experiences, or on their own. It is written as built, saved to the bullet bank, and from then on it is a **Past project** like any other. At most one per CV.
+_Avoid_: suggested project, project idea, planned project
 
 ## Trying JobHunt
 

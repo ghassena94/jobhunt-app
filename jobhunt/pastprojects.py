@@ -5,28 +5,20 @@ CV version prints (also those of one CV only) and the written drafts of every jo
 many names and wordings it had: they belong together when they share the Bank entry, the CV entry, the title, a bullet
 or the address of the project. Two entries of the Bank are one project only when they name the same address.
 
-`rank` puts first what shares the most words with a posting, German or English, and says which words. No AI, nothing
-is stored: the list is read again every time. Project ideas nobody has written up are no Past projects; `open_ideas`
-lists them apart."""
+Nothing is stored: the list is read again every time, the most recently used first. Which of them a CV prints, the AI
+chooses when it writes the CV (`cv.newproject`); the candidate's ticks (`picks`) are printed as they are."""
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
-from .bilingual import match
-from .cv.chosen import Pick, reads_planned, without_mark
-from .cv.commentfacts import _FUNCTION, NEUTRAL_VERBS
-from .cv.plaintext import plain
+from .cv.chosen import Pick
 from .language import detect
-from .profile import normalise_text, planned, read_bank
-from .words import WordSet, german_stem, norm_word, slug, text_words, tokens
-
-MAX_MATCHES = 10                # words shown per project
-NAME_WEIGHT = 3.0               # a tool or a name says more than a plain word
+from .profile import normalise_text, read_bank
+from .words import slug
 
 
 class UnknownWording(LookupError):
@@ -51,16 +43,11 @@ class Wording:
     date: str = ""              # "" for the Bank, which has no dates
     job: str = ""               # "Company — title" of the job it was written for
     entry_id: str = ""          # the entry it stands in: of the Bank, or "cv-…"
-    unbuilt: bool = False       # written from an idea, without a word of the candidate that it was built
 
     @property
     def id(self) -> str:
         text = "\n".join([self.title, self.right, self.line2_left, self.line2_right, *self.bullets])
         return hashlib.sha1(text.encode()).hexdigest()[:16]
-
-    @property
-    def planned(self) -> bool:
-        return self.unbuilt or reads_planned(self.title, self.right, self.line2_left, self.bullets)
 
 
 @dataclass
@@ -69,9 +56,6 @@ class PastProject:
     entry_id: str = ""                          # its entry of the Bank, "" when it is not there
     aliases: list[str] = field(default_factory=list)    # every entry id it ever had, in the Bank or in a CV
     title: str = ""
-    planned: bool = False
-    matches: list[str] = field(default_factory=list)
-    score: float = 0.0
 
 
 def _address(text: str) -> str:
@@ -93,7 +77,7 @@ def _wordings(store, bank_entries) -> list[tuple[Wording, set[str]]]:
         wording.bullets = [b for b in wording.bullets if b.strip()]
         if not wording.bullets or not wording.title.strip():
             return
-        title = slug(without_mark(wording.title))
+        title = slug(wording.title)
         own = {f"title:{title}"} if title else set()
         own |= {f"link:{a}" for a in [_address(wording.line2_left)] if a}
         own |= {f"bullet:{normalise_text(b)}" for b in wording.bullets}
@@ -112,8 +96,7 @@ def _wordings(store, bank_entries) -> list[tuple[Wording, set[str]]]:
         if entry_id:
             headings.setdefault(entry_id, head)            # an entry that has left the Bank since
         texts = list(project.get("bullets") or [])
-        add(Wording("draft", *head, texts, detect(" ".join(texts)) or "en", draft["updated_at"], _job(draft), entry_id,
-                    unbuilt=draft.get("source") == "idea" and not (draft.get("said") or "").strip()),
+        add(Wording("draft", *head, texts, detect(" ".join(texts)) or "en", draft["updated_at"], _job(draft), entry_id),
             entry_id and f"entry:{entry_id}")
     for version in store.all_version_drafts():
         content = version["draft"]
@@ -180,99 +163,10 @@ def collect(store, cv_repo: Path) -> list[PastProject]:
             w = _fullest(w, wordings)
             newest.setdefault(w.id, w)
         listed = list(newest.values())
-        is_planned = all(map(planned, banked)) if banked else listed[0].planned
-        if not is_planned:                                  # built since: what said "not yet built" is out of date
-            listed = [w for w in listed if not w.planned] or listed
         aliases = list(dict.fromkeys(w.entry_id for w in wordings if w.entry_id))
         projects.append(PastProject(listed, entry.id if entry is not None else "", aliases,
-                                    without_mark(entry.title if entry is not None else listed[0].title), is_planned))
+                                    entry.title if entry is not None else listed[0].title))
     return sorted(projects, key=lambda p: (p.wordings[0].date, p.title), reverse=True)
-
-
-# ---- which of them fit a posting -----------------------------------------------------------------------
-
-# words of nearly every posting and nearly every project: sharing them says nothing
-_PLAIN = frozenset(german_stem(norm_word(w)) for w in (*NEUTRAL_VERBS, *"""planned designed used using work working team teams project projects
-projekt projekte student students university support system systems tool tools solution solutions development experience knowledge skills
-daily data-driven real different various several short small large first public user users customer customers company job role tasks task
-result results report summary change changes quality high good best time open per each every each own plus step steps built build
-aufgaben kenntnisse erfahrung unternehmen kunden arbeiten bereich studium universität berlin germany deutschland english german
-englisch deutsch application applications anwendung anwendungen app process processes prozess prozesse set simple free year month""".split()))
-
-
-def _parts(token: str) -> list[str]:
-    """"Monitor/CloudWatch" is two words; "CI/CD", "A/B" and "KI-Agenten" stay one."""
-    parts = [p for p in re.split(r"[/-]", token) if p]
-    return parts if len(parts) > 1 and all(len(p) > 2 for p in parts) else [token]
-
-
-def _terms(headings: Iterable[str], texts: Iterable[str], language: str) -> dict[str, tuple[str, bool]]:
-    """The words a project can be found by: stem → (as written, is it a name or a tool?). A capital makes a name only
-    inside an English sentence: a title and every German noun have one anyway."""
-    out: dict[str, tuple[str, bool]] = {}
-    for in_text, text in [*((False, t) for t in headings), *((True, t) for t in texts)]:
-        for n, token in enumerate(tokens(plain(text))):
-            for part in _parts(token):
-                low = part.casefold()
-                stem = german_stem(norm_word(low))
-                name = bool(re.search(r"[A-Z].*[A-Z]|\d|[+#]|\w\.\w", part)) \
-                    or (in_text and language == "en" and n > 0 and part[:1].isupper())
-                if low in _FUNCTION or stem in _PLAIN or low in _PLAIN or not re.search(r"[^\W\d_]", part):
-                    continue
-                if len(part) < 2 or (len(part) < 5 and not name):
-                    continue
-                if stem not in out or (name and not out[stem][1]):
-                    out[stem] = (part, name)
-    return out
-
-
-Terms = dict[str, tuple[str, bool]]
-
-
-def _scored(items: Sequence[Sequence[Terms]], wanted: str) -> list[tuple[float, list[str]]]:
-    """Per item (a project: the terms of each of its wordings) how much of it `wanted` asks for. The best wording
-    counts, so that a project written ten times is not ten times as fitting; a word many items have counts less."""
-    asked = WordSet(text_words(wanted), [wanted])
-    stems = [{stem for terms in item for stem in terms} for item in items]
-    hits: dict[str, bool] = {}
-    for item in items:
-        for terms in item:
-            for stem, (word, _) in terms.items():
-                if stem not in hits:
-                    hits[stem] = match(word, asked)[0] is not None
-    rarity = {stem: 1 + math.log(len(items) / sum(stem in s for s in stems)) for stem, hit in hits.items() if hit}
-    out = []
-    for item in items:
-        best: tuple[float, list[str]] = (0.0, [])
-        for terms in item:
-            found = sorted(((NAME_WEIGHT if name else 1.0) * rarity[stem], word) for stem, (word, name) in terms.items() if hits[stem])
-            score = round(sum(weight for weight, _ in found), 2)
-            if score > best[0]:
-                best = (score, [word for _, word in reversed(found)][:MAX_MATCHES])
-        out.append(best)
-    return out
-
-
-def rank(projects: Sequence[PastProject], wanted: str) -> list[PastProject]:
-    """The projects, the best match with `wanted` (a posting, or a job title) first; equal ones keep their order."""
-    for project, (score, words) in zip(projects, _scored(
-            [[_terms([without_mark(w.title), without_mark(w.right)], w.bullets, w.language) for w in p.wordings] for p in projects], wanted)):
-        project.score, project.matches = score, words
-    return sorted(projects, key=lambda p: -p.score)
-
-
-def open_ideas(store, projects: Sequence[PastProject], wanted: str, lead_id: int) -> list[dict]:
-    """The ideas of the other jobs that nobody has written up, best match first — things to build, nothing to add."""
-    titles = {slug(without_mark(w.title)) for p in projects for w in p.wordings}
-    started = {d["idea_id"] for d in store.all_project_drafts() if d.get("idea_id")}
-    ideas = [i for i in store.all_project_ideas()
-             if i["lead_id"] != lead_id and i["id"] not in started and slug(i.get("title", "")) not in titles]
-    scored = _scored([[_terms([i.get("title", "")], [i.get("what_to_build", ""), "Tools: " + ", ".join(i.get("tools") or [])], "en")]
-                      for i in ideas], wanted)
-    out = [{"id": i["id"], "lead_id": i["lead_id"], "title": i.get("title", ""), "what_to_build": i.get("what_to_build", ""),
-            "effort_hours": i.get("effort_hours"), "job": _job(i), "matches": words, "score": score}
-           for i, (score, words) in zip(ideas, scored)]
-    return sorted(out, key=lambda i: -i["score"])
 
 
 # ---- what was ticked --------------------------------------------------------------------------------------
@@ -298,17 +192,5 @@ def _pick(projects: Sequence[PastProject], wording_id: str, bullets: Sequence[in
         banked = {w.entry_id for w in project.wordings if w.source == "bank"}
         return Pick(entry_id=wording.entry_id if wording.entry_id in banked else project.entry_id, aliases=project.aliases, title=wording.title, right=wording.right, line2_left=wording.line2_left,
                     line2_right=wording.line2_right, bullets=[wording.bullets[i] for i in wanted],
-                    language=wording.language, planned=project.planned)
+                    language=wording.language)
     raise UnknownWording(wording_id)
-
-
-_NOT_BUILT = re.compile(r"\s*[;,(–—-]*\s*(?:not\s+yet\s+built|not\s+built\s+yet|yet\s+to\s+be\s+built|noch\s+nicht\s+(?:gebaut|umgesetzt))\)?",
-                        re.IGNORECASE)
-
-
-def as_built(project: PastProject) -> dict:
-    """Where "Mark as built" starts: the project's text without what says it is planned — for the candidate to
-    correct before anything is written."""
-    w = next((w for w in project.wordings if w.source == "bank"), project.wordings[0])
-    return {"title": project.title, "right": without_mark(w.right), "link": w.line2_left,
-            "bullets": [re.sub(r"^Planned\b", "Built", _NOT_BUILT.sub("", b)) for b in w.bullets]}

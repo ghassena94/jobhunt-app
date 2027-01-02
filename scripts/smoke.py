@@ -576,7 +576,7 @@ DQ_POSTING = ("Working Student Data Quality Management (m/f/d). You profile and 
 
 def job_projects() -> None:
     """The replayed comment session against the real tectonic — the refused search leads to "Projects for this
-    job": ideas (never on a CV, never in the bank), the user's own project as an entry (nothing added; what is
+    job": the user's own project as an entry (nothing added; what is
     added needs their yes), written only on the click, in the CV without an AI request (1 page, ATS-readable),
     master_cv.tex changed in the local folder and nothing committed or pushed."""
     with Server(git=True) as server:
@@ -588,12 +588,8 @@ def job_projects() -> None:
         undone = v1["outcome"]["not_done"]
         check(not [n for n in undone if n["kind"] == "bank"], f"replayed session, refused for want of a record: {undone}")
         check(len(v1["outcome"]["proposed"]) == 1 and v1["outcome"]["proposed"][0]["entry_id"].startswith("education-"), f"replayed session, the pipeline: {v1['outcome']['proposed']}")
-        used = server.get("/api/meta")["ai_budget"]["used"]
-        ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
-        check(len(ideas) == 2 and server.get("/api/meta")["ai_budget"]["used"] == used + 1, f"ideas: {len(ideas)}")
-        tex = server.request("GET", f"/api/cv-versions/{v1['id']}/tex")[2].decode()
-        check(bank_file.read_bytes() == before and not any(i["title"] in tex for i in ideas), "an idea is in the bank or in a CV")
-        step(f"replayed session: nothing refused for want of a record; {len(ideas)} ideas for 1 request, in no CV and not in the bank")
+        check(bank_file.read_bytes() == before, "the CV run wrote the bank without a new project")
+        step("replayed session: nothing refused for want of a record")
 
         embellished = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE + " [fake:embellish]"})["draft"]
         words = [w for f in embellished["added"] for w in f["words"]]
@@ -602,7 +598,7 @@ def job_projects() -> None:
         marked = server.call("POST", f"/api/projects/drafts/{embellished['id']}/preview", target)       # marked, not refused: the user decides
         check("Kubernetes" in marked["diff"] and bank_file.read_bytes() == before, "the preview of a marked entry wrote, or was refused")
         server.call("DELETE", f"/api/projects/drafts/{embellished['id']}")
-        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE, "idea_id": ideas[0]["id"]})["draft"]
+        draft = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": PIPELINE})["draft"]
         check(draft["added"] == [] and draft["source"] == "said", f"the user's own text: {draft['added']}")
         edited = server.call("PUT", f"/api/projects/drafts/{draft['id']}", {
             "said": PIPELINE, "title": "End-to-End Image Sorting Pipeline", "subtitle": "Image Sorting / ML", "link": "",
@@ -646,23 +642,14 @@ def job_projects() -> None:
               and server.run_git(server.cv_repo, "rev-list", "--count", "HEAD").strip() == "1", "the project is not in master_cv.tex, or the app pushed it")
         step("use in this CV: a new version without an AI request — 1 page, ATS-readable, the project under “Projects”; the duplicate said and dropped on a click; the CV line by line (1 request); the bank written locally, nothing pushed")
 
-        suggested = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[1]["id"]})["draft"]
-        after = bank_file.read_bytes()
-        check(suggested["source"] == "idea" and suggested["added"] and bank_file.read_bytes() == after,
-              "a suggestion is not marked as such, or was written without the click")
-        step("a suggestion without the user's text: marked as such, every word of it marked as added")
-
 
 def iteration_15() -> None:
     """Against the real process and the real tectonic: "add <keywords>" makes no fact; a refused language;
-    one fact of two comments twice → keep one; the follow-up a week after the day sent, "Done · +7"; an idea as a to-do
-    that never becomes a fact."""
+    one fact of two comments twice → keep one; the follow-up a week after the day sent, "Done · +7"."""
     with Server(git=True) as server:
         leads = {l["company"]: l for l in server.get("/api/leads")["leads"]}
         lead = leads["Northwind AG"]
         server.call("PUT", f"/api/leads/{lead['id']}/posting", {"text": DQ_POSTING})
-        bank_file = server.cv_repo / "master_cv.tex"
-        before = bank_file.read_bytes()
         budget = lambda: server.get("/api/meta")["ai_budget"]["used"]
 
         keywords = server.make_cv(lead["id"], comment="the posting asks for Great Expectations, dbt and Airflow - add Great Expectations, dbt and Airflow. dont write it in german", language="auto")
@@ -695,20 +682,6 @@ def iteration_15() -> None:
               and not any(i["lead_id"] == mueller["id"] for s in server.get("/api/today")["sections"] if s["key"] == "follow_ups" for i in s["items"]),
               f"'Done · +7': {moved}")
         step(f"a follow-up: due a week after the day it was sent ({application['follow_up_on']}), 'Done · +7' → {moved}")
-
-        ideas = server.call("POST", f"/api/leads/{lead['id']}/projects/ideas", {})["ideas"]
-        spent = budget()
-        server.call("PUT", f"/api/projects/ideas/{ideas[0]['id']}/todo", {"build_by": date.today().isoformat()})
-        build = next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"]
-        check(len(build) == 1 and build[0]["action"]["label"] == "Done? Write what you built" and build[0]["second"]["label"] == "Not yet · +7", f"the to-do: {build}")
-        from_idea = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"idea_id": ideas[0]["id"]})["draft"]
-        check(from_idea["source"] == "idea" and from_idea["added"] and bank_file.read_bytes() == before, "an entry from an idea is not marked, or was written")
-        check(next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"], "the to-do ended without the user's text")
-        own = server.call("POST", f"/api/leads/{lead['id']}/projects/drafts", {"said": "I built a small dbt project on public data and published the repository.",
-                                                                                  "idea_id": ideas[0]["id"]})["draft"]
-        check(own["source"] == "said" and next(s for s in server.get("/api/today")["sections"] if s["key"] == "builds")["items"] == [],
-              "what the user built did not end the to-do")
-        step("an idea as a to-do: Today asks on the day; an entry from the idea alone is marked; the user's own text ends it")
 
 
 

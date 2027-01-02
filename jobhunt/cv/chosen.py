@@ -2,22 +2,19 @@
 
 A `Pick` is one project in one stored wording, with the bullets that were ticked. `put_in` prints it word for word: a
 project of the Bank under its Bank id (a wording the Bank does not have becomes a bullet or a heading of this CV), any
-other as an entry of this CV only (`cv.local`). The Bank is never written here. A project that is **Planned** is printed
-without that mark in its heading: the CV does not say it (the owner's choice, 28 Dec)."""
+other as an entry of this CV only (`cv.local`). The Bank is never written here."""
 from __future__ import annotations
 
-import re
 from typing import Sequence
 
 from pydantic import BaseModel
 
-from ..profile import Bullet, Entry, Profile, normalise_text, planned
+from ..profile import Entry, Profile, normalise_text
 from ..words import slug
 from .draft import BulletDraft, CvDraft, CvEntry, EntryDraft, Finding
 from .local import bullet_id_for, entry_id_for
 
 HEADER = ("title", "right", "line2_left", "line2_right")
-_PLANNED_MARK = re.compile(r"\s*\((?:planned|in\s+planning|geplant\w*)\)", re.IGNORECASE)
 
 
 class Pick(BaseModel):
@@ -31,33 +28,22 @@ class Pick(BaseModel):
     line2_right: str = ""
     bullets: list[str]
     language: str = "en"
-    planned: bool = False
 
 
 class NothingToAdd(ValueError):
     """The CV already prints exactly these projects, or a pick can not be placed."""
 
 
-def without_mark(text: str) -> str:
-    """A heading without its "(Planned)"."""
-    return _PLANNED_MARK.sub("", text or "").strip()
-
-
-def reads_planned(title: str, right: str, line2_left: str, bullets: Sequence[str]) -> bool:
-    return planned(Entry("", "projects", "", title, right, line2_left, "", [Bullet("", "", t, False) for t in bullets]))
-
-
 def heading(pick: Pick, language: str = "en") -> dict[str, str]:
-    """What stands above the bullets: never a "(Planned)" — a CV does not print it (owner, 28 Dec)."""
-    head = {f: getattr(pick, f) for f in HEADER}
-    return {**head, "title": without_mark(head["title"]), "right": without_mark(head["right"])}
+    """What stands above the bullets."""
+    return {f: getattr(pick, f) for f in HEADER}
 
 
 def _same(pick: Pick, entry: Entry | None) -> bool:
     """Is this entry of a CV the project of the pick?"""
     if entry is None or entry.section != "projects":
         return False
-    return entry.id == pick.entry_id or entry.id in pick.aliases or slug(without_mark(entry.title)) == slug(without_mark(pick.title))
+    return entry.id == pick.entry_id or entry.id in pick.aliases or slug(entry.title) == slug(pick.title)
 
 
 def project_ids(draft: CvDraft, profile: Profile) -> list[str]:
@@ -147,7 +133,7 @@ def put_in(draft: CvDraft, profile: Profile, picks: Sequence[Pick], replaces: Se
     if not first and [(e.entry_id, [b.text for b in e.bullets]) for e in out.entries] == before and all(
             head_before.get(i) == c for i, c in own.items()):
         raise NothingToAdd("This CV version already prints exactly that.")
-    return out, [without_mark(p.title) for p in picks], swapped
+    return out, [p.title for p in picks], swapped
 
 
 _NAMES = {"de": "German", "en": "English"}
@@ -157,6 +143,6 @@ def other_language(draft: CvDraft, picks: Sequence[Pick]) -> list[Finding]:
     """One warning per pick whose wording is not in the language of the CV: it is printed as it is."""
     at = {b.text: b.source_id for e in draft.entries for b in e.bullets}
     return [Finding(rule="language", severity="warning", where=at.get(p.bullets[0].strip(), "entries"), excerpt=p.bullets[0][:120],
-                    message=f"“{without_mark(p.title)}” is worded in {_NAMES.get(p.language, p.language)}, this CV is in "
+                    message=f"“{p.title}” is worded in {_NAMES.get(p.language, p.language)}, this CV is in "
                             f"{_NAMES.get(draft.language, draft.language)}. Translate it by hand or regenerate.")
             for p in picks if p.language != draft.language]

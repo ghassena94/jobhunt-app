@@ -1,8 +1,6 @@
 """Routes of "Projects for this job". Thin: validate, call `projects` / `bank` / the store, map errors.
 
-- ideas: `POST /leads/{id}/projects/ideas` — one AI request, stored with the job; never part of a CV or the Bank.
-  `PUT /projects/ideas/{id}/todo`: "Build by <date>" — a date on the idea for Today to remind of, nothing else;
-  `…/todo/postpone` moves it a week. The to-do ends when the user writes what they built (a draft of their own text).
+New projects for a job the AI suggests when it writes the CV (`cv.newproject`); here is only the user's own project:
 - the user's own project: `POST /leads/{id}/projects/drafts` (one AI request), `PUT /projects/drafts/{id}` (their
   edit, checked again, no request), `…/preview` (the diff, writes nothing), `…/write` (the click: master_cv.tex),
   `…/use` (a new CV version with it, no AI request).
@@ -11,7 +9,6 @@ page for the user to read — the entry is theirs to keep, edit and add to the b
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
@@ -25,23 +22,15 @@ from ..cv.runs import EntryRefused, RunConflict, UnknownVersion, _stored_layout
 from ..errors import ApiError, not_found
 from ..profile import ProfileError
 from ..cv.commentfacts import said_sentences
-from ..projects import MAX_SAID, Idea, NothingStated, Project, check_project, clean_project, reformulate, rejected_projects, suggest_ideas
+from ..projects import MAX_SAID, NothingStated, Project, check_project, clean_project, reformulate, rejected_projects
 from .docs import _lead, _profile, lead_info
 from .extras import ai_failed
 
 router = APIRouter(prefix="/api")
 
-MAX_IDEAS_PER_JOB = 30
-
-
-class IdeasBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
 class DraftBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     said: str = Field(default="", max_length=MAX_SAID)
-    idea_id: int | None = None
     version_id: int | None = None                                   # "move into a new project": the CV version …
     bullet_id: str | None = Field(default=None, max_length=400)     # … and its bullet from a comment
 
@@ -62,26 +51,12 @@ class TargetBody(BaseModel):
     entry_id: str | None = Field(default=None, max_length=300)      # bullets: the entry they go into
 
 
-class TodoBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    build_by: str = Field(pattern=r"^(\d{4}-\d{2}-\d{2})?$")           # "" drops the plan
-
-
 class UseBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version_id: int
     # the project entries of that CV this one takes the place of. [] = next to them; left out = the ones the
     # draft's chat turns down (`rejects` of the draft)
     replaces: list[Annotated[str, Field(max_length=400)]] | None = Field(default=None, max_length=20)
-
-
-def _idea(deps, lead_id: int, idea_id: int | None) -> dict | None:
-    if idea_id is None:
-        return None
-    idea = deps.store.get_project_idea(idea_id)
-    if idea is None or idea["lead_id"] != lead_id:
-        raise not_found("Project idea")
-    return idea
 
 
 def _draft(deps, draft_id: int) -> dict:
@@ -110,10 +85,8 @@ def _rejects(deps, draft: dict) -> list[str]:
 
 
 def _view(deps, draft: dict) -> dict:
-    idea = deps.store.get_project_idea(draft["idea_id"]) if draft.get("idea_id") else None
     keep = ("id", "lead_id", "said", "source", "project", "added", "from_bullet", "written", "used_in", "model", "created_at", "updated_at")
-    return {**{k: draft.get(k) for k in keep}, "idea": {"id": idea["id"], "title": idea["title"]} if idea else None,
-            "rejects": _rejects(deps, draft)}
+    return {**{k: draft.get(k) for k in keep}, "rejects": _rejects(deps, draft)}
 
 
 def _job_layout(deps, lead_id: int) -> Layout:
@@ -124,7 +97,7 @@ def _job_layout(deps, lead_id: int) -> Layout:
 
 @router.get("/leads/{lead_id}/projects")
 def get_projects(lead_id: int, request: Request):
-    """The ideas and drafts of the job, and where a project can go in the Bank. No AI request."""
+    """The drafts of the job, and where a project can go in the Bank. No AI request."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     targets = {"sections": [], "entries": []}
@@ -136,74 +109,7 @@ def get_projects(lead_id: int, request: Request):
     targets["sections"] = [{"title": t, "printed": printed.get(t, t), "new": False} for t in titles] or \
                           [{"title": bank.NEW_SECTION, "printed": bank.NEW_SECTION, "new": True}]
     targets["entries"] = [{k: e[k] for k in ("id", "title", "subtitle", "section")} for e in entries]
-    return {"ideas": deps.store.list_project_ideas(lead["id"]),
-            "drafts": [_view(deps, d) for d in deps.store.list_project_drafts(lead["id"])], "targets": targets}
-
-
-@router.post("/leads/{lead_id}/projects/ideas")
-def more_ideas(lead_id: int, request: Request, body: IdeasBody | None = None):
-    """One AI request: 2–3 project ideas for the gaps of this posting, other than the ones the job has."""
-    deps = request.app.state.deps
-    lead = _lead(deps, lead_id)
-    known = deps.store.list_project_ideas(lead_id)
-    if len(known) >= MAX_IDEAS_PER_JOB:
-        raise ApiError(409, "enough_ideas", f"This job has {len(known)} ideas already — build one of them.")
-    profile = _profile(deps, lead)
-    posting = deps.store.get_posting(lead_id)
-    try:
-        ideas, result = suggest_ideas(lead_info(lead), posting["text"] if posting else None, profile, deps.provider_factory(),
-                                      gaps=(deps.store.latest_analysis(lead_id) or {}).get("gaps", []),
-                                      known=[i["title"] for i in known])
-    except AIError as exc:
-        raise ai_failed(exc) from None
-    deps.store.add_project_ideas(lead_id, [i.model_dump() for i in ideas], result.model, deps.stamp())
-    return {"ideas": deps.store.list_project_ideas(lead_id), "added": len(ideas)}
-
-
-# ---- an idea as a to-do -------------------------------------------------------------------------------
-
-MAX_PLAN_DAYS = 365
-POSTPONE_DAYS = 7
-
-
-def _any_idea(deps, idea_id: int) -> dict:
-    idea = deps.store.get_project_idea(idea_id)
-    if idea is None:
-        raise not_found("Project idea")
-    return idea
-
-
-@router.put("/projects/ideas/{idea_id}/todo")
-def plan_idea(idea_id: int, body: TodoBody, request: Request):
-    """"Build by <date>": the user plans to build this idea. Stored on the idea, shown in Today — and nowhere else:
-    a plan is no fact (no CV, no prompt, not the Bank). An empty date drops the plan. No AI request."""
-    deps = request.app.state.deps
-    idea = _any_idea(deps, idea_id)
-    today = deps.today()
-    if not body.build_by:
-        deps.store.update_project_idea(idea_id, todo=None)
-        return {"idea": deps.store.get_project_idea(idea_id)}
-    try:
-        day = date.fromisoformat(body.build_by)
-    except ValueError:
-        raise ApiError(422, "invalid_request", "That is not a date.") from None
-    if not today <= day <= today + timedelta(days=MAX_PLAN_DAYS):
-        raise ApiError(422, "invalid_request", "Choose a day from today on, within a year.")
-    deps.store.update_project_idea(idea_id, todo={"build_by": day.isoformat(), "set_on": ((idea.get("todo") or {}).get("set_on") or today.isoformat()),
-                                                  "done_on": None})
-    return {"idea": deps.store.get_project_idea(idea_id)}
-
-
-@router.post("/projects/ideas/{idea_id}/todo/postpone")
-def postpone_idea(idea_id: int, request: Request):
-    """"Not yet · +7" of Today's line: the plan is moved to a week from today."""
-    deps = request.app.state.deps
-    todo = _any_idea(deps, idea_id).get("todo")
-    if not todo or todo.get("done_on"):
-        raise ApiError(409, "not_planned", "Nothing is planned for this idea.")
-    later = max(date.fromisoformat(todo["build_by"]), deps.today()) + timedelta(days=POSTPONE_DAYS)      # never to an earlier day
-    deps.store.update_project_idea(idea_id, todo={**todo, "build_by": later.isoformat()})
-    return {"idea": deps.store.get_project_idea(idea_id)}
+    return {"drafts": [_view(deps, d) for d in deps.store.list_project_drafts(lead["id"])], "targets": targets}
 
 
 @router.post("/leads/{lead_id}/projects/drafts")
@@ -211,7 +117,6 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
     """One AI request: what the user wrote about their project, as an entry — with what it says beyond their text."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
-    idea = _idea(deps, lead_id, body.idea_id)
     said, from_bullet = body.said.strip(), None
     if body.version_id is not None or body.bullet_id:
         version = deps.store.get_version(body.version_id) if body.version_id is not None else None
@@ -223,30 +128,22 @@ def make_draft(lead_id: int, body: DraftBody, request: Request):
         said = said or proposed["text"]                     # their own statement, checked when the CV was made
     # the user's own text; a bullet moved from a CV is their own statement, as it stands
     stated = [said] if from_bullet and not body.said.strip() else said_sentences([said])
-    if not stated and idea is None:
-        raise ApiError(422, "invalid_request", "Write what you built first — or start from one of the ideas.")
-    source = "said" if stated else "idea"
+    if not stated:
+        raise ApiError(422, "invalid_request", "Write what you built first.")
     profile = _profile(deps, lead)
     posting = deps.store.get_posting(lead_id)
     try:
         project, result = reformulate("\n".join(stated), profile, deps.provider_factory(), lead=lead_info(lead),
-                                      posting_text=posting["text"] if posting else None,
-                                      idea=Idea.model_validate({k: idea[k] for k in Idea.model_fields}) if idea else None)
+                                      posting_text=posting["text"] if posting else None)
     except NothingStated as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     except AIError as exc:
         raise ai_failed(exc) from None
     if not project.title or not project.bullets:
         raise ApiError(502, "invalid_output", "The AI returned no usable entry — try again, or say a little more about the project.")
-    data = {"said": said, "stated": stated, "source": source, "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
-            # what the AI wrote from a suggestion alone: pasted into "You said" it is still the suggestion
-            "from_idea": " ".join([project.title, project.subtitle, *project.bullets]) if source == "idea" else "",
+    data = {"said": said, "stated": stated, "source": "said", "project": project.model_dump(), "from_bullet": from_bullet, "written": None,
             "added": check_project(project, stated, profile)}
-    draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp(), idea_id=idea["id"] if idea else None)
-    wrote = bool(body.said.strip())                         # a bullet moved from a CV is no "what you built" for an idea
-    if idea and source == "said" and wrote and (idea.get("todo") or {}).get("build_by") and not idea["todo"].get("done_on"):
-        # the user wrote what they built: the to-do is done
-        deps.store.update_project_idea(idea["id"], todo={**idea["todo"], "done_on": deps.today().isoformat()})
+    draft_id = deps.store.add_project_draft(lead_id, data, result.model, deps.stamp())
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 
 
@@ -263,8 +160,7 @@ def edit_draft(draft_id: int, body: EditBody, request: Request):
     lead = _lead(deps, draft["lead_id"])
     said = body.said.strip()
     stated = said_sentences([said])
-    source = "said" if stated or not draft.get("idea_id") else "idea"
-    deps.store.update_project_draft(draft_id, deps.stamp(), said=said, stated=stated, source=source, project=project.model_dump(),
+    deps.store.update_project_draft(draft_id, deps.stamp(), said=said, stated=stated, source="said", project=project.model_dump(),
                                     added=check_project(project, stated, _profile(deps, lead)))
     return {"draft": _view(deps, deps.store.get_project_draft(draft_id))}
 

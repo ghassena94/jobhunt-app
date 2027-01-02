@@ -514,18 +514,13 @@ pre.diff .dadd{color:var(--okay);background:#9cee6914;display:inline-block;width
 pre.diff .ddel{color:var(--bad-text)}
 pre.diff .dat{color:var(--dim)}
 /* Projects for this job */
-.projects ul.ideas,.projects ul.pdrafts{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:10px}
-.projects .idea{border:1px dashed #b388ff66;background:#b388ff10;margin:0}
-.projects .idea>.fbody{font-size:13px;display:flex;flex-direction:column;gap:7px;padding:0 12px 12px}
-.projects .idea.on{border-style:solid;border-color:light-dark(#7b4fd0,#b388ff)}
-.projects .idea .btn{align-self:flex-start}
+.projects ul.pdrafts{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:10px}
 .projects .pdraft{border:1px solid var(--line);background:light-dark(#00000005,#00000026);border-radius:10px;padding:12px}
 .projects .projgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
 .projects .projgrid label{display:flex;flex-direction:column;gap:3px;margin-top:6px}
 .projects .projgrid .ta{min-height:150px}.projects .projgrid .ta.sm{min-height:84px;margin-top:0}
 .projects .wcheck{margin:2px 0 4px}
 .projects .ptarget{margin-top:10px;flex-wrap:wrap;gap:8px}
-.projects .pickline{margin-bottom:0}
 .projects{container-type:inline-size}
 @container (max-width:620px){.projects .projgrid{grid-template-columns:1fr}.projects .projgrid .ta{min-height:96px}}
 
@@ -540,7 +535,6 @@ pre.diff .dat{color:var(--dim)}
   .trow.two .tacts{flex-wrap:wrap;padding-left:22px}
   .trow.two .btn{grid-row:auto;grid-column:auto}
 }
-/* The plan of an idea */
 /* Past projects: what is written up already, on top of the panel */
 .pastbox{margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .pastbox .pastlist{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -552,9 +546,6 @@ pre.diff .dat{color:var(--dim)}
 .pastbody .sel{max-width:100%}
 .pastbullet{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .pastbox .acts{flex-wrap:wrap;margin-top:8px}.pastbox .acts .sel{max-width:100%}
-.projects .idea .plan{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.projects .idea .plan input[type=date]{background:var(--well);color:inherit;border:1px solid var(--edge2);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px}
-.projects .chip.plan-tag{color:light-dark(#765700,#ffd479);border-color:#ffd47966}
 
 .chip.week{font-size:12.5px;padding:5px 11px;text-decoration:none}
 /* buttons in a heading of Today, the week's chip — they wrap on a narrow page */
@@ -670,7 +661,7 @@ pre.diff .dat{color:var(--dim)}
 .side2 .acts{flex-wrap:wrap;align-items:center}.side2 .acts .btn{white-space:nowrap}.swapline .btn.btn{white-space:normal}
 .btn.danger{border-color:transparent;color:light-dark(#8f4a45,#b98f8f)}.btn.danger:not([disabled]):hover{border-color:#ff7b7b66;color:light-dark(#a8231b,#ffb3b3);background:#ff7b7b14}
 .editpanel .edfoot .danger{margin-left:auto}
-/* a small thing that opens: an entry of the CV, an idea */
+/* a small thing that opens: an entry of the CV */
 .fold{background:light-dark(#00000008,#ffffff08);border:1px solid light-dark(#0000000d,#ffffff0d);border-radius:11px;margin-top:6px;transition:border-color .15s,background .15s}
 .fold:hover,.fold[open]{border-color:light-dark(#00000024,#ffffff24)}
 .fold>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;border-radius:11px;font-size:13.5px}

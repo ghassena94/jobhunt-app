@@ -110,11 +110,11 @@ def test_add_a_bullet(client, cv):
 def test_add_an_entry_to_a_section_or_to_a_new_one(client, cv):
     v1, untouched, _ = cv
     v2 = edit(client, v1, op="add_entry", section="projects", section_title="AI Projects", title="Recipe Recommendation System",
-              right="Data Science (Planned)", bullets=["Designed a **recommendation model** for used cars."])
+              right="Data Science", bullets=["Designed a **recommendation model** for used cars."])
     new = v2["project_entries"][-1]
     assert new["title"] == "Recipe Recommendation System" and new["entry_id"].startswith("cv-")
     assert texts(v2, new["entry_id"]) == ["Designed a **recommendation model** for used cars."]
-    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science}{}{}" in tex(client, v2)   # printed without "(Planned)"
+    assert "\\begin{rSubsection}{Recipe Recommendation System}{Data Science}{}{}" in tex(client, v2)
     v3 = edit(client, v2, op="add_entry", section="projects", section_title="Open Source", title="pandas", bullets=["Fixed a bug in read_csv."])
     assert "\\begin{rSection}{Open Source}" in tex(client, v3)
     v4 = edit(client, v3, op="add_entry", section="work", title="Tutor", right="2022", line2_left="Example University", line2_right="Berlin")
