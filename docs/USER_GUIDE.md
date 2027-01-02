@@ -403,8 +403,9 @@ On top it lists your past projects; below, you can write up a project of your ow
 **The AI chooses the projects of every CV.** Each time it writes a CV, the AI picks the 3 or 4 projects of your bullet
 bank that fit the job best, in the sections headed like *Projects* or *Portfolio* (other sections, such as
 *Volunteering*, stay as they are). If you ticked projects yourself, the CV prints exactly those instead (see below).
-When none of your projects fits the job well, it adds **one new project**: realistic for your profile, something you could build in a weekend to two weeks, yet a
-complete small system with a result, never a single script or a copy of the posting's keywords. The new project is
+When none of your projects fits the job well, it adds **one new project**: a real one you could well have built in one of your jobs (it grows out of what that role did)
+or could build on your own (from your studies, your other projects and the tools you know) — a system with a result,
+never a single script or a copy of the posting's keywords. The new project is
 written as built, goes on the CV, and is saved to your bullet bank. *What changed* lists its bullets, and the note on
 top says it was added. Making the CV again for the same job keeps that project instead of adding another one. If it
 would be nearly a project you already have, that project is used instead.

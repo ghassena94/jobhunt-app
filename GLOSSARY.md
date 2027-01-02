@@ -95,7 +95,7 @@ A project the candidate already has written up, in the bullet bank, on an earlie
 _Avoid_: memory, similar project, reusable project, suggested project
 
 **New project**:
-A project the AI adds to a tailored CV when the candidate's **Past projects** fit the **Job** poorly: realistic for their profile, small enough to build in a weekend to two weeks, yet a complete system with a result. It is written as built, saved to the bullet bank, and from then on it is a **Past project** like any other. At most one per CV.
+A project the AI adds to a tailored CV when the candidate's **Past projects** fit the **Job** poorly: a real project they could well have built in one of their work experiences, or could build on their own, with a result. It is written as built, saved to the bullet bank, and from then on it is a **Past project** like any other. At most one per CV.
 _Avoid_: suggested project, project idea, planned project
 
 ## Trying JobHunt
