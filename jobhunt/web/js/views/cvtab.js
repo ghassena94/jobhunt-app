@@ -98,6 +98,7 @@ function sinceView(v) {
     return `<div class="ent"><h4>${esc(e.title)}${tag}</h4><ul>${renamed}${e.bullets.map(bullet).join('')}</ul></div>`;
   };
   const skills = d.skills.map(s => `<li class="chg reworded"><span class="st">${esc(s.label)}</span><div>${
+      s.renamed_from ? `<span class="note">was called “${esc(s.renamed_from)}”</span> ` : ''}${
       s.added.length ? `<span class="plus">+ ${esc(s.added.join(', '))}</span> ` : ''}${
       s.removed.length ? `<span class="gone">− ${esc(s.removed.join(', '))}</span>` : ''}${
       s.reordered ? '<span class="note">order changed</span>' : ''}</div></li>`).join('');
@@ -105,7 +106,8 @@ function sinceView(v) {
     ${d.language ? `<p class="note">The CV is now in ${esc(LANGUAGE_NAME[d.language.after] || d.language.after)} (was ${esc(LANGUAGE_NAME[d.language.before] || d.language.before)}) — every text was translated.</p>` : ''}
     ${d.summary ? `<div class="ent"><h4>Summary</h4><ul><li class="chg reworded"><span class="st">${d.summary.after ? 'reworded' : 'taken out'}</span><div>${wordDiff(d.summary.before, d.summary.after)}</div></li></ul></div>` : ''}
     ${d.entries.map(entry).join('')}
-    ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}</div><h3 class="vsbase">Against your Base CV</h3>`;
+    ${skills ? `<div class="ent"><h4>Skills</h4><ul>${skills}</ul></div>` : ''}
+    ${d.layout?.length ? `<div class="ent"><h4>Header and section titles</h4><ul>${d.layout.map(c => `<li class="chg reworded"><span class="st">${esc(c.what)}</span><div>${wordDiff(c.before, c.after)}</div></li>`).join('')}</ul></div>` : ''}</div><h3 class="vsbase">Against your Base CV</h3>`;
 }
 
 // … and what the app itself did to the AI's draft (a bullet it could not place, a skill moved to another group),
@@ -221,7 +223,7 @@ const OTHER = { en: ['de', 'German'], de: ['en', 'English'] };
 function undoneAction(n, i, v) {
   if (n.projects) return '<button class="btn sm pri" data-projects-open title="The projects the AI chose for this CV, your past projects, and your own project as a new entry of your bullet bank.">Projects for this job…</button>';
   if (n.kind === 'bank') return `<button class="btn sm" data-bank-add="${i}" title="Opens the bullet for you to read and edit. It is written into master_cv.tex only when you confirm.">Add to bank…</button>`;
-  if (n.kind === 'layout') return '<button class="btn sm" data-layout-open title="Link texts and section titles are changed by the app itself — no AI request.">Rename section / link text…</button>';
+  if (n.kind === 'layout') return '<button class="btn sm" data-layout-open title="The header and the section titles are changed by the app itself — no AI request.">Change it under “Edit this CV”…</button>';
   if (n.kind === 'language') return `<button class="btn sm" data-switch-lang="${OTHER[v.language][0]}" title="One AI request: the same CV, written in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>`;
   return '';
 }
@@ -278,26 +280,6 @@ function aboutVersion(v) {
     ${v.draft.rationale ? `<details class="fold"><summary><span class="fwords"><b>Why the AI made it this way</b></span><span class="fmeta"></span></summary><div class="fbody"><p class="rationale">${esc(v.draft.rationale)}</p></div></details>` : ''}`;
 }
 
-function layoutPanel(v) {
-  const view = v.layout_view;
-  if (!view) return '';
-  const changed = view.links.filter(l => l.source === 'this_cv').length + view.sections.filter(s => s.source === 'this_cv').length;
-  const from = { this_cv: 'this CV', default: 'Settings', cv_file: '' };
-  // a default of Settings saved after this CV was made is not in it until Apply — say what it prints now
-  const stale = view.links.filter(l => l.printed !== undefined && l.printed !== l.label);
-  const row = (kind, key, label, value, inherited, source, printed) => `<label><span class="note">${esc(label)}${from[source] ? ` <span class="chip ${source === 'this_cv' ? 'app' : ''}">${from[source]}</span>` : ''}</span>
-      <input class="inp" data-layout="${kind}" data-key="${esc(key)}" data-inherited="${esc(inherited)}" maxlength="40" value="${esc(value)}" placeholder="${esc(inherited)}">${printed !== undefined && printed !== value ? `<span class="note warn">This CV still prints “${esc(printed)}” — Apply prints “${esc(value)}”.</span>` : ''}</label>`;
-  return tool({ name: 'layout', title: 'Header &amp; section titles', cls: 'layoutpanel',
-    meta: `${stale.length ? `${stale.length} link text${stale.length > 1 ? 's' : ''} of Settings not in this CV yet — Apply` : changed ? `${changed} changed for this job` : 'the text of a link or a section title'}`, body: `
-      <p class="note">These are applied by the app itself, exactly as typed: the address a link opens never changes, and a renamed section keeps its entries. In a German CV a title is translated (“Projects” → “Projekte”). Empty a field to go back to what your CV files or Settings say.</p>
-      <div class="tag">Links in the header</div>
-      <div class="facts">${view.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.label, l.inherited, l.source, l.printed)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
-      <div class="tag" style="margin-top:12px">Section titles</div>
-      <div class="facts">${view.sections.map(s => row('section', s.title, s.title, s.printed, s.inherited, s.source)).join('')}</div>
-      <div class="acts" style="margin-top:10px"><button class="btn pri" id="cv-layout-apply" ${busy() ? 'disabled' : ''}>Apply — new version, no AI request</button>
-        <a class="btn" href="#/settings" title="Settings → CV layout: the same fields, for every new CV">Set as default in Settings…</a></div>` });
-}
-
 function reviewPane() {
   const v = ctx.version;
   if (!v) return '';
@@ -317,7 +299,7 @@ function reviewPane() {
         <button class="btn" data-switch-lang="${OTHER[v.language][0]}" ${busy() || !connected() ? 'disabled' : ''} title="One AI request: this CV again, in ${OTHER[v.language][1]}.">Switch to ${OTHER[v.language][1]}</button>
         <span class="note" id="cv-regen-lang">stays ${v.language === 'de' ? 'German' : 'English'} unless you ask</span></div>
       <p class="note">Everything you asked before still counts. The AI starts from the version you see — with what you edited by hand — and can change anything you ask for: delete or add entries and sections, split a project in two, change headings, reorder. What it adds is in this CV only; nothing is cut to fit a page unless you ask.</p>` })}
-    ${toolCard('Work on this CV', review + editPanel(v) + projectsPanel(projectsInCv(v)) + layoutPanel(v))}`;
+    ${toolCard('Work on this CV', review + editPanel(v) + projectsPanel(projectsInCv(v)))}`;
 }
 
 // the shown version is chosen for the application — say what comes next where the eye is, not at the end of the column
@@ -499,7 +481,7 @@ $('#drawer').addEventListener('change', e => {
 
 $('#drawer').addEventListener('click', async e => {
   if (!ctx || !ctx.detail) return;
-  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],#cv-layout-apply,[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry],[data-drop-undone]');
+  const t = e.target.closest('[data-use-keyword],[data-version],[data-sub],[data-lang],#cv-generate,#cv-regenerate,#cv-retry,#cv-fit,[data-save],[data-bank-add],[data-bank-proposed],[data-layout-open],[data-switch-lang],[data-projects-open],[data-project-move],[data-drop-duplicate],[data-remove-entry],[data-drop-undone]');
   if (!t) return;
   if (t.dataset.bankAdd !== undefined || t.dataset.bankProposed !== undefined) {      // nothing is written before the second click
     const o = ctx.version.outcome;
@@ -547,23 +529,9 @@ $('#drawer').addEventListener('click', async e => {
   }
   if (t.dataset.projectMove !== undefined) return moveBullet(ctx.versionId, ctx.version.outcome.proposed[Number(t.dataset.projectMove)].bullet_id);
   if (t.dataset.layoutOpen !== undefined) {
-    ctx.tool = 'layout';
+    ctx.tool = 'edit';
     render();
-    return showTool('layout');
-  }
-  if (t.id === 'cv-layout-apply') {             // the app renders the same CV again — no AI request
-    const body = { link_labels: {}, section_titles: {} };
-    document.querySelectorAll('#cv-layout [data-layout]').forEach(el => {
-      const value = el.value.trim();
-      if (value && value !== el.dataset.inherited) body[el.dataset.layout === 'link' ? 'link_labels' : 'section_titles'][el.dataset.key] = value;
-    });
-    const r = await act(api('POST', `/cv-versions/${ctx.versionId}/layout`, body));
-    if (!r) return;
-    ctx.tool = 'layout';
-    await reloadDetail();
-    await selectVersion(r.version_id);
-    toast(`CV v${ctx.version.n} is ready — layout changed, no AI request`);
-    return render();
+    return showTool('edit');
   }
   if (t.dataset.switchLang) {                   // one AI request: the version shown, in the other language
     const code = t.dataset.switchLang, name = code === 'de' ? 'German' : 'English';

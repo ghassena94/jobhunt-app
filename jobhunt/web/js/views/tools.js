@@ -1,4 +1,4 @@
-// The CV studio's tools — What changed, Edit this CV, Projects for this job, Header & section titles — as the rows of
+// The CV studio's tools — What changed, Edit this CV, Projects for this job — as the rows of
 // one card. A click anywhere on a row opens it and closes the one that was open; its head stays in sight while you
 // scroll through it, so it can be closed from anywhere. `ctx.tool` is the open one ('' for none) and survives a redraw.
 // Make CV and Ask the AI for a change are sections: cards of their own with the same head, each opened and closed alone.
@@ -13,7 +13,6 @@ const ICON = {
   review: svg('<path d="M4 6h10M4 12h7M4 18h6"/><path d="M14 16l3 3 5-7"/>'),
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>'),
   projects: svg('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>'),
-  layout: svg('<path d="M5 7V4h14v3M12 4v16M9 20h6"/>'),
 };
 ICON.make = svg('<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>');
 ICON.ask = svg('<path d="M4 5h16v11H11l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>');

@@ -160,15 +160,18 @@ class Profile:
 
     def with_cv(self, draft) -> "Profile":
         """A copy of this Profile as one CV version sees it: with the entries that CV has of its own
-        (`cv_entries`, ids "cv-…"), the headings it prints for Bank entries, and its own bullets (ids "…#cv-…",
-        their text is the draft's) — origin "cv". `draft` is a CvDraft or its stored dict. The Bank is not changed,
+        (`cv_entries`, ids "cv-…"), the headings it prints for Bank entries, its own bullets (ids "…#cv-…",
+        their text is the draft's) — origin "cv" — and its own skill groups and labels (`cv_skill_groups`). `draft` is a CvDraft or its stored dict. The Bank is not changed,
         and the Profile itself neither; a draft with nothing of its own gives this Profile back."""
         data = draft if isinstance(draft, dict) else draft.model_dump()
         own = data.get("cv_entries") or []
         mine = [(e["entry_id"], b) for e in data.get("entries", []) for b in e["bullets"]
                 if b["source_id"] not in self.bullets and "#cv-" in b["source_id"]]
-        if not own and not mine:
+        labels = {g["group_id"]: g["label"] for g in data.get("cv_skill_groups") or []}
+        if not own and not mine and not labels:
             return self
+        groups = [dataclasses.replace(g, label=labels.pop(g.id, g.label)) for g in self.skill_groups]
+        groups += [SkillGroup(group_id, label, []) for group_id, label in labels.items()]
         entries = copy.deepcopy(self.entries)
         by_id = {e.id: e for e in entries}
         for item in own:
@@ -192,7 +195,7 @@ class Profile:
             if entry is not None and all(b.id != bullet["source_id"] for b in entry.bullets):
                 entry.bullets.append(Bullet(bullet["source_id"], entry_id, bullet["text"], False, origin="cv"))
                 texts.append(bullet["text"])
-        return dataclasses.replace(self, entries=entries, vocabulary=self.vocabulary | vocabulary(
+        return dataclasses.replace(self, entries=entries, skill_groups=groups, vocabulary=self.vocabulary | vocabulary(
             texts + [t for item in own for t in (item["title"], item["right"], item["line2_left"], item["line2_right"])]))
 
     def same_point(self, a: str, b: str) -> bool:
@@ -249,7 +252,7 @@ def bullet_id(entry_id: str, text: str) -> str:
     return f"{entry_id}#{hashlib.sha1(normalise_text(text).encode()).hexdigest()[:6]}"
 
 
-def _split_items(text: str) -> list[str]:
+def split_items(text: str) -> list[str]:
     """`a, b (x, y), c` → items; commas inside parentheses do not split."""
     items, depth, current = [], 0, ""
     for ch in text:
@@ -339,7 +342,7 @@ def parse_cv_tex(text: str, file: str = "<text>") -> ParsedCv:
                     raise ProfileError(file, first_line, f"section '{section.title}': expected "
                                                          r"\textbf{Label:} item, item \\ lines")
                 label = rich(m.group(1), first_line)
-                section.skill_groups.append(SkillGroup(slug(label), label, _split_items(rich(m.group(2), first_line))))
+                section.skill_groups.append(SkillGroup(slug(label), label, split_items(rich(m.group(2), first_line))))
         sections.append(section)
 
     for line_no, raw in enumerate(lines[start + 1:], start=start + 2):

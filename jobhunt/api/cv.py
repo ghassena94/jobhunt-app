@@ -12,11 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..cv.ats import version_report
 from ..cv.changes import diff_versions
 from ..cv.compile import CompileError
-from ..cv.layout import Layout, links as header_links, view as layout_view
+from ..cv.layout import CONTACT_FIELDS, FIXED_TITLES, Layout, contact as header_contact, links as header_links, view as layout_view
 from .. import bank
 from ..cv.edit import EditRefused, section_key
-from ..cv.render import printed_sections
-from ..cv.draft import CvDraft
+from ..cv.render import printed_group, printed_sections, printed_titles
+from ..cv.draft import CvDraft, is_local
 from ..cv.runs import EntryRefused, LayoutRefused, RunConflict, UnknownLead, UnknownVersion
 from ..profile import ProfileError, load_profile, normalise_text
 from ..projects import duplicates, project_note
@@ -127,18 +127,41 @@ def _editor(version: dict, profile, deps) -> dict:
     known = {(b.entry_id, normalise_text(b.text)) for b in bank_profile.bullets.values()} if bank_profile else set()
     draft = CvDraft.model_validate(version["draft"])
     sections = []
-    for title, chosen in printed_sections(profile, draft, deps.default_layout().merged(_stored(version))):
+    layout = deps.default_layout().merged(_stored(version))
+    for title, chosen in printed_sections(profile, draft, layout):
         first = chosen[0][0]
-        sections.append({"key": section_key(first), "kind": first.section, "title": title, "section_title": first.section_title,
+        sections.append({"key": section_key(first), "layout_key": FIXED_TITLES.get(first.section, first.section_title), "kind": first.section, "title": title, "section_title": first.section_title,
                          "entries": [{"entry_id": e.id, "title": e.title, "right": e.right, "line2_left": e.line2_left,
                                       "line2_right": e.line2_right, "local": e.origin == "cv",
                                       "in_bank": e.origin != "cv" or normalise_text(e.title) in titles,
                                       "bullets": [{"id": b.source_id, "text": b.text, "local": b.source_id not in (bank_profile.bullets if bank_profile else {}),
                                                    "in_bank": (e.id, normalise_text(b.text)) in known} for b in bullets]}
                                      for e, bullets in chosen]})
-    return {"summary": draft.summary, "has_skills": bool(draft.skills), "sections": sections,
+    titles = printed_titles(profile, draft.language, layout)
+    groups = []
+    for drafted in draft.skills:
+        if (group := profile.group(drafted.group_id)) is not None and drafted.items:
+            label, items = printed_group(group, drafted.items, draft.language)
+            groups.append({"id": group.id, "label": label, "items": items, "local": is_local(group.id)})
+    return {"summary": draft.summary, "summary_title": {"title": titles["summary"], "layout_key": FIXED_TITLES["summary"]},
+            "skills": groups, "skills_title": {"title": titles["skills"], "layout_key": profile.skills_title}, "sections": sections,
             "project_sections": list(dict.fromkeys(bank_sections
                                                    + [s["section_title"] for s in sections if s["kind"] == "projects"]))}
+
+
+def _layout_changes(before: dict, after: dict, tex: str) -> list[dict]:
+    """What the header and the section titles of a version print that the version before did not: {"what", "before", "after"}.
+    The header is read from the two files; a title is compared as each version set it."""
+    def header(source: str) -> dict[str, str]:
+        preamble = source.split("\\begin{document}")[0]
+        fields = {CONTACT_FIELDS[f]: text for f, text in header_contact(preamble).items()}
+        return {**fields, **{f"{link.name} link": link.text for link in header_links(preamble)}}
+
+    was, now = header(before["tex"]), header(tex)
+    out = [{"what": what, "before": was[what], "after": text} for what, text in now.items() if what in was and was[what] != text]
+    old, new = _stored(before).section_titles, _stored(after).section_titles
+    return out + [{"what": "Section title", "before": old.get(t, t), "after": new.get(t, t)}
+                  for t in dict.fromkeys([*old, *new]) if old.get(t, t) != new.get(t, t)]
 
 
 def _stored(version: dict) -> Layout:
@@ -171,9 +194,12 @@ def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
         own = Layout()
     version["layout_view"] = layout_view(profile, deps.default_layout(), own)
     # what this version's file prints for each link — a default of Settings set later is not in it until Apply
-    printed = {link.url: link.text for link in header_links(tex.split("\\begin{document}")[0])}
+    preamble = tex.split("\\begin{document}")[0]
+    printed, fields = {link.url: link.text for link in header_links(preamble)}, header_contact(preamble)
     for link in version["layout_view"]["links"]:
         link["printed"] = printed.get(link["url"], link["label"])
+    for field in version["layout_view"]["contact"]:
+        field["printed"] = fields.get(field["field"], field["label"])
     # the user, 15 Dec 2026: every change of this version against the one it was made from is shown in What changed
     parent = deps.store.get_version(version["parent_version_id"]) if version.get("parent_version_id") else None
     if parent is not None:
@@ -181,6 +207,8 @@ def _with_layout_and_bank(version: dict, deps, tex: str = "") -> None:
             before = CvDraft.model_validate(parent["draft"])
             version["since_previous"] = {"n": parent["n"], **diff_versions(bank_profile.with_cv(parent["draft"]), before,
                                                                            profile, CvDraft.model_validate(version["draft"]))}
+            layout = _layout_changes(parent, version, tex)
+            version["since_previous"].update(layout=layout, count=version["since_previous"]["count"] + len(layout))
         except ValueError:
             version["since_previous"] = None
     # The project entries this version prints — each can be taken out with one click, no AI request
@@ -212,14 +240,15 @@ class LayoutBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     link_labels: dict[str, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=20)
     section_titles: dict[str, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=20)
+    contact: dict[str, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=10)
 
 
 @router.post("/cv-versions/{version_id}/layout")
 def set_layout(version_id: int, body: LayoutBody, request: Request):
-    """Link texts and section titles of this CV, set by the user: a new version of the same CV, made by
+    """Name, contact data, link texts and section titles of this CV, set by the user: a new version of the same CV, made by
     the app — no AI request. The body is everything this CV changes on top of the default of Settings."""
     try:
-        layout = Layout.parse({"link_labels": body.link_labels, "section_titles": body.section_titles})
+        layout = Layout.parse({"link_labels": body.link_labels, "section_titles": body.section_titles, "contact": body.contact})
     except ValueError as exc:
         raise ApiError(422, "invalid_request", str(exc)) from None
     try:
@@ -280,9 +309,10 @@ class EditBody(BaseModel):
     """One edit of a CV version by hand. Which fields count depends on `op` (`cv.edit.apply_edit`)."""
     model_config = ConfigDict(extra="forbid")
     op: Literal["delete_bullet", "delete_entry", "delete_section", "edit_bullet", "edit_summary", "rename_entry", "add_bullet",
-                "add_entry", "move_bullet", "move_entry"]
+                "add_entry", "move_bullet", "move_entry", "edit_skills", "add_skills", "delete_skills", "move_skills"]
     bullet_id: str | None = Field(default=None, max_length=400)
     entry_id: str | None = Field(default=None, max_length=400)
+    group_id: str | None = Field(default=None, max_length=400)         # of a skill group; its name is `title`, its skills are `text`
     section: str | None = Field(default=None, max_length=200)          # delete_section: its key; add_entry: education | work | projects
     section_title: str | None = Field(default=None, max_length=200)    # add_entry: the project section it goes into
     text: str | None = Field(default=None, max_length=4000)
@@ -297,7 +327,7 @@ class EditBody(BaseModel):
 @router.post("/cv-versions/{version_id}/edit")
 def edit_version(version_id: int, body: EditBody, request: Request):
     """The user edits their CV: delete a bullet, an entry or a section, rewrite a bullet or the summary, change
-    a heading, add a bullet or an entry, move one — a new version made by the app at once. No AI request; the bullet
+    a heading or a skill group, add a bullet, an entry or a skill group, move one — a new version made by the app at once. No AI request; the bullet
     bank is not written (what is added is of this CV only, until "Save to bank")."""
     try:
         return {"version_id": request.app.state.runs.edit(version_id, body.model_dump(exclude_none=True))}

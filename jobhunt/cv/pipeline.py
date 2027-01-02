@@ -55,7 +55,7 @@ class CvRequest:
     previous: Previous | None = None
     keywords: Sequence[str] = ()          # posting keywords (from a fit analysis)
     default_layout: Layout = Layout()     # Settings: link texts and section titles of every CV
-    own_layout: Layout = Layout()         # what this job's CV changed before (the version revised, or the newest)
+    own_layout: Layout = Layout()         # what the version revised changed in its header and titles
     comment_bullets: Sequence[CommentBullet] = ()   # facts stated in earlier comments, not yet in the Bank
     previous_not_done: Sequence[str] = ()           # what the version being revised left undone
     picks: Sequence[Pick] | None = None   # Past projects the candidate ticked: printed as they are, no other of the Bank; None: the AI chooses
@@ -489,6 +489,8 @@ def _carry_out(req: CvRequest, profile: Profile, provider: AIProvider, system: s
     not_done += list(repeated.values())
     return again.model_copy(update={"layout_requests": raw.layout_requests,
                                     "proposed_bank_bullets": raw.proposed_bank_bullets,
+                                    "cv_skill_groups": again.cv_skill_groups + [
+                                        g for g in raw.cv_skill_groups if all(g.group_id != a.group_id for a in again.cv_skill_groups)],
                                     "project_reasons": again.project_reasons or raw.project_reasons,
                                     "new_project": again.new_project or raw.new_project,
                                     "not_done": not_done}), bool(result.fallback_used)
@@ -563,7 +565,7 @@ def generate_cv(req: CvRequest, *, profile: Profile, provider: AIProvider, compi
     not_done = _settled(raw.not_done, asked_layout, bank_profile) + _refused_bullets(refused) + [
         Undone(request=f"{'Link text' if r.request.kind == 'link_label' else 'Section title'}: “{_line(r.request.label, 60)}”",
                reason=r.reason, kind="layout", source="app",
-               how_to_fix="Set it yourself under “Header & section titles” below — no AI request is needed.")
+               how_to_fix="Set it yourself under “Edit this CV” below — no AI request is needed.")
         for r in rejected_layout]
 
     # the CV is the candidate's: the app takes it as the AI built it — entries and bullets the AI made get ids, and
@@ -635,11 +637,14 @@ you start from stays, and the contact header and the section titles are changed 
 """
 
 _OPEN_8 = """\
-8. `skills`: keep the groups of the draft you start from (their `group_id`s — a group of another id is not \
-printed); reorder the items of a group, drop those that do not matter for this job, and add the posting's \
+8. `skills`: keep the groups of the draft you start from (their `group_id`s), in their order; reorder the items of a group, drop those that do not matter for this job, and add the posting's \
 keywords that make the CV stronger. Every skill, tool or technology the candidate asks for — and, when they ask \
 for the posting's requirements, every one of them the CV does not name yet — goes into the group it fits best. \
-Keep the languages group unless you are asked to change it.
+Keep the languages group unless you are asked to change it. Only when the comment or the feedback asks for another \
+group or another name of a group, use `cv_skill_groups`: {"group_id": a handle of your own for a new group \
+("new-group-1" — use the same handle in `skills`) or the id of the group that is renamed, "label": its name}. A group \
+that <previous_draft> lists in `cv_skill_groups` was named by the candidate: it stays, with that name, unless they ask \
+for a change. Return [] when you add and rename no group.
 """
 
 _OPEN_9 = """\

@@ -48,6 +48,14 @@ class SkillGroupDraft(BaseModel):
     items: list[str]
 
 
+class CvSkillGroup(BaseModel):
+    """A skill group as THIS CV prints it: a group the CV has of its own (its id starts with "cv-"), or the label this
+    CV prints for a group of the Bank (that group's id). The items are in `CvDraft.skills`; the Bank is not written."""
+
+    group_id: str
+    label: str
+
+
 class ProposedBullet(BaseModel):
     """A fact the candidate stated in the comment, as a bullet for the Bank. `id` is the AI's own handle
     ("new-1"): a bullet of the draft that uses the fact carries it as `source_id`."""
@@ -95,6 +103,7 @@ class CvDraft(BaseModel):
     skills: list[SkillGroupDraft]
     rationale: str
     cv_entries: list[CvEntry] = []                      # Entries and headings of this CV only — content, stored
+    cv_skill_groups: list[CvSkillGroup] = []            # Skill groups and labels of this CV only — content, stored
     project_reasons: list[ProjectReason] = []           # why each project is in this CV — content, stored
     new_project: NewProject | None = None               # the project the AI added for this job — content, stored
     layout_requests: list[LayoutRequest] = []           # Link texts and section titles — the app applies them
@@ -104,7 +113,7 @@ class CvDraft(BaseModel):
     def content(self) -> dict:
         """The draft as it is stored and shown in a prompt: the CV's content, without the requests."""
         out = self.model_dump(exclude=set(REQUEST_FIELDS))
-        for name in ("cv_entries", "project_reasons", "new_project"):
+        for name in ("cv_entries", "cv_skill_groups", "project_reasons", "new_project"):
             if not out[name]:                 # a CV with nothing of its own is stored as it always was
                 del out[name]
         return out
@@ -197,5 +206,6 @@ def normalise_free(draft: CvDraft, profile) -> tuple[CvDraft, list[Finding]]:
     present = {e.entry_id for e in entries}
     return CvDraft(language=draft.language, summary=draft.summary.strip(), entries=entries, skills=skills,
                    rationale=draft.rationale, cv_entries=[c for c in draft.cv_entries if c.entry_id in present],
+                   cv_skill_groups=[c for c in draft.cv_skill_groups if any(c.group_id == g.group_id for g in skills)],
                    project_reasons=[r for r in draft.project_reasons if r.entry_id in present],
                    new_project=draft.new_project if draft.new_project and draft.new_project.entry_id in present else None), findings

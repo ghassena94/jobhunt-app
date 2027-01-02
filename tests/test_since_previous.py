@@ -56,7 +56,7 @@ def test_skills_added_and_removed_are_named(profile):
     programming.items += ["C++", "C#"]
     d = diff_versions(profile, before, profile, after)
     assert d["skills"] == [{"group_id": "programming", "label": profile.group("programming").label,
-                            "added": ["C++", "C#"], "removed": [dropped], "reordered": False}]
+                            "added": ["C++", "C#"], "removed": [dropped], "reordered": False, "renamed_from": None}]
 
 
 def test_the_summary_the_language_and_the_order_are_said(profile):

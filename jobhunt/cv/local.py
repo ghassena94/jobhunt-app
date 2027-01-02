@@ -11,7 +11,7 @@ import hashlib
 
 from ..profile import Profile, normalise_text
 from ..words import slug
-from .draft import LOCAL_BULLET, LOCAL_ENTRY, BulletDraft, CvDraft, CvEntry, EntryDraft
+from .draft import LOCAL_BULLET, LOCAL_ENTRY, BulletDraft, CvDraft, CvEntry, CvSkillGroup, EntryDraft
 
 
 def entry_id_for(title: str, taken) -> str:
@@ -43,6 +43,7 @@ def localise(draft: CvDraft, profile: Profile, before: CvDraft | None = None) ->
     - an entry of `before` that the draft still uses keeps its heading without the AI repeating it;
     - a bullet that is no bullet of the entry it stands in — a new text, or a Bank bullet moved to another entry —
       becomes a bullet of this CV: "<entry id>#cv-…". So does the second use of one id.
+    - a skill group of `cv_skill_groups` is treated like an entry: a new one gets a "cv-…" id, a known id is a label.
     The input is not modified."""
     out = draft.model_copy(deep=True)
     taken = {e.id for e in profile.entries}
@@ -67,6 +68,20 @@ def localise(draft: CvDraft, profile: Profile, before: CvDraft | None = None) ->
             if source is None or source.entry_id != entry.entry_id or bullet.source_id in seen:
                 bullet.source_id = bullet_id_for(entry.entry_id, bullet.text, bullets_taken | seen)
             seen.add(bullet.source_id)
+    # the skill groups: a new one gets an id of this CV, one of `before` keeps its label without the AI repeating it
+    groups = {g.id for g in profile.skill_groups}
+    labels = {c.group_id: c for c in (before.cv_skill_groups if before else [])}
+    new_groups: dict[str, str] = {}
+    for item in out.cv_skill_groups:
+        if not item.label.strip():
+            continue
+        if item.group_id not in groups and item.group_id not in new_groups:
+            new_groups[item.group_id] = entry_id_for(item.label, groups | set(new_groups.values()))
+        real = new_groups.get(item.group_id, item.group_id)
+        labels[real] = CvSkillGroup(group_id=real, label=item.label.strip().rstrip(":"))
+    for group in out.skills:
+        group.group_id = new_groups.get(group.group_id, group.group_id)
+    out.cv_skill_groups = [c for c in labels.values() if any(c.group_id == g.group_id for g in out.skills)]
     used = {e.entry_id for e in out.entries}
     out.cv_entries = [c for c in own.values() if c.entry_id in used]
     return out

@@ -118,3 +118,27 @@ def test_any_structure_the_comment_asks_for_is_kept_as_the_ai_built_it(client, d
     assert acme["bullets"][-1]["text"] == "Ran the weekly on-call handover." and "#cv-" in acme["bullets"][-1]["source_id"]
     tex = client.get(f"/api/cv-versions/{v1['id']}/tex").text
     assert "Professional Summary" not in tex and "{Engineering Support (Working Student)}" in tex and "M.Sc." not in tex
+
+
+# ---- skill groups of one CV (issue #108) ----------------------------------------------------------------
+
+def test_a_revision_keeps_the_skill_groups_and_names_of_the_user_and_can_add_one_on_request(client, deps):
+    def change(draft, req):
+        draft.pop("cv_skill_groups", None)                                   # the AI does not repeat the names …
+        if "add a group for hardware" in req.user:
+            draft["skills"].append({"group_id": "new-group-1", "items": ["Arduino"]})
+            draft["cv_skill_groups"] = [{"group_id": "new-group-1", "label": "Hardware"}]
+
+    provider = answering(deps, change)
+    v1 = make_cv(client, northwind(client), language="en")
+    edit = lambda v, **op: client.get(f"/api/cv-versions/{client.post(f'/api/cv-versions/{v['id']}/edit', json=op).json()['version_id']}").json()
+    first = v1["editor"]["skills"][0]
+    v2 = edit(edit(v1, op="edit_skills", group_id=first["id"], title="Code", text="Python, Rust"), op="add_skills", title="Cloud Labs", text="Terraform")
+    shown = lambda v: [(g["label"], g["items"]) for g in v["editor"]["skills"]]
+    v3 = make_cv(client, v1["lead_id"], comment="shorter summary", parent_version_id=v2["id"])
+    assert '"cv_skill_groups"' in provider.requests[-1].user and "`cv_skill_groups`" in provider.requests[-1].system
+    assert shown(v3) == shown(v2) and shown(v3)[0] == ("Code", ["Python", "Rust"]) and shown(v3)[-1] == ("Cloud Labs", ["Terraform"])      # … and they stay
+    v4 = make_cv(client, v1["lead_id"], comment="add a group for hardware", parent_version_id=v3["id"])
+    assert shown(v4) == [*shown(v3), ("Hardware", ["Arduino"])] and v4["draft"]["skills"][-1]["group_id"] == "cv-hardware"
+    v5 = make_cv(client, v1["lead_id"], comment="from scratch")              # a new CV starts from the starting CV
+    assert shown(v5) == shown(v1)

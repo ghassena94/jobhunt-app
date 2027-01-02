@@ -28,8 +28,8 @@ from .changes import diff_against_base
 from .draft import BulletDraft, CvDraft, EntryDraft, Finding
 from .edit import apply_edit
 from .plaintext import plain
-from .layout import Layout, LayoutRequest, describe, describe_contact, resolve
-from .render import render_cv
+from .layout import CONTACT_FIELDS, Layout, LayoutRequest, contact, describe, describe_contact, links, resolve
+from .render import render_cv, untranslated
 from ..prompts import LeadInfo
 from .pipeline import CvRequest, Previous, generate_cv
 from ..clock import stamp
@@ -153,27 +153,34 @@ class RunService:
     # ---- layout of one CV, without the AI ---------------------------------------------------
     def relayout(self, version_id: int, layout: Layout) -> int:
         """A new version of the same CV with `layout` as what this CV changes on top of the default of
-        Settings (link texts, section titles) — rendered and compiled again, no AI request. Returns the new
+        Settings (name, contact data, link texts, section titles) — rendered and compiled again, no AI request. Returns the new
         version's id. Raises UnknownVersion, LayoutRefused, RunConflict, ProfileError, CompileError."""
         version = self.store.get_version(version_id)
         if version is None:
             raise UnknownVersion(version_id)
         profile = self._profile_of(version)
+        default, titles = self.default_layout(), {t: untranslated(new, version["language"]) for t, new in layout.section_titles.items()}
         own, rejected = resolve([LayoutRequest(kind="link_label", target=target, label=label)
                                  for target, label in layout.link_labels.items()]
                                 + [LayoutRequest(kind="section_title", target=title, label=new)
-                                   for title, new in layout.section_titles.items()], profile)
-        if rejected:
-            raise LayoutRefused([r.reason for r in rejected])
+                                   for title, new in titles.items()], profile)
+        missing = [f for f in layout.contact if f not in contact(profile.preamble)]
+        if rejected or missing:
+            raise LayoutRefused([r.reason for r in rejected] + [f"Your CV header has no {CONTACT_FIELDS[f].lower()} to change." for f in missing])
+        # what the CV file says, chosen over a default of Settings that says something else
+        own = Layout(contact=layout.contact,
+                     link_labels={**own.link_labels, **{l.target: l.text for l in links(profile.preamble)
+                                                        if l.target in default.link_labels and layout.link_labels.get(l.target) == l.text}},
+                     section_titles={**own.section_titles, **{t: new for t, new in titles.items() if t == new and t in default.section_titles}})
         draft = CvDraft.model_validate(version["draft"])
-        tex = render_cv(profile, draft, self.default_layout().merged(own))
+        tex = render_cv(profile, draft, default.merged(own))
         # what the CV prints, not what it stores: a default of Settings set after the CV was made is not in it yet
         if tex == version["tex"]:
             raise LayoutRefused(["Nothing would change: this CV already prints exactly that."])
         compiled = self.compiler.compile(tex, profile.cv_repo)
         if not compiled.ok:
             raise CompileError("The CV did not compile.", compiled.log[-2000:])
-        applied = describe(own, profile) + describe_contact(self.default_layout(), profile, version["tex"])
+        applied = describe(own, profile) + describe_contact(default.merged(own), profile, version["tex"])
         outcome = {**version["outcome"], "applied": applied + _page_note(compiled.pages), "pages": compiled.pages,
                    # what the app itself refused about the layout is settled by the user's own choice; the rest stays
                    "not_done": [n_ for n_ in version["outcome"]["not_done"]
@@ -533,9 +540,7 @@ class RunService:
                                 previous=parent["language"] if parent else None)
             language = resolved.language
             comment, previous, stated = self._previous(run)
-            # the layout of this job's CV stays — of the version revised, else of the job's newest one
             existing = store.list_versions(lead["id"])
-            layout_from = parent or (store.get_version(existing[-1]["id"]) if existing else None)
             # on a regenerate: the facts of earlier comments (not in the Bank yet) and what was left undone
             carried = [CommentBullet(bullet_id=p["bullet_id"], entry_id=p["entry_id"], text=p["text"])
                        for p in (parent["outcome"]["proposed"] if parent else [])
@@ -547,7 +552,8 @@ class RunService:
                 language=language, previous=previous, picks=None if run["picks"] is None else [Pick.model_validate(p) for p in run["picks"]],
                 keywords=(store.latest_analysis(lead["id"]) or {}).get("keywords", []),
                 default_layout=self.default_layout(),
-                own_layout=_stored_layout(layout_from), comment_bullets=carried,
+                own_layout=_stored_layout(parent),            # a revision keeps its header and titles; a new CV starts from Settings
+                comment_bullets=carried,
                 previous_not_done=[f"{n_['request']} — {n_['reason']}" for n_ in (parent["outcome"]["not_done"] if parent else [])],
                 earlier_new_project=self._earlier_new_project(existing))
             result = generate_cv(request, profile=profile, provider=provider, compiler=self.compiler,

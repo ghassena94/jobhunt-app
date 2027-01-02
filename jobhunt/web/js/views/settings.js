@@ -165,11 +165,11 @@ function layoutCard() {
   const set = L.links.filter(l => l.source === 'default').length + L.sections.filter(s => s.source === 'default').length
     + contact.filter(c => c.value).length;
   return `<div class="panel" id="cv-layout-card"><div class="tag">CV layout</div>
-    <p class="note">Your address and phone number, the text of the links in your CV header and the titles of its sections, for every new CV and cover letter. The app applies them itself — exactly as typed, without an AI request: the address a link opens never changes, and a renamed section keeps its entries. Leave a field empty to print what your CV files say. One job can differ: CV studio → “Header &amp; section titles”.</p>
-    ${contact.length ? `<div class="tag">Address and phone</div>
+    <p class="note">Your name and contact data, the text of the links in your CV header and the titles of its sections, for every new CV and cover letter. The app applies them itself — exactly as typed, without an AI request: the address a link opens never changes, and a renamed section keeps its entries. Leave a field empty to print what your CV files say. One job can differ: CV studio → “Edit this CV”.</p>
+    ${contact.length ? `<div class="tag">Name and contact</div>
     <div class="facts">${contact.map(c => `<label><span class="note">${esc(c.name)}</span>
       <input class="inp" data-default-contact="${esc(c.field)}" maxlength="100" value="${esc(c.value)}" placeholder="${esc(c.original)}"></label>`).join('')}</div>
-    <p class="note">A CV made before: open it, “Header &amp; section titles” → Apply, to print the new address and phone number.</p>
+    <p class="note">A CV made before: open it, “Edit this CV” → Header → Save, to print the new header.</p>
     <div class="tag" style="margin-top:12px">Links in the header</div>` : '<div class="tag">Links in the header</div>'}
     <div class="facts">${L.links.map(l => row('link', l.target, `${l.name} — opens ${l.url.replace(/^https?:\/\/(www\.)?/, '')}`, l.source === 'default' ? l.label : '', l.original)).join('') || '<p class="note">Your CV header has no links.</p>'}</div>
     <div class="tag" style="margin-top:12px">Section titles</div>

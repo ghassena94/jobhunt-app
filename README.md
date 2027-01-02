@@ -113,7 +113,7 @@ Good to know:
   clears them — nothing is deleted.
 - **A comment is carried out, or said to be not.** "Show only LinkedIn and GitHub" and "call the section
   Projects" are done by the app itself (the link still opens the same address, the section keeps its entries;
-  also without any AI: CV studio → *Header & section titles*, or Settings → *CV layout*). "Add that I built …"
+  also without any AI: CV studio → *Edit this CV*, or Settings → *CV layout*). "Add that I built …"
   is in that CV, marked *from your comment*, and offered for your bullet bank — **Add to bank…** shows the
   one line as a diff and writes `master_cv.tex` only on your click. What could not be done stands in a yellow
   box on top of the result with the reason and a button. See `docs/USER_GUIDE.md` → *How comments work*.
