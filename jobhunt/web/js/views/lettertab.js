@@ -5,6 +5,29 @@ import { act, api } from '../api.js';
 import { confirmDialog } from '../dialog.js';
 import { state } from '../state.js';
 
+// The version on the screen: the one opened in the bar, else the one in use (the chosen one, else the newest)
+const shownLetter = ctx => ctx.letter || ctx.detail.docs?.cover_letter || null;
+const inUse = letters => letters.find(l => l.chosen) || letters[letters.length - 1];
+const at = ctx => (shownLetter(ctx) ? `version_id=${shownLetter(ctx).id}` : '');
+
+// Every letter route answers with the version it is about and the list of all.
+function setLetter(ctx, r) {
+  ctx.letter = r.cover_letter;
+  ctx.detail.letters = r.letters;
+  if (inUse(r.letters)?.id === r.cover_letter.id) ctx.detail.docs.cover_letter = r.cover_letter;
+}
+
+function versionBar(ctx, letter) {
+  const letters = ctx.detail.letters || [];
+  if (!letter || !letters.length) return '';
+  const used = inUse(letters), busy = ctx.lettering || ctx.pdfing ? 'disabled' : '';
+  const about = l => [l.from_n ? `your edit of v${l.from_n}` : l.model ? 'written by the AI' : 'typed by you', (l.created_at || '').slice(0, 10), l.from_n ? '' : l.comment].filter(Boolean).join(' · ');
+  return `<div class="vbar" id="letter-versions">${letters.map(l => `<button class="f ${l.id === letter.id ? 'on acc' : ''}" data-letter-version="${l.id}" ${busy} title="${esc(about(l))}">v${l.n}</button>`).join('')}
+      <span class="vacts">${letter.chosen ? '<span class="chip app" title="This version is the cover letter of your application">chosen ✓</span>'
+        : `<button class="btn" id="letter-choose" ${busy} title="Marks this version as the letter you send. The others stay.">Use for the application</button>`}</span></div>
+    ${used.id !== letter.id ? `<p class="note amber" id="letter-not-used">${used.chosen ? `v${used.n} is chosen for the application — not the version you see.` : `You see an older version. The newest, v${used.n}, is used unless you choose one.`}</p>` : ''}`;
+}
+
 const lang = ctx => ctx.letterLanguage || 'auto';
 
 // A letter in another language than the newest CV of the job is almost never meant. Auto follows
@@ -37,9 +60,9 @@ function pdfPanel(ctx, letter, dirty) {
         ${marks}${marginMark}
         <span class="vacts"><button class="btn ${pdf && !dirty && up.cv_version_id ? 'pri' : ''}" id="letter-both" ${both} title="Makes the PDF if the letter has changed, then downloads the CV and the letter under these names.">Download both</button></span>
       </div>
-      <p class="note upfiles">Your files: <a href="/api/leads/${lead.id}/cover-letter/pdf?download=1" download><code>${esc(pdf?.filename || up.letter)}</code></a>${up.cv_version_id ? ` · <a href="/api/leads/${lead.id}/upload/cv.pdf" download><code>${esc(up.cv)}</code></a>` : ` · <span class="dim">${esc(up.cv)} — no CV yet</span>`}</p>
+      <p class="note upfiles">Your files: <a href="/api/leads/${lead.id}/cover-letter/pdf?download=1&amp;version_id=${letter.id}" download><code>${esc(pdf?.filename || up.letter)}</code></a>${up.cv_version_id ? ` · <a href="/api/leads/${lead.id}/upload/cv.pdf" download><code>${esc(up.cv)}</code></a>` : ` · <span class="dim">${esc(up.cv)} — no CV yet</span>`}</p>
       ${ctx.pdfError ? `<div class="errbox">${esc(ctx.pdfError)}</div>` : ''}${problems}${marginList}
-      ${pdf ? `<iframe class="pdf letterpdf" title="Cover letter preview" src="/api/leads/${lead.id}/cover-letter/pdf?v=${esc(pdf.digest)}#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>`
+      ${pdf ? `<iframe class="pdf letterpdf" title="Cover letter preview" src="/api/leads/${lead.id}/cover-letter/pdf?version_id=${letter.id}&amp;v=${esc(pdf.digest)}#toolbar=0&amp;navpanes=0&amp;view=FitH"></iframe>`
         : '<p class="note">Same header and fonts as your CV, the date and a subject line in the letter’s language, one page. Nothing is sent to an AI for it.</p>'}
     </div>`;
 }
@@ -55,7 +78,7 @@ function basedOn(letter) {
 const findingsBox = letter => notesBox(letter.findings, 'Nothing to note.', 'you send it', true);
 
 export function renderLetterTab(body, ctx) {
-  const letter = ctx.detail.docs?.cover_letter, lead = ctx.detail.lead;
+  const letter = shownLetter(ctx), lead = ctx.detail.lead;
   const connected = !!state.meta?.provider?.connected;
   const text = ctx.letterDraft ?? (letter ? letter.text : '');
   const dirty = !!letter && ctx.letterDraft != null && ctx.letterDraft.trim() !== letter.text;
@@ -64,10 +87,11 @@ export function renderLetterTab(body, ctx) {
     : !ctx.detail.posting ? `<p class="note amber">No posting yet — the letter is written from the job title only. <a href="#/lead/${lead.id}/posting">Paste the posting</a> for a better one.</p>` : '';
   body.innerHTML = `<div class="studio letter">
     <div class="side2"><div class="panel">
-      <div class="tag">Cover letter${letter ? ` · ${esc(letter.language === 'de' ? 'German' : 'English')} · ${words(text)} words` : ''}</div>
+      ${versionBar(ctx, letter)}
+      <div class="tag">Cover letter${letter ? ` v${letter.n} · ${esc(letter.language === 'de' ? 'German' : 'English')} · ${words(text)} words` : ''}</div>
       <textarea id="letter-text" class="ta tall" placeholder="No letter yet. Press “Write letter” — or type your own here.">${esc(text)}</textarea>
       <div class="acts" style="margin-top:10px;align-items:center;flex-wrap:wrap">
-        <button class="btn ${dirty || (!letter && text.trim()) ? 'pri' : ''}" id="letter-keep" ${dirty || (!letter && text.trim()) ? '' : 'disabled'}>Save edits</button>
+        <button class="btn ${dirty || (!letter && text.trim()) ? 'pri' : ''}" id="letter-keep" ${dirty || (!letter && text.trim()) ? '' : 'disabled'}title="Your text becomes a new version; the one before stays">${letter ? 'Save edits — new version' : 'Save edits'}</button>
         <button class="btn" id="letter-copy" ${text.trim() ? '' : 'disabled'}>Copy</button>
       </div>
     </div>${letter ? pdfPanel(ctx, letter, dirty) : `<div class="panel" id="letter-pdf-later"><div class="tag">PDF for the upload</div>
@@ -82,7 +106,7 @@ export function renderLetterTab(body, ctx) {
           <button class="btn pri big" id="letter-write" ${canWrite ? '' : 'disabled'}>${ctx.lettering ? 'Writing…' : letter ? 'Write again' : 'Write letter'}</button>
         </div>
         ${languageNote(ctx, 'letterLanguageView', lang(ctx), 'letter-lang-line')}${cvLanguageWarning(ctx)}
-        ${letter && !ctx.lettering ? '<p class="note">“Write again” replaces the text on the left.</p>' : ''}
+        ${letter && !ctx.lettering ? '<p class="note">“Write again” makes a new version from scratch; the ones you have stay.</p>' : ''}
         ${ctx.letterError ? `<div class="errbox">${esc(ctx.letterError)}</div>` : ''}
         ${letter?.model ? `<p class="note">${esc(letter.model)} · ${esc((letter.created_at || '').slice(0, 10))}${letter.edited ? ' · edited by you' : ''}</p>` : ''}
         ${basedOn(letter)}
@@ -95,22 +119,22 @@ export function renderLetterTab(body, ctx) {
 async function keep(ctx) {
   const text = (ctx.letterDraft ?? '').trim();
   if (!text) { toast('The letter is empty'); return null; }
-  const r = await act(api('PUT', `/leads/${ctx.leadId}/cover-letter`, { text }));
+  const r = await act(api('PUT', `/leads/${ctx.leadId}/cover-letter?${at(ctx)}`, { text }));
   if (!r) return null;
-  ctx.detail.docs.cover_letter = r.cover_letter;
+  setLetter(ctx, r);
   ctx.letterDraft = null;
   return r.cover_letter;
 }
 
 // The recipient box is kept when it differs from what the letter has (typed, or the default from the posting).
 async function keepRecipient(ctx) {
-  const letter = ctx.detail.docs.cover_letter;
+  const letter = shownLetter(ctx);
   if (ctx.recipientDraft == null || !letter) return true;
   const shown = letter.recipient ?? (ctx.detail.upload?.recipient || []).join('\n');
   if (ctx.recipientDraft.trim() === shown.trim()) { ctx.recipientDraft = null; return true; }
-  const r = await act(api('PUT', `/leads/${ctx.leadId}/cover-letter/recipient`, { text: ctx.recipientDraft }));
+  const r = await act(api('PUT', `/leads/${ctx.leadId}/cover-letter/recipient?${at(ctx)}`, { text: ctx.recipientDraft }));
   if (!r) return false;
-  ctx.detail.docs.cover_letter = r.cover_letter;
+  setLetter(ctx, r);
   ctx.recipientDraft = null;
   return true;
 }
@@ -122,15 +146,30 @@ function download(href) {
 }
 
 export async function letterClick(e, ctx, rerender) {
-  const t = e.target.closest('[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-pdf,#letter-both');
+  const t = e.target.closest('[data-letter-version],#letter-choose,[data-letter-lang],[data-put-back],#letter-write,#letter-keep,#letter-copy,#letter-pdf,#letter-both');
   if (!t) return false;
   if (t.dataset.letterLang) { ctx.letterLanguage = t.dataset.letterLang; rerender(); return true; }
-  const current = ctx.detail.docs.cover_letter;
+  const current = shownLetter(ctx);
   const dirty = ctx.letterDraft != null && ctx.letterDraft.trim() !== (current?.text ?? '');
+  if (t.dataset.letterVersion || t.id === 'letter-choose') {
+    const leadId = ctx.leadId, choose = t.id === 'letter-choose', id = choose ? current.id : Number(t.dataset.letterVersion);
+    if (!choose && id === current.id) return true;
+    if (choose && dirty) { toast('Save your edits first — they become a version you can choose'); return true; }
+    if (dirty && !(await confirmDialog({ title: 'Open the other version?', text: 'Your unsaved edits are lost.', ok: 'Open it', cancel: 'Keep my text' }))) return true;
+    const r = await act(choose ? api('POST', `/leads/${leadId}/cover-letter/choose?version_id=${id}`, {}) : api('GET', `/leads/${leadId}/cover-letter?version_id=${id}`));
+    if (ctx.leadId !== leadId) return true;
+    if (r) {
+      setLetter(ctx, r);
+      if (choose) toast(`Letter v${r.cover_letter.n} is the one for your application`);
+      else Object.assign(ctx, { letterDraft: null, recipientDraft: null, pdfError: '' });
+    }
+    rerender();
+    return true;
+  }
   if (t.dataset.putBack !== undefined) {                 // the removed sentence returns to its place
     if (dirty) { toast('Save your edits first — then put the sentence back'); return true; }
-    const r = await act(api('POST', `/leads/${ctx.leadId}/cover-letter/put-back`, { finding: Number(t.dataset.putBack) }));
-    if (r) { ctx.detail.docs.cover_letter = r.cover_letter; ctx.letterDraft = null; toast('The sentence is back in the letter — read it before you send it'); }
+    const r = await act(api('POST', `/leads/${ctx.leadId}/cover-letter/put-back?${at(ctx)}`, { finding: Number(t.dataset.putBack) }));
+    if (r) { setLetter(ctx, r); ctx.letterDraft = null; toast('The sentence is back in the letter — read it before you send it'); }
     rerender();
     return true;
   }
@@ -142,14 +181,14 @@ export async function letterClick(e, ctx, rerender) {
     Object.assign(ctx, { pdfing: true, pdfError: '' });
     rerender();
     let r = null, error = '';
-    try { r = await api('POST', `/leads/${leadId}/cover-letter/pdf`, {}); } catch (err) { error = err.message; }
+    try { r = await api('POST', `/leads/${leadId}/cover-letter/pdf?${at(ctx)}`, {}); } catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { pdfing: false, pdfError: error });
-    if (r) ctx.detail.docs.cover_letter = r.cover_letter;
+    if (r) setLetter(ctx, r);
     rerender();
     if (r && t.id === 'letter-both') {
       download(`/api/leads/${leadId}/upload/cv.pdf`);
-      setTimeout(() => download(`/api/leads/${leadId}/cover-letter/pdf?download=1`), 400);     // one after the other: a browser asks once
+      setTimeout(() => download(`/api/leads/${leadId}/cover-letter/pdf?download=1&version_id=${r.cover_letter.id}`), 400);     // one after the other: a browser asks once
       toast(`Downloading ${ctx.detail.upload.cv} and ${r.cover_letter.pdf.filename}`);
     } else if (r) toast(r.cover_letter.pdf.one_page ? 'PDF ready — one page' : `The letter is ${r.cover_letter.pdf.pages} pages — shorten it`);
     return true;
@@ -160,15 +199,13 @@ export async function letterClick(e, ctx, rerender) {
     return true;
   }
   if (t.id === 'letter-keep') {
-    if (await keep(ctx)) toast('Edits saved');
+    if (await keep(ctx)) toast(`Saved as letter v${shownLetter(ctx).n}`);
     rerender();
     return true;
   }
   if (t.id === 'letter-write') {
-    // a letter the user edited and kept is theirs: a new one replaces it only when the user says so
-    const mine = !dirty && ctx.detail.docs?.cover_letter?.edited, asked = ctx.leadId;
-    if (dirty && !(await confirmDialog({ title: 'Replace the letter?', text: 'Your unsaved edits are lost.', ok: 'Replace it', cancel: 'Keep my text' }))) return true;
-    if (mine && !(await confirmDialog({ title: 'Replace the letter?', text: 'It has your own edits — a new one is written from scratch.', ok: 'Replace it', cancel: 'Keep my letter' }))) return true;
+    const asked = ctx.leadId;                               // a saved letter stays as a version; only unsaved words would be lost
+    if (dirty && !(await confirmDialog({ title: 'Write a new letter?', text: 'Your unsaved edits are lost. Save them first to keep them as a version.', ok: 'Write it', cancel: 'Keep my text' }))) return true;
     if (ctx.leadId !== asked) return true;                  // another job was opened while the question stood
     const leadId = ctx.leadId;
     Object.assign(ctx, { lettering: true, letterError: '' });
@@ -178,7 +215,7 @@ export async function letterClick(e, ctx, rerender) {
     catch (err) { error = err.message; }
     if (ctx.leadId !== leadId) return true;
     Object.assign(ctx, { lettering: false, letterError: error });
-    if (r) { ctx.detail.docs.cover_letter = r.cover_letter; ctx.letterDraft = null; ctx.recipientDraft = null; ctx.pdfError = ''; toast('Cover letter ready'); }
+    if (r) { setLetter(ctx, r); ctx.letterDraft = null; ctx.recipientDraft = null; ctx.pdfError = ''; toast(`Letter v${r.cover_letter.n} is ready`); }
     rerender();
     return true;
   }
@@ -190,7 +227,7 @@ export function letterInput(e, ctx) {
   if (e.target.id === 'letter-text') {
     const was = $('#letter-keep')?.disabled;
     ctx.letterDraft = e.target.value;
-    const letter = ctx.detail.docs?.cover_letter;
+    const letter = shownLetter(ctx);
     const dirty = letter ? e.target.value.trim() !== letter.text : !!e.target.value.trim();
     const keepBtn = $('#letter-keep');
     if (keepBtn && was === dirty) { keepBtn.disabled = !dirty; keepBtn.classList.toggle('pri', dirty); }

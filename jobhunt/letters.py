@@ -351,21 +351,30 @@ def letter_doc(letter: CoverLetter, comment: str, stated: Sequence[str] = ()) ->
     return {**letter.model_dump(), "comment": comment, "stated": list(stated), "edited": False}
 
 
-def keep_edit(store, lead_id: int, text: str, now: str, *, language: str | None = None) -> dict:
-    """Keep the user's edit of the cover letter, or a letter typed by hand. The letter's language is the text's
+def next_version(store, lead_id: int, base: dict, changes: dict, now: str) -> dict:
+    """A new version of the job's cover letter: `base` (a stored letter) with `changes`. `base` stays as it is. The new one
+    is not chosen for the application — the user chooses, as for a CV."""
+    data = {k: v for k, v in base.items() if k not in ("id", "n", "model", "created_at")}
+    made = store.add_doc(lead_id, "cover_letter", {**data, **changes, "pdf": None, "chosen": False, "from_n": base["n"]}, base["model"], now)
+    return store.get_letter(lead_id, made["id"])
+
+
+def keep_edit(store, lead_id: int, text: str, now: str, *, language: str | None = None, base: dict | None = None) -> dict:
+    """Keep the user's edit of the cover letter `base` as a new version, or a first letter typed by hand. The letter's language is the text's
     (`language.detect`), else the one it had, else `language` (the one rule's answer for a first letter). It is the
-    user's text: no finding stays, and the PDF made from the old text is dropped. Returns the stored doc."""
-    doc = store.latest_doc(lead_id, "cover_letter")
+    user's text: no finding stays, and it has no PDF yet. The same text makes no version. Returns the stored letter."""
+    doc = base
+    if doc is not None and doc["text"] == text:
+        return doc
     # the language is the text's own when that is clear (a letter typed in German was stored as English — an English
     # date, subject and file name on a German letter), else the one it had
     language = detect(text) or (doc["language"] if doc else language) or "en"
     changes = {"text": text, "findings": [], "pdf": None, "edited": True,
                "language": language}
     if doc is None:
-        store.add_doc(lead_id, "cover_letter", {"comment": "", **changes}, None, now)
-    else:
-        store.update_doc(doc["id"], **changes)
-    return store.latest_doc(lead_id, "cover_letter")
+        made = store.add_doc(lead_id, "cover_letter", {"comment": "", **changes}, None, now)
+        return store.get_letter(lead_id, made["id"])
+    return next_version(store, lead_id, doc, changes, now)
 
 
 # ---- follow-up e-mail ----------------------------------------------------------------------

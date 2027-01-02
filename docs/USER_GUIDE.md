@@ -559,6 +559,12 @@ Then, under the text:
 3. **Download both** — the CV and the letter, named `Example_Alex_CV_<Company>.pdf` and
    `Example_Alex_Anschreiben_<Company>.pdf` (`…_Cover_Letter_…` for an English letter). The browser may
    ask once whether the page may download two files.
+
+**Versions.** Nothing you had is overwritten: every letter the AI writes (**Write again**) and every **Save edits** is a
+version of its own — v1, v2, … above the text. Click one to open it with its text, recipient and PDF.
+**Use for the application** marks the one you send; without a choice it is the newest. **Download both** takes the version
+you see. An edit of the chosen version is a new version: choose it when you want to send it instead.
+
 The text on the left stays the source: edit it, press **Make PDF again**. Read the PDF once before you
 upload it.
 

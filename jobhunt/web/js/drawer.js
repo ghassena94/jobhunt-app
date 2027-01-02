@@ -330,7 +330,7 @@ export function openDrawer(id, tab, backHash) {
   Object.assign(ctx, { leadId: lead.id, detail: null, versionId: null, version: null, run: null, sub: 'changes',
                        comment: '', feedback: '', category: lead.category, projects: null, proj: null, past: null, tool: '',
                        postingDraft: null, fetching: false, fetchError: '', cpBusy: false, cpError: '', cpUrl: '', analysing: false, fitError: '',
-                       language: 'auto', letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
+                       language: 'auto', letter: null, letterDraft: null, letterComment: '', letterLanguage: 'auto', lettering: false,
                        letterError: '', recipientDraft: null, pdfing: false, pdfError: '', prepping: false, prepError: '', following: false, followError: '',
                        reading: false,
                        // what one job worked out must not show on the next: the language a typed comment asked for (and

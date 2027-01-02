@@ -100,7 +100,7 @@ def test_parallel_requests_for_a_letters_pdf_all_get_it(paths, clock):
     assert [r.status_code for r in answers] == [200] * 6, [r.text[:200] for r in answers if r.status_code != 200]
     assert len({r.content for r in answers}) == 1
     assert len(compiler.calls) == len(set(compiler.calls))            # nothing was compiled twice: the others waited and took the file
-    folder = paths.data_dir / "letters" / str(lead_id)
+    [folder] = (paths.data_dir / "letters" / str(lead_id)).iterdir()             # one folder per version
     assert sorted(p.suffix for p in folder.iterdir()) == [".pdf", ".tex"]
 
 
@@ -111,7 +111,7 @@ def test_compiling_the_same_letter_again_does_not_take_its_file_away(paths, cloc
     lead_id = lead_of(client, MUELLER)["id"]
     write_letter(client, lead_id)
     assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
-    folder = paths.data_dir / "letters" / str(lead_id)
+    [folder] = (paths.data_dir / "letters" / str(lead_id)).iterdir()             # one folder per version
     before = {p.name: p.stat().st_ino for p in folder.iterdir()}
     assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
     assert {p.name: p.stat().st_ino for p in folder.iterdir()} == before          # the very same files: never deleted, never rewritten

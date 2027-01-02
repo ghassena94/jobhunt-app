@@ -310,13 +310,13 @@ class StoredLetterPdf:
 def ensure_pdf(doc: dict, lead: dict, posting: dict | None, *, preamble: str, search_path: Path, data_dir: Path,
                filename: str, compiler: Compiler, today: date, force: bool = False) -> StoredLetterPdf:
     """The PDF of the stored letter `doc`, compiled when there is none for exactly this text, recipient,
-    header and day (or when `force`). The files live in `data_dir/letters/<lead id>/`; older ones of the
-    lead are removed. Raises CompileError. The caller stores `info` with the letter."""
+    header and day (or when `force`). The files live in `data_dir/letters/<lead id>/<letter id>/`; older ones of
+    that version are removed. Raises CompileError. The caller stores `info` with the letter."""
     recipient = recipient_lines(doc, lead, posting)
     language = doc.get("language") if doc.get("language") in MONTHS else "en"
     source = hashlib.sha256("\x1f".join([doc.get("text") or "", language, lead.get("title") or "", "\n".join(recipient), preamble,
                                          today.isoformat(), filename]).encode("utf-8")).hexdigest()[:16]
-    folder = Path(data_dir) / "letters" / str(int(lead["id"]))
+    folder = Path(data_dir) / "letters" / str(int(lead["id"])) / str(int(doc["id"]))
     known = doc.get("pdf") or {}
     if not force and known.get("source") == source and (folder / f"{known.get('digest')}.pdf").is_file() \
             and (folder / f"{known.get('digest')}.tex").is_file():
@@ -336,7 +336,7 @@ def ensure_pdf(doc: dict, lead: dict, posting: dict | None, *, preamble: str, se
         for path, data in ((pdf, made.pdf), (tex, made.tex.encode("utf-8"))):
             if not (path.is_file() and path.read_bytes() == data):
                 write_whole(path, data)
-        for old in folder.iterdir():
+        for old in (*folder.iterdir(), *folder.parent.iterdir()):        # the parent: files made before a letter had versions
             if old.is_file() and old.suffix in (".pdf", ".tex") and old not in (pdf, tex):
                 old.unlink(missing_ok=True)
         info = {**made.summary(), "source": source, "filename": filename, "made_on": today.isoformat(), "recipient": recipient}
