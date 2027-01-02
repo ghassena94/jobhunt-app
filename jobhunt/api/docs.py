@@ -21,7 +21,7 @@ from ..errors import ApiError, not_found
 from ..letterpdf import MAX_RECIPIENT_CHARS, StoredLetterPdf, clean_recipient, default_recipient, ensure_pdf
 from ..analysis import cv_plain_text
 from ..cv.draft import CvDraft
-from ..letters import (JobCv, NothingToPutBack, candidate_name, keep_edit, letter_doc, put_back, sent_version,
+from ..letters import (JobCv, NothingToPutBack, candidate_name, keep_edit, letter_doc, next_version, put_back, sent_version,
                        write_cover_letter, write_follow_up)
 from ..uploadnames import header_name, upload_names
 from ..prep import CvLine, cv_prep, interview_prep, with_bullets
@@ -80,7 +80,7 @@ def _job_cv(deps, lead_id: int) -> JobCv | None:
 
 @router.post("/leads/{lead_id}/cover-letter")
 def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
-    """Write a new letter (the Posting is used when there is one). The stored one is replaced."""
+    """Write a new letter (the Posting is used when there is one): a new version, the ones before stay."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     stated = said_sentences([body.comment])
@@ -95,20 +95,39 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
                                             keywords=(deps.store.latest_analysis(lead_id) or {}).get("keywords", []))
     except AIError as exc:
         raise ai_failed(exc) from None
-    return {"cover_letter": deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated),
-                                               result.model, deps.stamp())}
+    made = deps.store.add_doc(lead_id, "cover_letter", letter_doc(letter, body.comment.strip(), stated), result.model, deps.stamp())
+    return _shown(deps, lead_id, made["id"])
+
+
+@router.get("/leads/{lead_id}/cover-letter")
+def get_cover_letter(lead_id: int, request: Request, version_id: int | None = None):
+    """One version of the job's cover letter, and the list of all; without `version_id` the one in use."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    return _shown(deps, lead_id, _letter(deps, lead_id, version_id)["id"])
+
+
+@router.post("/leads/{lead_id}/cover-letter/choose")
+def choose_cover_letter(lead_id: int, request: Request, version_id: int):
+    """Choose the version that is sent with the application. The others stay."""
+    deps = request.app.state.deps
+    _lead(deps, lead_id)
+    deps.store.choose_letter(lead_id, _letter(deps, lead_id, version_id)["id"])
+    return _shown(deps, lead_id, version_id)
 
 
 @router.put("/leads/{lead_id}/cover-letter")
-def edit_cover_letter(lead_id: int, body: LetterText, request: Request):
-    """Keep the user's edit (or a letter typed by hand)."""
+def edit_cover_letter(lead_id: int, body: LetterText, request: Request, version_id: int | None = None):
+    """Keep the user's edit of a version as a new version (or a first letter typed by hand)."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     text = body.text.strip()
     if not text:
         raise ApiError(422, "invalid_request", "text: the letter is empty")
-    return {"cover_letter": keep_edit(deps.store, lead_id, text, deps.stamp(),
-                                      language=deps.language(lead, deps.store.get_posting(lead_id), follow_cv=True).language)}
+    base = _letter(deps, lead_id, version_id) if version_id is not None else deps.store.get_letter(lead_id)
+    kept = keep_edit(deps.store, lead_id, text, deps.stamp(), base=base,
+                     language=deps.language(lead, deps.store.get_posting(lead_id), follow_cv=True).language)
+    return _shown(deps, lead_id, kept["id"])
 
 
 class PutBackBody(BaseModel):
@@ -117,21 +136,29 @@ class PutBackBody(BaseModel):
 
 
 @router.post("/leads/{lead_id}/cover-letter/put-back")
-def put_sentence_back(lead_id: int, body: PutBackBody, request: Request):
+def put_sentence_back(lead_id: int, body: PutBackBody, request: Request, version_id: int | None = None):
     """Put the sentence a finding removed back into the letter. No AI; the letter is the user's afterwards."""
     deps = request.app.state.deps
     _lead(deps, lead_id)
-    doc = _letter(deps, lead_id)
+    doc = _letter(deps, lead_id, version_id)
     try:
         changed = put_back(doc, body.finding)
     except NothingToPutBack:
         raise ApiError(409, "nothing_to_put_back", "That finding removed no sentence — or the sentence is back already.") from None
-    deps.store.update_doc(doc["id"], **{key: changed[key] for key in ("text", "findings", "edited", "pdf")})
-    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
+    made = next_version(deps.store, lead_id, doc, {key: changed[key] for key in ("text", "findings", "edited")}, deps.stamp())
+    return _shown(deps, lead_id, made["id"])
 
 
-def _letter(deps, lead_id: int) -> dict:
-    doc = deps.store.latest_doc(lead_id, "cover_letter")
+def _shown(deps, lead_id: int, letter_id: int) -> dict:
+    """What every letter route answers: that version, and the list of all."""
+    return {"cover_letter": deps.store.get_letter(lead_id, letter_id), "letters": deps.store.list_letters(lead_id)}
+
+
+def _letter(deps, lead_id: int, version_id: int | None = None) -> dict:
+    """That version of the job's letter, else the one in use."""
+    doc = deps.store.get_letter(lead_id, version_id)
+    if doc is None and version_id is not None:
+        raise not_found("Cover letter version")
     if doc is None:
         raise ApiError(409, "no_cover_letter", "There is no cover letter yet — generate or write one first.")
     return doc
@@ -160,7 +187,7 @@ def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dic
                         force=force)
     if doc.get("pdf") != stored.info:
         deps.store.update_doc(doc["id"], pdf=stored.info)
-    return deps.store.latest_doc(lead["id"], "cover_letter"), stored
+    return deps.store.get_letter(lead["id"], doc["id"]), stored
 
 
 def _compile_failed(exc: CompileError) -> ApiError:
@@ -169,24 +196,24 @@ def _compile_failed(exc: CompileError) -> ApiError:
 
 
 @router.post("/leads/{lead_id}/cover-letter/pdf")
-def make_letter_pdf(lead_id: int, request: Request):
+def make_letter_pdf(lead_id: int, request: Request, version_id: int | None = None):
     """Compile the letter to a PDF in the CV's design: one page if it fits, read back like a CV."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     try:
-        doc, _ = letter_pdf(deps, lead, _letter(deps, lead_id), force=True)
+        doc, _ = letter_pdf(deps, lead, _letter(deps, lead_id, version_id), force=True)
     except CompileError as exc:
         raise _compile_failed(exc) from None
-    return {"cover_letter": doc}
+    return _shown(deps, lead_id, doc["id"])
 
 
 @router.get("/leads/{lead_id}/cover-letter/pdf")
-def get_letter_pdf(lead_id: int, request: Request, download: bool = False):
+def get_letter_pdf(lead_id: int, request: Request, download: bool = False, version_id: int | None = None):
     """The letter's PDF under the name a recruiter expects; made now if the letter has changed since."""
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     try:
-        doc, stored = letter_pdf(deps, lead, _letter(deps, lead_id))
+        doc, stored = letter_pdf(deps, lead, _letter(deps, lead_id, version_id))
     except CompileError as exc:
         raise _compile_failed(exc) from None
     kind = "attachment" if download else "inline"
@@ -200,15 +227,15 @@ class RecipientBody(BaseModel):
 
 
 @router.put("/leads/{lead_id}/cover-letter/recipient")
-def put_recipient(lead_id: int, body: RecipientBody, request: Request):
+def put_recipient(lead_id: int, body: RecipientBody, request: Request, version_id: int | None = None):
     """Who the letter's PDF is addressed to (company and address, line by line). Empty: the company and
     the address the posting states."""
     deps = request.app.state.deps
     _lead(deps, lead_id)
-    doc = _letter(deps, lead_id)
+    doc = _letter(deps, lead_id, version_id)
     lines = clean_recipient(body.text)
     deps.store.update_doc(doc["id"], recipient="\n".join(lines) or None, pdf=None)
-    return {"cover_letter": deps.store.latest_doc(lead_id, "cover_letter")}
+    return _shown(deps, lead_id, doc["id"])
 
 
 def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: list[dict]) -> dict:

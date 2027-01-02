@@ -489,11 +489,11 @@ def apply_checklist(lead_id: int, store: Store, my_facts: Mapping[str, str] | No
     application = store.get_application(lead_id) or {}
     saved = [v for v in store.list_versions(lead_id) if v["saved"]]
     opened = any(e["kind"] == "portal_opened" for e in events)
-    letter = store.latest_doc(lead_id, "cover_letter")
+    letter = store.get_letter(lead_id)
     status = application.get("status")
     facts = {
         "cv_saved": (bool(saved), f"v{saved[-1]['n']}" if saved else ""),
-        "cover_letter": (letter is not None, ""),
+        "cover_letter": (letter is not None, f"v{letter['n']}" if letter else ""),
         "portal_opened": (opened, ""),
         "applied": (status not in (None, "to-apply"), application.get("applied_on") or ""),
         "follow_up": (bool(application.get("follow_up_on")), application.get("follow_up_on") or ""),

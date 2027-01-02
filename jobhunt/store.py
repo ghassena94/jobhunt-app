@@ -429,7 +429,8 @@ class Store:
                 "events": self.list_events(lead_id), "history": self.lead_history(lead_id),
                 "versions": self.list_versions(lead_id), "active_run": active["id"] if active else None,
                 "analysis": self.latest_analysis(lead_id),
-                "docs": {kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}}
+                "docs": {**{kind: self.latest_doc(lead_id, kind) for kind in DOC_KINDS}, "cover_letter": self.get_letter(lead_id)},
+                "letters": self.list_letters(lead_id)}
 
     def sort_leads(self, places: dict[int, str], *, keep: Sequence[str]) -> None:
         """Give each lead the category in `places`. One the candidate moved by hand keeps its place while that is one of
@@ -592,6 +593,33 @@ class Store:
         if row is None:
             return None
         return {**json.loads(row["data"]), "id": row["id"], "model": row["model"], "created_at": row["created_at"]}
+
+    # Every cover letter of a job stays: the AI's and each edit of the user is a version, v1 first. One may be chosen for the
+    # application (`chosen` in its data); without a choice the newest is the one in use — the rule of the CV versions.
+    LETTER_SUMMARY = ("id", "n", "created_at", "model", "language", "edited", "chosen", "comment", "from_n")
+
+    def _letters(self, lead_id: int) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM docs WHERE lead_id=? AND kind='cover_letter' ORDER BY id", (lead_id,)).fetchall()
+        return [{"chosen": False, "from_n": None, **json.loads(row["data"]), "id": row["id"], "n": n, "model": row["model"],
+                 "created_at": row["created_at"]} for n, row in enumerate(rows, 1)]
+
+    def list_letters(self, lead_id: int) -> list[dict[str, Any]]:
+        """The versions of the job's cover letter without their text, v1 first."""
+        return [{key: letter.get(key) for key in self.LETTER_SUMMARY} for letter in self._letters(lead_id)]
+
+    def get_letter(self, lead_id: int, letter_id: int | None = None) -> dict[str, Any] | None:
+        """That version of the job's cover letter; without an id the one in use — the chosen one, else the newest."""
+        letters = self._letters(lead_id)
+        if letter_id is not None:
+            return next((l for l in letters if l["id"] == letter_id), None)
+        return next((l for l in letters if l["chosen"]), letters[-1] if letters else None)
+
+    def choose_letter(self, lead_id: int, letter_id: int) -> None:
+        """Make that version the one letter chosen for the job's application."""
+        with self._tx() as db:
+            db.execute("UPDATE docs SET data = json_set(data, '$.chosen', json(CASE WHEN id = ? THEN 'true' ELSE 'false' END)) "
+                       "WHERE lead_id = ? AND kind = 'cover_letter'", (letter_id, lead_id))
 
     def doc_kinds(self) -> dict[int, set[str]]:
         """lead id → the kinds of documents stored for it."""
