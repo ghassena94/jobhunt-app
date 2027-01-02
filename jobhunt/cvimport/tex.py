@@ -355,14 +355,14 @@ def outline(tex_class: str, preamble: list, body: list) -> ImportProposal | None
     skills_titles: list[str] = []
 
     def skill(label: str, items: str) -> None:
-        from ..profile import _split_items
+        from ..profile import split_items
         if items:
             label = label or section_title
             group = next((g for g in proposal.skills if g.label == label), None)
             if group is None:
                 group = ImportedSkills(label=label)
                 proposal.skills.append(group)
-            group.items += [i for i in _split_items(items) if i not in group.items]
+            group.items += [i for i in split_items(items) if i not in group.items]
             if section_title and section_title not in skills_titles:
                 skills_titles.append(section_title)
 

@@ -96,6 +96,12 @@ def _language_item(item: str, table: dict) -> str:
                   flags=re.IGNORECASE)
 
 
+def untranslated(title: str, language: str) -> str:
+    """The title or skill label behind the one a CV of `language` prints ("Projekte" → "Projects"), so that what the
+    user types in a German CV is still right when the CV is switched to English; any other text as it is."""
+    return next((en for en, own in I18N.get(language, I18N["en"])["titles"].items() if own == title), title)
+
+
 def item_tex(text: str) -> str:
     """One bullet as a line of cv.tex. `\\item` reads a "[" that follows it as its optional argument — the
     text up to "]" would replace the bullet sign — so a bullet that starts with one gets a
@@ -205,8 +211,20 @@ def printed_sections(profile: Profile, draft: CvDraft, layout: Layout | None = N
     return _sections(_drafted(profile, draft), _Printed(draft.language, layout))
 
 
+def printed_titles(profile: Profile, language: str, layout: Layout | None = None) -> dict[str, str]:
+    """The titles of the summary and of the skills section as the page prints them."""
+    printed = _Printed(language, layout)
+    return {"summary": printed.section("summary"), "skills": printed.section_title(profile.skills_title)}
+
+
+def printed_group(group, items: list[str], language: str) -> tuple[str, list[str]]:
+    """(label, items) of one skill group as the page prints them."""
+    printed = _Printed(language)
+    return printed.title(group.label), printed.skill_items(group, items)
+
+
 def render_cv(profile: Profile, draft: CvDraft, layout: Layout | None = None) -> str:
-    """`layout`: the link texts, address and phone number of the header and the section titles the user changed."""
+    """`layout`: the name, contact data and link texts of the header and the section titles the user changed."""
     printed = _Printed(draft.language, layout)
     preamble = apply_header(document_preamble(profile.preamble, draft.language), layout)
 

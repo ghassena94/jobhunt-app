@@ -153,8 +153,9 @@ HYBRID = ("\\name{Alex}\n\\address{Dankelmannstr. 47, 14059 Berlin}\n"
 
 
 def test_the_address_and_phone_of_the_header_are_found(profile):
-    assert contact(profile.preamble) == {"address": "Musterstr. 1, 10115 Berlin", "phone": "+49 30 0000000"}
-    assert contact(HYBRID) == {"address": "Dankelmannstr. 47, 14059 Berlin", "phone": "+49 176 93162261"}
+    assert contact(profile.preamble) == {"name": "ALEX EXAMPLE", "address": "Musterstr. 1, 10115 Berlin", "phone": "+49 30 0000000",
+                                         "email": "alex@example.com"}
+    assert contact(HYBRID) == {"name": "Alex", "address": "Dankelmannstr. 47, 14059 Berlin", "phone": "+49 176 93162261", "email": "a@b.de"}
 
 
 def test_address_and_phone_are_replaced_and_the_rest_stays(profile):
@@ -173,7 +174,7 @@ def test_one_field_alone_and_a_comment_is_not_touched():
 
 def test_a_header_without_them_is_left_as_it_is():
     bare = "\\name{Alex}\n\\address{\\href{mailto:a@b.de}{a@b.de}}\n"
-    assert contact(bare) == {} and apply_contact(bare, {"address": "X 1", "phone": "+49 30 1234567"}) == bare
+    assert contact(bare) == {"name": "Alex", "email": "a@b.de"} and apply_contact(bare, {"address": "X 1", "phone": "+49 30 1234567"}) == bare
 
 
 def test_address_and_phone_are_plain_text():
@@ -186,3 +187,30 @@ def test_address_and_phone_are_plain_text():
 
 def test_contact_of_settings_and_a_cv_merge():
     assert Layout(contact={"phone": "+49 30 1234567"}).merged(Layout(link_labels={"github": "GitHub"})).contact == {"phone": "+49 30 1234567"}
+
+
+# ---- name and e-mail (issue #108) -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("header, name", [
+    ("\\name{\\Large ALEX EXAMPLE}", "ALEX EXAMPLE"), ("\\name{Alex Example}", "Alex Example"),
+    ("\\name{{\\Large \\textbf{Alex Example}}}", "Alex Example"), ("\\name{\\Large\\bfseries Jürgen O'Neil}", "Jürgen O'Neil")])
+def test_the_name_is_replaced_and_its_font_stays(header, name):
+    assert contact(header + "\n")["name"] == name
+    assert apply_contact(header + "\n", {"name": "Sam & Co"}) == header.replace(name, "Sam \\& Co") + "\n"
+
+
+def test_the_email_is_replaced_in_its_text_and_in_its_link():
+    out = apply_contact(HYBRID, {"email": "new_me@uni.example.org"})
+    assert "\\href{mailto:new_me@uni.example.org}{new\\_me@uni.example.org}" in out and "a@b.de" not in out
+    assert "+49 176 93162261" in out
+    plain = "\\name{Alex}\n\\address{a@b.de}\n"                        # an address in plain text is the e-mail, not the postal address
+    assert contact(plain) == {"name": "Alex", "email": "a@b.de"}
+    assert apply_contact(plain, {"email": "x@y.de"}) == plain.replace("a@b.de", "x@y.de")
+
+
+def test_an_email_that_can_not_be_read_as_one_is_refused():
+    for bad in ("E-Mail", "alex@", "alex@example", "a b@c.de", "x}@y.de", "a@b.de, c@d.de"):
+        with pytest.raises(ValueError):
+            Layout.parse({"contact": {"email": bad}})
+    with pytest.raises(ValueError):
+        Layout.parse({"contact": {"name": "123"}})

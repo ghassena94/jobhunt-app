@@ -642,6 +642,10 @@ pre.diff .dat{color:var(--dim)}
 .editpanel .edsechead .tag{color:var(--text);font-weight:600}
 .editpanel .edsechead .edacts{margin-left:auto;display:flex;gap:4px}
 .editpanel .btn.sm{margin-top:0}
+.editpanel .edtitle{background:none;border:0;border-radius:6px;padding:3px 6px;margin-left:-6px;cursor:text;text-align:left}
+.editpanel .edtitle:not([disabled]):hover,.edentry[open]>summary [data-ed="heading"]:hover{background:light-dark(#0000000a,#ffffff0a)}
+.edentry[open]>summary [data-ed="heading"]{cursor:text;border-radius:6px}
+.editpanel .edrename{display:flex;flex-wrap:wrap;align-items:center;flex:1;margin:0}.editpanel .edrename .inp{flex:1;min-width:160px}
 .editpanel .edlist{list-style:none;margin:0;padding:0}
 .editpanel .edrow{display:flex;gap:6px;align-items:flex-start;border-radius:8px;transition:background .12s}
 .editpanel .edrow:is(:hover,:focus-within){background:light-dark(#0000000a,#ffffff0a)}

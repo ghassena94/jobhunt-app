@@ -347,7 +347,7 @@ against your bank — read *What changed* before you send the CV. The same holds
 
 **The yellow box.** Every line is one request that is *not* in this CV. The button beside it is the way to
 get it:
-- **Rename section / link text…** — opens *Header & section titles*; you type it yourself, no AI.
+- **Change it under “Edit this CV”…** — opens the editor; you type it yourself, no AI.
 - **Switch to English / German** — one AI request: the same CV in the other language.
 - **Projects for this job…** — you asked the AI to find, suggest or add projects. It cannot look anything up
   and it does not make a project up; the panel below is where that request is answered (next section).
@@ -366,16 +366,17 @@ title and the facts you stated travel with it).
 The file changes in `data/cv_repo` only (see §10). A *new project entry* is added with **Projects for this job**
 (next section).
 
-**Header & section titles — without the AI.** Below the feedback box of every CV: one field per link in your
-header and per section title. Change a field, press **Apply — new version, no AI request**: the same CV with
-the new text, in a few seconds. For every new CV and cover letter at once: **Settings → CV layout**. In a
-German CV a title is translated ("Projects" → "Projekte"). The e-mail address cannot be given another text —
-a recruiter's system must be able to read it.
+**Header and section titles — without the AI.** *Edit this CV* starts with the header: click it to change the name,
+address, phone number, e-mail or the text of a link; click a section title to rename it. **Save — new version** makes the same
+CV with the new text in a few seconds, no AI request. An emptied field goes back to what your CV file or Settings
+say. In a German CV a title is translated ("Projects" → "Projekte"). The e-mail is always printed in full and must be a
+valid address — a recruiter's system must be able to read it — and the address a link opens never changes. The cover letter
+has the header of the CV you chose for the job (without a choice: the newest).
 
-**Address and phone number.** **Settings → CV layout → Address and phone**: type the new postal address or
-phone number (empty = as in your CV file) and press **Save layout**. Every new CV and cover letter prints them;
-the e-mail and the links stay as they are, and the AI cannot change them. A CV made before keeps its old header
-until you open it and press **Apply** under *Header & section titles* — the new version says what changed.
+**For every new CV: Settings → CV layout.** The same fields, for every new CV and cover letter (empty = as in your CV
+file). The AI cannot change your name and contact data. A CV made before keeps its old header until its next
+change under *Edit this CV*; *What changed* says what is different. *Regenerate* keeps the header and titles of the version it starts
+from; a CV generated from scratch starts from Settings again.
 
 **Why is my CV German?** Under the comment of every result: *Language of this CV: German — the posting is
 German*, with **Switch to English**. A comment can ask for the language in plain words — "make it
@@ -463,8 +464,8 @@ When a version is longer, **2 pages** stands beside the version buttons with **M
 request that shortens bullets and takes out the least important ones. The new version lists every bullet it took
 out or shortened ("Taken out in this version: …"). Or take out what you do not need yourself under *Edit this CV*.
 
-**Work on this CV.** One card below the feedback box holds four rows: *What changed*, *Edit this CV*, *Projects for
-this job* and *Header & section titles*. Click a row to open it; the one that was open closes. The head of the open row
+**Work on this CV.** One card below the feedback box holds three rows: *What changed*, *Edit this CV* and *Projects for
+this job*. Click a row to open it; the one that was open closes. The head of the open row
 stays in sight while you scroll, so you can close it from anywhere. How a version came about (your comment, what the app
 changed itself, why the AI made it this way) is at the top of *What changed*; a box of its own appears only when
 something needs you, such as a request that was not done.
@@ -477,7 +478,10 @@ once — no AI request, and your bullet bank is not changed:
 - **✕ / Delete entry / Delete section** — a bullet, an entry (also a degree or a job), or a whole section (summary and
   skills too);
 - **Click a bullet or the summary** — rewrite it by hand (`**two asterisks**` make bold);
-- **Change heading** — the heading this CV prints for an entry (title, the text beside it, the second line);
+- **Click the heading of an open entry** — change its title, the text beside it and the second line;
+- **Click the header or a section title** — see *Header and section titles* above;
+- **Click a skill group** — change its name and its skills (separated by commas); **+ Group**, **↑ ↓** and **✕** add, move and
+  delete a group;
 - **+ Bullet**, **+ Entry**, **+ Entry in a new section** — your own text; a project needs at least one bullet;
 - **↑ ↓** — move a bullet inside its entry, or an entry inside its section.
 What you add is marked *this CV only*. **Save to bank…** writes a bullet (into its entry) or a whole project you

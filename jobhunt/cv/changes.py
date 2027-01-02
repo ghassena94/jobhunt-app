@@ -202,10 +202,16 @@ def diff_versions(before_profile: Profile, before: CvDraft, after_profile: Profi
         was, now = old_skills.get(group_id, []), new_skills.get(group_id, [])
         added = [i for i in now if i not in was]
         removed = [i for i in was if i not in now]
-        if added or removed or (was != now):
-            group = after_profile.group(group_id) or before_profile.group(group_id)
+        old, new = before_profile.group(group_id), after_profile.group(group_id)
+        renamed = old is not None and new is not None and group_id in old_skills and group_id in new_skills and old.label != new.label
+        if added or removed or was != now or renamed:
+            group = new or old
             skills.append({"group_id": group_id, "label": group.label if group else group_id, "added": added,
-                           "removed": removed, "reordered": not added and not removed})
+                           "removed": removed, "reordered": was != now and not added and not removed,
+                           "renamed_from": old.label if renamed else None})
+    if [g for g in old_skills if g in new_skills] != [g for g in new_skills if g in old_skills]:
+        skills.insert(0, {"group_id": "", "label": "Order of the groups", "added": [], "removed": [], "reordered": True,
+                          "renamed_from": None})
     summary = None if before.summary == after.summary else {"before": before.summary, "after": after.summary}
     language = None if before.language == after.language else {"before": before.language, "after": after.language}
     count = (len(entries) + len(skills) + (summary is not None) + (language is not None))

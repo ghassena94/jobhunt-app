@@ -91,13 +91,13 @@ def _checked_layout(value: Any, deps) -> dict:
             raise ApiError(422, "invalid_request", f"cv_layout: {reasons[0]}")
     for field in layout.contact if profiles else []:
         if all(field not in header_contact(p.preamble) for p in profiles):
-            raise ApiError(422, "invalid_request", f"cv_layout: your CV header has no {field} line to change.")
+            raise ApiError(422, "invalid_request", f"cv_layout: your CV header has no {CONTACT_FIELDS[field].lower()} to change.")
     return layout.model_dump()
 
 
 @router.get("/settings/layout")
 def get_layout(request: Request):
-    """What the default layout can change: the header links, the postal address and phone number, and the
+    """What the default layout can change: the header links, the name and contact data, and the
     section titles of the starting CVs, each with what is printed now."""
     deps = request.app.state.deps
     default, links, sections, found = deps.default_layout(), [], [], {}
@@ -106,18 +106,9 @@ def get_layout(request: Request):
         links += [l for l in shown["links"] if all(l["target"] != x["target"] for x in links)]
         sections += [s for s in shown["sections"] if all(s["title"] != x["title"] for x in sections)]
         found = {**header_contact(profile.preamble), **found}
-    contact = [{"field": f, "name": name, "original": _plain(found[f]), "value": default.contact.get(f, "")}
+    contact = [{"field": f, "name": name, "original": found[f], "value": default.contact.get(f, "")}
                for f, name in CONTACT_FIELDS.items() if f in found]
     return {"links": links, "sections": sections, "contact": contact}
-
-
-def _plain(tex: str) -> str:
-    """A header text of the CV file as it reads: "Musterstr.~1" → "Musterstr. 1"."""
-    from ..richtext import tex_to_rich
-    try:
-        return tex_to_rich(tex).replace("**", "")
-    except ValueError:
-        return tex
 
 
 @router.post("/settings/test")

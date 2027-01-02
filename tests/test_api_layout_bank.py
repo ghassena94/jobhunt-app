@@ -83,7 +83,7 @@ def test_the_layout_of_a_version_is_changed_without_an_ai_request(client, deps):
     assert client.get(f"/api/cv-versions/{v1['id']}").json()["layout"] == {"link_labels": {}, "section_titles": {}, "contact": {}}
 
 
-def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comment(client, deps):
+def test_a_regenerate_keeps_the_layout_and_the_first_comment_and_a_new_cv_starts_from_settings(client, deps):
     provider = scripted_provider(deps)
     lead_id = northwind(client)
     v1 = make_cv(client, lead_id, comment="emphasize Salesforce")
@@ -92,8 +92,8 @@ def test_a_regenerate_and_a_new_cv_of_the_job_keep_the_layout_and_the_first_comm
     assert v3["layout"]["section_titles"] == {"AI Projects": "Projects"}
     user = provider.requests[-1].user
     assert "<comment>\nemphasize Salesforce\n</comment>" in user and "<feedback>\n1. shorter summary\n</feedback>" in user
-    v4 = make_cv(client, lead_id, comment="again")                           # "Generate new": the job's layout stays
-    assert "\\begin{rSection}{Projects}" in client.get(f"/api/cv-versions/{v4['id']}/tex").text
+    v4 = make_cv(client, lead_id, comment="again")                           # "Generate new": the starting CV and Settings
+    assert "\\begin{rSection}{AI Projects}" in client.get(f"/api/cv-versions/{v4['id']}/tex").text
 
 
 def test_a_layout_that_is_not_plain_text_or_names_nothing_is_refused(client, deps):
@@ -313,11 +313,13 @@ NEW_CONTACT = {"address": "Neue Str. 5, 10117 Berlin", "phone": "+49 151 1234567
 
 def test_address_and_phone_are_settings_and_are_checked(client):
     view = client.get("/api/settings/layout").json()
-    assert view["contact"] == [{"field": "address", "name": "Address", "original": "Musterstr. 1, 10115 Berlin", "value": ""},
-                               {"field": "phone", "name": "Phone", "original": "+49 30 0000000", "value": ""}]
+    assert view["contact"] == [{"field": "name", "name": "Name", "original": "ALEX EXAMPLE", "value": ""},
+                               {"field": "address", "name": "Address", "original": "Musterstr. 1, 10115 Berlin", "value": ""},
+                               {"field": "phone", "name": "Phone", "original": "+49 30 0000000", "value": ""},
+                               {"field": "email", "name": "E-mail", "original": "alex@example.com", "value": ""}]
     assert client.put("/api/settings", json={"cv_layout": {"contact": NEW_CONTACT}}).status_code == 200
-    assert [c["value"] for c in client.get("/api/settings/layout").json()["contact"]] == list(NEW_CONTACT.values())
-    for bad in ({"contact": {"phone": "ring me"}}, {"contact": {"address": "\\input{x}"}}, {"contact": {"email": "a@b.de"}}):
+    assert {c["field"]: c["value"] for c in client.get("/api/settings/layout").json()["contact"] if c["value"]} == NEW_CONTACT
+    for bad in ({"contact": {"phone": "ring me"}}, {"contact": {"address": "\\input{x}"}}, {"contact": {"email": "a@b"}}, {"contact": {"street": "x"}}):
         assert client.put("/api/settings", json={"cv_layout": bad}).status_code == 422, bad
     assert client.get("/api/settings").json()["cv_layout"]["contact"] == NEW_CONTACT
 
@@ -339,3 +341,48 @@ def test_new_address_and_phone_reach_new_cvs_the_letter_and_an_older_cv_with_app
     assert client.post(f"/api/leads/{lead_id}/cover-letter/pdf").status_code == 200
     letter = deps.compiler.calls[-1]
     assert "\\address{Neue Str. 5, 10117 Berlin}" in letter and "+49 30 0000000" not in letter
+
+
+# ---- the header of one CV (issue #108) ------------------------------------------------------------------
+
+def set_layout(client, version_id, **body) -> dict:
+    r = client.post(f"/api/cv-versions/{version_id}/layout", json=body)
+    assert r.status_code == 200, r.text
+    return client.get(f"/api/cv-versions/{r.json()['version_id']}").json()
+
+
+def test_name_and_email_of_one_cv_reach_its_letter_and_are_named_in_what_changed(client, deps):
+    lead_id = northwind(client)
+    v1 = make_cv(client, lead_id)
+    v2 = set_layout(client, v1["id"], contact={"name": "Alexandra Example", "email": "alexandra@uni.example"})
+    tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
+    assert "\\name{\\Large Alexandra Example}" in tex and "\\href{mailto:alexandra@uni.example}{alexandra@uni.example}" in tex
+    assert v2["since_previous"]["count"] == 2
+    assert v2["since_previous"]["layout"] == [{"what": "Name", "before": "ALEX EXAMPLE", "after": "Alexandra Example"},
+                                              {"what": "E-mail", "before": "alex@example.com", "after": "alexandra@uni.example"}]
+    shown = {c["field"]: (c["printed"], c["source"]) for c in v2["layout_view"]["contact"]}
+    assert shown["name"] == ("Alexandra Example", "this_cv") and shown["phone"] == ("+49 30 0000000", "cv_file")
+    v3 = make_cv(client, lead_id, comment="shorter summary", parent_version_id=v2["id"])              # a revision keeps the header
+    assert "Alexandra Example" in client.get(f"/api/cv-versions/{v3['id']}/tex").text
+    client.post(f"/api/leads/{lead_id}/cover-letter", json={"language": "en", "comment": ""})
+    made = client.post(f"/api/leads/{lead_id}/cover-letter/pdf")
+    assert made.status_code == 200 and "Example_Alexandra" in made.json()["cover_letter"]["pdf"]["filename"]
+    assert "alexandra@uni.example" in deps.compiler.calls[-1] and "Alexandra Example" in made.json()["cover_letter"]["text"]
+    assert client.post(f"/api/cv-versions/{v1['id']}/save", json={}).status_code == 200                # … v1 is the one that is sent
+    client.post(f"/api/leads/{lead_id}/cover-letter/pdf")
+    assert "alex@example.com" in deps.compiler.calls[-1] and "alexandra@" not in deps.compiler.calls[-1]
+
+
+def test_a_cv_can_go_back_to_the_title_of_its_file_over_a_default_of_settings(client):
+    client.put("/api/settings", json={"cv_layout": {"section_titles": {"AI Projects": "Projects"}, "link_labels": {"github": "GitHub"}}})
+    v1 = make_cv(client, northwind(client), language="en")
+    v2 = set_layout(client, v1["id"], section_titles={"AI Projects": "AI Projects"}, link_labels={"github": "github.com/alex-example"})
+    tex = client.get(f"/api/cv-versions/{v2['id']}/tex").text
+    assert "\\begin{rSection}{AI Projects}" in tex and "{github.com/alex-example}" in tex
+
+
+def test_a_german_title_typed_in_a_german_cv_is_still_right_in_english(client):
+    v1 = make_cv(client, northwind(client), language="de")
+    v2 = set_layout(client, v1["id"], section_titles={"AI Projects": "Projekte"})
+    assert v2["layout"]["section_titles"] == {"AI Projects": "Projects"}
+    assert "\\begin{rSection}{Projekte}" in client.get(f"/api/cv-versions/{v2['id']}/tex").text

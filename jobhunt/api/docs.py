@@ -3,6 +3,7 @@ each is `Deps.language` — the one rule. Thin: each validates, calls one functi
 `applications`, stores what it returns and maps errors."""
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -83,7 +84,7 @@ def make_cover_letter(lead_id: int, body: LetterBody, request: Request):
     deps = request.app.state.deps
     lead = _lead(deps, lead_id)
     stated = said_sentences([body.comment])
-    profile = _profile(deps, lead)
+    profile = _with_header(deps, lead_id, _profile(deps, lead))
     posting = deps.store.get_posting(lead_id)
     try:
         letter, result = write_cover_letter(lead_info(lead), posting["text"] if posting else None, profile,
@@ -136,26 +137,25 @@ def _letter(deps, lead_id: int) -> dict:
     return doc
 
 
-def _header(deps, lead: dict, profile) -> str:
-    """The letter's header is the CV's: the link texts, address and phone number of Settings, and what the
-    job's newest CV changed."""
+def _with_header(deps, lead_id: int, profile):
+    """`profile` with the header of the CV that is sent with the application (`sent_version`): the name, contact data and
+    link texts of Settings and what that CV changed. The letter, its e-mails and the file names use it."""
     from ..cv.layout import Layout, apply_header
-    layout = deps.default_layout()
-    versions = deps.store.list_versions(lead["id"])
-    if versions:
+    layout, sent = deps.default_layout(), sent_version(deps.store.list_versions(lead_id))
+    if sent:
         try:
-            layout = layout.merged(Layout.parse(deps.store.get_version(versions[-1]["id"])["layout"]))
+            layout = layout.merged(Layout.parse(deps.store.get_version(sent["id"])["layout"]))
         except ValueError:
             pass
-    return apply_header(profile.preamble, layout)
+    return replace(profile, preamble=apply_header(profile.preamble, layout))
 
 
 def letter_pdf(deps, lead: dict, doc: dict, *, force: bool = False) -> tuple[dict, StoredLetterPdf]:
     """The PDF of the stored letter, compiled if it has to be; the letter's doc then carries what
     came out (`pdf`). Returns (doc, files). Raises ApiError (the Bank can not be read) and CompileError."""
-    profile = _profile(deps, lead)
+    profile = _with_header(deps, lead["id"], _profile(deps, lead))
     names = upload_names(candidate_name(profile), lead["company"], doc.get("language") or "en")
-    stored = ensure_pdf(doc, lead, deps.store.get_posting(lead["id"]), preamble=_header(deps, lead, profile), search_path=profile.cv_repo,
+    stored = ensure_pdf(doc, lead, deps.store.get_posting(lead["id"]), preamble=profile.preamble, search_path=profile.cv_repo,
                         data_dir=deps.paths.data_dir, filename=names.letter, compiler=deps.compiler, today=deps.today(),
                         force=force)
     if doc.get("pdf") != stored.info:
@@ -215,7 +215,7 @@ def upload_view(deps, lead: dict, posting: dict | None, docs: dict, versions: li
     """What the lead detail says about the files to upload: their names, the CV version a download gives,
     and who the letter would go to. The name is the one in the CV header; "" when the Bank can not be read."""
     try:
-        name = candidate_name(load_profile(deps.cv_repo(), lead["category"]))
+        name = candidate_name(_with_header(deps, lead["id"], load_profile(deps.cv_repo(), lead["category"])))
     except (ProfileError, OSError):
         name = ""
     letter = docs.get("cover_letter") or {}
@@ -288,7 +288,7 @@ def make_follow_up(lead_id: int, body: FollowUpBody, request: Request):
     if kind != "status" and (met is None or met > deps.today()):
         raise ApiError(409, "no_interview", "This e-mail is for after an interview — set the interview's date first (Activity), "
                                             "and draft it once the interview has taken place.")
-    profile = _profile(deps, lead)
+    profile = _with_header(deps, lead_id, _profile(deps, lead))
     posting = deps.store.get_posting(lead_id)
     to = mail_contact(deps, lead_id, application, kind)
     try:

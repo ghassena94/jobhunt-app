@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import re
 
-from ..profile import Profile
-from .draft import BulletDraft, CvDraft, CvEntry, EntryDraft
+from ..profile import Profile, split_items
+from .draft import BulletDraft, CvDraft, CvEntry, CvSkillGroup, EntryDraft, SkillGroupDraft
 from .plaintext import plain
 from .local import bullet_id_for, entry_id_for
+from .render import printed_group, untranslated
 
 MAX_TEXT = 600                  # of a bullet or a heading field typed by hand
 MAX_SUMMARY_TEXT = 1500
+MAX_SKILL_LABEL = 60
 OPS = ("delete_bullet", "delete_entry", "delete_section", "edit_bullet", "edit_summary", "rename_entry", "add_bullet",
-       "add_entry", "move_bullet", "move_entry")
+       "add_entry", "move_bullet", "move_entry", "edit_skills", "add_skills", "delete_skills", "move_skills")
 HEADER = ("title", "right", "line2_left", "line2_right")
 PROJECTS = "projects:"          # a section key: "summary" | "skills" | "education" | "work" | "projects:<section title>"
 
@@ -61,6 +63,22 @@ def apply_edit(draft: CvDraft, profile: Profile, op: dict) -> tuple[CvDraft, str
                     return entry_draft, i
         raise EditRefused("This CV version does not have this bullet.")
 
+    def find_group(group_id) -> int:
+        found = next((i for i, g in enumerate(out.skills) if g.group_id == group_id), None)
+        if found is None or profile.group(group_id) is None:
+            raise EditRefused("This CV version does not have this skill group.")
+        return found
+
+    def skill_texts() -> tuple[str, list[str]]:
+        """(label, items) as typed: plain text — the skills section has no bold words of its own."""
+        label = _line(op.get("title"), MAX_SKILL_LABEL).replace("**", "").rstrip(": ")
+        items = list(dict.fromkeys(split_items(_line(op.get("text")).replace("**", ""))))
+        if not label:
+            raise EditRefused("A skill group needs a name.")
+        if not items:
+            raise EditRefused("A skill group needs at least one skill — delete the group instead.")
+        return label, items
+
     def drop_entries(gone: set[str]) -> None:
         out.entries = [e for e in out.entries if e.entry_id not in gone]
         out.cv_entries = [c for c in out.cv_entries if c.entry_id not in gone]
@@ -85,7 +103,7 @@ def apply_edit(draft: CvDraft, profile: Profile, op: dict) -> tuple[CvDraft, str
             out.summary = ""
             return out, "Removed the summary from this CV — no AI request."
         if key == "skills" and out.skills:
-            out.skills = []
+            out.skills, out.cv_skill_groups = [], []
             return out, "Removed the skills section from this CV — no AI request."
         gone = {e.entry_id for e in out.entries if (entry := profile.entry(e.entry_id)) is not None and section_key(entry) == key}
         if not gone:
@@ -164,4 +182,38 @@ def apply_edit(draft: CvDraft, profile: Profile, op: dict) -> tuple[CvDraft, str
         i, j = peers[at], peers[to]
         out.entries[i], out.entries[j] = out.entries[j], out.entries[i]
         return out, f"You moved “{title_of(entry_draft.entry_id)}” {op['direction']} — no AI request."
+    if kind == "edit_skills":
+        i = find_group(op.get("group_id"))
+        group, before = profile.group(out.skills[i].group_id), out.skills[i].items
+        label, items = skill_texts()
+        # the form shows what is printed ("Sprachen: Arabisch (Muttersprache)"): what was not touched stays as stored
+        shown_label, shown_items = printed_group(group, before, out.language)
+        stored = dict(zip(shown_items, before))
+        items = [stored.get(item, item) for item in items]
+        label = group.label if label == shown_label else untranslated(label, out.language)
+        if label == group.label and items == before:
+            raise EditRefused("Nothing would change.")
+        out.skills[i].items = items
+        if label != group.label:
+            out.cv_skill_groups = [c for c in out.cv_skill_groups if c.group_id != group.id] + [CvSkillGroup(group_id=group.id, label=label)]
+            return out, f"You changed the skill group “{group.label}” — it is called “{label}” in this CV; no AI request."
+        return out, f"You changed the skills under “{label}” — in this CV only; no AI request."
+    if kind == "add_skills":
+        label, items = skill_texts()
+        label = untranslated(label, out.language)
+        new_id = entry_id_for(label, {g.id for g in profile.skill_groups} | {g.group_id for g in out.skills})
+        out.skills.append(SkillGroupDraft(group_id=new_id, items=items))
+        out.cv_skill_groups.append(CvSkillGroup(group_id=new_id, label=label))
+        return out, f"You added the skill group “{label}” — in this CV only; no AI request."
+    if kind == "delete_skills":
+        gone = out.skills.pop(find_group(op.get("group_id"))).group_id
+        out.cv_skill_groups = [c for c in out.cv_skill_groups if c.group_id != gone]
+        return out, f"Removed the skill group “{profile.group(gone).label}” from this CV — no AI request."
+    if kind == "move_skills":
+        i = find_group(op.get("group_id"))
+        j = i - 1 if op.get("direction") == "up" else i + 1
+        if op.get("direction") not in ("up", "down") or not 0 <= j < len(out.skills):
+            raise EditRefused("This skill group can not move further.")
+        out.skills[i], out.skills[j] = out.skills[j], out.skills[i]
+        return out, f"You moved the skill group “{profile.group(out.skills[j].group_id).label}” {op['direction']} — no AI request."
     raise EditRefused("This edit is not known.")

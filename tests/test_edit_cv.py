@@ -159,7 +159,9 @@ def test_the_editor_shows_the_cv_as_it_is_printed(client, cv):
     triage = editor["sections"][2]["entries"][0]
     assert (triage["entry_id"], triage["title"], triage["local"]) == (TRIAGE, "Helpdesk Triage Agent", False)
     assert [(b["text"], b["local"]) for b in triage["bullets"]][-1] == ("Wrote the runbook.", True)
-    assert editor["summary"] == v2["draft"]["summary"] and editor["has_skills"] is True
+    assert editor["summary"] == v2["draft"]["summary"] and editor["summary_title"] == {"title": "Professional Summary", "layout_key": "Professional Summary"}
+    assert [s["layout_key"] for s in editor["sections"]] == ["Education", "Work Experience", "AI Projects"]
+    assert [g["id"] for g in editor["skills"]] == [g["group_id"] for g in v2["draft"]["skills"]]
 
 
 def test_the_next_ai_run_starts_from_the_edited_version(client, cv):
@@ -195,3 +197,56 @@ def test_a_heading_added_by_hand_stays_when_a_project_is_put_in_afterwards(clien
     v2 = edit(client, v1, op="add_entry", section="work", title="Tutor", right="2022", line2_left="Example University", line2_right="Berlin")
     v3 = used_version(client, project_from_chat(client, v1["lead_id"], ASKED, GERMAN_PROJECT), v2)
     assert GERMAN_ID in entry_ids(v3) and "\\begin{rSubsection}{Tutor}{2022}{Example University}{Berlin}" in tex(client, v3)
+
+
+# ---- skill groups (issue #108) --------------------------------------------------------------------------
+
+def groups(version) -> list[tuple[str, list[str]]]:
+    return [(g["label"], g["items"]) for g in version["editor"]["skills"]]
+
+
+def test_the_skills_of_a_group_and_its_name_are_changed(client, cv):
+    v1, untouched, _ = cv
+    first = v1["editor"]["skills"][0]
+    v2 = edit(client, v1, op="edit_skills", group_id=first["id"], title="Languages & Tools:", text="Python,  Rust (async, tokio), Python, C_lib")
+    assert groups(v2)[0] == ("Languages & Tools", ["Python", "Rust (async, tokio)", "C_lib"]) and groups(v2)[1:] == groups(v1)[1:]
+    assert "\\textbf{Languages \\& Tools:} Python, Rust (async, tokio), C\\_lib" in tex(client, v2) and untouched()
+    change = v2["since_previous"]["skills"][0]
+    assert (change["renamed_from"], change["added"]) == (first["label"], ["Rust (async, tokio)", "C_lib"])
+    assert post(client, v2, op="edit_skills", group_id=first["id"], title="Languages & Tools", text="Python, Rust (async, tokio), C_lib").status_code == 409
+    for bad in (dict(title="", text="Python"), dict(title="X", text=" , "), dict(title="x" * 61, text="Python")):
+        assert post(client, v2, op="edit_skills", group_id=first["id"], **bad).status_code == 409, bad
+    assert post(client, v2, op="edit_skills", group_id="nope", title="X", text="Y").status_code == 409
+
+
+def test_a_skill_group_is_added_moved_and_deleted(client, cv):
+    v1, untouched, _ = cv
+    n = len(groups(v1))
+    v2 = edit(client, v1, op="add_skills", title="Hardware", text="CAN bus, Arduino")
+    new = v2["editor"]["skills"][-1]
+    assert (new["label"], new["local"]) == ("Hardware", True) and "\\textbf{Hardware:} CAN bus, Arduino" in tex(client, v2)
+    v3 = edit(client, v2, op="move_skills", group_id=new["id"], direction="up")
+    assert [l for l, _ in groups(v3)].index("Hardware") == n - 1
+    assert v3["since_previous"]["skills"][0]["label"] == "Order of the groups"
+    assert post(client, v2, op="move_skills", group_id=new["id"], direction="down").status_code == 409
+    v4 = edit(client, v3, op="delete_skills", group_id=new["id"])
+    assert groups(v4) == groups(v1) and "cv_skill_groups" not in v4["draft"] and untouched()
+
+
+def test_a_cv_without_skills_gets_the_section_back_with_a_group(client, cv):
+    v1, _, _ = cv
+    v2 = edit(client, v1, op="delete_section", section="skills")
+    assert v2["editor"]["skills"] == []
+    v3 = edit(client, v2, op="add_skills", title="Tools", text="Git")
+    assert "\\begin{rSection}{Technical Skills}\n\\textbf{Tools:} Git" in tex(client, v3)
+
+
+def test_what_the_user_did_not_touch_in_a_german_skill_line_stays_as_stored(client):
+    v1 = make_cv(client, northwind(client), language="de")
+    shown = next(g for g in v1["editor"]["skills"] if g["id"] == "languages")
+    stored = next(g["items"] for g in v1["draft"]["skills"] if g["group_id"] == "languages")
+    assert shown["label"] == "Sprachen" and shown["items"] != stored
+    v2 = edit(client, v1, op="edit_skills", group_id="languages", title=shown["label"], text=", ".join([*shown["items"], "Latein"]))
+    assert next(g["items"] for g in v2["draft"]["skills"] if g["group_id"] == "languages") == [*stored, "Latein"]
+    assert "cv_skill_groups" not in v2["draft"]                              # "Sprachen" is the printed "Languages", no new name
+

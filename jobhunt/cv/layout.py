@@ -1,8 +1,8 @@
 """Layout — the things of a CV that are neither a fact nor the AI's to write, and that the app
 changes itself: the **text of a header link** ("linkedin.com/in/…" → "LinkedIn"; the address the
 link opens is never touched), the **title of a section** ("AI Projects" → "Projects"; its entries
-stay), and the **postal address and phone number** of the header (`contact`, set in Settings only —
-the AI can not change them).
+stay), and the **name, postal address, phone number and e-mail** of the header (`contact`, set by the
+user only, in Settings or for one CV — the AI can not change them).
 
 A `Layout` comes from three places, the later one winning: the default of Settings, what one CV set
 (the CV studio, or a request the AI recognised in the comment — a `LayoutRequest`, never LaTeX), and
@@ -17,7 +17,7 @@ from typing import Literal, Sequence
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from ..richtext import tex_escape
+from ..richtext import tex_escape, tex_to_rich
 
 MAX_LABEL = 40
 # Plain text only: letters, digits, spaces and a few signs. No backslash, brace, $, %, #, ^, ~, * — and
@@ -31,10 +31,14 @@ _SITE_NAMES = {"linkedin": "LinkedIn", "github": "GitHub", "gitlab": "GitLab", "
                "kaggle": "Kaggle", "stackoverflow": "Stack Overflow", "medium": "Medium", "behance": "Behance",
                "huggingface": "Hugging Face"}
 MAX_CONTACT = 100
-CONTACT_FIELDS = {"address": "Address", "phone": "Phone"}
+CONTACT_FIELDS = {"name": "Name", "address": "Address", "phone": "Phone", "email": "E-mail"}
 # A phone number in a header line: digits with spaces, + ( ) - / . — at least six digits (a postcode has five)
 _PHONE = re.compile(r"(?<![\w{/.])\+?\(?\d[\d ()\-/.]{4,}\d(?![\w}])")
 _PHONE_VALUE = re.compile(r"^\+?[\d ()\-/.]{6,30}$")
+_EMAIL = re.compile(r"[A-Za-z0-9._+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
+_MAILTO = re.compile(r"\\href\{mailto:([^{}]*)\}\{[^{}]*\}", re.IGNORECASE)
+_NAME = re.compile(r"\\name\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}")
+_FONT = re.compile(r"(?:\s|\{|\\[A-Za-z]+(?![A-Za-z])\s*)*")          # "{\Large \textbf{" before the name itself
 _ADDRESS = re.compile(r"\\address\{((?:[^{}]|\{[^{}]*\})*)\}")
 FIXED_TITLES = {"summary": "Professional Summary", "education": "Education", "work": "Work Experience"}
 
@@ -66,7 +70,7 @@ def title_problem(title: str) -> str | None:
 
 
 def contact_problem(field: str, value: str) -> str | None:
-    """Why `value` can not be the header's `field` ("address", "phone"); None when it can."""
+    """Why `value` can not be the header's `field` (`CONTACT_FIELDS`); None when it can."""
     if field not in CONTACT_FIELDS:
         return "unknown field"
     if len(value) > MAX_CONTACT:
@@ -75,13 +79,17 @@ def contact_problem(field: str, value: str) -> str | None:
         return f"the {field} is plain text, without \\ {{ }} $ % ^ ~"
     if field == "phone" and (not _PHONE_VALUE.match(value) or sum(c.isdigit() for c in value) < 6):
         return "a phone number is digits, spaces and + ( ) - / . — at least six digits"
+    if field == "email" and not _EMAIL.fullmatch(value):
+        return "an e-mail address looks like name@example.com"
+    if field == "name" and not re.search(r"[^\W\d_]", value):
+        return "a name has letters"
     return None
 
 
 class Layout(BaseModel):
     """`link_labels`: link target ("linkedin", "github") → the text shown. `section_titles`: the title a
     section has in the CV files, in English ("AI Projects", "Work Experience") → the title printed.
-    `contact`: "address" / "phone" → the text printed instead of the header's postal address / phone number."""
+    `contact`: "name" / "address" / "phone" / "email" → the text printed instead of what the header of the CV file says."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -135,8 +143,8 @@ class Layout(BaseModel):
             if not isinstance(old, str) or not isinstance(new, str):
                 raise ValueError("section_titles: texts only")
             old, new = _clean(old), _clean(new)
-            if not new or new == old:
-                continue
+            if not new:
+                continue                     # a title equal to the CV file's is kept: it can undo a default of Settings
             problem = title_problem(new)
             if problem or not old or len(old) > 80:
                 raise ValueError(f"section_titles: {problem or 'unknown section'}")
@@ -243,21 +251,29 @@ def apply_links(preamble: str, labels: dict[str, str]) -> str:
     return "".join(out)
 
 
-def _spans(preamble: str):
-    """(field, start, end) of the postal address and the phone number in the printed header lines: the
-    phone number is the first phone-like text outside a link; the address is the whole first \\address line
-    with no link and no phone number in it."""
+def _spans(preamble: str) -> dict[str, tuple[int, int]]:
+    """field → (start, end) in the printed header lines. The name: what \\name prints, without its font commands. The
+    e-mail: the first mailto link as a whole, else the first address in plain text. The phone number: the first
+    phone-like text outside a link. The address: the whole first \\address line with no link, e-mail or phone in it."""
     found: dict[str, tuple[int, int]] = {}
     pos = 0
     for line in (preamble or "").splitlines(keepends=True):
         printed = line[:_comment_at(line)]
+        for m in _NAME.finditer(printed):
+            body, lead = m.group(1), _FONT.match(m.group(1)).end()
+            text = body[lead:].rstrip("} \t") if "{" in body[:lead] else body[lead:].rstrip()
+            if text and "name" not in found:
+                found["name"] = (pos + m.start(1) + lead, pos + m.start(1) + lead + len(text))
         for m in _ADDRESS.finditer(printed):
             body, at = m.group(1), pos + m.start(1)
             blanked = _HREF.sub(lambda h: " " * len(h.group(0)), body)
+            mail = _MAILTO.search(body) or _EMAIL.search(blanked)
+            if mail and "email" not in found:
+                found["email"] = (at + mail.start(), at + mail.end())
             phone = _PHONE.search(blanked)
             if phone and "phone" not in found:
                 found["phone"] = (at + phone.start(), at + phone.end())
-            elif not phone and "\\href" not in body and body.strip() and "address" not in found:
+            elif not phone and not mail and "\\href" not in body and body.strip() and "address" not in found:
                 lead = len(body) - len(body.lstrip())
                 found["address"] = (at + lead, at + len(body.rstrip()))
         pos += len(line)
@@ -265,27 +281,39 @@ def _spans(preamble: str):
 
 
 def contact(preamble: str) -> dict[str, str]:
-    """The postal address and phone number the header prints, as they stand in the CV file (TeX source)."""
-    return {field: preamble[a:b] for field, (a, b) in _spans(preamble).items()}
+    """What the header prints for each of `CONTACT_FIELDS` it has, as plain text ("Musterstr.~1" → "Musterstr. 1")."""
+    out = {}
+    for field, (a, b) in _spans(preamble).items():
+        raw = preamble[a:b]
+        link = _MAILTO.fullmatch(raw) if field == "email" else None
+        raw = link.group(1).strip() if link else raw
+        try:
+            out[field] = tex_to_rich(raw).replace("**", "")
+        except ValueError:
+            out[field] = raw
+    return out
 
 
 def apply_contact(preamble: str, values: dict[str, str]) -> str:
-    """`preamble` with the header's postal address and phone number replaced by `values`; the e-mail and the
-    links stay as they are. A field the header does not have is not added."""
+    """`preamble` with the contact data of the header replaced by `values`; the links stay as they are. A linked e-mail
+    gets the new address in its text and in its link. A field the header does not have is not added."""
     spans = sorted(((a, b, values[f]) for f, (a, b) in _spans(preamble).items() if values.get(f)), reverse=True)
     for a, b, text in spans:
-        preamble = preamble[:a] + tex_escape(text) + preamble[b:]
+        new = tex_escape(text)
+        if _MAILTO.fullmatch(preamble[a:b]):
+            new = f"\\href{{mailto:{text}}}{{{new}}}"
+        preamble = preamble[:a] + new + preamble[b:]
     return preamble
 
 
 def apply_header(preamble: str, layout: "Layout | None") -> str:
-    """The header as `layout` prints it: link texts, postal address and phone number."""
+    """The header as `layout` prints it: link texts, name and contact data."""
     layout = layout or Layout()
     return apply_links(apply_contact(preamble, layout.contact), layout.link_labels)
 
 
 def describe_contact(layout: "Layout", profile, before_tex: str) -> list[str]:
-    """What the header's address and phone number now print that the CV `before_tex` did not — for the user."""
+    """What the header's name and contact data now print that the CV `before_tex` did not — for the user."""
     have = contact(profile.preamble)
     return [f"The {CONTACT_FIELDS[f].lower()} in the header reads “{layout.contact[f]}”."
             for f in CONTACT_FIELDS if f in have and f in layout.contact and tex_escape(layout.contact[f]) not in (before_tex or "")]
@@ -355,14 +383,16 @@ def describe(layout: Layout, profile) -> list[str]:
 
 
 def view(profile, default: Layout, own: Layout) -> dict:
-    """For the UI: every link and section title with what is printed and why (`source`: "this_cv" — set for
+    """For the UI: every contact field, link and section title with what is printed and why (`source`: "this_cv" — set for
     this CV, "default" — Settings, "cv_file" — as it stands in the CV files); `inherited` is what would be
     printed without this CV's own change."""
     def source(key: str, mine: dict, theirs: dict) -> str:
         return "this_cv" if key in mine else "default" if key in theirs else "cv_file"
 
-    effective = default.merged(own)
+    effective, file = default.merged(own), contact(profile.preamble)
     return {
+        "contact": [{"field": f, "name": name, "label": effective.contact.get(f, file[f]), "inherited": default.contact.get(f, file[f]),
+                     "source": source(f, own.contact, default.contact)} for f, name in CONTACT_FIELDS.items() if f in file],
         "links": [{"target": l.target, "name": l.name, "url": l.url, "original": l.text,
                    "label": effective.link_labels.get(l.target, l.text), "inherited": default.link_labels.get(l.target, l.text),
                    "source": source(l.target, own.link_labels, default.link_labels)} for l in links(profile.preamble)],
